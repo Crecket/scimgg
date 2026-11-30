@@ -87,7 +87,7 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     retiredKinds: [{ kind: LEGACY_DUKE_KIND }],
     replayVersion: 1,
   },
-  { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 1 },
+  { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 2 },
   { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 1 },
 ];
 
