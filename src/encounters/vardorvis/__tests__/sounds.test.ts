@@ -10,7 +10,7 @@ import { getVardorvisState, VARDORVIS_ID } from '../../../npcs/vardorvis/vardorv
 import { createEmptyInventory } from '../../../types/inventory';
 import type { Coordinate } from '../../../types/simulation';
 import { VARDORVIS_AUDIO_EVENT } from '../../../types/vardorvis';
-import { START_TILE } from '../arena';
+import { BESIDE_BOSS_TILE } from '../arena';
 import { VARDORVIS_NPC_IDS } from '../constants';
 import type { VardorvisState } from '../snapshot';
 import { DASH_CLIP, SPIKE_SPOTANIMS } from '../spikes';
@@ -143,6 +143,7 @@ function createRun(seed: number): SimulationEngine {
     encounter: new VardorvisEncounter(seed),
     mechanics: { infiniteHealth: true },
     combatSeed: 42,
+    startPos: BESIDE_BOSS_TILE,
     initialInventory: inventory,
   });
   engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
@@ -217,7 +218,7 @@ function listen(seed: number, hp: number, ticks: number, clickSpores: boolean): 
     if (clickSpores && open && open.resolvedTick === undefined && engine.currentTick === open.openTick) {
       for (let index = 0; index < open.spores.length; index++) engine.queueInterfaceClick(STRANGLE_INTERFACE_ID, index);
     }
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const tick = engine.currentTick;
     const events = engine.getLastTickEvents();
     play.mockClear();
@@ -382,7 +383,8 @@ describe('Vardorvis sounds: the encounter', () => {
     engine.setAttackTarget(VARDORVIS_ID);
     let kill: number | null = null;
     const falls: number[] = [];
-    for (let guard = 0; guard < 80; guard++) {
+    // The run stops at victory, as the wall falls; past it the last tick's events would repeat.
+    for (let guard = 0; guard < 80 && engine.canAdvance(); guard++) {
       const boss = world(engine).getNpc(VARDORVIS_ID);
       if (boss?.formulaStats && getVardorvisState(boss)?.firstActionTick != null && kill === null) {
         // Low enough that the next hit that lands kills him, and every hit lands.

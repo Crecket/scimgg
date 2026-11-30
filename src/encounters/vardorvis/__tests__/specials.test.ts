@@ -5,7 +5,7 @@ import { SimulationEngine } from '../../../core/SimulationEngine';
 import { AXE_WAVE_INTERVAL_TICKS } from '../../../npcs/vardorvis/axe';
 import { getVardorvisState, setVardorvisNextSwing, VARDORVIS_ID } from '../../../npcs/vardorvis/vardorvis';
 import type { Coordinate } from '../../../types/simulation';
-import { isInnerFloorTile, START_TILE } from '../arena';
+import { isInnerFloorTile, BESIDE_BOSS_TILE } from '../arena';
 import { toLocal, VARDORVIS_NPC_IDS } from '../constants';
 import { ATTACKS_BEFORE_DASH, ENRAGE_BELOW_HP, pickSpecial } from '../specials';
 import { DASH_CLIP, SPIKE_DELAY_TICKS, SPIKE_SPOTANIMS } from '../spikes';
@@ -95,6 +95,7 @@ function createRun(seed: number): SimulationEngine {
     encounter: new VardorvisEncounter(seed),
     mechanics: { infiniteHealth: true },
     combatSeed: 42,
+    startPos: BESIDE_BOSS_TILE,
   });
   engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
   return engine;
@@ -122,7 +123,7 @@ function placePlayer(engine: SimulationEngine, tile: Coordinate): void {
 function wakeAt(engine: SimulationEngine, hp: number): number {
   engine.setAttackTarget(VARDORVIS_ID);
   for (let guard = 0; guard < 40; guard++) {
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const first = getVardorvisState(boss(engine))?.firstActionTick;
     if (first !== null && first !== undefined) {
       engine.setAttackTarget(null);
@@ -144,7 +145,7 @@ function slotsOf(seed: number, hp: number, slots: number) {
   let lastDash = -10;
   while (seen.length < slots) {
     engine.setBossHp(hp);
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const tick = engine.currentTick;
     const clips = engine
       .getLastTickEvents()
@@ -213,7 +214,7 @@ describe('Special picker: in the fight', () => {
       let swing = -1;
       while (swing < 0) {
         engine.setBossHp(hp);
-        engine.advanceTick(START_TILE);
+        engine.advanceTick(BESIDE_BOSS_TILE);
         if (boss(engine).combat.lastAttackTick === engine.currentTick) swing = engine.currentTick;
       }
       const encounter = engine['encounter'] as unknown as Record<string, unknown>;
@@ -227,7 +228,7 @@ describe('Special picker: in the fight', () => {
       const slot = boss(engine).combat.nextActionTick;
       while (engine.currentTick < slot - 1) {
         engine.setBossHp(hp);
-        engine.advanceTick(world(engine).getPlayer()?.position ?? START_TILE);
+        engine.advanceTick(world(engine).getPlayer()?.position ?? BESIDE_BOSS_TILE);
       }
       const [x, y] = boss(engine).position;
       const away = (
@@ -371,7 +372,7 @@ function strangleTimeline(seed: number, hp: number, ticks: number) {
   const end = engine.currentTick + ticks;
   while (engine.currentTick < end) {
     engine.setBossHp(hp);
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const tick = engine.currentTick;
     const visuals = engine.getLastTickEvents().filter(isEncounterVisualEvent);
     const clips = visuals.flatMap((event) =>

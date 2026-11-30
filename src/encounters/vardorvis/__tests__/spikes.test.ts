@@ -8,7 +8,7 @@ import { SimulationEngine } from '../../../core/SimulationEngine';
 import { getVardorvisState, VARDORVIS_ID, VARDORVIS_SIZE } from '../../../npcs/vardorvis/vardorvis';
 import { deriveNpcRenderFacingIntent } from '../../../render/npc/npcFacingIntent';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
-import { isInnerFloorTile, START_TILE } from '../arena';
+import { isInnerFloorTile, BESIDE_BOSS_TILE } from '../arena';
 import { toLocal, VARDORVIS_SEQS, VARDORVIS_SPOTANIMS } from '../constants';
 import { ATTACKS_BEFORE_DASH, ENRAGE_BELOW_HP } from '../specials';
 import {
@@ -547,6 +547,7 @@ function createRun(seed: number): SimulationEngine {
     encounter: new VardorvisEncounter(seed),
     mechanics: { infiniteHealth: true },
     combatSeed: 42,
+    startPos: BESIDE_BOSS_TILE,
   });
   engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
   return engine;
@@ -575,7 +576,7 @@ function placePlayer(engine: SimulationEngine, tile: Coordinate): void {
 function wakeAt(engine: SimulationEngine, hp: number): number {
   engine.setAttackTarget(VARDORVIS_ID);
   for (let guard = 0; guard < 40; guard++) {
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const first = getVardorvisState(boss(engine))?.firstActionTick;
     if (first !== null && first !== undefined) {
       engine.setAttackTarget(null);
@@ -638,7 +639,7 @@ describe('Darting Spikes: in the fight', () => {
     ] as const) {
       const engine = createRun(5);
       const first = wakeAt(engine, hp);
-      const seen = watch(engine, first + 70, START_TILE, hp);
+      const seen = watch(engine, first + 70, BESIDE_BOSS_TILE, hp);
       expect(seen.dashes.length, `${hp}`).toBeGreaterThanOrEqual(darts);
       const start = seen.dashes[0];
       expect(seen.dashes.slice(0, darts)).toEqual(Array.from({ length: darts }, (_, i) => start + i));
@@ -658,7 +659,7 @@ describe('Darting Spikes: in the fight', () => {
     let dashTick = -1;
     while (dashTick < 0 && engine.currentTick < 200) {
       engine.setBossHp(1200);
-      engine.advanceTick(START_TILE);
+      engine.advanceTick(BESIDE_BOSS_TILE);
       const dashed = engine
         .getLastTickEvents()
         .some((event) => isEncounterVisualEvent(event) && event.animations.some((cue) => cue.clipId === DASH_CLIP));
@@ -690,7 +691,7 @@ describe('Darting Spikes: in the fight', () => {
     expect(recorded.length, `${key(leap.previousPosition)} -> ${key(leap.position)}`).toBeGreaterThan(0);
     for (const dart of recorded) expect(Math.abs(leap.facingAngle - dart.ori), `${dart.tick}`).toBeLessThanOrEqual(1);
     engine.setBossHp(1200);
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const after = engine.getState().npcs.find((npc) => npc.id === VARDORVIS_ID);
     expect(after?.leapMovement).toBeUndefined();
     expect(after && deriveNpcRenderFacingIntent(after)).toEqual({ kind: 'track-actor', targetId: 'player' });
@@ -699,7 +700,7 @@ describe('Darting Spikes: in the fight', () => {
   it('warns on the dash tick and lands the spikes on the same tiles 3 ticks later', () => {
     const engine = createRun(5);
     const first = wakeAt(engine, 1200);
-    const seen = watch(engine, first + 70, START_TILE, 1200);
+    const seen = watch(engine, first + 70, BESIDE_BOSS_TILE, 1200);
     expect(seen.warnings.length).toBeGreaterThan(0);
     for (const warning of seen.warnings) {
       expect(seen.dashes).toContain(warning.tick);
@@ -717,7 +718,7 @@ describe('Darting Spikes: in the fight', () => {
       const start = engine.currentTick;
       let previous = boss(engine).vitals.hp;
       while (engine.currentTick < first + 70) {
-        engine.advanceTick(START_TILE);
+        engine.advanceTick(BESIDE_BOSS_TILE);
         const tick = engine.currentTick;
         const history = engine.getState().damageHistory.filter((hit) => hit.targetId === 'player');
         const melee = history
@@ -747,7 +748,7 @@ describe('Darting Spikes: in the fight', () => {
     const away: Coordinate = toLocal([1126, 3414]);
     while (engine.currentTick < first + 70) {
       engine.setBossHp(1200);
-      engine.advanceTick(warned ? away : START_TILE);
+      engine.advanceTick(warned ? away : BESIDE_BOSS_TILE);
       for (const event of engine.getLastTickEvents()) {
         if (!isEncounterVisualEvent(event) || warned) continue;
         const tiles = event.graphics.filter((cue) => cue.spotAnimId === SPIKE_SPOTANIMS.warning);
@@ -924,7 +925,7 @@ describe('Darting Spikes: in the fight', () => {
     let landing: Coordinate = [0, 0];
     while (find.currentTick < first + 70 && dashTick < 0) {
       find.setBossHp(900);
-      find.advanceTick(START_TILE);
+      find.advanceTick(BESIDE_BOSS_TILE);
       const dashed = find
         .getLastTickEvents()
         .some((event) => isEncounterVisualEvent(event) && event.animations.some((cue) => cue.clipId === DASH_CLIP));
@@ -941,14 +942,14 @@ describe('Darting Spikes: in the fight', () => {
       wakeAt(engine, 900);
       while (engine.currentTick < dashTick - 1) {
         engine.setBossHp(900);
-        engine.advanceTick(START_TILE);
+        engine.advanceTick(BESIDE_BOSS_TILE);
       }
       const dashes: { tick: number; moved: boolean }[] = [];
       for (let step = 0; step < 6; step++) {
         engine.setBossHp(900);
         const from: Coordinate = [...boss(engine).position];
-        const playerBefore: Coordinate = [...(world(engine).getPlayer()?.position ?? START_TILE)];
-        engine.advanceTick(engine.currentTick + 1 >= dashTick ? target : START_TILE);
+        const playerBefore: Coordinate = [...(world(engine).getPlayer()?.position ?? BESIDE_BOSS_TILE)];
+        engine.advanceTick(engine.currentTick + 1 >= dashTick ? target : BESIDE_BOSS_TILE);
         const dashed = engine
           .getLastTickEvents()
           .some((event) => isEncounterVisualEvent(event) && event.animations.some((cue) => cue.clipId === DASH_CLIP));
@@ -976,11 +977,11 @@ describe('Darting Spikes: in the fight', () => {
     const first = wakeAt(find, 900);
     let dashTick = -1;
     let firstTiles: string[] = [];
-    let player: Coordinate = [...START_TILE];
+    let player: Coordinate = [...BESIDE_BOSS_TILE];
     while (find.currentTick < first + 70 && dashTick < 0) {
       find.setBossHp(900);
-      player = [...(world(find).getPlayer()?.position ?? START_TILE)];
-      find.advanceTick(START_TILE);
+      player = [...(world(find).getPlayer()?.position ?? BESIDE_BOSS_TILE)];
+      find.advanceTick(BESIDE_BOSS_TILE);
       for (const event of find.getLastTickEvents()) {
         if (!isEncounterVisualEvent(event) || !event.animations.some((cue) => cue.clipId === DASH_CLIP)) continue;
         dashTick = find.currentTick;
@@ -1003,7 +1004,7 @@ describe('Darting Spikes: in the fight', () => {
       wakeAt(engine, 900);
       while (engine.currentTick < dashTick - 1) {
         engine.setBossHp(900);
-        engine.advanceTick(START_TILE);
+        engine.advanceTick(BESIDE_BOSS_TILE);
       }
       const darts: {
         tick: number;
@@ -1016,7 +1017,7 @@ describe('Darting Spikes: in the fight', () => {
       }[] = [];
       for (let tick = 0; tick < 4; tick++) {
         engine.setBossHp(900);
-        const tile: Coordinate = [...(world(engine).getPlayer()?.position ?? START_TILE)];
+        const tile: Coordinate = [...(world(engine).getPlayer()?.position ?? BESIDE_BOSS_TILE)];
         const at = key(tile);
         const start: Coordinate = [...boss(engine).position];
         const from = key(start);
@@ -1113,7 +1114,7 @@ describe('Darting Spikes: in the fight', () => {
     wakeAt(engine, 900);
     while (boss(engine).combat.lastAttackTick !== engine.currentTick) {
       engine.setBossHp(900);
-      engine.advanceTick(START_TILE);
+      engine.advanceTick(BESIDE_BOSS_TILE);
     }
     // His dash is due on the next slot, with him on P2's tile and the player beside his west edge.
     const encounter = engine['encounter'] as unknown as Record<string, unknown>;
@@ -1172,7 +1173,7 @@ describe('Darting Spikes: in the fight', () => {
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
       const engine = createRun(seed);
       const first = wakeAt(engine, 200);
-      const seen = watch(engine, first + 70, START_TILE, 200);
+      const seen = watch(engine, first + 70, BESIDE_BOSS_TILE, 200);
       const [one, two, three] = seen.warnings;
       if (!three || three.tick !== one.tick + 2 || two.tick !== one.tick + 1) continue;
       const cracked = [...one.tiles, ...two.tiles];
@@ -1189,10 +1190,10 @@ describe('Darting Spikes: in the fight', () => {
   it('lays the other half of the X, less the centre, for a player who stands through both darts (A2 195 and 224)', () => {
     const engine = createRun(5);
     const first = wakeAt(engine, 900);
-    const seen = watch(engine, first + 70, START_TILE, 900);
+    const seen = watch(engine, first + 70, BESIDE_BOSS_TILE, 900);
     const [one, two] = seen.warnings;
     expect(two.tick).toBe(one.tick + 1);
-    const player = world(engine).getPlayer()?.position ?? START_TILE;
+    const player = world(engine).getPlayer()?.position ?? BESIDE_BOSS_TILE;
     expect(one.tiles).toContain(key(player));
     expect(two.tiles).not.toContain(key(player));
     expect(two.tiles.filter((tile) => one.tiles.includes(tile))).toEqual([]);
@@ -1207,7 +1208,7 @@ describe('Darting Spikes: in the fight', () => {
     let attacks = 0;
     while (attacks < 5) {
       engine.setBossHp(1200);
-      engine.advanceTick(START_TILE);
+      engine.advanceTick(BESIDE_BOSS_TILE);
       if (boss(engine).combat.lastAttackTick === engine.currentTick) attacks++;
       expect(engine.currentTick).toBeLessThan(first + 60);
     }
@@ -1237,7 +1238,7 @@ describe('Darting Spikes: in the fight', () => {
       const engine = createRun(seed);
       engine.applyAction({ type: 'protectionPrayer', prayer: PrayerType.ProtectMelee });
       const first = wakeAt(engine, 1200);
-      watch(engine, first + 70, START_TILE, 1200);
+      watch(engine, first + 70, BESIDE_BOSS_TILE, 1200);
       for (const hit of spikeHits(engine)) {
         expect(hit.activePrayer).toBe(PrayerType.ProtectMelee);
         expect(hit.effectiveDamage).toBe(hit.baseDamage);
@@ -1266,7 +1267,7 @@ describe('Darting Spikes: in the fight', () => {
     for (const seed of [71, 72, 73]) {
       const engine = createRun(seed);
       const first = wakeAt(engine, ENRAGE_BELOW_HP - 1);
-      const seen = watch(engine, first + 150, START_TILE, ENRAGE_BELOW_HP - 1);
+      const seen = watch(engine, first + 150, BESIDE_BOSS_TILE, ENRAGE_BELOW_HP - 1);
       expect(seen.dashes.length).toBeGreaterThan(0);
       const history = engine.getState().damageHistory.filter((hit) => hit.targetId === 'player' && hit.tick > first);
       const styles = new Map<number, Set<string>>();
@@ -1356,7 +1357,7 @@ function strangleThenDash(origin: Coordinate, stance: Coordinate, hp: number) {
   wakeAt(engine, hp);
   while (boss(engine).combat.lastAttackTick !== engine.currentTick) {
     engine.setBossHp(hp);
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
   }
   const encounter = engine['encounter'] as unknown as Record<string, unknown>;
   encounter.strangleDue = true;

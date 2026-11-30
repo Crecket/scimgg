@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_SPAWN_TILE, BOUNDS, buildArena, HEAD_AREA, PILLARS, QUADRANTS, START_TILE, TENDRIL_RING } from '../arena';
+import { BOSS_SPAWN_TILE, BOUNDS, buildArena, HEAD_AREA, PILLARS, QUADRANTS, BESIDE_BOSS_TILE, TENDRIL_RING } from '../arena';
 import { toLocal } from '../constants';
 import { VARDORVIS_ARENA_COLLISION, VARDORVIS_AXE_WAVES, VARDORVIS_HEADS } from './fixtures/vardorvisCapture';
 
@@ -37,10 +37,10 @@ describe('Vardorvis arena', () => {
 
   it('starts the player in the centre quadrant, off the boss footprint', () => {
     const centre = QUADRANTS[4];
-    expect(centre.tiles.map(key)).toContain(key(START_TILE));
-    expect(walkable.has(key(START_TILE))).toBe(true);
+    expect(centre.tiles.map(key)).toContain(key(BESIDE_BOSS_TILE));
+    expect(walkable.has(key(BESIDE_BOSS_TILE))).toBe(true);
     const [bx, by] = BOSS_SPAWN_TILE;
-    const insideBoss = START_TILE[0] >= bx && START_TILE[0] <= bx + 1 && START_TILE[1] >= by && START_TILE[1] <= by + 1;
+    const insideBoss = BESIDE_BOSS_TILE[0] >= bx && BESIDE_BOSS_TILE[0] <= bx + 1 && BESIDE_BOSS_TILE[1] >= by && BESIDE_BOSS_TILE[1] <= by + 1;
     expect(insideBoss).toBe(false);
   });
 

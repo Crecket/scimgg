@@ -15,7 +15,7 @@ import {
   VIEWPORT,
 } from '../../../test/helpers/sceneObservation';
 import type { Coordinate } from '../../../types/simulation';
-import { START_TILE } from '../arena';
+import { BESIDE_BOSS_TILE } from '../arena';
 import { toLocal, VARDORVIS_SEQS } from '../constants';
 import { VARDORVIS_RENDER_CONFIG } from '../renderConfig';
 import { VardorvisEncounter } from '../VardorvisEncounter';
@@ -32,6 +32,7 @@ function recordChase(): readonly ReplayDisplayFrame[] {
     encounter: new VardorvisEncounter(71),
     mechanics: { infiniteHealth: true },
     combatSeed: 42,
+    startPos: BESIDE_BOSS_TILE,
   });
   engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
   const recorder = new ReplayRecorder();
@@ -49,18 +50,19 @@ function recordChase(): readonly ReplayDisplayFrame[] {
   engine.setAttackTarget(VARDORVIS_ID);
   for (let tick = 1; tick <= 30; tick++) {
     if (tick === 20) engine.setAttackTarget(null);
-    engine.advanceTick(tick >= 20 ? [START_TILE[0] - 8, START_TILE[1] - 8] : START_TILE);
+    engine.advanceTick(tick >= 20 ? [BESIDE_BOSS_TILE[0] - 8, BESIDE_BOSS_TILE[1] - 8] : BESIDE_BOSS_TILE);
     record();
   }
   return recorder.getDisplayFrames();
 }
 
 /** Tick by tick at 1,200 health, attacking him from the start tile until he wakes and then standing on `stand` (the start tile by default), until his first dash attack and a few ticks after it. */
-function recordDash(stand: Coordinate = START_TILE): readonly ReplayDisplayFrame[] {
+function recordDash(stand: Coordinate = BESIDE_BOSS_TILE): readonly ReplayDisplayFrame[] {
   const engine = new SimulationEngine({
     encounter: new VardorvisEncounter(5),
     mechanics: { infiniteHealth: true },
     combatSeed: 42,
+    startPos: BESIDE_BOSS_TILE,
   });
   engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
   const recorder = new ReplayRecorder();
@@ -81,8 +83,8 @@ function recordDash(stand: Coordinate = START_TILE): readonly ReplayDisplayFrame
     engine.setBossHp(1200);
     const npc = engine['worldState'].getNpc(VARDORVIS_ID);
     const woke = npc !== null && getVardorvisState(npc)?.firstActionTick != null;
-    if (woke && stand !== START_TILE) engine.setAttackTarget(null);
-    engine.advanceTick(woke ? stand : START_TILE);
+    if (woke && stand !== BESIDE_BOSS_TILE) engine.setAttackTarget(null);
+    engine.advanceTick(woke ? stand : BESIDE_BOSS_TILE);
     record();
     if (dashed < 0 && engine.getState().npcs.some((npc) => npc.id === VARDORVIS_ID && npc.leapMovement)) dashed = tick;
   }

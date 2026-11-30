@@ -27,7 +27,7 @@ import {
 import { VARDORVIS_SEED_KEY, VARDORVIS_START_PHASE_KEY } from '../../types/vardorvis';
 import { baseEncounterKind, ENCOUNTER_CATALOG, encounterReplayVersion, REGISTERED_CATALOG_KINDS } from '../catalog';
 import { createSimulationEngineForNewRun, createSimulationEngineFromRunConfig } from '../simulationEngineFactory';
-import { START_TILE as VARDORVIS_START } from '../vardorvis/arena';
+import { BESIDE_BOSS_TILE as VARDORVIS_START } from '../vardorvis/arena';
 import { VARDORVIS_NPC_IDS } from '../vardorvis/constants';
 import type { VardorvisState } from '../vardorvis/snapshot';
 import { SPIKE_DAMAGE_SOURCE } from '../vardorvis/spikes';

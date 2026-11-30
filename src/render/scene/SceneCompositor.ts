@@ -99,6 +99,7 @@ import { describePlayerEffects } from '../effects/playerEffectDescriptors';
 import type { ActorVisualPositionResolver } from '../effects/projectileAim';
 import { ReplayProjectileWork } from '../effects/replayProjectileWork';
 import { SpotAnimRenderer } from '../effects/SpotAnimRenderer';
+import { FLOOR_EFFECT_DEPTH_BIAS } from '../effects/spotAnimRenderPolicy';
 import type { SpotAnimStyle, SpotAnimTransform } from '../effects/spotAnimTypes';
 import { createNpcCenterTransformSource } from '../effects/transforms/npcCenterTransform';
 import { LocRenderer, type LocRenderOptions } from '../environment/LocRenderer';
@@ -1213,9 +1214,12 @@ export class SceneCompositor {
     this.npcAnimationCycle = null;
   }
 
-  /** How the scene draws a cue graphic (depth bias, view culling); the default style unless overridden. */
-  protected encounterGraphicStyle(_cue: EncounterGraphicCue): SpotAnimStyle | undefined {
-    return undefined;
+  /** How the scene draws a cue graphic (depth bias, view culling): the floor bias for a tile cue the render config lists in `floorSpotAnimIds`, else the default style unless overridden. */
+  protected encounterGraphicStyle(cue: EncounterGraphicCue): SpotAnimStyle | undefined {
+    if (cue.target.kind !== 'tile') return undefined;
+    return this.encounterRenderConfig?.floorSpotAnimIds?.includes(cue.spotAnimId)
+      ? { depthBias: FLOOR_EFFECT_DEPTH_BIAS }
+      : undefined;
   }
 
   /** Snapshot ownership for effects that can be cancelled by encounter actions. */

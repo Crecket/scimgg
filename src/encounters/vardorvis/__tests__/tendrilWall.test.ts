@@ -7,7 +7,7 @@ import { getVardorvisState, VARDORVIS_ID } from '../../../npcs/vardorvis/vardorv
 import type { SceneObjectFrameContext } from '../../../render/graphics/sceneObjectTypes';
 import { LocModelType } from '../../../rs/config/loctype/LocModelType';
 import type { Coordinate, SimulationState } from '../../../types/simulation';
-import { buildArena, START_TILE, TENDRIL_RING } from '../arena';
+import { buildArena, BESIDE_BOSS_TILE, TENDRIL_RING } from '../arena';
 import { toLocal } from '../constants';
 import { VARDORVIS_RENDER_CONFIG } from '../renderConfig';
 import { VardorvisSceneObjectController } from '../sceneObjects';
@@ -40,6 +40,7 @@ function createRun(seed = 71): SimulationEngine {
     encounter: new VardorvisEncounter(seed),
     mechanics: { infiniteHealth: true },
     combatSeed: 42,
+    startPos: BESIDE_BOSS_TILE,
   });
   engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
   return engine;
@@ -73,7 +74,7 @@ function wallGraphics(engine: SimulationEngine) {
 function firstHit(engine: SimulationEngine): number {
   engine.setAttackTarget(VARDORVIS_ID);
   for (let guard = 0; guard < 30; guard++) {
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const boss = world(engine).getNpc(VARDORVIS_ID);
     if (boss && getVardorvisState(boss)?.firstActionTick != null) {
       engine.setAttackTarget(null);
@@ -115,7 +116,7 @@ describe('Vardorvis tendril wall', () => {
     const base = buildArena().walkableTiles ?? new Set<string>();
     for (const tile of RING) expect(base.has(tile), tile).toBe(true);
     for (const tile of TENDRIL_RING) expect(inside(tile)).toBe(true);
-    expect(inside(START_TILE)).toBe(true);
+    expect(inside(BESIDE_BOSS_TILE)).toBe(true);
     // Every tile one step outside the enclosed floor, and no other.
     const perimeter: string[] = [];
     for (let x = INNER_MIN_X - 1; x <= INNER_MAX_X + 1; x++) {
@@ -164,11 +165,11 @@ describe('Vardorvis tendril wall', () => {
         .filter(({ afterHit }) => afterHit <= ticks)
         .map(({ tile }) => key(toLocal(tile)))
         .sort();
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     expect(engine.currentTick).toBe(hit + 1);
     expect(standing(engine)).toEqual(standingAfter(1));
     expect(standingAfter(1)).toHaveLength(29);
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     expect(standing(engine)).toEqual(standingAfter(2));
     expect(standing(engine)).toHaveLength(48);
     const locs = new Map(snapshot(engine).visuals.tendrilWall.map(({ tile, locId }) => [key(tile), locId]));
@@ -195,8 +196,8 @@ describe('Vardorvis tendril wall', () => {
     function chase(liftWall: boolean): Coordinate[] {
       const engine = createRun();
       firstHit(engine);
-      engine.advanceTick(START_TILE);
-      engine.advanceTick(START_TILE);
+      engine.advanceTick(BESIDE_BOSS_TILE);
+      engine.advanceTick(BESIDE_BOSS_TILE);
       if (liftWall) setArenaConfig(buildArena(), false);
       const player = world(engine).getPlayer();
       const boss = world(engine).getNpc(VARDORVIS_ID);
@@ -235,7 +236,7 @@ describe('Vardorvis tendril wall', () => {
     engine.setAttackTarget(VARDORVIS_ID);
     let kill: number | null = null;
     for (let guard = 0; guard < 30 && kill === null; guard++) {
-      engine.advanceTick(START_TILE);
+      engine.advanceTick(BESIDE_BOSS_TILE);
       const npc = world(engine).getNpc(VARDORVIS_ID);
       if (!npc || npc.vitals.hp <= 0) kill = engine.currentTick;
     }
@@ -266,15 +267,15 @@ describe('Vardorvis tendril wall', () => {
         .sort((a, b) => a.tile.localeCompare(b.tile)),
     );
     expect(isArenaFootprintWalkable(RING_TILE, 1)).toBe(true);
-    walk(engine, RING_TILE, 10);
-    expect(engine.getState().playerPosition).toEqual(RING_TILE);
+    // The fight completes as the wall falls: the victory screen ends the run there.
+    expect(engine.getState().encounterOutcome.phase).toBe('victory');
   });
 
   it('is gone after a run restart, with the ring walkable again', () => {
     const engine = createRun();
     firstHit(engine);
-    engine.advanceTick(START_TILE);
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     expect(standing(engine)).toHaveLength(48);
     engine.reset();
     expect(standing(engine)).toEqual([]);

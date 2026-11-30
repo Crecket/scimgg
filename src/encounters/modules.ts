@@ -35,7 +35,7 @@ import { SOL_MAP_SQUARE, SOL_PLAYER_START } from './solHeredit/constants';
 import { buildSolHereditControls } from './solHeredit/controls';
 import { SOL_HEREDIT_MODIFIERS, SOL_HEREDIT_SETUP_NOTES } from './solHeredit/modifiers';
 import { SolHereditEncounter } from './solHeredit/SolHereditEncounter';
-import { START_TILE as VARDORVIS_START } from './vardorvis/arena';
+import { BESIDE_BOSS_TILE as VARDORVIS_START } from './vardorvis/arena';
 import { VARDORVIS_MAP_SQUARE } from './vardorvis/constants';
 import { VARDORVIS_CONTROLS } from './vardorvis/controls';
 import { VardorvisEncounter } from './vardorvis/VardorvisEncounter';

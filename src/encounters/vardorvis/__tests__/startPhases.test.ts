@@ -12,7 +12,7 @@ import {
 } from '../../../npcs/vardorvis/vardorvis';
 import { PrayerType } from '../../../types/simulation';
 import { VARDORVIS_START_PHASE_KEY } from '../../../types/vardorvis';
-import { START_TILE } from '../arena';
+import { BESIDE_BOSS_TILE } from '../arena';
 import { VARDORVIS_NPC_IDS } from '../constants';
 import { VARDORVIS_CONTROLS, VARDORVIS_START_PHASES, vardorvisStartHp } from '../controls';
 import { ENRAGE_BELOW_HP } from '../specials';
@@ -35,6 +35,7 @@ function createRun(phase: string, seed = 71): SimulationEngine {
     encounter: new VardorvisEncounter(seed),
     mechanics: { infiniteHealth: true, [VARDORVIS_START_PHASE_KEY]: phase },
     combatSeed: 42,
+    startPos: BESIDE_BOSS_TILE,
   });
   engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
   return engine;
@@ -54,7 +55,7 @@ function boss(engine: SimulationEngine) {
 function wake(engine: SimulationEngine): { swing: number; hitTick: number } {
   engine.setAttackTarget(VARDORVIS_ID);
   for (let guard = 0; guard < 30; guard++) {
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const first = getVardorvisState(boss(engine))?.firstActionTick;
     if (first !== null && first !== undefined) {
       engine.setAttackTarget(null);
@@ -73,7 +74,7 @@ function watchSpawns(engine: SimulationEngine, endTick: number, pinHp?: number) 
   const heads = new Map<number, number>();
   while (engine.currentTick < endTick) {
     if (pinHp !== undefined) engine.setBossHp(pinHp);
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const tick = engine.currentTick;
     for (const npc of world(engine).getNpcs()) {
       if (seen.has(npc.id)) continue;
@@ -142,7 +143,7 @@ describe('Awakened Vardorvis start phases', () => {
     expect(engine.getEncounterSnapshot()).toMatchObject({
       state: { nextAxeWaveTick: null },
     });
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const snapshot = engine.getEncounterSnapshot();
     expect(snapshot?.kind === 'vardorvis' && snapshot.state.nextAxeWaveTick).toBe(
       swing + FIRST_AXE_WAVE_AFTER_SWING_TICKS,
@@ -239,7 +240,7 @@ describe('Awakened Vardorvis start phases', () => {
       engine.setAttackTarget(VARDORVIS_ID);
       const lines: string[] = [];
       while (engine.currentTick < 200) {
-        engine.advanceTick(START_TILE);
+        engine.advanceTick(BESIDE_BOSS_TILE);
         const state = engine.getState();
         lines.push(
           JSON.stringify([

@@ -25,7 +25,7 @@ import {
 import { getVardorvisState, VARDORVIS_AWAKENED_MAX_HP, VARDORVIS_ID } from '../../../npcs/vardorvis/vardorvis';
 import { RUN_ENERGY_MAX } from '../../../types/playerState';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
-import { AXE_ROUTES, isInnerFloorTile, START_TILE } from '../arena';
+import { AXE_ROUTES, isInnerFloorTile, BESIDE_BOSS_TILE } from '../arena';
 import { toLocal, VARDORVIS_NPC_IDS } from '../constants';
 import { VARDORVIS_RENDER_CONFIG } from '../renderConfig';
 import { axeCountFor, FOURTH_AXE_MAX_CHANCE, FOURTH_AXE_RAMP_END_HP, pickAxeRoutes } from '../specials';
@@ -61,6 +61,7 @@ function createRun(seed = SEED): SimulationEngine {
     encounter: new VardorvisEncounter(seed),
     mechanics: { infiniteHealth: true },
     combatSeed: 42,
+    startPos: BESIDE_BOSS_TILE,
   });
   engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
   return engine;
@@ -74,7 +75,7 @@ function world(engine: SimulationEngine) {
 function wake(engine: SimulationEngine): number {
   engine.setAttackTarget(VARDORVIS_ID);
   for (let guard = 0; guard < 30; guard++) {
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const boss = world(engine).getNpc(VARDORVIS_ID);
     const first = boss ? getVardorvisState(boss)?.firstActionTick : null;
     if (first !== null && first !== undefined) {
@@ -99,7 +100,7 @@ interface SeenNpc {
 function watch(
   engine: SimulationEngine,
   endTick: number,
-  target: Coordinate = START_TILE,
+  target: Coordinate = BESIDE_BOSS_TILE,
   seen = new Map<string, SeenNpc>(),
 ) {
   const types = new Set<number>([
@@ -107,7 +108,7 @@ function watch(
     VARDORVIS_NPC_IDS.travellingAxe,
     VARDORVIS_NPC_IDS.staticAxe,
   ]);
-  while (engine.currentTick < endTick) {
+  while (engine.currentTick < endTick && engine.canAdvance()) {
     engine.advanceTick(target);
     const tick = engine.currentTick;
     const present = new Set<string>();
@@ -138,7 +139,7 @@ const routeFrom = (tendrilCentre: Coordinate): AxeRoute => {
   return route;
 };
 
-/** The first wave of a run that wakes him and then stands on START_TILE. */
+/** The first wave of a run that wakes him and then stands on BESIDE_BOSS_TILE. */
 function firstWave(seed = SEED) {
   const engine = createRun(seed);
   const swing = wake(engine);
@@ -287,7 +288,7 @@ describe('Swinging Axes: wave clock', () => {
     const throws = new Map<string, number[]>();
     const spawns = new Map<string, number>();
     while (engine.currentTick < swing + 8 + AXE_WAVE_INTERVAL_TICKS * 3) {
-      engine.advanceTick(START_TILE);
+      engine.advanceTick(BESIDE_BOSS_TILE);
       for (const npc of world(engine).getNpcs()) {
         if (npc.npcTypeId === VARDORVIS_NPC_IDS.tendril && !spawns.has(npc.id)) spawns.set(npc.id, engine.currentTick);
       }
@@ -311,7 +312,7 @@ describe('Swinging Axes: wave clock', () => {
     const swing = wake(engine);
     let checked = 0;
     while (engine.currentTick < swing + 8 + AXE_WAVE_INTERVAL_TICKS * 2) {
-      engine.advanceTick(START_TILE);
+      engine.advanceTick(BESIDE_BOSS_TILE);
       for (const npc of world(engine).getNpcs()) {
         if (npc.id === VARDORVIS_ID) continue;
         expect(isNpcTargetable(npc, engine.currentTick)).toBe(false);
@@ -689,7 +690,7 @@ describe('Swinging Axes: healing', () => {
     let healSplats = 0;
     for (let tick = start + 1; tick < start + 200; tick++) {
       const before = boss()?.vitals.hp ?? 0;
-      engine.advanceTick(START_TILE);
+      engine.advanceTick(BESIDE_BOSS_TILE);
       const history = engine.getState().damageHistory.filter((hit) => hit.targetId === 'player');
       const melee = history
         .filter((hit) => hit.tick === tick && hit.sourceNpcTypeId === 12223)

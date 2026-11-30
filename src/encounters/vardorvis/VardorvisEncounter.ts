@@ -84,7 +84,7 @@ import { CLIENT_CYCLES_PER_TICK } from '../../render/core/animation';
 import { type Coordinate, type MechanicsConfig, PrayerType } from '../../types/simulation';
 import { VARDORVIS_SEED_KEY, VARDORVIS_START_PHASE_KEY } from '../../types/vardorvis';
 import { VARDORVIS_KIND } from '../catalog';
-import { BOSS_SPAWN_TILE, buildArena, HEAD_AREA, START_TILE } from './arena';
+import { BESIDE_BOSS_TILE, BOSS_SPAWN_TILE, buildArena, ENTRY_TILE, HEAD_AREA } from './arena';
 import { emitVardorvisAudio } from './audioCues';
 import { VARDORVIS_CONTROLS, vardorvisStartHp } from './controls';
 import type { VardorvisState } from './snapshot';
@@ -145,8 +145,8 @@ import {
   tendrilWallRise,
 } from './tendrilWall';
 
-// Policy: the fight completes two ticks after the killing hit, as Duke's does; no committed fixture times his removal after the kill.
-const VICTORY_COMPLETION_DELAY_TICKS = 2;
+// Policy: the fight completes as the Tendril wall falls, so the fall, its sound and the exit rock's "Leave" (kill + 4) all play before the victory screen, which stops the run; no committed fixture times his removal after the kill.
+const VICTORY_COMPLETION_DELAY_TICKS = TENDRIL_WALL_FALL_AFTER_KILL_TICKS;
 
 export const AXE_DAMAGE_SOURCE = 'Swinging Axe';
 export const AXE_BLEED_SOURCE = 'Bleed';
@@ -319,7 +319,7 @@ export class VardorvisEncounter implements Encounter {
   }
 
   getDefaultPlayerStart(): Coordinate {
-    return [...START_TILE];
+    return [...ENTRY_TILE];
   }
 
   getIntroConfig(): null {
@@ -790,6 +790,9 @@ export class VardorvisEncounter implements Encounter {
   }
 
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
+    if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick && ctx.world.getPlayer()?.alive) {
+      this.outcome = { ...this.outcome, phase: 'victory' };
+    }
     // After the NPC and player bands: his melee splat comes before the axe's on P2 196 and before the bleed's in all 10 recorded ticks with both (docs/encounters/vardorvis-policy.md#contact, #bleed).
     const damages = this.axeHitsDue;
     this.axeHitsDue = [];
@@ -985,7 +988,7 @@ export class VardorvisEncounter implements Encounter {
         ])
       : [];
     // The player's tile as the tick starts: the NPC turn and the hazard step both run before the player moves.
-    const tile = pickHeadTile(HEAD_AREA, player?.position ?? START_TILE, footprint, this.headRandom);
+    const tile = pickHeadTile(HEAD_AREA, player?.position ?? BESIDE_BOSS_TILE, footprint, this.headRandom);
     const head = createHead(
       tile,
       ctx.tick,

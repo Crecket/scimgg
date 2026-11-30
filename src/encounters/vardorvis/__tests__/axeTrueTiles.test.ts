@@ -18,7 +18,7 @@ import { BOOLEAN_MECHANICS_KEY_SET, type Coordinate, type NpcSnapshot } from '..
 import { VARDORVIS_AXE_TRUE_TILES_KEY } from '../../../types/vardorvis';
 import { VARDORVIS_KIND } from '../../catalog';
 import { encounterPresentationModuleForKind } from '../../presentationModules';
-import { AXE_ROUTES, START_TILE } from '../arena';
+import { AXE_ROUTES, BESIDE_BOSS_TILE } from '../arena';
 import { AXE_TRUE_TILE_COLOR, vardorvisNpcHighlights } from '../axeTrueTiles';
 import { VARDORVIS_NPC_IDS } from '../constants';
 import { VARDORVIS_CONTROLS } from '../controls';
@@ -129,12 +129,13 @@ describe('Axe true tiles: the outline is the hit check footprint', () => {
       encounter: new VardorvisEncounter(71),
       mechanics: { infiniteHealth: true },
       combatSeed: 42,
+      startPos: BESIDE_BOSS_TILE,
     });
     engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
     engine.setAttackTarget(VARDORVIS_ID);
     let swing: number | null = null;
     for (let guard = 0; guard < 30 && swing === null; guard++) {
-      engine.advanceTick(START_TILE);
+      engine.advanceTick(BESIDE_BOSS_TILE);
       const boss = engine['worldState'].getNpc(VARDORVIS_ID);
       swing = (boss && getVardorvisState(boss)?.firstActionTick) ?? null;
     }
@@ -146,7 +147,7 @@ describe('Axe true tiles: the outline is the hit check footprint', () => {
     const seen = { tendril: 0, travelling: 0, static: 0 };
 
     while (engine.currentTick < axeTick + AXE_TRAVEL_TICKS) {
-      engine.advanceTick(START_TILE);
+      engine.advanceTick(BESIDE_BOSS_TILE);
       const tick = engine.currentTick;
       if (tick < waveTick) continue;
       // This wave's NPCs, by the spawn tick in their ids: the next wave's tendrils spawn on this wave's last contact tick.

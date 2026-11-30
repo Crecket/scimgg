@@ -26,6 +26,8 @@ import type { Coordinate } from '../../types/simulation';
 // NPC type 12223, size 2: cache 2772 (build 242) and RuneLite gameval NpcID VARDORVIS (commit ba34df51158d41e86365be1250ae018e62b96d14), see docs/encounters/vardorvis-facts-spec.md. Both Awakened recordings spawn the boss as 12223 with size 2, so one type serves every mode.
 export const VARDORVIS_NPC_ID = 12223;
 export const VARDORVIS_SIZE = 2;
+// He spawns facing north-west: orientation 768 on NPC 12426 in both Awakened recordings, and `spawnangle=north-west` in the normal-mode packet logs.
+export const VARDORVIS_SPAWN_FACING = 768;
 // https://oldschool.runescape.wiki/w/Vardorvis#Awakened
 export const VARDORVIS_AWAKENED_MAX_HP = 1400;
 export const VARDORVIS_ID = 'vardorvis';
@@ -243,7 +245,7 @@ export function createVardorvis(
       position: [...position],
       previousPosition: [...position],
       size: VARDORVIS_SIZE,
-      facing: 0,
+      facing: VARDORVIS_SPAWN_FACING,
       alive: true,
       history: new Map(),
       vitals: { hp, maxHp: VARDORVIS_AWAKENED_MAX_HP },

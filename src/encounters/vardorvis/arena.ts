@@ -49,8 +49,10 @@ export const PILLARS: readonly Coordinate[] = (
 
 // The boss spawns on the inner floor's centre. Its recorded tile, template [1129, 3418], is the recorder's `WorldPoint.fromLocal` of the actor's local position, which for the size-2 boss is the footprint's middle, (8320, 5376) in scene units, exactly on a tile corner (65 × 128, 42 × 128): flooring it gives the north-east tile, so the footprint's south-west tile is template [1128, 3417] (both Awakened recordings, every boss snapshot before his first step).
 export const BOSS_SPAWN_TILE: Coordinate = toLocal([1128, 3417]);
-// In the centre quadrant, beside the east side of the boss footprint, so the player does not start inside it.
-export const START_TILE: Coordinate = toLocal([1130, 3417]);
+// The tile the player enters on: both Awakened recordings and the normal-mode packet logs teleport the player to template [1119, 3428], the arena's north-west corner, when he spawns.
+export const ENTRY_TILE: Coordinate = toLocal([1119, 3428]);
+// In the centre quadrant, beside the east side of the boss footprint, so the player does not start inside it. Tests and the recorded replay fixtures start here; a run starts on `ENTRY_TILE`.
+export const BESIDE_BOSS_TILE: Coordinate = toLocal([1130, 3417]);
 
 // The eight Large Tendril spawn tiles, the union of the `tendril` tiles of every wave in the `VARDORVIS_AXE_WAVES` fixture export (both attempts, template tiles; arena.test.ts asserts the match): the corners and edge midpoints of the ring around the inner floor.
 const TENDRIL_TEMPLATE_TILES: readonly Coordinate[] = [

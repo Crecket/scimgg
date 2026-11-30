@@ -193,6 +193,7 @@ Extracted into [`vardorvisSoundCapture.ts`](../../src/encounters/vardorvis/__tes
 - **Not Vardorvis's.** 65535 (sound id -1) on a head's tile the tick after it spawns, and the player's own prayer, weapon, food, equipment, hitsplat and thrall sounds.
 
 ### Geometry
+- **Entry and spawn** (`ENTRY_TILE`, `VARDORVIS_SPAWN_FACING`). The player enters on template tile [1119, 3428]: both recordings and the normal-mode packet logs (N1, N2) teleport him there when he spawns. The boss spawns facing 768, north-west: orientation 768 on NPC 12426 in both recordings, and `spawnangle=north-west` in the normal logs.
 - **Arena** (`VARDORVIS_ARENA_COLLISION`). 397 walkable template tiles inside x 1119 to 1139, y 3408 to 3428, of which 394 are reachable from the centre. This matches the cache floor count above.
 - **What a recorded NPC tile means.** The recorder writes `WorldPoint.fromLocal` of the actor's local position, which is the middle of its footprint. For a size-3 tendril or axe that is the centre tile (local = tile × 128 + 64). For the size-2 boss the middle is a tile corner (local (8320, 5376) = (65 × 128, 42 × 128) at the spawn), so the recorded tile [1129, 3418] is the footprint's north-east tile and the south-west tile is [1128, 3417].
 - **Axe routes.** Each of the 8 tendril tiles always sends its axe along the same 6 tiles (all 163 recorded axes): one step from the tendril to the first tile, then 1, 2, 2, 2 and 1, ending on the opposite edge of the inner floor. The last tile is the `npc_despawn` record's tile, one step past the last snapshot tile.

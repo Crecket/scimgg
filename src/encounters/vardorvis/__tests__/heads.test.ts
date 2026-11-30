@@ -22,7 +22,7 @@ import {
 } from '../../../npcs/vardorvis/head';
 import { getVardorvisState, VARDORVIS_ID } from '../../../npcs/vardorvis/vardorvis';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
-import { HEAD_AREA, START_TILE } from '../arena';
+import { HEAD_AREA, BESIDE_BOSS_TILE } from '../arena';
 import { toLocal, VARDORVIS_NPC_IDS, VARDORVIS_SPOTANIMS } from '../constants';
 import {
   attackEnrage,
@@ -72,6 +72,7 @@ function createRun(seed: number): SimulationEngine {
     encounter: new VardorvisEncounter(seed),
     mechanics: { infiniteHealth: true },
     combatSeed: 42,
+    startPos: BESIDE_BOSS_TILE,
   });
   engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
   return engine;
@@ -88,7 +89,7 @@ const pinnedHp = new WeakMap<SimulationEngine, number>();
 function wakeAt(engine: SimulationEngine, hp: number): number {
   engine.setAttackTarget(VARDORVIS_ID);
   for (let guard = 0; guard < 30; guard++) {
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const boss = world(engine).getNpc(VARDORVIS_ID);
     const first = boss ? getVardorvisState(boss)?.firstActionTick : null;
     if (first !== null && first !== undefined) {
@@ -124,12 +125,12 @@ interface Watched {
 function watch(
   engine: SimulationEngine,
   endTick: number,
-  tile: Coordinate = START_TILE,
+  tile: Coordinate = BESIDE_BOSS_TILE,
   onTick?: (next: number, seen: Watched) => void,
   afterTick?: (tick: number) => void,
 ): Watched {
   const seen: Watched = { launches: [], heads: new Map(), swings: [], dashes: [], entangles: [], waves: [] };
-  while (engine.currentTick < endTick) {
+  while (engine.currentTick < endTick && engine.canAdvance()) {
     const hp = pinnedHp.get(engine);
     if (hp !== undefined) engine.setBossHp(hp);
     onTick?.(engine.currentTick + 1, seen);
@@ -184,7 +185,7 @@ function firstHead(seed: number, hp: number, prayer: (style: HeadStyle) => Praye
   watch(
     engine,
     swing + 60,
-    START_TILE,
+    BESIDE_BOSS_TILE,
     (_next, seen) => {
       if (!launch && seen.launches.length > 0) {
         launch = seen.launches[0];
@@ -436,11 +437,11 @@ describe("Vardorvis' Head: tiles", () => {
     for (const seed of [71, 72, 73]) {
       const engine = createRun(seed);
       const swing = wakeAt(engine, 650);
-      let before: Coordinate = [...START_TILE];
+      let before: Coordinate = [...BESIDE_BOSS_TILE];
       while (engine.currentTick < swing + 120) {
         engine.setBossHp(650);
-        before = [...(world(engine).getPlayer()?.position ?? START_TILE)] as Coordinate;
-        engine.advanceTick(START_TILE);
+        before = [...(world(engine).getPlayer()?.position ?? BESIDE_BOSS_TILE)] as Coordinate;
+        engine.advanceTick(BESIDE_BOSS_TILE);
         for (const npc of world(engine).getNpcs()) {
           if (npc.npcTypeId !== VARDORVIS_HEAD_NPC_ID || npc.spawnTick !== engine.currentTick) continue;
           expect(area.has(tileKey(npc.position))).toBe(true);
@@ -460,7 +461,7 @@ describe("Vardorvis' Head: tiles", () => {
       const swing = wakeAt(engine, HEAD_PAIR_HP - 50);
       while (engine.currentTick < swing + 120) {
         engine.setBossHp(HEAD_PAIR_HP - 50);
-        engine.advanceTick(START_TILE);
+        engine.advanceTick(BESIDE_BOSS_TILE);
         const heads = world(engine)
           .getNpcs()
           .filter((npc) => npc.npcTypeId === VARDORVIS_HEAD_NPC_ID);
@@ -648,7 +649,7 @@ describe("Vardorvis' Head: in the fight", () => {
     const engine = createRun(71);
     const swing = wakeAt(engine, 650);
     const gazes: number[] = [];
-    const seen = watch(engine, swing + 100, START_TILE, undefined, (tick) => {
+    const seen = watch(engine, swing + 100, BESIDE_BOSS_TILE, undefined, (tick) => {
       for (const event of engine.getLastTickEvents()) {
         if (event.type !== 'game_message') continue;
         const message = event as unknown as { kind: string; segments: { text: string; color?: string }[] };
@@ -684,7 +685,7 @@ describe("Vardorvis' Head: in the fight", () => {
     watch(
       engine,
       swing + 120,
-      START_TILE,
+      BESIDE_BOSS_TILE,
       (next, seen) => {
         if (!launch && seen.launches.length > 0) {
           launch = seen.launches[0];
@@ -801,7 +802,7 @@ describe("Vardorvis' Head: in the fight", () => {
     let checked = 0;
     while (engine.currentTick < swing + 80) {
       engine.setBossHp(1100);
-      engine.advanceTick(START_TILE);
+      engine.advanceTick(BESIDE_BOSS_TILE);
       for (const npc of world(engine).getNpcs()) {
         if (npc.npcTypeId !== VARDORVIS_HEAD_NPC_ID) continue;
         expect(isNpcTargetable(npc, engine.currentTick)).toBe(false);
@@ -818,7 +819,7 @@ describe("Vardorvis' Head: in the fight", () => {
     let checked = 0;
     while (engine.currentTick < swing + 120) {
       engine.setBossHp(1100);
-      engine.advanceTick(START_TILE);
+      engine.advanceTick(BESIDE_BOSS_TILE);
       for (const event of engine.getLastTickEvents()) {
         if (!isEncounterVisualEvent(event)) continue;
         for (const cue of event.projectiles) {
@@ -850,7 +851,7 @@ describe("Vardorvis' Head: in the fight", () => {
       const start = engine.currentTick;
       while (engine.currentTick < start + 200) {
         engine.setBossHp(1000);
-        engine.advanceTick(START_TILE);
+        engine.advanceTick(BESIDE_BOSS_TILE);
         const tick = engine.currentTick;
         const history = engine.getState().damageHistory.filter((hit) => hit.targetId === 'player');
         const melee = history
@@ -880,7 +881,7 @@ describe("Vardorvis' Head: his death", () => {
     for (const seed of [71, 72, 73]) {
       const engine = createRun(seed);
       const swing = wakeAt(engine, HEAD_PAIR_HP - 50);
-      const seen = watch(engine, swing + 60, START_TILE, (_next, watched) => {
+      const seen = watch(engine, swing + 60, BESIDE_BOSS_TILE, (_next, watched) => {
         if (watched.launches.length === 0 || !pinnedHp.has(engine)) return;
         // Killed on the tick after the first launch, with the pair's second head still to come.
         pinnedHp.delete(engine);

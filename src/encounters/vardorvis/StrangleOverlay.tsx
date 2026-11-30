@@ -114,7 +114,7 @@ export function StrangleOverlay({
                 padding: 0,
                 border: 0,
                 background: 'transparent',
-                cursor: pressable ? 'pointer' : undefined,
+                cursor: 'default',
                 touchAction: 'none',
                 opacity: String(fading ? 1 - fadeOut : fadeIn),
                 pointerEvents: pressable ? 'auto' : 'none',

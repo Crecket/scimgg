@@ -17,7 +17,7 @@ import {
   syntheticNpcAssets,
   VIEWPORT,
 } from '../../../test/helpers/sceneObservation';
-import { START_TILE } from '../arena';
+import { BESIDE_BOSS_TILE } from '../arena';
 import { VARDORVIS_NPC_IDS } from '../constants';
 import { VARDORVIS_RENDER_CONFIG } from '../renderConfig';
 import { VardorvisEncounter } from '../VardorvisEncounter';
@@ -39,6 +39,7 @@ function recordFirstWave(ticksPastAxes = 2): { frames: readonly ReplayDisplayFra
     encounter: new VardorvisEncounter(71),
     mechanics: { infiniteHealth: true },
     combatSeed: 42,
+    startPos: BESIDE_BOSS_TILE,
   });
   engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
   const recorder = new ReplayRecorder();
@@ -53,7 +54,7 @@ function recordFirstWave(ticksPastAxes = 2): { frames: readonly ReplayDisplayFra
   engine.setAttackTarget(VARDORVIS_ID);
   let tendrilTick: number | null = null;
   for (let guard = 0; guard < 120; guard++) {
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const boss = engine['worldState'].getNpc(VARDORVIS_ID);
     if (boss && getVardorvisState(boss)?.firstActionTick != null) engine.setAttackTarget(null);
     const state = record();

@@ -8,7 +8,7 @@ import { AXE_WAVE_INTERVAL_TICKS } from '../../../npcs/vardorvis/axe';
 import { getVardorvisState, VARDORVIS_ATTACK_SPEED, VARDORVIS_ID } from '../../../npcs/vardorvis/vardorvis';
 import { createEmptyInventory } from '../../../types/inventory';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
-import { START_TILE } from '../arena';
+import { BESIDE_BOSS_TILE } from '../arena';
 import { VARDORVIS_NPC_IDS } from '../constants';
 import type { VardorvisState } from '../snapshot';
 import { STRANGLE_WAVE_CHANCE, waveGivesWayToStrangle } from '../specials';
@@ -55,7 +55,7 @@ afterEach(() => {
 const ATTEMPTS = ['A1', 'A2'] as const;
 const ANGLERFISH = 13441;
 // A tile in the arena far from the start tile, to walk toward while bound.
-const FAR_TILE: Coordinate = [START_TILE[0] - 4, START_TILE[1] - 3];
+const FAR_TILE: Coordinate = [BESIDE_BOSS_TILE[0] - 4, BESIDE_BOSS_TILE[1] - 3];
 
 type StrangleSnapshot = NonNullable<VardorvisState['strangle']>;
 
@@ -66,6 +66,7 @@ function createRun(seed: number): SimulationEngine {
     encounter: new VardorvisEncounter(seed),
     mechanics: { infiniteHealth: true },
     combatSeed: 42,
+    startPos: BESIDE_BOSS_TILE,
     initialInventory: inventory,
   });
   engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
@@ -94,7 +95,7 @@ const pinnedHp = new WeakMap<SimulationEngine, number>();
 function wakeAt(engine: SimulationEngine, hp: number): number {
   engine.setAttackTarget(VARDORVIS_ID);
   for (let guard = 0; guard < 30; guard++) {
-    engine.advanceTick(START_TILE);
+    engine.advanceTick(BESIDE_BOSS_TILE);
     const boss = world(engine).getNpc(VARDORVIS_ID);
     const first = boss ? getVardorvisState(boss)?.firstActionTick : null;
     if (first !== null && first !== undefined) {
@@ -127,7 +128,7 @@ function emptySeen(): Seen {
 }
 
 /** Advances one tick toward `target`, pinning his health first, and records what happened. */
-function step(engine: SimulationEngine, seen: Seen, target: Coordinate = START_TILE): void {
+function step(engine: SimulationEngine, seen: Seen, target: Coordinate = BESIDE_BOSS_TILE): void {
   const hp = pinnedHp.get(engine);
   if (hp !== undefined && world(engine).getNpc(VARDORVIS_ID)?.alive) engine.setBossHp(hp);
   engine.advanceTick(target);
@@ -551,7 +552,7 @@ describe('Strangle: in the fight', () => {
     const before = [...player(engine).position];
     step(engine, seen, FAR_TILE);
     expect(player(engine).position).not.toEqual(before);
-    while (engine.currentTick < strangle.openTick + 6) step(engine, seen, FAR_TILE);
+    while (engine.currentTick < strangle.openTick + 6 && engine.canAdvance()) step(engine, seen, FAR_TILE);
     expect(strangleHits(engine)).toEqual([]);
   });
 

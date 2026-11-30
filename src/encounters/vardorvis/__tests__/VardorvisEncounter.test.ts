@@ -7,9 +7,10 @@ import {
   VARDORVIS_AWAKENED_MAX_HP,
   VARDORVIS_ID,
   VARDORVIS_NPC_ID,
+  VARDORVIS_SPAWN_FACING,
 } from '../../../npcs/vardorvis/vardorvis';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
-import { BOSS_SPAWN_TILE, START_TILE } from '../arena';
+import { BESIDE_BOSS_TILE, BOSS_SPAWN_TILE, ENTRY_TILE } from '../arena';
 import { toLocal } from '../constants';
 import { VardorvisEncounter } from '../VardorvisEncounter';
 import { VARDORVIS_MELEE_SWINGS, VARDORVIS_PLAYER_HITS } from './fixtures/vardorvisCapture';
@@ -30,12 +31,13 @@ function createVardorvisRun(seed = 71, infiniteHealth = true): SimulationEngine 
     encounter: new VardorvisEncounter(seed),
     mechanics: { infiniteHealth },
     combatSeed: 42,
+    startPos: BESIDE_BOSS_TILE,
   });
   engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
   return engine;
 }
 
-function advanceTo(engine: SimulationEngine, tick: number, target: Coordinate = START_TILE): void {
+function advanceTo(engine: SimulationEngine, tick: number, target: Coordinate = BESIDE_BOSS_TILE): void {
   while (engine.currentTick < tick) {
     const before = engine.currentTick;
     engine.advanceTick(target);
@@ -50,7 +52,7 @@ function boss(engine: SimulationEngine) {
 }
 
 /** Ticks on which the boss launched a swing, read from the damage and animation events of each tick. */
-function runSwings(engine: SimulationEngine, endTick: number, target: Coordinate = START_TILE) {
+function runSwings(engine: SimulationEngine, endTick: number, target: Coordinate = BESIDE_BOSS_TILE) {
   const swings: number[] = [];
   const firstHit: { tick: number | null } = { tick: null };
   while (engine.currentTick < endTick) {
@@ -72,10 +74,31 @@ function runSwings(engine: SimulationEngine, endTick: number, target: Coordinate
 }
 
 describe('Awakened Vardorvis encounter', () => {
-  it('spawns on the recorded boss tile at full health', () => {
+  it('spawns on the recorded boss tile at full health, facing north-west', () => {
     const engine = createVardorvisRun();
-    expect(boss(engine)).toMatchObject({ position: BOSS_SPAWN_TILE, hp: VARDORVIS_AWAKENED_MAX_HP });
-    expect(engine.getState().playerPosition).toEqual(START_TILE);
+    expect(boss(engine)).toMatchObject({
+      position: BOSS_SPAWN_TILE,
+      hp: VARDORVIS_AWAKENED_MAX_HP,
+      facingAngle: VARDORVIS_SPAWN_FACING,
+    });
+    expect(VARDORVIS_SPAWN_FACING).toBe(768);
+  });
+
+  it('starts the player on the recorded entry tile by default', () => {
+    const engine = new SimulationEngine({ encounter: new VardorvisEncounter(71), combatSeed: 42 });
+    expect(engine.getState().playerPosition).toEqual(ENTRY_TILE);
+  });
+
+  it('reaches victory once the completion tick passes with the player alive', () => {
+    const engine = createVardorvisRun();
+    advanceTo(engine, 2);
+    engine.setBossHp(0);
+    advanceTo(engine, 3);
+    const outcome = engine.getState().encounterOutcome;
+    expect(outcome.phase).toBe('resolving');
+    if (outcome.phase !== 'resolving') throw new Error('expected resolving');
+    advanceTo(engine, outcome.completionTick);
+    expect(engine.getState().encounterOutcome.phase).toBe('victory');
   });
 
   it('stays passive until attacked, and then swings one tick after his first hit, as in both recordings', () => {
@@ -111,7 +134,7 @@ describe('Awakened Vardorvis encounter', () => {
     expect(runSwings(engine, 12).firstHit).not.toBeNull();
     engine.setAttackTarget(null);
     // The inner floor's south-east corner, template (1134, 3413), inside the Tendril wall.
-    const far: Coordinate = [START_TILE[0] + 4, START_TILE[1] - 4];
+    const far: Coordinate = [BESIDE_BOSS_TILE[0] + 4, BESIDE_BOSS_TILE[1] - 4];
     const distance = () => {
       const [bx, by] = boss(engine).position;
       return Math.hypot(bx - far[0], by - far[1]);
@@ -368,7 +391,7 @@ describe('Awakened Vardorvis: stat drain immunity', () => {
       .mockReturnValue(0.5);
     const landed = () =>
       engine.getState().damageHistory.some((hit) => hit.targetId === VARDORVIS_ID && hit.effectiveDamage > 0);
-    for (let guard = 0; guard < 20 && !landed(); guard++) engine.advanceTick(START_TILE);
+    for (let guard = 0; guard < 20 && !landed(); guard++) engine.advanceTick(BESIDE_BOSS_TILE);
     roll.mockRestore();
     expect(landed()).toBe(true);
     expect(engine.getState().specialAttack.energy).toBeLessThan(100);

@@ -83,6 +83,8 @@ export interface EncounterRenderConfig {
    * for them to settle before presenting a 3D replay frame.
    */
   spotAnimIds?: readonly number[];
+  /** Spot animations drawn flat on the floor: a tile cue of one of these gets the floor depth bias, so it does not flicker against the terrain it lies on. */
+  floorSpotAnimIds?: readonly number[];
   /** Models and sequences loaded directly by the encounter's scene, for cache trimming. */
   animatedModels?: readonly { readonly modelId: number; readonly sequenceIds: readonly number[] }[];
   /**
