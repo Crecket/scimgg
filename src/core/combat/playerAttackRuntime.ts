@@ -233,10 +233,7 @@ function resolveMagicBase(input: PlayerAttackRuntimeInput): MagicBase | null | u
       const spellId = input.resources.spellId;
       const spell = spells.find((candidate) => candidate.name === spellId);
       if (spell === undefined) return null;
-      return {
-        maxHit: spell.name === 'Magic Dart' ? Math.floor(input.player.stats.magic.current / 10) + 10 : spell.maxHit,
-        element: spell.element,
-      };
+      return { maxHit: spell.maxHit, element: spell.element };
     }
     case 'none': {
       const maxHit = getPoweredStaffBaseMaxHit(input.player.equipment.weapon, input.player.stats.magic.current);
