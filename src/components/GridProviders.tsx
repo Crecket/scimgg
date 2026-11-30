@@ -21,6 +21,7 @@ import type { UseSimulationWiringReturn } from '../hooks/useSimulationWiring';
 import type { FightStartCountdownPhase } from '../render/graphics/sceneObjectTypes';
 import { getEncounterRenderConfig } from '../render/scene/encounterRenderConfig';
 import type { LineMarker, TileEdgeRef } from '../types/lineMarkers';
+import { sceneNpcHighlights } from '../types/npcHighlight';
 import type { PlayerConfig } from '../types/player';
 import type { SetupContextControls } from '../types/setupContext';
 import type { MechanicsConfig, PrayerType, SimulationState } from '../types/simulation';
@@ -66,6 +67,9 @@ interface GridProvidersSimulationProps {
   handleActiveGamePanelTabChange: NonNullable<GridProps['onActiveGamePanelTabChange']>;
   handleEquipFromInventory: GridProps['onEquipFromInventory'];
   handleEquipmentSlotClick: GridProps['onEquipmentSlotClick'];
+  handleInterfaceClick: GridProps['onInterfaceClick'];
+  interfacePresses: GridProps['interfacePresses'];
+  handleInterfaceSounds: GridProps['onInterfaceSounds'];
   handleIntroComplete: () => void;
   handleMarkOfDarknessCast: () => void;
   handleDeathChargeCast: () => void;
@@ -242,6 +246,9 @@ export function GridProviders({
     handleSelectedSpellChange,
     handleEquipFromInventory,
     handleEquipmentSlotClick,
+    handleInterfaceClick,
+    interfacePresses,
+    handleInterfaceSounds,
     handleIntroComplete,
     handleMarkOfDarknessCast,
     handleDeathChargeCast,
@@ -386,7 +393,14 @@ export function GridProviders({
   const effectiveDisplayEvents = demoDisplayEvents ?? displayEvents;
   const effectiveDisplayState = demoDisplayState ?? displayState;
 
-  const localNpcTypes = encounterPresentationModuleForKind(activeEncounterKind)?.localNpcTypes;
+  const presentationModule = encounterPresentationModuleForKind(activeEncounterKind);
+  const localNpcTypes = presentationModule?.localNpcTypes;
+  // The encounter's display options add highlights the scene draws beside the player's own, never stored with them.
+  const declareNpcHighlights = presentationModule?.npcHighlights;
+  const drawnNpcHighlights = useMemo(
+    () => sceneNpcHighlights(npcHighlights, showHighlights, declareNpcHighlights?.(activeMechanicsConfig) ?? []),
+    [npcHighlights, showHighlights, declareNpcHighlights, activeMechanicsConfig],
+  );
   const npcTypeLoader = useMemo(() => {
     if (!cacheNpcTypeLoader || !localNpcTypes) return cacheNpcTypeLoader;
     return {
@@ -484,6 +498,7 @@ export function GridProviders({
       mechanicsToggles: encounterMechanicsToggles,
       minimapNpcDotUrl: minimapNpcDotUrl ?? undefined,
       npcHighlights,
+      sceneNpcHighlights: drawnNpcHighlights,
       npcModelLoader: npcModelLoader ?? undefined,
       npcTypeLoader: npcTypeLoader ?? undefined,
       objTypeLoader: objTypeLoader ?? undefined,
@@ -494,6 +509,9 @@ export function GridProviders({
       onArmSpell: setArmedSpell,
       onEquipFromInventory: handleEquipFromInventory,
       onEquipmentSlotClick: handleEquipmentSlotClick,
+      onInterfaceClick: handleInterfaceClick,
+      interfacePresses,
+      onInterfaceSounds: handleInterfaceSounds,
       onIntroComplete: handleIntroComplete,
       onIntroTimingGetterChange,
       onMarkOfDarknessCast: handleMarkOfDarknessCast,
@@ -605,6 +623,9 @@ export function GridProviders({
       handleActiveGamePanelTabChange,
       handleEquipFromInventory,
       handleEquipmentSlotClick,
+      handleInterfaceClick,
+      interfacePresses,
+      handleInterfaceSounds,
       handleIntroComplete,
       handleMarkOfDarknessCast,
       handleDeathChargeCast,
@@ -644,6 +665,7 @@ export function GridProviders({
       mapLocs,
       minimapNpcDotUrl,
       npcHighlights,
+      drawnNpcHighlights,
       npcModelLoader,
       npcTypeLoader,
       objTypeLoader,

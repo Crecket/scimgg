@@ -40,6 +40,7 @@ import type { ZukSetTimerControls } from '../hooks/useZukSetTimer';
 import { getModifiers, subscribeModifiers } from '../input/keyState';
 import { chatboxClearance, chatboxPlacement } from '../layout/chatboxLayout';
 import { isNarrowWindow } from '../layout/chromeBreakpoints';
+import { interfaceClearArea } from '../layout/interfaceClearArea';
 import { setMobileLayoutEditing, useMobileLayoutEditing } from '../layout/mobileLayoutEdit';
 import {
   OSM_INTERFACE_SCALING_DEFAULT,
@@ -92,6 +93,7 @@ import { isNpcModelHidden } from '../render/scene/npcPluginVisibility';
 import { PLAYER_ACTOR_ID } from '../render/scene/SceneCompositor';
 import { createSceneBuilderForKind } from '../render/scene/sceneBuilderFactory';
 import { getTerrainHeightInterpolated } from '../render/shared/renderUtils';
+import type { WidgetModelSource } from '../render/widgetModel/widgetModelPoser';
 import { replayCaptureNotice } from '../replay/capturePresentation';
 import { PANEL } from '../resourcePack';
 import type { EnumTypeLoader } from '../rs/config/enumtype/EnumTypeLoader';
@@ -118,6 +120,7 @@ import { hiddenPillarLocIds, type PillarAdditionsPlugins } from '../types/pillar
 import type { PlayerConfig } from '../types/player';
 import type { PracticeSessionState } from '../types/practiceSession';
 import type { ReplayPracticeControls } from '../types/replayPractice';
+import { hiddenSceneLocIds, type SceneDisplayEdits } from '../types/sceneDisplayEdits';
 import type { SetupContextControls } from '../types/setupContext';
 import type { Coordinate, MechanicsConfig, PrayerType, SimulationState } from '../types/simulation';
 import type { TileGridStyle } from '../types/tileGrid';
@@ -155,6 +158,7 @@ import {
 import { useChatLog } from './chatLog';
 import { chromeZoomStyle, useZoomTransition } from './chromeZoom';
 import { DETAILED_DPS_SEED_HEIGHT, DetailedDpsOverlay } from './DetailedDpsOverlay';
+import { EncounterInterfaceOverlaySlot, encounterInterfaceBlocksGameView } from './EncounterInterfaceOverlaySlot';
 import { GamePanel as GamePanelBase } from './GamePanel';
 import { getEncounterMapFootprint } from './gridEncounterMapSquare';
 import { HintBar } from './HintBar';
@@ -203,6 +207,9 @@ const GamePanel: typeof GamePanelBase = (props) => {
   return <GamePanelProfiled {...props} activeTab={props.activeTab ?? liveTab} />;
 };
 
+/** A stable empty list, so a hidden plugin does not hand the viewport a new array every render. */
+const NO_NPC_HIGHLIGHTS: NpcHighlightEntry[] = [];
+
 /** Subscribes to the chat log HERE rather than in Grid, so a new line commits only the chat box. */
 const GridChatbox = memo(function GridChatbox(props: Omit<React.ComponentProps<typeof Chatbox>, 'messages'>) {
   const messages = useChatLog();
@@ -228,6 +235,10 @@ const GridChatbox = memo(function GridChatbox(props: Omit<React.ComponentProps<t
  */
 const CHROME_LAYER_Z = 5;
 const HUD_LAYER_Z = 20;
+/**
+ * The encounter's on-screen interface (EncounterInterfaceOverlaySlot): over the scene and the fixed frame's bezels, under the HUD, so panels, tool windows, pickers and menus stay on top of it as they do over the scene.
+ */
+const ENCOUNTER_INTERFACE_Z = 15;
 /**
  * The Mobile tool window while replaying. Strictly BETWEEN its resting layer and the transport's:
  * the compact transport rides inside the window and needs it above the readouts and the cursor
@@ -424,6 +435,12 @@ export interface GridProps {
   quiverAmmo?: import('../types/encounterLoadout').SupplyItem | null;
   onUnequipAmmo?: (slot: AmmoSlot) => void;
   onEquipmentSlotClick?: (slot: string) => boolean;
+  /** A press on a component of the displayed encounter's on-screen interface, at the client cycle shown (`useSimulationWiring`'s `handleInterfaceClick`). */
+  onInterfaceClick?: (interfaceId: string, component: number, cycle: number) => boolean;
+  /** The player's presses the on-screen interface answers (`useSimulationWiring`'s `interfacePresses`). */
+  interfacePresses?: readonly import('../core/encounters/types').InterfacePress[];
+  /** Plays the on-screen interface's own sounds (`useSimulationWiring`'s `handleInterfaceSounds`). */
+  onInterfaceSounds?: (events: readonly import('../core/events/TickEvents').EmittableGameEvent[]) => void;
   onEquipFromInventory?: (inventoryIndex: number) => Inventory | null | undefined;
   onUseItem?: (inventoryIndex: number, option?: ItemActionOption) => void;
   onDropItem?: (inventoryIndex: number) => void;
@@ -571,6 +588,8 @@ export interface GridProps {
   tzhaarHpTracker?: TzhaarHpTrackerOptions | null;
   /** Inferno and Colosseum Additions plugins' options, each null while it is off; null for neither. */
   pillarAdditions?: PillarAdditionsPlugins | null;
+  /** The loaded encounter's plugin's drawing edits; null for none. */
+  displayEdits?: SceneDisplayEdits | null;
   /**
    * Whether the chatbox is open (desktop layouts; Mobile has none). Fixed also gives the scene
    * the cache's 512x334 viewport while it is; collapsed, only its controls row is left.
@@ -622,6 +641,8 @@ export interface GridProps {
   showTileMarkers?: boolean;
   npcHighlights?: NpcHighlightEntry[];
   showNpcHighlights?: boolean;
+  /** The highlights the scene draws (`sceneNpcHighlights`): the player's while their plugin is on, plus the encounter's declared ones. Absent, the scene draws the player's while `showNpcHighlights`. The menu and panel read only `npcHighlights`. */
+  sceneNpcHighlights?: NpcHighlightEntry[];
   /** NPC Highlights plugin: paint a highlighted NPC's menu entries in its color. */
   npcHighlightColorMenuEntries?: boolean;
   customMenuSwapsEnabled?: boolean;
@@ -1162,6 +1183,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     quiverAmmo,
     onUnequipAmmo,
     onEquipmentSlotClick,
+    onInterfaceClick,
+    interfacePresses,
+    onInterfaceSounds,
     onEquipFromInventory,
     onUseItem,
     onDropItem,
@@ -1259,6 +1283,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     entityHider = null,
     tzhaarHpTracker = null,
     pillarAdditions = null,
+    displayEdits = null,
     chatboxVisible = true,
     onChatboxVisibleChange,
     chatboxTransparent = PERSISTED_SETTINGS_DEFAULTS.transparentChatbox,
@@ -1287,6 +1312,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     showTileMarkers = true,
     npcHighlights = [],
     showNpcHighlights = true,
+    sceneNpcHighlights,
     npcHighlightColorMenuEntries = true,
     customMenuSwapsEnabled = false,
     customMenuSwaps = '',
@@ -1365,6 +1391,11 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     });
   }, [snapRegistry]);
   const captureNotice = useMemo(() => replayCaptureNotice(replayControls?.capture), [replayControls?.capture]);
+  // The encounter interface's cache models. The model loader is there once the cache has loaded, which is when the NPC model loader and the animation system arrive too.
+  const interfaceModels = useMemo<WidgetModelSource | null>(() => {
+    const modelLoader = npcModelLoader ? cacheManager.getModelLoader() : null;
+    return modelLoader && animationSystem ? { modelLoader, animationSystem } : null;
+  }, [cacheManager, npcModelLoader, animationSystem]);
   const snapLayout = replayPresentation !== null;
   // Bumped whenever the rebuilt frame changes shape. Recorded cursor coordinates
   // do not change with it, but the ELEMENT under them does, so the cursor layer's
@@ -1824,6 +1855,19 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     const right = Math.min(scene.x + scene.width, size.width - (effectiveViewportInsets?.right ?? 0));
     return right > left ? { ...scene, x: left, width: right - left } : scene;
   }, [fixedSceneRect, size.width, size.height, effectiveViewportInsets]);
+  // Where the encounter interface's interactive content may sit in that rectangle (the Strangle's
+  // spores): the whole of it on desktop; in Mobile, where the native chrome is drawn over the
+  // scene, the gameframe less that chrome, so a portrait phone's side panel never hides a spore.
+  const encounterInterfaceClearArea = useMemo(
+    () =>
+      interfaceClearArea(
+        visibleSceneRect,
+        mobileFrame
+          ? { frame: mobileFrame, side: mobileSide, hotkeysCollapsed: mobilePanelModes.hotkeysCollapsed }
+          : null,
+      ),
+    [visibleSceneRect, mobileFrame, mobileSide, mobilePanelModes.hotkeysCollapsed],
+  );
   // One rectangle for rendering and scene-owned presentation. The latter sits
   // above client chrome without promoting the renderer over interactive panels.
   const sceneViewportStyle: React.CSSProperties = {
@@ -2181,6 +2225,11 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     [customMenuSwapsEnabled, customMenuSwaps],
   );
 
+  const drawnNpcHighlights = useMemo(
+    () => sceneNpcHighlights ?? (showNpcHighlights ? npcHighlights : NO_NPC_HIGHLIGHTS),
+    [sceneNpcHighlights, showNpcHighlights, npcHighlights],
+  );
+
   // Read through a ref: hover is re-resolved every frame and the menu when it opens, so both see
   // the current tick's NPCs without rebuilding the entity context on every tick.
   const latestNpcsRef = useRef(simulationState.npcs);
@@ -2213,11 +2262,11 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     if (!mapLocs || !locModelLoader) return undefined;
     return resolveEffectiveLocs(mapLocs, resolveEncounterLocRenderOptions(encounterRenderConfig), locModelLoader);
   }, [mapLocs, locModelLoader, encounterRenderConfig]);
-  const hiddenPillars = hiddenPillarLocIds(pillarAdditions);
+  const hiddenLocIds = hiddenSceneLocIds(hiddenPillarLocIds(pillarAdditions), displayEdits);
   const interactionLocs = useMemo(
     () =>
-      hiddenPillars.size === 0 ? renderedLocs : renderedLocs?.filter(({ location }) => !hiddenPillars.has(location.id)),
-    [renderedLocs, hiddenPillars],
+      hiddenLocIds.size === 0 ? renderedLocs : renderedLocs?.filter(({ location }) => !hiddenLocIds.has(location.id)),
+    [renderedLocs, hiddenLocIds],
   );
 
   const entityContext = useMemo(
@@ -2254,6 +2303,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
   const handleHoveredNpcChange = useCallback((actorId: string | null) => {
     hoveredNpcActorIdRef.current = actorId;
   }, []);
+
+  // An encounter interface open over the game view blocks it: the scene takes no click, menu or hover until it closes.
+  const sceneInputBlocked = encounterInterfaceBlocksGameView(simulationState.encounter);
 
   const wrappedOnTileClick = useCallback(
     (coord: Coordinate, ctrlKey?: boolean, actorIdOverride?: string | null) => {
@@ -2772,8 +2824,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         showTileMarkers={showTileMarkers}
                         tileMarkers={tileMarkers}
                         tileIndicatorConfig={tileIndicatorConfig}
-                        showNpcHighlights={showNpcHighlights}
-                        npcHighlights={npcHighlights}
+                        showNpcHighlights={drawnNpcHighlights.length > 0}
+                        npcHighlights={drawnNpcHighlights}
                         showTileMarkerLabels={showTileMarkerLabels}
                         tileMarkerWidth={tileMarkerWidth}
                         showLineMarkers={showLineMarkers}
@@ -2817,8 +2869,11 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         entityHider={entityHider}
                         tzhaarHpTracker={tzhaarHpTracker}
                         pillarAdditions={pillarAdditions}
+                        displayEdits={displayEdits}
                         onContextMenu={handleViewportContextMenu}
                         onHoveredTileChange={handleHoveredTileChange}
+                        sceneInputBlocked={sceneInputBlocked}
+                        rightClickMovesCamera={cameraPluginEnabled && cameraRightClickMovesCamera}
                         leftClickType={leftClickType}
                         onReplayCursorClick={onReplayCursorClick}
                         replayIsReplaying={replayControls?.isReplaying ?? false}
@@ -2852,13 +2907,14 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         engine={engine}
                         eventOverrides={eventOverrides}
                         onTileClick={wrappedOnTileClick}
+                        sceneInputBlocked={sceneInputBlocked}
                         showCoordinates={showCoordinates}
                         encounterDebugFlags={encounterDebugFlags}
                         showTileMarkers={showTileMarkers}
                         tileMarkers={tileMarkers}
                         tileIndicatorConfig={tileIndicatorConfig}
-                        showNpcHighlights={showNpcHighlights}
-                        npcHighlights={npcHighlights}
+                        showNpcHighlights={drawnNpcHighlights.length > 0}
+                        npcHighlights={drawnNpcHighlights}
                         showTileMarkerLabels={showTileMarkerLabels}
                         tileMarkerWidth={tileMarkerWidth}
                         showLineMarkers={showLineMarkers}
@@ -2885,6 +2941,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         entityHider={entityHider}
                         tzhaarHpTracker={tzhaarHpTracker}
                         pillarAdditions={pillarAdditions}
+                        displayEdits={displayEdits}
                         leftClickType={leftClickType}
                         onReplayCursorClick={onReplayCursorClick}
                         replayPaused={replayPaused}
@@ -2902,6 +2959,25 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                       portrait={renderStatusPortrait}
                       cornerOccupied={isMobileLayout}
                       heldActivity={graphicsHeldActivity}
+                    />
+                  )}
+
+                  {onInterfaceClick && (
+                    <EncounterInterfaceOverlaySlot
+                      snapshot={simulationState.encounter}
+                      currentTick={simulationState.currentTick}
+                      onClick={onInterfaceClick}
+                      presses={interfacePresses}
+                      onSounds={onInterfaceSounds}
+                      viewSize={{ width: visibleSceneRect.width, height: visibleSceneRect.height }}
+                      clearArea={encounterInterfaceClearArea}
+                      models={interfaceModels}
+                      style={{
+                        ...renderStatusRect,
+                        zIndex: ENCOUNTER_INTERFACE_Z,
+                        // Hidden under the graphics hold's status notice, as the scene presentation is.
+                        ...(graphicsHeld ? { visibility: 'hidden' } : {}),
+                      }}
                     />
                   )}
 
