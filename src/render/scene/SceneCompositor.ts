@@ -49,8 +49,14 @@ import type { SpotAnimModelLoader } from '../../rs/model/SpotAnimModelLoader';
 import { packHsl } from '../../rs/util/ColorUtil';
 import type { LineMarker } from '../../types/lineMarkers';
 import { clampLineWidth, DEFAULT_LINE_MARKER_WIDTH, lineMarkerEndpoints } from '../../types/lineMarkers';
-import type { NpcHighlightEntry, NpcHighlightMode } from '../../types/npcHighlight';
-import { enabledPillarAdditions, hiddenPillarLocIds, type PillarAdditionsOptions } from '../../types/pillarAdditions';
+import { type NpcHighlightEntry, type NpcHighlightMode, npcTrueTileBounds } from '../../types/npcHighlight';
+import {
+  DEFAULT_PILLAR_ADDITIONS_OPTIONS,
+  enabledPillarAdditions,
+  hiddenPillarLocIds,
+  type PillarAdditionsOptions,
+} from '../../types/pillarAdditions';
+import { hiddenSceneLocIds, NO_SCENE_DISPLAY_EDITS } from '../../types/sceneDisplayEdits';
 import { type Coordinate, type NpcSnapshot, OSRS_TICK_MS, type SimulationState } from '../../types/simulation';
 import { clampTileGridWidth, type TileGridStyle } from '../../types/tileGrid';
 import type { TileIndicatorConfig, TileIndicatorStyle } from '../../types/tileIndicators';
@@ -189,6 +195,8 @@ const RUNELITE_POLYGON_FILL_ALPHA = 50 / 255;
 /** The pillar Additions plugins' Tile fill floor (`TILE_FILL_ALPHA`) and stroke width, in px. */
 const PILLAR_TILE_FILL_MIN_ALPHA = 40 / 255;
 const PILLAR_TILE_STROKE_WIDTH = 2;
+/** How a `SceneDisplayEdits.outlinedLocIds` footprint is drawn: the pillar Additions plugins' default Line mark. */
+const OUTLINED_LOC_MARK: PillarAdditionsOptions = { ...DEFAULT_PILLAR_ADDITIONS_OPTIONS, pillarMarkerStyle: 'line' };
 
 const PRIMARY_NPC_DEATH_SPOTANIM_GROUP = 'primary-npc-death';
 
@@ -2299,7 +2307,11 @@ export class SceneCompositor {
     this.spotAnimRenderer.setHideProjectiles(hidingPlugins.entityHider?.hideProjectiles === true);
     this.isNpcRenderInstanceHidden = this.resolveHiddenNpcModels(simulationState.npcs, hidingPlugins);
     const pillarAdditions = enabledPillarAdditions(options.pillarAdditions);
-    const hiddenPillars = hiddenPillarLocIds(options.pillarAdditions);
+    // Pillars an Additions plugin hides, and whatever the loaded encounter's plugin hides.
+    const hiddenLocIds = hiddenSceneLocIds(hiddenPillarLocIds(options.pillarAdditions), options.displayEdits);
+    this.cues.setProjectileSubstitutes(
+      options.displayEdits?.projectileSpotAnims ?? NO_SCENE_DISPLAY_EDITS.projectileSpotAnims,
+    );
 
     queue.tick = interpolatedTick ?? currentTick;
     queue.brightness = options.brightness;
@@ -2379,7 +2391,7 @@ export class SceneCompositor {
       frameProfiler.beginPhase('locs');
       this.locRenderer.setTerrainHeights(this.terrainHeights);
       this.locRenderer.setSpeedMultiplier(this.speedMultiplier);
-      this.locRenderer.setHiddenLocIds(hiddenPillars);
+      this.locRenderer.setHiddenLocIds(hiddenLocIds);
       this.locRenderer.renderLocs(queue);
       frameProfiler.endPhase('locs');
 
@@ -2392,7 +2404,7 @@ export class SceneCompositor {
         interpolatedTick ?? currentTick,
         simulationState,
         unprocessedEvents,
-        hiddenPillars,
+        hiddenLocIds,
         ctx.fightStartCountdown,
       );
       frameProfiler.endPhase('sceneObjects');
@@ -2458,6 +2470,10 @@ export class SceneCompositor {
     if (!is2D) {
       for (const { locIds, options: pillarOptions } of pillarAdditions) {
         if (pillarOptions.markPillarTiles) this.buildPillarTileMarkers(queue, locIds, pillarOptions);
+      }
+      const outlinedLocIds = options.displayEdits?.outlinedLocIds;
+      if (outlinedLocIds && outlinedLocIds.size > 0) {
+        this.buildPillarTileMarkers(queue, outlinedLocIds, OUTLINED_LOC_MARK);
       }
     }
     this.renderEncounterNpc2D(queue, projection, simulationState);
@@ -3779,6 +3795,7 @@ export class SceneCompositor {
    * plugin's overlay draws them: one outline around the footprint in the tile color (line, and
    * bordered over RuneLite's black 50/255 polygon fill), or the footprint filled in that color at
    * an alpha of at least 40/255 (TzhaarColoAdditionsOverlay.java). 3D only, where pillars are drawn.
+   * Also outlines an encounter plugin's `SceneDisplayEdits.outlinedLocIds` in {@link OUTLINED_LOC_MARK}.
    */
   private buildPillarTileMarkers(
     queue: RenderQueue,
@@ -4256,16 +4273,9 @@ export class SceneCompositor {
           }
         } else {
           const packedHsl = this.hexToPackedHsl(color);
+          const { minX, minY, maxX, maxY } = npcTrueTileBounds(npc);
           queue.commands.push(
-            this.createOutlineMesh3D(
-              npc.position[0],
-              npc.position[1],
-              npc.position[0] + npc.size - 1,
-              npc.position[1] + npc.size - 1,
-              packedHsl,
-              0.04,
-              Z_LAYERS.TILE_MARKERS + 1,
-            ),
+            this.createOutlineMesh3D(minX, minY, maxX, maxY, packedHsl, 0.04, Z_LAYERS.TILE_MARKERS + 1),
           );
         }
         continue;

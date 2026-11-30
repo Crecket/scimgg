@@ -40,6 +40,10 @@ export interface EncounterNpcTypeRenderConfig {
    */
   spawnSeqId?: number;
   /**
+   * A finished spawn or attack clip holds its last frame until a new clip replaces it or the NPC is removed, instead of returning to the base pose. For an NPC the server removes on the cycle its last clip ends: the live view keeps drawing a snapshot past the tick boundary until the next one lands, and the NPC must not stand back up in its idle (or rest pose) meanwhile.
+   */
+  holdFinishedClips?: boolean;
+  /**
    * Death clips selected by the dead snapshot's `deathCause`, in place of `deathSeqId`. Each
    * entry's `durationMs` is its corpse retention, as `deathDurationMs` is for the default clip;
    * omit it to retain the corpse for the clip's own length.
