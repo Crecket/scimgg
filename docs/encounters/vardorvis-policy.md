@@ -181,7 +181,7 @@ Recorded: each Strangle took the wave due 8 ticks after the last (A1 101, 152; A
 
 ## Run start
 
-A run starts the player on template [1127, 3420] (`RUN_START_TILE`), on the diagonal in from the entry tile [1119, 3428] where the game puts the player ([facts spec](./vardorvis-facts-spec.md#geometry)), 2 tiles from his footprint, so an attempt does not open with the walk in from the corner. Policy: a convenience; he waits for the first hit wherever the player stands ([First swing delay](#first-swing-delay)).
+A run starts the player on template [1126, 3420] (`RUN_START_TILE`), 2 tiles diagonally north-west of his footprint's north-west tile, on the side of the entry tile [1119, 3428] where the game puts the player ([facts spec](./vardorvis-facts-spec.md#geometry)), so an attempt does not open with the walk in from the corner. The camera opens looking south (yaw 180), toward him. Policy: a convenience; he waits for the first hit wherever the player stands ([First swing delay](#first-swing-delay)).
 
 ## First swing delay
 

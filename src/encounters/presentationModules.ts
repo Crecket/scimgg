@@ -345,7 +345,8 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
   {
     kind: VARDORVIS_KIND,
     audioRules: vardorvisAudioRules,
-    defaultCamera: { yaw: 0, pitch: -57, zoom: 235 },
+    // Looking south, toward him from the run's start north-west of him (`RUN_START_TILE`).
+    defaultCamera: { yaw: 180, pitch: -57, zoom: 235 },
     presentation: {
       tagline: 'Vardorvis · Awakened',
       blurb: 'Start at full health or jump straight to heads, head pairs, or enrage.',

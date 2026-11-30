@@ -51,8 +51,8 @@ export const PILLARS: readonly Coordinate[] = (
 export const BOSS_SPAWN_TILE: Coordinate = toLocal([1128, 3417]);
 // The tile the player enters on: both Awakened recordings and the normal-mode packet logs teleport the player to template [1119, 3428], the arena's north-west corner, when he spawns.
 export const ENTRY_TILE: Coordinate = toLocal([1119, 3428]);
-// Policy: a run starts on the line from `ENTRY_TILE` toward him, 2 tiles from his footprint, so the player does not walk in from the corner each attempt. The floor along the diagonal from the entry is clear.
-export const RUN_START_TILE: Coordinate = toLocal([1127, 3420]);
+// Policy: a run starts 2 tiles diagonally north-west of his footprint's north-west tile, the side the entry is on, so the player does not walk in from the corner each attempt.
+export const RUN_START_TILE: Coordinate = toLocal([1126, 3420]);
 // In the centre quadrant, beside the east side of the boss footprint, so the player does not start inside it. Tests and the recorded replay fixtures start here; a run starts on `RUN_START_TILE`.
 export const BESIDE_BOSS_TILE: Coordinate = toLocal([1130, 3417]);
 
