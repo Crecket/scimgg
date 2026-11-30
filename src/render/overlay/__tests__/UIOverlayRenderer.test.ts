@@ -495,6 +495,18 @@ describe('UIOverlayRenderer', () => {
       expect(slot?.amount).toBe(3);
     });
 
+    it('should classify a bleed hitsplat as bleed, slotted in arrival order beside a damage splat', () => {
+      const events: GameEvent[] = [
+        { type: 'hitsplat_spawned', eventId: 1, tick: 1, targetId: 'player', amount: 1, hitsplatType: 'damage' },
+        { type: 'hitsplat_spawned', eventId: 2, tick: 1, targetId: 'player', amount: 5, hitsplatType: 'bleed' },
+      ];
+      renderer.update(1, events);
+
+      const slots = getActorState(renderer, 'player')?.slots;
+      expect(slots?.[0]).toMatchObject({ type: 'damage', amount: 1 });
+      expect(slots?.[1]).toMatchObject({ type: 'bleed', amount: 5 });
+    });
+
     it('should fall back to the damage sprite for a type with no sprite of its own', () => {
       const events: GameEvent[] = [
         { type: 'hitsplat_spawned', eventId: 1, tick: 1, targetId: 'yama', amount: 4, hitsplatType: 'disease' },

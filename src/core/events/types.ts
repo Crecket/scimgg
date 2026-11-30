@@ -5,7 +5,7 @@ import type { AttackKind, WeaponMotion } from '../combat/attackTypes';
 
 export type { AttackKind, WeaponMotion } from '../combat/attackTypes';
 
-export type HitsplatType = 'damage' | 'block' | 'poison' | 'venom' | 'disease' | 'doom' | 'heal' | 'burn';
+export type HitsplatType = 'damage' | 'block' | 'poison' | 'venom' | 'disease' | 'doom' | 'heal' | 'burn' | 'bleed';
 
 export type XpSkill = 'attack' | 'strength' | 'defence' | 'ranged' | 'magic' | 'hitpoints';
 

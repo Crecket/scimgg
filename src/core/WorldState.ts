@@ -281,6 +281,9 @@ export function toSimulationState(world: WorldState, engineSnapshot: EngineSnaps
     const role: NpcRole = npc.role ?? 'npc';
     const combatTargetId = resolveCombatTargetId(world, npc);
     const attackTimer = resolveAttackTimer(npc, engineSnapshot, combatTargetId);
+    const leap = npc.leapMovement;
+    const activeLeap =
+      leap && world.tick === leap.startTick && npc.position[0] === leap.to[0] && npc.position[1] === leap.to[1];
     const crawl = npc.crawlMovement;
     const activeCrawl =
       crawl &&
@@ -303,6 +306,15 @@ export function toSimulationState(world: WorldState, engineSnapshot: EngineSnaps
               from: [...crawl.from] as Coordinate,
               to: [...crawl.to] as Coordinate,
               startTick: crawl.startTick,
+            },
+          }
+        : {}),
+      ...(activeLeap
+        ? {
+            leapMovement: {
+              from: [...leap.from] as Coordinate,
+              to: [...leap.to] as Coordinate,
+              startTick: leap.startTick,
             },
           }
         : {}),
