@@ -10,6 +10,7 @@ import { GAME_PANEL_TABS, type HarnessOptions, opensTerminalFixture, surfaceRequ
 import { parseSurfaceList } from './harnessSurfaces';
 import { RenderStatusPreview } from './RenderStatusPreview';
 import { ReplayChaptersPreview } from './ReplayChaptersPreview';
+import { StranglePreview } from './StranglePreview';
 import './uiHarness.css';
 
 declare global {
@@ -209,6 +210,9 @@ export function UiHarnessApp({ options }: { options: HarnessOptions }) {
           compact={options.replayChaptersCompact}
           mobile={options.replayChaptersMobile}
         />
+      )}
+      {options.strangle && status.startsWith('ready') && (
+        <StranglePreview spores={options.strangle} models={options.strangleModels} />
       )}
     </>
   );

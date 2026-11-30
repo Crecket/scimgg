@@ -24,4 +24,6 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
   'duke/feed-and-opening': { 'engine=17,duke=1': '8b346f41' },
   'zulrah/rotation4-recoil-and-anti-venom': { 'engine=17,zulrah=1': '2ec7f8fb' },
   'zulrah/rotation1-suffering-and-venom': { 'engine=17,zulrah=1': '2906dc52' },
+  'vardorvis/heads-start': { 'engine=17,vardorvis=1': '94e557d6' },
+  'vardorvis/enrage-start': { 'engine=17,vardorvis=1': '443b1431' },
 };

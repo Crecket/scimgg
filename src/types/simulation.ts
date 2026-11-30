@@ -11,6 +11,7 @@ import type { EquipmentStats } from './equipmentStats';
 import type { GroundItem } from './groundItems';
 import type { Inventory } from './inventory';
 import type { CombatTimers, CooldownTrackState, PlayerStats, RunEnergyState, SpecialAttackState } from './playerState';
+import { VARDORVIS_AXE_TRUE_TILES_KEY } from './vardorvis';
 
 export interface MechanicsConfig {
   infiniteHealth: boolean;
@@ -101,6 +102,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'infernoNorthEastPillarDestroyed',
   'yamaStartGlyphs',
   DUKE_ALWAYS_BILE_KEY,
+  VARDORVIS_AXE_TRUE_TILES_KEY,
 ] as const;
 
 export const BOOLEAN_MECHANICS_KEY_SET: ReadonlySet<string> = new Set(BOOLEAN_MECHANICS_KEYS);
@@ -216,6 +218,17 @@ export interface NpcCrawlMovement {
   readonly startTick: number;
 }
 
+/**
+ * A forced move taken this tick (`movementSpeed: 'leap'`): drawn straight from `from` to `to` over the tick
+ * with the NPC's idle base, not its walk or run, and facing the leap's exact bearing until its next tick.
+ * Authoritative position is `to`. Published only on the tick it was taken.
+ */
+export interface NpcLeapMovement {
+  readonly from: Coordinate;
+  readonly to: Coordinate;
+  readonly startTick: number;
+}
+
 export interface NpcSnapshot {
   id: string;
   npcTypeId: number;
@@ -230,6 +243,7 @@ export interface NpcSnapshot {
    */
   movementPath?: Coordinate[];
   crawlMovement?: NpcCrawlMovement;
+  leapMovement?: NpcLeapMovement;
   facingAngle: number;
   /**
    * OSRS angle this NPC's facing is pinned to, when it is pinned at all (e.g. Zuk's

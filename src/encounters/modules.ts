@@ -20,7 +20,7 @@ import { z } from 'zod';
 import type { EncounterDescriptor } from '../core/encounters/encounterFactory';
 import type { Encounter, EncounterControls, MechanicsToggleInfo } from '../core/encounters/types';
 import type { MechanicsConfig } from '../types/simulation';
-import { DUKE_KIND, LEGACY_DUKE_KIND } from './catalog';
+import { DUKE_KIND, LEGACY_DUKE_KIND, VARDORVIS_KIND } from './catalog';
 import { START_TILE as DUKE_START } from './duke/arena';
 import { DUKE_MAP_SQUARE } from './duke/constants';
 import { DUKE_CONTROLS } from './duke/controls';
@@ -35,6 +35,10 @@ import { SOL_MAP_SQUARE, SOL_PLAYER_START } from './solHeredit/constants';
 import { buildSolHereditControls } from './solHeredit/controls';
 import { SOL_HEREDIT_MODIFIERS, SOL_HEREDIT_SETUP_NOTES } from './solHeredit/modifiers';
 import { SolHereditEncounter } from './solHeredit/SolHereditEncounter';
+import { START_TILE as VARDORVIS_START } from './vardorvis/arena';
+import { VARDORVIS_MAP_SQUARE } from './vardorvis/constants';
+import { VARDORVIS_CONTROLS } from './vardorvis/controls';
+import { VardorvisEncounter } from './vardorvis/VardorvisEncounter';
 import {
   BLOODIED_BLOWS_CONFIG,
   DIVINE_SEVERANCE_CONFIG,
@@ -291,6 +295,26 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       },
     },
     controls: buildZulrahControls(),
+  },
+  {
+    kind: VARDORVIS_KIND,
+    factory: () => new VardorvisEncounter(),
+    descriptor: {
+      kind: VARDORVIS_KIND,
+      displayName: 'Awakened Vardorvis',
+      description: 'Face Awakened Vardorvis in his arena.',
+      mapSquare: VARDORVIS_MAP_SQUARE,
+      playerStart: [...VARDORVIS_START],
+      loadsMapLocs: true,
+      collision: { mode: 'custom' },
+      victory: {
+        eyebrow: 'Triumphant',
+        title: 'VICTORY',
+        narrative: 'VARDORVIS DEFEATED',
+        accent: 'gold',
+      },
+    },
+    controls: VARDORVIS_CONTROLS,
   },
 ];
 

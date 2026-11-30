@@ -58,6 +58,12 @@ export interface HarnessOptions {
   replayChapters: ReplayChapterFixture | null;
   replayChaptersCompact: boolean;
   replayChaptersMobile: boolean;
+  /**
+   * The Vardorvis Strangle's spores to preview, by count (`?strangle=5`). Not a surface: a Strangle opens only deep in a fight, so `StranglePreview` mounts the real overlay slot over a snapshot of its own.
+   */
+  strangle: 4 | 5 | 6 | null;
+  /** With `strangle`, load the cache mirror so the preview draws the interface's models (`?strangleModels=1`), as the app does once its cache has loaded. */
+  strangleModels: boolean;
 }
 
 /**
@@ -116,6 +122,8 @@ export const HARNESS_DEFAULT_OPTIONS: HarnessOptions = {
   replayChapters: null,
   replayChaptersCompact: false,
   replayChaptersMobile: false,
+  strangle: null,
+  strangleModels: false,
 };
 
 /**
@@ -147,6 +155,7 @@ export function parseHarnessOptions(search: string): HarnessOptions {
   const rawRenderStatus = params.get('renderStatus');
   const rawRenderStatusHeld = params.get('renderStatusHeld');
   const rawReplayChapters = params.get('replayChapters');
+  const rawStrangle = params.get('strangle');
 
   return {
     encounter,
@@ -167,6 +176,9 @@ export function parseHarnessOptions(search: string): HarnessOptions {
     replayChapters: isReplayChapterFixture(rawReplayChapters) ? rawReplayChapters : null,
     replayChaptersCompact: boolParam(params, 'replayChaptersCompact', false),
     replayChaptersMobile: boolParam(params, 'replayChaptersMobile', false),
+    strangle:
+      rawStrangle === '4' || rawStrangle === '5' || rawStrangle === '6' ? (Number(rawStrangle) as 4 | 5 | 6) : null,
+    strangleModels: boolParam(params, 'strangleModels', false),
   };
 }
 

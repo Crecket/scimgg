@@ -83,6 +83,7 @@ import { INFERNO_KIND } from './encounters/inferno/constants';
 import { infernoSetupQuery } from './encounters/inferno/setupLink';
 import { encounterControlsForKind } from './encounters/modules';
 import { encounterRegistry } from './encounters/registry';
+import { composeRouteQuery, encounterRouteMechanics, hasEncounterRouteQuery } from './encounters/routeQuery';
 import type { DevHarnessBoot, DevHarnessSource } from './harness/devHarnessTypes';
 import { useAntiDrag } from './hooks/useAntiDrag';
 import { useAudioManager, useEventAudioScope } from './hooks/useAudioManager';
@@ -148,6 +149,7 @@ import type { SetupContextControls } from './types/setupContext';
 import type { MechanicsConfig } from './types/simulation';
 import type { TileGridStyle } from './types/tileGrid';
 import { DEFAULT_TILE_MARKER_WIDTH, type TileMarker } from './types/tileMarkers';
+import { vardorvisDisplayEdits } from './types/vardorvisAdditions';
 import { animationFrames } from './util/animationFrames';
 import { detectGpuStatus } from './util/gpuDetection';
 import { log } from './util/Logger';
@@ -354,6 +356,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     infernoAdditions,
     colosseumAdditionsEnabled,
     colosseumAdditions,
+    vardorvisAdditionsEnabled,
+    vardorvisAdditions,
     touchLongPressMs,
     touchMenuRowHeight,
     touchHapticsEnabled,
@@ -604,6 +608,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
         ? { inferno: activeInfernoAdditions, colosseum: activeColosseumAdditions }
         : null,
     [activeInfernoAdditions, activeColosseumAdditions],
+  );
+  // The same object while the choice holds (vardorvisDisplayEdits).
+  const displayEdits = vardorvisDisplayEdits(
+    encounterPluginOptions('vardorvisAdditions', settledEncounterKind, vardorvisAdditionsEnabled, vardorvisAdditions),
   );
   // Restarts and the Combat tab's autocast pick read and write the scene's own loadout: a lesson's
   // preset gear in its tutorial setup, else the saved loadout.
@@ -1167,6 +1175,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     handleSelectedSpellChange,
     handleEquipFromInventory,
     handleEquipmentSlotClick,
+    handleInterfaceClick,
+    interfacePresses,
+    handleInterfaceSounds,
     handleIntroComplete,
     fightStartCountdown,
     fightStartCountdownActive,
@@ -1998,12 +2009,36 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       setEncounterLoadout(INFERNO_KIND, loadout);
     },
   });
+  // An encounter that declares its own route query (`EncounterControls.routeQuery`) mirrors its saved setup the same way while it is the route, in its fight or on its setup card, and never under a replay.
+  const routeKind = replay.replayMode
+    ? null
+    : sceneEncounter !== null
+      ? canonicalEncounterKind(sceneEncounter)
+      : sceneState.kind === 'lobby' && selectedLobbyEncounter
+        ? canonicalEncounterKind(selectedLobbyEncounter.encounterKind)
+        : null;
+  const routeKindMechanics = useMemo(
+    () => (routeKind !== null && hasEncounterRouteQuery(routeKind) ? getEncounterMergedMechanicsConfig(routeKind) : {}),
+    [routeKind, getEncounterMergedMechanicsConfig],
+  );
+  const routeQuery = useMemo(
+    () => composeRouteQuery(routeKind, routeKindMechanics, infernoRouteQuery),
+    [routeKind, routeKindMechanics, infernoRouteQuery],
+  );
+  // An address that opens such a route starts the run it asks for, saved over the setup as a pick on its setup card would be.
+  const enterEncounterFromAddress = useCallback(
+    (kind: string) => {
+      const mechanics = encounterRouteMechanics(kind, window.location.search);
+      enterEncounter(kind, undefined, mechanics ? { mechanics } : undefined);
+    },
+    [enterEncounter],
+  );
   useRouting(
     sceneState,
-    enterEncounter,
+    enterEncounterFromAddress,
     enterLobby,
     encounterRegistry,
-    infernoRouteQuery,
+    routeQuery,
     !(harnessMode && devHarness?.fixedAddress),
   );
 
@@ -3061,6 +3096,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             handleActiveGamePanelTabChange: tabStore.set,
                             handleEquipFromInventory,
                             handleEquipmentSlotClick,
+                            handleInterfaceClick,
+                            interfacePresses,
+                            handleInterfaceSounds,
                             handleIntroComplete,
                             handleMarkOfDarknessCast,
                             handleDeathChargeCast,
@@ -3245,6 +3283,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             entityHider={entityHiderEnabled ? entityHider : null}
                             tzhaarHpTracker={activeTzhaarHpTracker}
                             pillarAdditions={pillarAdditions}
+                            displayEdits={displayEdits}
                             customMenuSwapsEnabled={customMenuSwapsEnabled}
                             customMenuSwaps={customMenuSwaps}
                             npcHighlightColorMenuEntries={npcHighlightState.colorMenuEntries}
@@ -3600,6 +3639,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onColosseumAdditionsToggle={() => updateSetting('colosseumAdditionsEnabled', !colosseumAdditionsEnabled)}
             colosseumAdditions={colosseumAdditions}
             onColosseumAdditionsChange={(options) => updateSetting('colosseumAdditions', options)}
+            vardorvisAdditionsEnabled={vardorvisAdditionsEnabled}
+            onVardorvisAdditionsToggle={() => updateSetting('vardorvisAdditionsEnabled', !vardorvisAdditionsEnabled)}
+            vardorvisAdditions={vardorvisAdditions}
+            onVardorvisAdditionsChange={(options) => updateSetting('vardorvisAdditions', options)}
             uiScale={uiScale}
             stretchedModePluginEnabled={stretchedModePluginEnabled}
             onStretchedModePluginToggle={() => updateSetting('stretchedModePluginEnabled', !stretchedModePluginEnabled)}
