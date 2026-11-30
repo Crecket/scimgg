@@ -88,7 +88,7 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     replayVersion: 1,
   },
   { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 2 },
-  { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 1 },
+  { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 2 },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(

@@ -10,7 +10,7 @@ import {
   VARDORVIS_SPAWN_FACING,
 } from '../../../npcs/vardorvis/vardorvis';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
-import { BESIDE_BOSS_TILE, BOSS_SPAWN_TILE, ENTRY_TILE } from '../arena';
+import { BESIDE_BOSS_TILE, BOSS_SPAWN_TILE, ENTRY_TILE, RUN_START_TILE } from '../arena';
 import { toLocal } from '../constants';
 import { VardorvisEncounter } from '../VardorvisEncounter';
 import { VARDORVIS_MELEE_SWINGS, VARDORVIS_PLAYER_HITS } from './fixtures/vardorvisCapture';
@@ -84,9 +84,17 @@ describe('Awakened Vardorvis encounter', () => {
     expect(VARDORVIS_SPAWN_FACING).toBe(768);
   });
 
-  it('starts the player on the recorded entry tile by default', () => {
+  it('starts the player on the line in from the entry tile, 2 tiles from his footprint', () => {
     const engine = new SimulationEngine({ encounter: new VardorvisEncounter(71), combatSeed: 42 });
-    expect(engine.getState().playerPosition).toEqual(ENTRY_TILE);
+    expect(engine.getState().playerPosition).toEqual(RUN_START_TILE);
+    const [ex, ey] = ENTRY_TILE;
+    const [sx, sy] = RUN_START_TILE;
+    // On the diagonal from the entry toward him.
+    expect(sx - ex).toBe(ey - sy);
+    const [bx, by] = BOSS_SPAWN_TILE;
+    const gap = Math.max(Math.max(bx - sx, sx - (bx + 1), 0), Math.max(by - sy, sy - (by + 1), 0));
+    expect(gap).toBe(2);
+    expect(isArenaFootprintWalkable(RUN_START_TILE, 1)).toBe(true);
   });
 
   it('reaches victory once the completion tick passes with the player alive', () => {

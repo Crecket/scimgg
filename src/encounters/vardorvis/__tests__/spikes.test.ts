@@ -8,7 +8,7 @@ import { SimulationEngine } from '../../../core/SimulationEngine';
 import { getVardorvisState, VARDORVIS_ID, VARDORVIS_SIZE } from '../../../npcs/vardorvis/vardorvis';
 import { deriveNpcRenderFacingIntent } from '../../../render/npc/npcFacingIntent';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
-import { isInnerFloorTile, BESIDE_BOSS_TILE } from '../arena';
+import { BESIDE_BOSS_TILE, isInnerFloorTile } from '../arena';
 import { toLocal, VARDORVIS_SEQS, VARDORVIS_SPOTANIMS } from '../constants';
 import { ATTACKS_BEFORE_DASH, ENRAGE_BELOW_HP } from '../specials';
 import {
@@ -404,6 +404,17 @@ describe('Darting Spikes: recorded layout', () => {
       const pool = laidTiles(randomCrackPool(player, side, [...taken, ...halfX.map(({ tile }) => tile)]));
       expect(added.length, label).toBe(random.length);
       for (const tile of added) expect(pool, label).toContain(tile);
+      // Each lies beside a half X tile the attack had already cracked (diagonals included), never elsewhere in the 5 by 5.
+      const replaceable = spikeTiles(player, side, NO_REPLACEMENT)
+        .map(({ tile }) => tile)
+        .filter((tile) => taken.some((other) => key(other) === key(tile)));
+      for (const tile of random) {
+        const [x, y] = tile.split(',').map(Number);
+        expect(
+          replaceable.some(([ox, oy]) => Math.max(Math.abs(ox - x), Math.abs(oy - y)) === 1),
+          `${label} ${tile}`,
+        ).toBe(true);
+      }
       const left = spikeTiles(player, side, () => 0, taken).length;
       expect(left, label).toBeGreaterThanOrEqual(halfX.length + added.length);
     }
@@ -426,10 +437,13 @@ describe('Darting Spikes: recorded layout', () => {
     const random = mulberry32(11);
     let laid = 0;
     const runs = 4000;
+    const halfX = spikeTiles(player, 'east', NO_REPLACEMENT).map(({ tile }) => tile);
     for (let run = 0; run < runs; run++) {
       for (const { tile } of spikeTiles(player, 'east', random, taken)) {
         expect(taken.some((other) => key(other) === key(tile))).toBe(false);
         expect(Math.max(Math.abs(tile[0] - player[0]), Math.abs(tile[1] - player[1]))).toBeLessThanOrEqual(2);
+        // Beside a half X tile it replaces, diagonals included.
+        expect(halfX.some(([x, y]) => Math.max(Math.abs(x - tile[0]), Math.abs(y - tile[1])) === 1)).toBe(true);
         laid++;
       }
     }

@@ -228,6 +228,33 @@ export function randomCrackPool(
   return pool;
 }
 
+/** Whether two tiles touch, diagonals included. */
+function touches(a: Readonly<Coordinate>, b: Readonly<Coordinate>): boolean {
+  return Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) === 1;
+}
+
+/**
+ * A random crack for each half X tile in `replaced`, on a free tile of `randomCrackPool` that touches it (diagonals included), evenly; none for a tile with no such free tile. Every recorded replacement lies so (packet logs and recordings, 8 tiles): the centre's on (−1, 0) (P1 235 and 262, P2 314) or (0, −1) (N2 106, A1 209), P1 325's (+2, +2) beside (+2, +1) and (+2, −2) beside (+1, −1), and P0 408's (−1, +2) beside (−2, +1). An even draw over the whole 5×5 puts all five centre replacements beside the centre about 1 time in 250.
+ */
+function replacementCracks(
+  replaced: readonly Readonly<Coordinate>[],
+  player: Readonly<Coordinate>,
+  side: DashSide,
+  random: () => number,
+  exclude: readonly Readonly<Coordinate>[],
+  sideRows: number,
+): SpikeTile[] {
+  const laid: SpikeTile[] = [];
+  for (const anchor of replaced) {
+    const pool = randomCrackPool(player, side, [...exclude, ...laid.map(({ tile }) => tile)], sideRows).filter(
+      ({ tile }) => touches(tile, anchor),
+    );
+    if (pool.length === 0) continue;
+    laid.push(pool[Math.floor(random() * pool.length)]);
+  }
+  return laid;
+}
+
 /** Up to `count` distinct random cracks from `randomCrackPool`, never on a tile in `exclude`. */
 function randomCracks(
   count: number,
@@ -247,7 +274,7 @@ function randomCracks(
 }
 
 /**
- * The cracks a crossing dart lays around the player: the half X for his side, along the dash's axis (Wiki: "half an X in a 3×5 area", "the other half" for the second), so after crossing the player the next dart takes the other half and a third the first's again. Tiles already cracked by this attack (`taken`) are left out, as A2 195 and 224 leave out the centre A2 194 and 223 cracked, and each one left out is replaced, at `TAKEN_CRACK_REPLACE_CHANCE`, by a random crack of the 5×5 around the player (`randomCrackPool`). So a third dart that crosses back over a player who stood still, its half X all cracked, lays only those (P2 314 one, P1 325 two; the Wiki's "random tiles in a 5×5"). `sideRows` is how many of its rows lie on his side of the player: 2 across a player beside him, `UNDER_PLAYER_SIDE_ROWS` for one under him, whose half X stops at the far row of his landing. Only floor tiles inside the wall. Draws from `random` only for a tile left out.
+ * The cracks a crossing dart lays around the player: the half X for his side, along the dash's axis (Wiki: "half an X in a 3×5 area", "the other half" for the second), so after crossing the player the next dart takes the other half and a third the first's again. Tiles already cracked by this attack (`taken`) are left out, as A2 195 and 224 leave out the centre A2 194 and 223 cracked, and each one left out is replaced, at `TAKEN_CRACK_REPLACE_CHANCE`, by a random crack of the 5×5 around the player that touches it (`replacementCracks`). So a third dart that crosses back over a player who stood still, its half X all cracked, lays only those (P2 314 one, P1 325 two; the Wiki's "random tiles in a 5×5"). `sideRows` is how many of its rows lie on his side of the player: 2 across a player beside him, `UNDER_PLAYER_SIDE_ROWS` for one under him, whose half X stops at the far row of his landing. Only floor tiles inside the wall. Draws from `random` only for a tile left out.
  */
 export function spikeTiles(
   player: Readonly<Coordinate>,
@@ -258,7 +285,7 @@ export function spikeTiles(
 ): SpikeTile[] {
   const { toward, lateral } = dashAxes(side);
   const laid: SpikeTile[] = [];
-  let replaced = 0;
+  const replaced: Coordinate[] = [];
   HALF_X_COLUMNS.forEach((across, row) => {
     const along = sideRows - row;
     if (along < -SIDE_ROWS) return;
@@ -268,13 +295,13 @@ export function spikeTiles(
     ];
     if (!isInnerFloorTile(tile)) return;
     if (taken.some((other) => sameTile(other, tile))) {
-      if (random() < TAKEN_CRACK_REPLACE_CHANCE) replaced++;
+      if (random() < TAKEN_CRACK_REPLACE_CHANCE) replaced.push(tile);
       return;
     }
     laid.push({ tile, delayCycles: crackDelay(row, across) });
   });
   const exclude = [...taken, ...laid.map(({ tile }) => tile)];
-  return [...laid, ...randomCracks(replaced, player, side, random, exclude, sideRows)];
+  return [...laid, ...replacementCracks(replaced, player, side, random, exclude, sideRows)];
 }
 
 /**

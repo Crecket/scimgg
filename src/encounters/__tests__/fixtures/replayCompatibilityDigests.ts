@@ -36,6 +36,14 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=18,zulrah=1': 'fe2788ca',
     'engine=18,zulrah=2': 'fe2788ca',
   },
-  'vardorvis/heads-start': { 'engine=17,vardorvis=1': '94e557d6', 'engine=18,vardorvis=1': '94e557d6' },
-  'vardorvis/enrage-start': { 'engine=17,vardorvis=1': '443b1431', 'engine=18,vardorvis=1': '443b1431' },
+  'vardorvis/heads-start': {
+    'engine=17,vardorvis=1': '94e557d6',
+    'engine=18,vardorvis=1': '94e557d6',
+    'engine=18,vardorvis=2': '94e557d6',
+  },
+  'vardorvis/enrage-start': {
+    'engine=17,vardorvis=1': '443b1431',
+    'engine=18,vardorvis=1': '443b1431',
+    'engine=18,vardorvis=2': '443b1431',
+  },
 };

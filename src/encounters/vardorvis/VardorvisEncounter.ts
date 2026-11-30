@@ -84,7 +84,7 @@ import { CLIENT_CYCLES_PER_TICK } from '../../render/core/animation';
 import { type Coordinate, type MechanicsConfig, PrayerType } from '../../types/simulation';
 import { VARDORVIS_SEED_KEY, VARDORVIS_START_PHASE_KEY } from '../../types/vardorvis';
 import { VARDORVIS_KIND } from '../catalog';
-import { BESIDE_BOSS_TILE, BOSS_SPAWN_TILE, buildArena, ENTRY_TILE, HEAD_AREA } from './arena';
+import { BESIDE_BOSS_TILE, BOSS_SPAWN_TILE, buildArena, HEAD_AREA, RUN_START_TILE } from './arena';
 import { emitVardorvisAudio } from './audioCues';
 import { VARDORVIS_CONTROLS, vardorvisStartHp } from './controls';
 import type { VardorvisState } from './snapshot';
@@ -319,7 +319,7 @@ export class VardorvisEncounter implements Encounter {
   }
 
   getDefaultPlayerStart(): Coordinate {
-    return [...ENTRY_TILE];
+    return [...RUN_START_TILE];
   }
 
   getIntroConfig(): null {
