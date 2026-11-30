@@ -246,7 +246,7 @@ export function EncounterPicker({
           {
             id: selectedBoss.kind,
             encounterKind: selectedBoss.kind,
-            name: 'Standard Fight',
+            name: selectedBoss.presentation.entryName ?? 'Standard Fight',
             subtitle: selectedBoss.description,
             available: true,
           },

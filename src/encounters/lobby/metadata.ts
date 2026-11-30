@@ -123,7 +123,7 @@ export const LOBBY_NPC_ENCOUNTERS: Record<string, LobbyEncounterCard> = {
   },
   'lobby-npc-4': {
     encounterKind: 'duke',
-    displayName: 'Awakened Duke Sucellus',
-    description: 'Face Awakened Duke Sucellus from the opening or start at a later phase.',
+    displayName: 'Duke Sucellus',
+    description: 'Face Duke Sucellus in Awakened mode from the opening or start at a later phase.',
   },
 };
