@@ -53,6 +53,8 @@ export interface NpcAnimationSet {
    * loop behavior, for effect NPCs whose idle has a distinct one-time intro.
    */
   idlePlayMode?: AnimPlayMode;
+  /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.holdFinishedClips}. */
+  holdFinishedClips?: boolean;
 }
 
 export interface TurnState {

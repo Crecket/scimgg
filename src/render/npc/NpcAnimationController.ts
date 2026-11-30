@@ -186,12 +186,8 @@ export class NpcAnimationController {
     // Retire a finished one-shot attack; the base track continues seamlessly.
     // A clip still counting down its start delay has not begun playing, so it is
     // never retired here — it holds the slot until it has actually played out.
-    if (
-      this.primaryTrack &&
-      this.primaryTrack.state === 'attack' &&
-      this.primaryTrack.delayClientTicks === 0 &&
-      this.primaryTrack.elapsedTicks >= this.primaryTrack.durationClientTicks
-    ) {
+    // A set that holds its finished clips keeps the last frame instead, until a new clip replaces it.
+    if (this.isFinishedAttack(this.primaryTrack) && !this.animationSet.holdFinishedClips) {
       this.primaryTrack = null;
     }
 
@@ -322,7 +318,20 @@ export class NpcAnimationController {
     if (current.state === 'death') {
       return false;
     }
+    // A held finished clip (`holdFinishedClips`) has played out and no longer contends for the slot.
+    if (this.isFinishedAttack(current)) {
+      return true;
+    }
     return canReplacePrimary(current.clip.seqType.forcedPriority, clip.seqType.forcedPriority);
+  }
+
+  private isFinishedAttack(track: AnimTrack | null): boolean {
+    return (
+      track !== null &&
+      track.state === 'attack' &&
+      track.delayClientTicks === 0 &&
+      track.elapsedTicks >= track.durationClientTicks
+    );
   }
 
   /** The primary track only once its start delay elapsed; until then the base pose shows. */
