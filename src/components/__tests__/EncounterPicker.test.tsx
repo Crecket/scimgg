@@ -9,9 +9,9 @@ import { EncounterPicker } from '../EncounterPicker';
 // Use fixture presentation data so this test verifies the picker's RENDERING
 // behavior independent of which encounters have actually shipped.
 vi.mock('../encounterPickerMeta', () => {
-  const presentation: Record<string, { title: string; tagline: string; blurb: string }> = {
+  const presentation: Record<string, { title: string; tagline: string; blurb: string; entryName?: string }> = {
     yama_p3: { title: 'Yama', tagline: 'Phase 3', blurb: 'Face Yama in the final phase.' },
-    beta_boss: { title: 'Beta Boss', tagline: 'In progress', blurb: 'Test the next encounter.' },
+    beta_boss: { title: 'Beta Boss', tagline: 'In progress', blurb: 'Test the next encounter.', entryName: 'Awakened' },
   };
   return {
     VARIANT_REWARD_ICON: {},
@@ -238,6 +238,14 @@ describe('EncounterPicker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Configure' }));
     expect(props.onConfigure).toHaveBeenCalledWith('zulrah', 'Standard Fight', 'Serpentine boss encounter');
     expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("names a no-variant boss's row by its presentation when it has one", () => {
+    const props = renderPicker();
+    fireEvent.click(within(rail()).getByText('Beta Boss').closest('.picker-boss') as HTMLElement);
+    expect(within(detail()).queryByText('Standard Fight')).toBeNull();
+    fireEvent.click(within(contractRow('Awakened')).getByRole('button', { name: 'Configure' }));
+    expect(props.onConfigure).toHaveBeenCalledWith('beta_boss', 'Awakened', 'A work-in-progress boss encounter');
   });
 
   it('configures the keyboard-selected available contract on Enter', () => {
