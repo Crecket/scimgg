@@ -1871,6 +1871,38 @@ describe('SimulationEngine', () => {
       expect(state.playerPosition).toEqual([34, 26]);
     });
 
+    it("opens on the setup's own facing without an intro, the intro's with one, and turns on a tick-zero edit", () => {
+      /** Faces east when its setup's `facing` is 'east', else leaves the engine's north. */
+      class FacingEncounter extends InputProbeEncounter {
+        getDefaultPlayerFacing(mechanics: Readonly<Partial<MechanicsConfig>>): number | undefined {
+          return mechanics.facing === 'east' ? 1536 : undefined;
+        }
+        override getIntroConfig() {
+          return { facingAngle: 512, animationSeqId: 1 };
+        }
+      }
+      const open = (facing: string, enableIntro = false) =>
+        new SimulationEngine({
+          encounter: new FacingEncounter(),
+          startPos: [10, 10],
+          mechanics: { facing },
+          enableIntro,
+        });
+      expect(open('east').getState().playerFacingAngle).toBe(1536);
+      expect(open('none').getState().playerFacingAngle).toBe(1024);
+      expect(open('east', true).getState().playerFacingAngle).toBe(512);
+
+      const edited = open('none');
+      edited.setMechanicsConfig({ ...edited.getMechanicsConfig(), facing: 'east' });
+      expect(edited.getState().playerFacingAngle).toBe(1536);
+      edited.setMechanicsConfig({ ...edited.getMechanicsConfig(), facing: 'none' });
+      expect(edited.getState().playerFacingAngle).toBe(1024);
+      // Past tick 0 the setup's facing is the next run's.
+      edited.advanceTick([10, 10]);
+      edited.setMechanicsConfig({ ...edited.getMechanicsConfig(), facing: 'east' });
+      expect(edited.getState().playerFacingAngle).toBe(1024);
+    });
+
     it('takes no damage at tick 0 regardless of position', () => {
       const testEngine = new SimulationEngine({ encounter: new YamaEncounter(), startPos: [10, 10] as Coordinate });
       const state = testEngine.getState();
@@ -2217,8 +2249,8 @@ describe('SimulationEngine', () => {
   describe('Red-X: a red-X interaction from underneath suppresses NPC movement', () => {
     // 5x5 NPC at [10,10] (footprint [10,10]-[14,14]) whose moveNpcs always steps its SW
     // corner east to [11,10] and targets the player. Red-X stalls that step only when the
-    // player is BOTH under the footprint AND has an active red-X interaction (an attack or a
-    // pending Take).
+    // player is BOTH under the footprint AND has an active red-X interaction that does not
+    // target another NPC (an attack on this one, or a pending Take).
     const makeRedXEngine = (opts: { attack: boolean; under: boolean }): SimulationEngine => {
       const npc: NpcActor = { ...createTrackingNpc([10, 10], 0), size: 5 };
       const testEngine = new SimulationEngine({
@@ -2246,6 +2278,29 @@ describe('SimulationEngine', () => {
     it('lets the NPC move when the player is attacking but NOT under it', () => {
       const testEngine = makeRedXEngine({ attack: true, under: false });
       testEngine.advanceTick([10, 20]);
+      expect(npcPosition(testEngine)).toEqual([11, 10]); // moved
+    });
+
+    /** The player under the tracking NPC, attacking a second NPC to the east. */
+    const makeOtherTargetEngine = (): SimulationEngine => {
+      const npc: NpcActor = { ...createTrackingNpc([10, 10], 0), size: 5 };
+      const other: NpcActor = { ...createTrackingNpc([20, 10], 0), id: 'other-npc', role: 'minion' };
+      class TwoNpcEncounter extends TrackingNpcEncounter {
+        override createNpcs(): NpcActor[] {
+          return [...super.createNpcs(), other];
+        }
+      }
+      const testEngine = new SimulationEngine({ encounter: new TwoNpcEncounter(npc, [[11, 10]]), startPos: [12, 12] });
+      testEngine.setAttackTarget(other.id);
+      return testEngine;
+    };
+
+    it('lets the NPC move when the player under it is attacking a different NPC', () => {
+      const testEngine = makeOtherTargetEngine();
+
+      testEngine.advanceTick([12, 12]);
+
+      expect(getWorldState(testEngine).getPlayer()?.attackTarget).toBe('other-npc');
       expect(npcPosition(testEngine)).toEqual([11, 10]); // moved
     });
 
@@ -2280,6 +2335,18 @@ describe('SimulationEngine', () => {
 
       testEngine.advanceTick(pileTile);
       expect(npcPosition(testEngine)).toEqual([11, 10]);
+    });
+
+    it('holds the NPC through a Take that replaces an attack on a different NPC', () => {
+      const testEngine = makeOtherTargetEngine();
+      const pileTile: Coordinate = [14, 12];
+      const pileId = placePile(testEngine, pileTile);
+
+      take(testEngine, pileId);
+      testEngine.advanceTick(pileTile);
+
+      expect(getWorldState(testEngine).getPlayer()?.pendingItemPickup).not.toBeNull();
+      expect(npcPosition(testEngine)).toEqual([10, 10]);
     });
 
     it('releases the NPC on the tick a walk click replaces a pending Take', () => {

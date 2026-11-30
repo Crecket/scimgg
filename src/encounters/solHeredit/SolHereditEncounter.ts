@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { NpcActor } from '../../core/actors/NpcActor';
 import type { ArenaConfig } from '../../core/arena/ArenaConfig';
+import { getArenaAllowUnboundedFallback, setArenaConfig } from '../../core/constants';
 import type { EncounterCommand } from '../../core/encounters/commands';
 import type { EncounterModifierSelection } from '../../core/encounters/encounterFactory';
 import type { EncounterOutcome } from '../../core/encounters/outcome';
@@ -14,97 +15,121 @@ import type {
   EncounterEngineRules,
   EncounterInput,
   EncounterNpcDefeat,
+  EncounterPlayerAttackContext,
+  EncounterPlayerAttackInfo,
+  EncounterPracticeRestart,
+  EncounterRestartContext,
+  EncounterRunStartContext,
   EncounterTickResult,
   EnvironmentalDamage,
+  NpcAttackRequest,
   NpcMovementRequest,
 } from '../../core/encounters/types';
-import { emitEncounterVisual, encounterVisual } from '../../core/events/encounterVisual';
-import { CHAT_HIGHLIGHT_COLORS } from '../../core/events/gameMessages';
-import type { EmittableGameEvent } from '../../core/events/TickEvents';
-import type { OverheadTextSegment } from '../../core/events/types';
+import { emitEncounterVisual } from '../../core/events/encounterVisual';
 import { NpcDefinitionCollection } from '../../core/npcs';
 import { mulberry32 } from '../../core/rng';
-import { solAttackReady, solGroundTiles } from '../../npcs/colosseum/attackScheduler';
-import {
-  BEAM_CRYSTAL_ACTOR_PREFIX,
-  COLOSSEUM_SPOTANIMS,
-  SOL_ACTOR_ID,
-  SOL_CHAT_NAME,
-} from '../../npcs/colosseum/constants';
-import { createCrystal, crystalBeamDirection, crystalDefinition } from '../../npcs/colosseum/crystal';
-import {
-  acceptsSolParry,
-  GRAPPLE_TAUNT_COLOR,
-  type GrappleTarget,
-  grappleTauntSegments,
-  grappleWarningMessage,
-} from '../../npcs/colosseum/grapple';
-import {
-  cancelSolAttacks,
-  clearSolAbilities,
-  consumeSolParryReward,
-  createSol,
-  launchSolIfReady,
-  resetSolForPreset,
-  resolveSolParries,
-  type SolActor,
-  solDefinition,
-  solLaunchesThisTick,
-} from '../../npcs/colosseum/sol';
-import { isInsideArena, type SolAttackStyle } from '../../npcs/colosseum/solAttacks';
-import { colosseumBeamGraphics } from '../../npcs/colosseum/visualEvents';
+import { BEAM_CRYSTAL_ACTOR_PREFIX, COLOSSEUM_SPOTANIMS } from '../../npcs/colosseum/constants';
+import { crystalDefinition } from '../../npcs/colosseum/crystal';
+import { manticoreDefinition, manticoreHeldOrbs } from '../../npcs/colosseum/manticore';
+import { solDefinition } from '../../npcs/colosseum/sol';
+import { isInsideArena } from '../../npcs/colosseum/solAttacks';
+import { COLOSSEUM_NPC_HIT_EVENT, emitColosseumNpcSound } from '../../npcs/colosseum/soundEvents';
 import { warbanderDefinition } from '../../npcs/colosseum/warband';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { beesDefinition } from '../colosseum/modifiers/bees';
+import { validateColosseumModifierSet } from '../colosseum/modifiers/definitions';
+import { ColosseumMoltenPools } from '../colosseum/modifiers/moltenPools';
 import { ColosseumModifierState } from '../colosseum/modifiers/rules';
 import { solarflareDefinition } from '../colosseum/modifiers/solarflare';
 import { healingTotemDefinition } from '../colosseum/modifiers/totemic';
-import { SolBeamRounds } from './beams';
+import { colosseumWaveArenaPlaceholder } from '../colosseum/waves/arena';
+import { ColosseumWaveRun } from '../colosseum/waves/ColosseumWaveRun';
 import {
-  ENRAGE_SAND_BATCH_SIZE,
-  ENRAGE_SAND_FIRST_SINGLE_DELAY_TICKS,
-  ENRAGE_SAND_INTERVAL_TICKS,
-  SAND_BATCH_SIZE,
+  removeVolatilityGibIfDue,
+  VOLATILITY_GIB_ACTOR_PREFIX,
+  volatilityGibDefinition,
+} from '../colosseum/waves/gibs';
+import { type ColosseumRunPublicState, DIRECT_SOL_RUN_STATE } from '../colosseum/waves/snapshot';
+import { isColosseumStartTileOpen } from '../colosseum/waves/spawnLayout';
+import { colosseumWaveSpeciesRegistrations } from '../colosseum/waves/species';
+import { COLOSSEUM_MODIFIER_CONFIRMED_EVENT, FIRST_COLOSSEUM_WAVE, SOL_WAVE } from '../colosseum/waves/waveTable';
+import { composeSolStageArena, SOL_BOUNDARY_WARRIORS } from './arenaBoundary';
+import type { SolBeamRounds } from './beams';
+import {
   SOL_ARENA,
-  SOL_BEAM_PREPARED_EVENT,
-  SOL_DEATH_CLEANUP_DELAY_TICKS,
-  SOL_DEATH_SAND_REMOVAL_DELAY_TICKS,
-  SOL_ENTRY_MESSAGE_TICK,
-  SOL_FIRST_ATTACK_TICK,
-  SOL_OPENING_HOLD_UNTIL_TICK,
-  SOL_OPENING_TAUNT_TICK,
+  SOL_ARRIVAL,
+  SOL_LAND_CLIP,
+  SOL_LAND_GRAPHIC_DELAY_CYCLES,
   SOL_PLAYER_START,
   SOL_QUARTET_ACTOR_ID,
   SOL_SOLARFLARE_ACTOR_PREFIX,
-  SOL_START_POSITION,
-  SOL_VICTORY_COMPLETION_DELAY_TICKS,
-  TRANSITION_ATTACK_RESUME_TICKS,
-  TRANSITION_CRYSTAL_DELAY_TICKS,
-  TRANSITION_SAND_DELAY_TICKS,
 } from './constants';
-import { buildSolHereditControls, SOL_HEREDIT_ATTACK_STYLE_KEY } from './controls';
-import { SolModifierEffects } from './modifierEffects';
-import { MoltenSand, type SandStrike } from './moltenSand';
 import {
-  isEnraged,
-  phaseForHp,
-  SOL_OPENING_TAUNT,
-  SOL_PHASE_TRANSITIONS,
-  type SolPhase,
-  solVictoryTaunt,
-} from './phases';
+  buildSolHereditControls,
+  COLOSSEUM_RETRY_KEY,
+  COLOSSEUM_SET_FOLLOWS_SETUP,
+  COLOSSEUM_SPAWN_LAYOUT_KEY,
+  COLOSSEUM_START_TILE_KEY,
+  COLOSSEUM_START_WAVE_KEY,
+  type ColosseumOpening,
+  type ColosseumSetSource,
+  planColosseumOpening,
+  resolveColosseumSpawnLayout,
+  serializeColosseumRetry,
+} from './controls';
+import { isSolStageCommand, SOL_ENTRY_MESSAGE, type SolStagePublicState, SolWaveDirector } from './SolWaveDirector';
+
+/** OSRS facing angle: the arrival's move to Sol's arena faces north, toward him (K:3997 `facing`). */
+const FACING_NORTH = 1024;
 
 const seedsSchema = z.object({ encounterSeed: z.number().int().min(0).max(0xffffffff) }).strict();
 type SpawnContext = Pick<EncounterContext, 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'> & {
   tickEvents?: EncounterContext['tickEvents'];
 };
 
+/** Sol's stage before he arrives: nothing of his fight is on the floor. */
+const NO_SOL_STAGE: SolStagePublicState = {
+  phase: 0,
+  solarflareTiles: [],
+  beeTiles: [],
+  dangerTiles: [],
+  beamTiles: [],
+  beamFiredTiles: [],
+  sandTiles: [],
+  sandDespawning: false,
+  grapple: null,
+  tripleHitTicks: [],
+  crystalCount: 0,
+};
+
+/**
+ * One Fortis Colosseum run: waves 1-11 (`ColosseumWaveRun`) flowing into Sol Heredit's wave 12
+ * (`SolWaveDirector`), or Sol alone for a direct start (`colosseumStartWave` 12, the default), which
+ * keeps the preset modifiers, spawn, seeded stream and timing it always had (C = 0).
+ */
 export class SolHereditEncounter implements Encounter {
   readonly kind = 'sol_heredit';
+  readonly runStartMechanicsKeys = [
+    COLOSSEUM_START_WAVE_KEY,
+    COLOSSEUM_SPAWN_LAYOUT_KEY,
+    COLOSSEUM_START_TILE_KEY,
+    COLOSSEUM_RETRY_KEY,
+  ] as const;
+  /**
+   * Where the configured set comes from, as built: the player's own set, which every opening plays
+   * as given, or the start wave's default, which every opening resolves from its own start wave, a
+   * tick-zero edit's and a reconstruction's alike (fortis-colosseum-policy.md, Configured set).
+   */
+  private readonly setSource: ColosseumSetSource;
+  /**
+   * The opening in force (`planColosseumOpening`): Sol at C = 0 with its owned set, or a wave run's
+   * first choice. Its configured set is the one the in-fight Modifiers picker opens on, a Retry's run
+   * included, whose owned set replaced it.
+   */
+  private opening: ColosseumOpening;
   private encounterSeed: number;
+  /** Sol's seeded stream. Wave runs draw everything else from their own per-wave streams. */
   private random: () => number;
-  private outcome: EncounterOutcome = { phase: 'active' };
-  private boss: SolActor | null = null;
   private readonly definitions = new NpcDefinitionCollection([
     solDefinition.register({ arena: SOL_ARENA }),
     crystalDefinition.register(undefined),
@@ -112,39 +137,97 @@ export class SolHereditEncounter implements Encounter {
     beesDefinition.register(undefined),
     warbanderDefinition.register(undefined),
     healingTotemDefinition.register(undefined),
+    volatilityGibDefinition.register(undefined),
+    ...colosseumWaveSpeciesRegistrations(),
   ]);
-  private readonly sand = new MoltenSand();
-  private readonly beams = new SolBeamRounds();
-  private phase: SolPhase = 0;
-  /** Last tick's Sol Attacks toggle; switching it off cancels his attacks in flight. */
-  private attacksWereEnabled = true;
-  private nextEnrageSandTick: number | null = null;
-  /** World tick a raw HP set last started the drip; a preset applied on that tick reuses its roll. */
-  private rawEnrageArmTick: number | null = null;
-  private pendingTransitions: { readonly tick: number; readonly kind: 'sand' | 'crystal' }[] = [];
-  private deathCleanupTick: number | null = null;
-  /** From Sol's death the pools play their despawn until they are removed on this tick. */
-  private sandRemovalTick: number | null = null;
-  readonly modifiers: EncounterModifierSelection;
-  private readonly modifierState: ColosseumModifierState;
-  private readonly modifierEffects: SolModifierEffects;
+  private modifierState = new ColosseumModifierState();
+  /** The run's modifier sand (Volatility III, Reentry), from its first wave through Sol's fight. */
+  private pools = new ColosseumMoltenPools();
+  private run: ColosseumWaveRun | null = null;
+  private director: SolWaveDirector | null = null;
+  /** Set once `createNpcs` has put the opening in the world; a start-wave change after it is an edit. */
+  private openingInstalled = false;
+  /** The tick `hitSoundTargets` belongs to: NPCs whose first splat this tick already chose the hit sound. */
+  private hitSoundTick = -1;
+  private readonly hitSoundTargets = new Set<string>();
+  /** The arena the engine installed, before Sol's fence; wave 12 encloses it at C. */
+  private arenaBase: ArenaConfig | null = null;
 
-  constructor(encounterSeed = Math.floor(Math.random() * 0x100000000), modifiers: EncounterModifierSelection = {}) {
+  /**
+   * `modifiers` is the player's own set; `modifiersFollowSetup` builds a run on the start wave's
+   * default instead, which carries no set of its own (`ColosseumSetSource`).
+   */
+  constructor(
+    encounterSeed = Math.floor(Math.random() * 0x100000000),
+    modifiers: EncounterModifierSelection = {},
+    options: { readonly modifiersFollowSetup?: boolean } = {},
+  ) {
     this.encounterSeed = seedsSchema.parse({ encounterSeed }).encounterSeed;
     this.random = mulberry32(this.encounterSeed);
-    this.modifierState = new ColosseumModifierState(modifiers);
-    this.modifiers = this.modifierState.selection;
-    this.modifierEffects = new SolModifierEffects(this.modifiers);
+    const set = validateColosseumModifierSet(modifiers);
+    if (options.modifiersFollowSetup === true && Object.keys(set).length > 0) {
+      throw new TypeError('A set that follows the setup is resolved from its start wave, so it is given none');
+    }
+    this.setSource = options.modifiersFollowSetup === true ? COLOSSEUM_SET_FOLLOWS_SETUP : { followsSetup: false, set };
+    // A direct Sol start until the run setup says otherwise (`configureRunStart`).
+    this.opening = planColosseumOpening({}, this.setSource);
+    this.openRun(this.opening);
   }
 
-  configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>): void {
+  /** The run's configured modifier set (see `opening`), which the in-fight Modifiers picker opens on. */
+  getConfiguredModifiers(): EncounterModifierSelection {
+    return this.opening.configured;
+  }
+
+  /** Sol's beam rounds, for tests that stage a round; only while his stage runs. */
+  get beams(): SolBeamRounds {
+    if (!this.director) throw new Error('Sol Heredit has not arrived');
+    return this.director.beams;
+  }
+  /** When Sol's enrage drip next strikes, for tests; null before he arrives. */
+  get nextEnrageSandTick(): number | null {
+    return this.director?.nextEnrageSandTick ?? null;
+  }
+
+  /**
+   * The run setup, from tick 0. Before `createNpcs` it only selects the opening (a Retry's
+   * `colosseumRetry` included, a run override the engine keeps until the next reset), whose actors
+   * `createNpcs` then supplies; the run keeps the tile it was given (a replay bootstrap's included).
+   * A changed start wave once the opening is installed (a tick-zero edit) rebuilds it as a fresh
+   * start of the new wave would open: every actor of the old opening goes (Sol, his crystals from a
+   * preset, modifier actors), the new stage brings its own pools, Sol's stream and modifier state,
+   * and a set that follows the start wave takes the new wave's default. An edit that crosses between
+   * the waves and Sol also opens on the new start's tile. A changed start tile alone moves no one,
+   * as in the Inferno: it applies from the next fresh start. The spawn layout is the run's from here.
+   */
+  configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>, ctx?: EncounterRunStartContext): void {
+    const opening = planColosseumOpening(mechanics, this.setSource);
+    if (!this.openingInstalled) {
+      this.openRun(opening);
+    } else if (opening.wave !== this.opening.wave) {
+      const crossed = opening.stage !== this.opening.stage;
+      // At tick 0 every NPC in the world is the opening's.
+      if (ctx) for (const npc of ctx.world.getNpcs()) ctx.despawnNpc(npc.id);
+      this.random = mulberry32(this.encounterSeed);
+      this.openRun(opening);
+      if (ctx) {
+        for (const actor of this.createNpcs()) ctx.spawnNpc(actor);
+        ctx.world.occupancy.reconcile(ctx.world.actors.values());
+        if (crossed) ctx.placePlayer(opening.start);
+      }
+    }
+    this.run?.configureSetup(resolveColosseumSpawnLayout(mechanics), opening.start);
+    this.director?.configureRunStart(mechanics);
     this.modifierState.configureRunStart(mechanics);
-    // A run that starts with his attacks off has nothing to cancel on its first tick.
-    this.attacksWereEnabled = mechanics.solHereditAttacks !== false;
   }
 
-  getDefaultPlayerStart(): Coordinate {
-    return [...SOL_PLAYER_START];
+  /** Sol's start for a direct start; a wave start's chosen tile (`colosseumStartTile`) or its default. */
+  getDefaultPlayerStart(mechanics: Readonly<Partial<MechanicsConfig>>): Coordinate {
+    return planColosseumOpening(mechanics, this.setSource).start;
+  }
+  /** A start on a choice (a Retry of wave 12 included) faces east; a direct Sol start keeps the engine's north. */
+  getDefaultPlayerFacing(mechanics: Readonly<Partial<MechanicsConfig>>): number | undefined {
+    return planColosseumOpening(mechanics, this.setSource).facing;
   }
   getIntroConfig(): null {
     return null;
@@ -152,42 +235,105 @@ export class SolHereditEncounter implements Encounter {
   getNpcDefinitions(): NpcDefinitionCollection {
     return this.definitions;
   }
+  /** The opening's actors: Sol for a direct start; a wave run opens on its choice with none. */
   createNpcs(): NpcActor[] {
-    this.boss = createSol({
-      id: SOL_ACTOR_ID,
-      position: SOL_START_POSITION,
-      targetId: 'player',
-      addedTick: 0,
-      firstAttackTick: SOL_FIRST_ATTACK_TICK,
-      holdUntilTick: SOL_OPENING_HOLD_UNTIL_TICK,
-      relentless: this.modifiers.relentless ?? 0,
-    });
-    return [this.boss];
+    this.openingInstalled = true;
+    return this.director ? [this.director.createSol()] : [];
   }
   getSeeds(): Record<string, unknown> {
     return { encounterSeed: this.encounterSeed };
   }
   reset(seeds?: Record<string, unknown>): void {
-    this.modifierState.reset();
-    this.modifierEffects.reset();
     this.encounterSeed = seedsSchema.parse(
       seeds ?? { encounterSeed: Math.floor(Math.random() * 0x100000000) },
     ).encounterSeed;
     this.random = mulberry32(this.encounterSeed);
-    this.outcome = { phase: 'active' };
-    this.boss = null;
-    this.sand.clear();
-    this.beams.reset();
-    this.phase = 0;
-    this.attacksWereEnabled = true;
-    this.nextEnrageSandTick = null;
-    this.rawEnrageArmTick = null;
-    this.pendingTransitions = [];
-    this.deathCleanupTick = null;
-    this.sandRemovalTick = null;
+    this.openingInstalled = false;
+    this.hitSoundTick = -1;
+    this.hitSoundTargets.clear();
+    // The same start wave without its Retry until the run setup is configured again.
+    this.openRun(planColosseumOpening({ [COLOSSEUM_START_WAVE_KEY]: String(this.opening.wave) }, this.setSource));
   }
 
+  /** Puts `opening` in place: Sol at C = 0 with its owned set, or a wave run's first choice. No world. */
+  private openRun(opening: ColosseumOpening): void {
+    this.opening = opening;
+    this.pools = new ColosseumMoltenPools();
+    if (opening.stage === 'sol') {
+      this.modifierState = new ColosseumModifierState(opening.owned);
+      this.run = null;
+      this.director = this.createDirector(0);
+      return;
+    }
+    this.modifierState = new ColosseumModifierState();
+    this.director = null;
+    this.run = new ColosseumWaveRun({
+      encounterSeed: this.encounterSeed,
+      startWave: opening.wave,
+      configured: opening.owned,
+      modifierState: this.modifierState,
+      definitions: this.definitions,
+      pools: this.pools,
+    });
+  }
+
+  private createDirector(controlTick: number): SolWaveDirector {
+    return new SolWaveDirector({
+      controlTick,
+      encounterSeed: this.encounterSeed,
+      // Read through the field, so the stream is the encounter's own whatever replaces it.
+      random: () => this.random(),
+      modifiers: this.modifierState.selection,
+      definitions: this.definitions,
+      pools: this.pools,
+    });
+  }
+
+  /**
+   * Wave 12 after wave 11, before Sol is added (`SOL_ARRIVAL`, relative to control C): the jump
+   * message at C-5 and, before the player band so the player's turn starts there, the move to Sol's
+   * arena at C-2, facing north as a direct start opens. The wave run fixed C at wave 12's T0 and locked
+   * the player's actions through C; the add itself is `startSol`, after the run's post-tick at C.
+   */
+  private advanceSolArrival(ctx: EncounterContext): void {
+    const control = this.run?.solControlTick ?? null;
+    if (control === null || this.director !== null) return;
+    const offset = ctx.tick - control;
+    if (offset === SOL_ARRIVAL.jumpMessage)
+      ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: SOL_ENTRY_MESSAGE });
+    if (offset === SOL_ARRIVAL.relocate) ctx.teleportPlayer(SOL_PLAYER_START, FACING_NORTH);
+  }
+
+  /**
+   * Wave 12's control tick: Sol is added with the modifiers now owned, landing (seq 10877 with
+   * spotanim 2666 after 15 cycles, 5/5: A:4976, K:3998, M:8273, N:7302, L:3451), and the fence closes.
+   * His spawn tick is C, as a direct start's is 0, so the fight from C is the direct one's.
+   */
+  private startSol(ctx: EncounterContext, controlTick: number): void {
+    // The fence's warriors take the tiles of any permanent pool under them: third-party encounter
+    // recordings (not redistributed, used by maintainer decision) delete exactly those at C, 4/4.
+    this.pools.removeTiles(SOL_BOUNDARY_WARRIORS.map((warrior): Coordinate => [warrior.localX, warrior.localY]));
+    this.director = this.createDirector(controlTick);
+    const sol = this.director.createSol();
+    ctx.spawnNpc(sol);
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [{ actorId: sol.id, clipId: SOL_LAND_CLIP, delayCycles: 0 }],
+      projectiles: [],
+      graphics: [
+        {
+          spotAnimId: COLOSSEUM_SPOTANIMS.solLand,
+          target: { kind: 'attached', actorId: sol.id },
+          delayCycles: SOL_LAND_GRAPHIC_DELAY_CYCLES,
+          height: 0,
+        },
+      ],
+    });
+    setArenaConfig(this.refineArenaConfig(this.arenaBase ?? this.getArenaConfig()), getArenaAllowUnboundedFallback());
+  }
+
+  /** Before the cache bake: Sol's floor once his fence stands, else the waves arena's. */
   getArenaConfig(): ArenaConfig {
+    if (this.director === null) return colosseumWaveArenaPlaceholder();
     const walkableTiles = new Set<string>();
     for (let x = SOL_ARENA.minX; x <= SOL_ARENA.maxX; x++) {
       for (let y = SOL_ARENA.minY; y <= SOL_ARENA.maxY; y++) {
@@ -196,452 +342,214 @@ export class SolHereditEncounter implements Encounter {
     }
     return { bounds: { ...SOL_ARENA, width: 14, height: 14 }, walkableTiles, collisionMap: null };
   }
+  /** The descriptor bakes the open waves arena; Sol's fence encloses it from C (A:4976, K:3998). */
+  refineArenaConfig(base: ArenaConfig): ArenaConfig {
+    this.arenaBase = base;
+    return this.director ? composeSolStageArena(base) : base;
+  }
   getNpcDamageSourceLabel(sourceId?: string): string {
-    return sourceId === SOL_QUARTET_ACTOR_ID ? 'FremennikWarbandAttack' : 'SolHereditAttack';
+    if (sourceId === SOL_QUARTET_ACTOR_ID) return 'FremennikWarbandAttack';
+    return this.run?.damageLabel(sourceId) ?? 'SolHereditAttack';
   }
   getDefaultMechanicsConfig(): Partial<MechanicsConfig> {
     return buildSolHereditControls().defaultMechanicsConfig;
   }
   getOutcome(): EncounterOutcome {
-    return this.outcome;
+    return this.director?.getOutcome() ?? { phase: 'active' };
   }
   getEngineRules(): EncounterEngineRules {
     return {
       ...this.modifierState.getEngineRules(),
       validateAttack: (_kind, targetId) =>
-        targetId.startsWith(BEAM_CRYSTAL_ACTOR_PREFIX) || targetId.startsWith(SOL_SOLARFLARE_ACTOR_PREFIX)
+        targetId.startsWith(BEAM_CRYSTAL_ACTOR_PREFIX) ||
+        targetId.startsWith(SOL_SOLARFLARE_ACTOR_PREFIX) ||
+        targetId.startsWith(VOLATILITY_GIB_ACTOR_PREFIX)
           ? false
           : null,
-      consumePlayerGuaranteedMaxHit: (ctx) => this.boss !== null && consumeSolParryReward(this.boss, ctx.tick),
+      consumePlayerGuaranteedMaxHit: (ctx) => this.director?.consumePlayerGuaranteedMaxHit(ctx.tick) ?? false,
     };
   }
   acceptsInput(input: EncounterInput): boolean {
-    return input.kind === 'equipmentSlotClick' && this.boss !== null && acceptsSolParry(this.boss.state.grapple);
+    return this.director?.acceptsInput(input) ?? false;
   }
 
-  /*
-   * NPC band. Sol is created first, so he takes the first turn: his own hits land before his turn
-   * decides the beam hold, which therefore still precedes every crystal's step. Everything else he
-   * owns (phases, transitions, beams, parries, his attacks, totems, Bees' stings, Solarflare,
-   * Volatility and the death cleanup) stays in `completeNpcBand`, after every NPC's damage has
-   * landed, in the order it always ran. The Quartet warbander alone acts in its own turn.
-   */
   prepareNpcBand(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): void {
-    // A round switched off is canceled before anything moves, Sol or no Sol.
-    if (mechanics.solHereditBeams === false) this.beams.cancelRound(this.crystals(ctx.world));
+    this.director?.prepareNpcBand(ctx, mechanics);
+    this.advanceSolArrival(ctx);
+  }
+  /** Each owner removes only its own dead: the run its wave fighters, Sol's stage his Quartet warbander. */
+  removeNpcIfDue(actor: NpcActor, ctx: EncounterContext): void {
+    if (removeVolatilityGibIfDue(actor, ctx)) return;
+    this.run?.removeNpcIfDue(actor, ctx);
+    this.director?.removeNpcIfDue(actor, ctx);
   }
   moveNpc(actor: NpcActor, ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): NpcMovementRequest[] {
-    const context = { ...ctx, random: this.random };
-    const boss = this.boss && ctx.world.actors.get(this.boss.id) === this.boss ? this.boss : null;
-    if (actor === boss) {
-      const phasePending = phaseForHp(boss.vitals.hp, boss.vitals.maxHp) > this.phase;
-      // A pending transition's taunt takes Sol's attack slot, so no warning goes out on that tick
-      // (M 8501: enrage taunt where the warning was due, crystals keep patrolling). Asked from the tile
-      // Sol starts his turn on, before his own step.
-      const crystals = this.crystals(ctx.world);
-      if (
-        mechanics.solHereditBeams !== false &&
-        !phasePending &&
-        this.beams.isReady(crystals, ctx.tick) &&
-        this.solAttacks(boss, ctx, mechanics)
-      )
-        this.beams.holdForWarning(crystals);
-      // Capture analysis section 9: hold a pending phase without moving its processing stage.
-      return phasePending ? [] : this.definitions.move(boss, context);
-    }
-    if (crystalDefinition.isActor(actor)) return this.definitions.move(actor, context);
-    if (solarflareDefinition.isActor(actor)) {
-      return this.modifierEffects.shouldMoveOrbs(ctx.tick) ? this.definitions.move(actor, context) : [];
-    }
-    if (beesDefinition.isActor(actor) || warbanderDefinition.isActor(actor)) {
-      return boss?.alive ? this.definitions.move(actor, context) : [];
-    }
-    return [];
+    return this.director?.moveNpc(actor, ctx, mechanics) ?? this.run?.moveNpc(actor, ctx) ?? [];
   }
-  /** Like Bees' stings, the Quartet warbander only attacks while Sol is alive. */
   processNpcTick(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
-    if (!warbanderDefinition.isActor(actor) || this.boss?.alive !== true) return { environmentalDamages: [] };
-    return this.definitions.tick(actor, { ...ctx, random: this.random });
+    if (this.director) return this.director.processNpcTick(actor, ctx);
+    return this.run?.processNpcTick(actor, ctx) ?? { environmentalDamages: [] };
+  }
+  releaseNpcKillTurn(actor: NpcActor, ctx: EncounterContext): readonly NpcAttackRequest[] {
+    return this.run?.releaseNpcKillTurn(actor, ctx) ?? [];
   }
   resolveHazards(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
     // Refresh practice aids before any tick damage, including when toggled during a run.
     this.modifierState.configureRunStart(mechanics);
-    this.modifierEffects.advanceRespawns(ctx);
-    // Sand checks the tile the player starts the tick on, so it resolves before movement. Switched
-    // off, the pools keep forming out of sight and burn again once it is back on.
-    this.sand.advance(ctx.tick);
-    if (mechanics.solHereditSand === false || !this.boss?.alive || ctx.world.actors.get(this.boss.id) !== this.boss)
-      return [];
-    return this.sand.resolve(ctx);
+    if (this.director) return this.director.resolveHazards(ctx, mechanics);
+    return this.run?.resolveHazards(ctx) ?? [];
   }
   completeNpcBand(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
-    const attacksEnabled = mechanics.solHereditAttacks !== false;
-    // Switching his attacks off stops their damage at once; one queued while they were off is kept.
-    if (this.attacksWereEnabled && !attacksEnabled && this.boss) cancelSolAttacks(this.boss);
-    this.attacksWereEnabled = attacksEnabled;
-    // D+9 modifier damage must resolve before post-tick decides whether the player won.
-    const bossAlive = this.boss?.alive === true;
-    const environmentalDamages = this.modifierEffects.processTick(ctx, bossAlive, this.random);
-    // A heal lands before this tick's phase check, so HP healed back above a threshold Sol is still
-    // waiting to announce defers that transition; one already announced never repeats.
-    this.modifierEffects.advanceTotemic(ctx, bossAlive ? this.boss : null);
-    const context = { ...ctx, random: this.random };
-    if (this.deathCleanupTick !== null && ctx.tick >= this.deathCleanupTick) {
-      this.deathCleanupTick = null;
-      for (const crystal of ctx.world.getNpcs().filter(crystalDefinition.isActor)) ctx.despawnNpc(crystal.id);
-      this.modifierEffects.cleanupNpcs(ctx);
-      this.say(ctx, solVictoryTaunt(this.encounterSeed));
-    }
-    if (this.sandRemovalTick !== null && ctx.tick >= this.sandRemovalTick) {
-      this.sandRemovalTick = null;
-      this.sand.clear();
-    }
-    const boss = this.boss;
-    if (!boss?.alive || ctx.world.actors.get(boss.id) !== boss) return environmentalDamages;
-    if (ctx.tick === SOL_ENTRY_MESSAGE_TICK)
-      ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: SOL_ENTRY_MESSAGE });
-    if (ctx.tick === SOL_OPENING_TAUNT_TICK) this.say(ctx, SOL_OPENING_TAUNT);
-    this.advancePhase(ctx, boss);
-    this.runTransitionSchedule(ctx, mechanics);
-    this.runEnrageSand(ctx, mechanics);
-    environmentalDamages.push(...this.runBeams(ctx, mechanics));
-    environmentalDamages.push(...resolveSolParries(boss, ctx, this.random));
-    environmentalDamages.push(...this.definitions.resolveLocalEffects(boss, context));
-    const launch = launchSolIfReady(boss, ctx, {
-      phase: this.phase,
-      random: this.random,
-      enabled: attacksEnabled,
-      stylePin: solHereditStylePin(mechanics),
-    });
-    const grappleTarget = boss.state.grapple.pending?.target;
-    if (launch.taunt !== null && grappleTarget) {
-      ctx.tickEvents.emit(this.grappleTauntEvent(grappleTarget));
-      ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: grappleWarningMessage(grappleTarget) });
-    } else if (launch.taunt !== null) this.say(ctx, launch.taunt);
-    // With his attacks switched off there is no telegraph to key to, so a ready round warns at once.
-    if (mechanics.solHereditBeams !== false && (launch.launched || !attacksEnabled)) {
-      const fireInTicks = this.beams.prepare(this.crystals(ctx.world), ctx.tick, isEnraged(this.phase));
-      if (fireInTicks !== null) ctx.tickEvents.emit({ type: SOL_BEAM_PREPARED_EVENT, fireInTicks });
-    }
-    return environmentalDamages;
+    const damages = this.run?.completeNpcBand(ctx) ?? [];
+    if (this.director) damages.push(...this.director.completeNpcBand(ctx, mechanics));
+    return damages;
   }
+  /**
+   * The waves' post-tick, then Sol's add at C (wave 12's hand-off, `startSol`), then Sol's stage: one
+   * added here first acts next tick, as a direct start's Sol first acts on tick 1.
+   */
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
-    // NPC-phase explosion damage, Doom and player timers have all resolved by this point.
-    // A lethal D+9 blast therefore loses the reward (Wiki Strategies oldid=15354864).
-    if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick && ctx.world.getPlayer()?.alive) {
-      this.outcome = { ...this.outcome, phase: 'victory' };
-    }
+    this.run?.processPostTick(ctx);
+    const control = this.run?.solControlTick ?? null;
+    if (this.director === null && control !== null && ctx.tick >= control) this.startSol(ctx, control);
+    this.director?.processPostTick(ctx);
     return [];
   }
-
   onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
-    this.modifierEffects.onNpcDefeated(defeat, ctx.world);
-    if (defeat.npcId !== SOL_ACTOR_ID) return;
-    if (this.boss) this.modifierEffects.onSolDefeated(defeat.tick, this.boss.position, this.boss.size);
-    if (this.boss) clearSolAbilities(this.boss);
-    // Stop attacks immediately; the retained pools/crystals are harmless behind the alive guards.
-    this.beams.reset();
-    // The crystals play their despawn on the death tick and are removed at the cleanup tick.
-    emitEncounterVisual(ctx.tickEvents, {
-      projectiles: [],
-      animations: this.crystals(ctx.world).map((crystal) => ({
-        actorId: crystal.id,
-        clipId: 'despawn',
-        delayCycles: 0,
-      })),
-      graphics: [],
-    });
-    this.deathCleanupTick = defeat.tick + SOL_DEATH_CLEANUP_DELAY_TICKS;
-    this.sand.stopForming(defeat.tick);
-    this.sandRemovalTick = defeat.tick + SOL_DEATH_SAND_REMOVAL_DELAY_TICKS;
-    this.nextEnrageSandTick = null;
-    this.pendingTransitions = [];
-    if (ownership !== 'encounter-owned') return;
-    this.outcome = {
-      phase: 'resolving',
-      decisiveTick: defeat.tick,
-      completionTick: defeat.tick + SOL_VICTORY_COMPLETION_DELAY_TICKS,
-      primaryActorId: SOL_ACTOR_ID,
-      completionActorIds: [SOL_ACTOR_ID],
-    };
+    this.director?.onNpcDefeated(defeat, ctx, ownership);
+  }
+
+  /**
+   * The hit sound's cue, once per NPC per tick, decided by the tick's first splat on it: one that deals
+   * damage sounds (1,199/1,206 NPC-ticks over A/B/C, the Scythe's three splats sharing one sound), and
+   * a tick that opens on a 0 is left silent (only 119/315 of those sound; A:869 opens 0, 16, 2 and is
+   * silent). Which sound, if any, is the audio rules' choice by NPC type.
+   */
+  onPlayerAttackResolved(info: EncounterPlayerAttackInfo, { world, tickEvents }: EncounterPlayerAttackContext): void {
+    if (this.hitSoundTick !== info.tick) {
+      this.hitSoundTick = info.tick;
+      this.hitSoundTargets.clear();
+    }
+    if (this.hitSoundTargets.has(info.targetId)) return;
+    this.hitSoundTargets.add(info.targetId);
+    const npc = world.getNpcs().find((candidate) => candidate.id === info.targetId);
+    if (npc && info.effectiveDamage > 0) emitColosseumNpcSound(tickEvents, COLOSSEUM_NPC_HIT_EVENT, npc);
   }
 
   getSnapshot(ctx: EncounterSnapshotContext): SolHereditSnapshot {
-    const state = this.boss ? solDefinition.getState(this.boss) : null;
-    const grapple = state?.grapple.pending;
-    const player = ctx.world.getPlayer();
+    const tiles = (npcs: readonly NpcActor[]) => npcs.map((npc) => [...npc.position] as Coordinate);
+    const sol = this.director?.getSnapshotState(ctx) ?? {
+      ...NO_SOL_STAGE,
+      solarflareTiles: tiles(ctx.world.getNpcs().filter(solarflareDefinition.isActor)),
+      beeTiles: tiles(ctx.world.getNpcs().filter(beesDefinition.isActor)),
+    };
+    const heldOrbs = ctx.world
+      .getNpcs()
+      .filter(manticoreDefinition.isActor)
+      .flatMap((manticore) => manticoreHeldOrbs(manticore, ctx.tick));
+    const pools = this.pools.tiles();
     return {
       kind: 'sol_heredit',
       state: {
-        phase: this.phase,
-        modifiers: this.modifiers,
+        ...sol,
+        modifiers: this.modifierState.selection,
         doomStacks: this.modifierState.doomStacks,
-        solarflareTiles: this.modifierEffects.orbs(ctx.world).map((orb) => [...orb.position] as Coordinate),
-        beeTiles: this.modifierEffects.bees(ctx.world).map((bee) => [...bee.position] as Coordinate),
-        // Previews where the pending attack would land from the player's current tile; spears only
-        // pick their direction on the landing tick.
-        dangerTiles:
-          state?.scheduler.pendingGround && this.boss && player
-            ? solGroundTiles(state.scheduler.pendingGround, {
-                position: this.boss.position,
-                target: player.position,
-                arena: SOL_ARENA,
-              }).tiles.map(([x, y]): Coordinate => [x, y])
-            : [],
-        beamTiles: this.beams.getChargingLines().map(([x, y]): Coordinate => [x, y]),
-        beamFiredTiles: this.beams.getFiredLines(ctx.tick).map(([x, y]): Coordinate => [x, y]),
-        sandTiles: ctx.mechanics.solHereditSand === false ? [] : this.sand.getActivePools(),
-        sandDespawning: this.sandRemovalTick !== null,
-        grapple: grapple
-          ? { slot: grapple.target.slot, taunt: grapple.target.taunt, resolveTick: grapple.startTick + 4 }
-          : null,
-        tripleHitTicks: state?.scheduler.pendingTriple.map((hit) => hit.tick) ?? [],
-        crystalCount: this.crystals(ctx.world).length,
+        run: this.runState(),
+        // Omitted while no pool is down, so runs without them snapshot as they did.
+        ...(pools.length > 0 ? { moltenPoolTiles: pools } : {}),
+        // Omitted for a direct Sol start, so its snapshots stay as they were.
+        ...(this.run ? { runSetup: this.run.getSetupState() } : {}),
       },
-      visuals: {},
+      visuals: {
+        solControlTick: this.director?.controlTick ?? null,
+        // Omitted while no orb is held, so a direct Sol start's snapshots stay as they were.
+        ...(heldOrbs.length > 0 ? { heldOrbs } : {}),
+      },
     };
   }
+  private runState(): ColosseumRunPublicState {
+    return this.run?.getPublicState() ?? DIRECT_SOL_RUN_STATE;
+  }
+
   executeCommand(
     command: EncounterCommand,
     ctx: EncounterCommandContext,
     mechanics: Readonly<Partial<MechanicsConfig>>,
   ): EncounterCommandResult | undefined {
     if (command.encounter !== 'sol_heredit') return undefined;
-    if (!this.boss?.alive || ctx.world.actors.get(this.boss.id) !== this.boss) return {};
-    switch (command.type) {
-      case 'spawn-crystal':
-        this.addCrystal(ctx);
-        break;
-      // Queued for his next ready, in-reach slot so the special keeps his real cadence, telegraph and
-      // bookkeeping and never overlaps an attack in flight. The latest request replaces a queued one.
-      case 'trigger-grapple':
-        this.boss.state.scheduler.forcedSpecial = 'grapple';
-        break;
-      case 'trigger-triple':
-        this.boss.state.scheduler.forcedSpecial = 'triple';
-        break;
-      case 'strike-sand': {
-        const strike = this.sand.strike(ctx.playerPos, SAND_BATCH_SIZE, ctx.tick, this.random);
-        return { gameEvents: mechanics.solHereditSand === false ? [] : [sandVisualEvent(strike)] };
-      }
-      case 'clear-sand':
-        this.sand.clear();
-        break;
-      default:
-        return assertNever(command);
+    if (command.type === 'confirm-modifier') {
+      const accepted = this.run?.confirm(command, ctx.tick) ?? false;
+      // The game's confirm sound (synth 8010) plays on Tk for every accepted choice, never a rejected one.
+      return accepted ? { gameEvents: [{ type: COLOSSEUM_MODIFIER_CONFIRMED_EVENT, wave: command.wave }] } : {};
     }
-    return {};
+    if (!isSolStageCommand(command) || !this.director) return {};
+    return this.director.executeCommand(command, ctx, mechanics);
+  }
+  /**
+   * The practice restarts (docs/encounters/fortis-colosseum-policy.md, Retry and restarts).
+   *
+   * The layout tool's Start (`go-to-wave`): a fresh run of the saved setup from the wave it names, on
+   * the setup's own start tile. As the Inferno's Go, the wave being fought again keeps the run's seed,
+   * so an edited layout is tried against the same wave (its warband, reinforcements, offer and the rest
+   * of a partial layout); another wave is a new attempt with new seeds.
+   *
+   * Retry (`retry-wave`, also Ctrl+R): the wave being fought, or the one the intermission leads into,
+   * again for this run only, opening on its choice with the set owned before it (`colosseumRetry`),
+   * where the player stands, as a start on that wave opens. Wave 12 too: its choice, then the hand-off
+   * to Sol. It draws new seeds, as Restart fight does, so random spawns and offers stay random and a
+   * saved layout for that wave repeats. A direct Sol start, which has no waves, retries as itself.
+   */
+  planPracticeRestart(
+    command: EncounterCommand,
+    mechanics: Readonly<Partial<MechanicsConfig>>,
+    ctx: EncounterRestartContext,
+  ): EncounterPracticeRestart | undefined {
+    if (command.encounter !== 'sol_heredit') return undefined;
+    if (command.type === 'retry-wave') {
+      if (!this.run) return { runMechanics: { [COLOSSEUM_START_WAVE_KEY]: String(SOL_WAVE) } };
+      const target = this.run.retryTarget();
+      const runMechanics = {
+        [COLOSSEUM_START_WAVE_KEY]: String(target.wave),
+        [COLOSSEUM_RETRY_KEY]: serializeColosseumRetry(target.modifiers),
+      };
+      const startPosition = this.restartStart({ ...mechanics, ...runMechanics }, ctx.playerPos);
+      return { runMechanics, ...(startPosition ? { startPosition } : {}) };
+    }
+    if (command.type !== 'go-to-wave') return undefined;
+    const wave = Math.min(SOL_WAVE, Math.max(FIRST_COLOSSEUM_WAVE, Math.round(command.wave)));
+    const current = this.run?.getPublicState().wave ?? SOL_WAVE;
+    return {
+      ...(wave === current ? { encounterSeeds: { encounterSeed: this.encounterSeed } } : {}),
+      runMechanics: { [COLOSSEUM_START_WAVE_KEY]: String(wave) },
+    };
+  }
+  /**
+   * Restart fight: the player's own start wave and set, opened where they stand, as Retry is, except
+   * from Sol's stage (wave 12's jump on, a direct start included), which opens on the destination's
+   * default: the jump moved the player there.
+   */
+  planRestartStart(
+    mechanics: Readonly<Partial<MechanicsConfig>>,
+    ctx: EncounterRestartContext,
+  ): Coordinate | undefined {
+    return this.runState().stage === 'sol' ? undefined : this.restartStart(mechanics, ctx.playerPos);
+  }
+  /**
+   * Where a restart into `mechanics` opens: the tile the player stands on, for a run that opens on a
+   * choice (waves 1-11, or a Retry of wave 12). A direct Sol start opens on his own tile, and a tile
+   * off the waves floor on the default. Undefined: the default.
+   */
+  private restartStart(mechanics: Readonly<Partial<MechanicsConfig>>, at: Coordinate): Coordinate | undefined {
+    const opening = planColosseumOpening(mechanics, this.setSource);
+    if (opening.stage === 'sol') return undefined;
+    const [defaultX, defaultY] = opening.start;
+    if ((at[0] === defaultX && at[1] === defaultY) || !isColosseumStartTileOpen(at)) return undefined;
+    return [at[0], at[1]];
   }
   syncBossHp(hp: number, ctx: Pick<EncounterContext, 'world'>): void {
-    if (!this.boss) return;
-    this.phase = phaseForHp(hp, this.boss.vitals.maxHp);
-    // Entering enrage starts the drip as a preset does; a drip already running keeps its rhythm.
-    if (!isEnraged(this.phase) || hp <= 0) this.nextEnrageSandTick = null;
-    else if (this.nextEnrageSandTick === null) {
-      this.nextEnrageSandTick = ctx.world.tick + this.rollFirstEnrageSandDelay();
-      this.rawEnrageArmTick = ctx.world.tick;
-      this.beams.enrage(ctx.world.tick);
-    }
+    this.director?.syncBossHp(hp, ctx);
   }
   enterBossHpPhase(hp: number, ctx: SpawnContext): void {
-    if (!this.boss?.alive || hp <= 0) return;
-    this.phase = phaseForHp(hp, this.boss.vitals.maxHp);
-    resetSolForPreset(this.boss, ctx.tick + TRANSITION_ATTACK_RESUME_TICKS);
-    this.pendingTransitions = [];
-    this.sand.clear();
-    for (const crystal of ctx.world.getNpcs().filter(crystalDefinition.isActor)) ctx.despawnNpc(crystal.id);
-    this.modifierEffects.resetTotemic(ctx);
-    this.beams.reset();
-    const count = SOL_PHASE_TRANSITIONS.slice(0, this.phase).filter((transition) => transition.addsCrystal).length;
-    for (let index = 0; index < count; index++) this.addCrystal(ctx);
-    // The engine syncs the HP first. A drip that sync started on this tick is already a fresh preset
-    // roll; any other running drip is restarted so the same preset always lands on the same state.
-    if (!isEnraged(this.phase)) this.nextEnrageSandTick = null;
-    else if (this.nextEnrageSandTick === null || this.rawEnrageArmTick !== ctx.tick)
-      this.nextEnrageSandTick = ctx.tick + this.rollFirstEnrageSandDelay();
+    this.director?.enterBossHpPhase(hp, ctx);
   }
-
-  /** Every taunt is also NPC public chat (`npc_say` "Sol Heredit|<text>" at L's phase and death taunts). */
-  private say(ctx: Pick<EncounterContext, 'tickEvents'>, text: string): void {
-    ctx.tickEvents.emit(this.tauntEvent(text));
-    ctx.tickEvents.emit({ type: 'game_message', kind: 'public', speaker: SOL_CHAT_NAME, segments: [{ text }] });
-  }
-  private tauntEvent(text: string): EmittableGameEvent {
-    return {
-      type: 'overhead_text',
-      anchor: { kind: 'actor', actorId: SOL_ACTOR_ID },
-      overheadText: text,
-      overheadCycle: 5,
-    };
-  }
-  private grappleTauntEvent(target: GrappleTarget): EmittableGameEvent {
-    return {
-      ...this.tauntEvent(target.taunt),
-      overheadTextColor: GRAPPLE_TAUNT_COLOR,
-      overheadTextSegments: grappleTauntSegments(target),
-    };
-  }
-  /**
-   * A crossed HP threshold waits for Sol's next attack slot: the attack in flight still lands, then
-   * the taunt takes the slot an attack would have used and the next attack follows seven ticks
-   * later. All 15 captured transitions fall exactly on the previous telegraph plus its cooldown
-   * (e.g. K shield 4100 -> taunt 4105; M long triple 8489 -> 8501 after its 8499 hit; analysis
-   * section 11). The player was in reach at every one, so whether reach gates it is unrecorded;
-   * here it does not. PROVISIONAL: two thresholds crossed at once take consecutive slots.
-   */
-  private advancePhase(ctx: EncounterContext, boss: SolActor): void {
-    if (
-      phaseForHp(boss.vitals.hp, boss.vitals.maxHp) <= this.phase ||
-      boss.state.grapple.pending !== null ||
-      !solAttackReady(boss.state.scheduler, ctx.tick)
-    )
-      return;
-    const transition = SOL_PHASE_TRANSITIONS[this.phase];
-    const phases = [0, 1, 2, 3, 4, 5] as const;
-    this.phase = phases[this.phase + 1];
-    this.say(ctx, transition.taunt);
-    // PROVISIONAL overlap policy: preserve longer locks (capture analysis section 9).
-    boss.state.immobileUntilTick = Math.max(boss.state.immobileUntilTick, ctx.tick + 5);
-    boss.state.scheduler.nextAttackTick = ctx.tick + TRANSITION_ATTACK_RESUME_TICKS;
-    boss.state.scheduler.forceSpearNext = true;
-    this.pendingTransitions.push({ tick: ctx.tick + TRANSITION_SAND_DELAY_TICKS, kind: 'sand' });
-    if (transition.addsCrystal)
-      this.pendingTransitions.push({ tick: ctx.tick + TRANSITION_CRYSTAL_DELAY_TICKS, kind: 'crystal' });
-    if (isEnraged(this.phase)) {
-      this.nextEnrageSandTick = ctx.tick + TRANSITION_SAND_DELAY_TICKS + this.rollFirstEnrageSandDelay();
-      this.beams.enrage(ctx.tick);
-    }
-  }
-  private runTransitionSchedule(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): void {
-    const due = this.pendingTransitions.filter((entry) => entry.tick === ctx.tick);
-    this.pendingTransitions = this.pendingTransitions.filter((entry) => entry.tick > ctx.tick);
-    for (const entry of due) {
-      switch (entry.kind) {
-        case 'sand':
-          this.strikeSand(
-            ctx,
-            mechanics,
-            this.sand.strike(
-              ctx.playerPos,
-              isEnraged(this.phase) ? ENRAGE_SAND_BATCH_SIZE : SAND_BATCH_SIZE,
-              ctx.tick,
-              this.random,
-            ),
-          );
-          break;
-        case 'crystal':
-          if (mechanics.solHereditBeams !== false) this.addCrystal(ctx);
-          break;
-        default:
-          assertNever(entry.kind);
-      }
-    }
-  }
-  private rollFirstEnrageSandDelay(): number {
-    const [min, max] = ENRAGE_SAND_FIRST_SINGLE_DELAY_TICKS;
-    return min + Math.floor(this.random() * (max - min + 1));
-  }
-  private runEnrageSand(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): void {
-    if (this.nextEnrageSandTick === null || ctx.tick < this.nextEnrageSandTick) return;
-    this.nextEnrageSandTick = ctx.tick + ENRAGE_SAND_INTERVAL_TICKS;
-    this.strikeSand(ctx, mechanics, this.sand.strike(ctx.playerPos, 1, ctx.tick, this.random, false));
-  }
-  /**
-   * Strikes roll and form whatever the Molten Sand toggle says, so switching it never shifts the
-   * seeded stream; switched off, only the bolt is hidden (the snapshot hides the pools).
-   */
-  private strikeSand(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>, strike: SandStrike): void {
-    if (mechanics.solHereditSand !== false) ctx.tickEvents.emit(sandVisualEvent(strike));
-  }
-  private crystals(world: EncounterContext['world']) {
-    return world
-      .getNpcs()
-      .filter(crystalDefinition.isActor)
-      .filter((actor) => actor.alive)
-      .sort((left, right) => left.state.index - right.state.index);
-  }
-  /** Whether Sol attacks this tick, asked before his launch runs; see `solLaunchesThisTick`. */
-  private solAttacks(boss: SolActor, ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): boolean {
-    return mechanics.solHereditAttacks === false || solLaunchesThisTick(boss, ctx, boss.position);
-  }
-  private runBeams(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
-    const crystals = this.crystals(ctx.world);
-    if (mechanics.solHereditBeams === false) {
-      this.beams.cancelRound(crystals);
-      return [];
-    }
-    // Last tick's fire tested the tile the player started that tick on; its hit lands now.
-    const damages = this.beams.takeHitIfDue(ctx.tick, ctx.playerPos, {
-      random: this.random,
-      relentless: this.modifiers.relentless ?? 0,
-    });
-    const charging = this.beams.startChargeIfDue(crystals, ctx.tick);
-    if (charging)
-      emitEncounterVisual(ctx.tickEvents, {
-        projectiles: [],
-        animations: charging.lines.map((line) => ({ actorId: line.actorId, clipId: 'charge', delayCycles: 0 })),
-        graphics: charging.lines.flatMap((line) =>
-          colosseumBeamGraphics(crystalBeamDirection(line.index), line.tiles, 'charge'),
-        ),
-      });
-    const fired = this.beams.fireIfDue(crystals, {
-      tick: ctx.tick,
-      playerPos: ctx.playerPos,
-      phase: this.phase,
-      random: this.random,
-    });
-    if (fired)
-      emitEncounterVisual(ctx.tickEvents, {
-        projectiles: [],
-        animations: fired.round.lines.map((line) => ({ actorId: line.actorId, clipId: 'attack', delayCycles: 0 })),
-        graphics: fired.round.lines.flatMap((line) =>
-          colosseumBeamGraphics(crystalBeamDirection(line.index), line.tiles, 'fire'),
-        ),
-      });
-    return damages;
-  }
-  private addCrystal(ctx: SpawnContext): void {
-    const existing = ctx.world.getNpcs().filter(crystalDefinition.isActor);
-    const index = [0, 1, 2, 3].find((candidate) => existing.every((actor) => actor.state.index !== candidate));
-    if (index === undefined) return;
-    const actor = createCrystal({
-      id: `${BEAM_CRYSTAL_ACTOR_PREFIX}_${index}`,
-      index,
-      tick: ctx.tick,
-      charging: this.beams.isHolding(),
-    });
-    this.beams.enroll(ctx.tick);
-    ctx.spawnNpc(actor);
-    if (ctx.tickEvents)
-      emitEncounterVisual(ctx.tickEvents, {
-        projectiles: [],
-        animations: [{ actorId: actor.id, clipId: 'spawn', delayCycles: 0 }],
-        graphics: [],
-      });
-  }
-}
-
-function assertNever(value: never): never {
-  throw new TypeError(`Unknown Sol Heredit action: ${JSON.stringify(value)}`);
-}
-/** The Attack Style practice pin; anything but a known style (including a stale stored value) is random. */
-function solHereditStylePin(mechanics: Readonly<Partial<MechanicsConfig>>): SolAttackStyle | undefined {
-  const pin = mechanics[SOL_HEREDIT_ATTACK_STYLE_KEY];
-  return pin === 'spear' || pin === 'shield' ? pin : undefined;
-}
-const SOL_ENTRY_MESSAGE: readonly OverheadTextSegment[] = [
-  { text: `${SOL_CHAT_NAME} jumps down from his seat...`, color: CHAT_HIGHLIGHT_COLORS.red },
-];
-/** A sand strike's lightning on each struck tile; emitted even when it struck none, as it always was. */
-function sandVisualEvent(strike: SandStrike): EmittableGameEvent {
-  return encounterVisual({
-    animations: [],
-    projectiles: [],
-    graphics: strike.tiles.map(([x, y]) => ({
-      spotAnimId: COLOSSEUM_SPOTANIMS.sunfireLightning,
-      target: { kind: 'tile', position: [x, y] },
-      delayCycles: 30,
-      height: 0,
-    })),
-  });
 }

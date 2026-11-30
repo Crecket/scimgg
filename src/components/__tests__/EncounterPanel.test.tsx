@@ -8,6 +8,7 @@ import type { EncounterSetupNoteRule } from '../../core/encounters/setupNotes';
 import { exportInventorySetup } from '../../data/inventorySetupIO';
 import { EQUIPMENT_PRESETS } from '../../data/playerPresets';
 import { buildInfernoControls } from '../../encounters/inferno/controls';
+import { COLOSSEUM_START_WAVE_KEY } from '../../encounters/solHeredit/controls';
 import { SOL_HEREDIT_MODIFIERS } from '../../encounters/solHeredit/modifiers';
 import { YAMA_CONTRACTS } from '../../encounters/yamaP3/contracts';
 import { buildYamaControls } from '../../encounters/yamaP3/controls';
@@ -1039,7 +1040,7 @@ describe('EncounterPanel setup notes', () => {
         expect(row.firstElementChild).toBe(label);
         expect(row.querySelector('button, a, img')).toBeNull();
       });
-      expect(screen.getByRole('heading', { name: `Modifiers (${count})` })).toBeVisible();
+      expect(screen.getByRole('heading', { name: `Modifiers going into wave 12 (${count})` })).toBeVisible();
     }
     expect(document.querySelector('.modifier-tiers')).toBeNull();
     expect(document.querySelector('.modifier-effect')).toBeNull();
@@ -1080,7 +1081,9 @@ describe('EncounterPanel setup notes', () => {
     expect(screen.queryByRole('list', { name: 'Selected modifiers' })).toBeNull();
     expect(screen.getByText('No modifiers selected.')).toBeVisible();
     fireEvent.click(modifiersHeader());
-    expect(document.querySelectorAll('.configurer-modifier-editor .modifier-row')).toHaveLength(10);
+    expect(document.querySelectorAll('.configurer-modifier-editor .modifier-row')).toHaveLength(
+      SOL_HEREDIT_MODIFIERS.length,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Quartet tier I' }));
     fireEvent.click(screen.getByRole('button', { name: 'Return to setup' }));
     expect(screen.getByRole('list', { name: 'Selected modifiers' })).toHaveTextContent('Quartet I');
@@ -1296,5 +1299,63 @@ describe('EncounterPanel contract details', () => {
     expect((head as HTMLElement).querySelector('.status-badge--compact')).toBeNull();
     // ...and it is a caveat, not an availability claim.
     expect(screen.queryByText('Not yet implemented')).toBeNull();
+  });
+});
+
+describe('EncounterPanel Colosseum preset sections', () => {
+  /** Each section heading's name and whether it is open, in drawn order. */
+  const shelves = () =>
+    Array.from(document.querySelectorAll<HTMLElement>('.loadout-shelf-toggle'), (toggle) => [
+      toggle.textContent?.replace(/\s*\(\d+\)$/, '').trim(),
+      toggle.getAttribute('aria-expanded'),
+    ]);
+  // A loadout matching no shipped set, so only the start wave decides which section is open.
+  const renderAtWave = (wave: string | undefined) =>
+    render(
+      <EncounterPanel
+        {...panelProps({
+          encounterKind: 'sol_heredit',
+          displayName: 'Sol Heredit',
+          encounterEquipment: { weapon: 4151 },
+          mechanicsConfig:
+            wave === undefined
+              ? { infiniteHealth: false }
+              : { infiniteHealth: false, [COLOSSEUM_START_WAVE_KEY]: wave },
+        })}
+      />,
+    );
+
+  it.each(['1', '11'])('opens Waves for a wave %s start', (wave) => {
+    renderAtWave(wave);
+    expect(shelves()).toEqual([
+      ['Sol Heredit', 'false'],
+      ['Waves', 'true'],
+    ]);
+  });
+
+  it.each([['12'], [undefined]])('opens Sol Heredit for a direct Sol start (%s)', (wave) => {
+    renderAtWave(wave);
+    expect(shelves()).toEqual([
+      ['Sol Heredit', 'true'],
+      ['Waves', 'false'],
+    ]);
+  });
+
+  it('follows a start wave changed while the card is open', () => {
+    const { rerender } = renderAtWave('3');
+    rerender(
+      <EncounterPanel
+        {...panelProps({
+          encounterKind: 'sol_heredit',
+          displayName: 'Sol Heredit',
+          encounterEquipment: { weapon: 4151 },
+          mechanicsConfig: { infiniteHealth: false, [COLOSSEUM_START_WAVE_KEY]: '12' },
+        })}
+      />,
+    );
+    expect(shelves()).toEqual([
+      ['Sol Heredit', 'true'],
+      ['Waves', 'false'],
+    ]);
   });
 });

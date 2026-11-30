@@ -1,3 +1,4 @@
+import type { MechanicsConfig } from '../../types/simulation';
 import type { EncounterCollisionSpec } from '../arena/collisionSpec';
 import type { EncounterMapSquareOffsets } from './mapFootprint';
 import type { EncounterSetupNoteRule } from './setupNotes';
@@ -40,8 +41,23 @@ export interface EncounterDescriptor {
   readonly modifiers?: readonly EncounterModifierDefinition[];
   /** Advisory rules that inspect the saved loadout and selected modifiers before a run. */
   readonly setupNotes?: readonly EncounterSetupNoteRule[];
-  /** Pre-selected modifiers until the player saves their own selection (an empty one included). */
-  readonly defaultModifierSelection?: EncounterModifierSelection;
+  /**
+   * The modifiers a run of `mechanics` starts with while the player has saved no selection of their
+   * own (any saved one, an empty one included, replaces it). Omitted: none. A function of the run
+   * setup because a default can follow it (a Fortis Colosseum start wave's). A run built on the
+   * default carries `modifiersFollowSetup: true` in place of `modifiers` in its constructor options:
+   * the encounter must resolve this same default from its own setup at every opening, so a tick-zero
+   * setup edit, a restart and a reconstruction from the recorded options all agree.
+   */
+  readonly defaultModifiers?: (mechanics: Readonly<Partial<MechanicsConfig>>) => EncounterModifierSelection;
+  /**
+   * The loadout preset (its `EQUIPMENT_PRESETS` key) a setup of `mechanics` starts in, where it
+   * follows the setup (a Fortis Colosseum start wave's). Omitted: the first preset. Its section leads
+   * the configurer's preset picker. When a deliberate setup change moves it, a worn unmodified
+   * shipped set moves with it; a custom loadout never does, and a reset of the setup moves nothing
+   * (`useEncounterEquipment.commitSetupLoadout`).
+   */
+  readonly defaultPreset?: (mechanics: Readonly<Partial<MechanicsConfig>>) => string;
   isWorkInProgress?: boolean;
   readonly victory?: EncounterVictoryDescriptor;
   /** The people credited for the encounter in its picker and configurer. */
@@ -96,6 +112,12 @@ export function filterModifierSelection(
       return (tier === 1 || tier === 2 || tier === 3) && tier <= tiers.length ? [[id, tier]] : [];
     }),
   );
+}
+
+/** Whether two selections hold the same modifiers at the same tiers. */
+export function modifierSelectionsEqual(left: EncounterModifierSelection, right: EncounterModifierSelection): boolean {
+  const leftKeys = Object.keys(left);
+  return leftKeys.length === Object.keys(right).length && leftKeys.every((key) => left[key] === right[key]);
 }
 
 export type EncounterVictoryAccent = 'gold' | 'blood';

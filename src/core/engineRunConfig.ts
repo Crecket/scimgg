@@ -67,7 +67,9 @@ export interface EngineRunBootstrap {
 // changed shared combat under 16, so 16 plays back only.
 // Version 18: recoil lands the tick after the hit, as a queued player hit, and a tail slam recoils; 17
 // plays back only.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 18;
+// Version 19: a Red-X interaction on another NPC no longer holds the NPC the player stands under,
+// so an NPC over a player attacking another one now steps off; 18 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 19;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

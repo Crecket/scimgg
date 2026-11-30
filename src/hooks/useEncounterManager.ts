@@ -11,7 +11,11 @@ import {
 import type { CacheManager, LocWithType } from '../cache/CacheManager';
 import { toCollisionLocInput } from '../core/arena/collisionSpec';
 import { setResolvedArenaConfig } from '../core/constants';
-import { type EncounterModifierSelection, filterModifierSelection } from '../core/encounters/encounterFactory';
+import {
+  type EncounterModifierSelection,
+  filterModifierSelection,
+  modifierSelectionsEqual,
+} from '../core/encounters/encounterFactory';
 import { resolveEncounterPresetsKey, resolveStartingHitpoints } from '../core/encounters/variantTypes';
 import type { SimulationEngine } from '../core/SimulationEngine';
 import { LOBBY_NPC_ENCOUNTERS, type LobbyEncounterCard } from '../encounters/lobby/metadata';
@@ -83,13 +87,22 @@ export interface EncounterSetupView {
   readonly mode: SetupMode;
   readonly mechanics: MechanicsConfig;
   readonly modifiers: EncounterModifierSelection;
+  /**
+   * The modifiers are the player's own saved selection, which only Reset drops, even where it
+   * equals today's default; otherwise they are the default for the setup, and follow it.
+   */
+  readonly modifiersSaved: boolean;
   readonly startingHp: number | undefined;
-  /** Mechanics (account unlocks aside), modifiers and starting hitpoints equal the defaults. */
+  /** Mechanics (account unlocks aside) and starting hitpoints equal the defaults, with no saved modifiers. */
   readonly isDefault: boolean;
 }
 
 interface EnterEncounterOptions {
-  /** The run's modifier selection, saved as the encounter's choice (the Modifiers picker's restart). */
+  /**
+   * A modifier set the player edited for this run (the Modifiers picker's restart after an edit),
+   * saved as the encounter's own choice. Absent: the saved setup's set, saved or automatic, so an
+   * unedited picker restart saves nothing and a set that follows the setup goes on following it.
+   */
   readonly modifiers?: EncounterModifierSelection;
   /** Mechanics to save over the saved ones and start with (an Inferno setup link's). */
   readonly mechanics?: Readonly<Partial<MechanicsConfig>>;
@@ -104,6 +117,22 @@ interface UseEncounterManagerParams {
   getEncounterEquipment: (encounterKind: string) => PlayerEquipment;
   getEncounterInventory: (encounterKind: string) => Inventory;
   getEncounterSupplies: (encounterKind: string) => CombatSupplies;
+  /**
+   * A deliberate change of `encounterKind`'s saved setup from `before` to `after` (an edit, an entry's
+   * or a link's own setup), applied to its saved loadout: the loadout `after` starts in, a worn shipped
+   * set moved with a default preset that follows the setup (`useEncounterEquipment.commitSetupLoadout`).
+   * Never called for a reset or its undo, which change no gear.
+   */
+  commitSetupLoadout: (
+    encounterKind: string,
+    before: Readonly<Partial<MechanicsConfig>>,
+    after: Readonly<Partial<MechanicsConfig>>,
+  ) => EncounterLoadout;
+  /**
+   * Before a reset of `encounterKind`'s saved setup (`before`): saves the worn default where nothing
+   * is saved and the reset would move it (`useEncounterEquipment.keepLoadoutThroughReset`).
+   */
+  keepLoadoutThroughReset: (encounterKind: string, before: Readonly<Partial<MechanicsConfig>>) => void;
   isFullyLoaded: boolean;
   /**
    * Dev UI harness: skip the two cache round-trips an encounter normally makes
@@ -165,12 +194,29 @@ export interface UseEncounterManagerReturn {
   mapLocs: LocWithType[] | null;
   persistEncounterMechanicsConfig: (encounterKind: string, config: MechanicsConfig) => void;
   resetEncounterMechanicsConfig: (encounterKind: string) => void;
-  /** Save `selection` (`{}`: every modifier off) as `encounterKind`'s modifiers. */
+  /**
+   * Save `selection` (`{}`: every modifier off) as `encounterKind`'s modifiers: the player's own,
+   * kept as made whatever the setup does next, even where it equals the default.
+   */
   saveEncounterModifiers: (encounterKind: string, selection: EncounterModifierSelection) => void;
+  /** Drop `encounterKind`'s saved modifiers, so its runs take the setup's default again. */
+  resetEncounterModifiers: (encounterKind: string) => void;
+  /**
+   * A new engine for restarting the active scene's run, where the restart's setup builds a
+   * different encounter than `current` was built with (a modifier set saved, edited or reset since);
+   * null where resetting `current` starts the same setup. A set that follows the setup is resolved by
+   * the encounter itself, so a changed start wave alone needs no new engine. `runMechanics` are a
+   * practice restart's run-only mechanics. The engine keeps `current`'s intro setting and
+   * completion ownership; its loadout and recording are the restart's to set.
+   */
+  createRestartEngine: (
+    current: SimulationEngine,
+    runMechanics?: Readonly<Partial<MechanicsConfig>>,
+  ) => SimulationEngine | null;
   saveEncounterStartingHp: (encounterKind: string, hitpoints: number) => void;
   /**
    * Reset `encounterKind`'s saved mechanics, modifiers and starting hitpoints to the defaults
-   * (account unlocks, gear and sibling variants untouched). Returns the undo, which puts those three
+   * (account unlocks, worn gear and sibling variants untouched). Returns the undo, which puts those three
    * entries back as they were, over whatever else has been saved since.
    */
   resetSavedSetup: (encounterKind: string) => () => void;
@@ -199,9 +245,43 @@ export interface UseEncounterManagerReturn {
   setSelectedLobbyEncounter: Dispatch<SetStateAction<LobbyEncounterCard | null>>;
 }
 
-function selectionsEqual(left: EncounterModifierSelection, right: EncounterModifierSelection): boolean {
-  const leftKeys = Object.keys(left);
-  return leftKeys.length === Object.keys(right).length && leftKeys.every((key) => left[key] === right[key]);
+/** A run's modifiers: the selection, and whether it is the player's saved one or the setup's default. */
+interface RunModifiers {
+  readonly selection: EncounterModifierSelection;
+  readonly saved: boolean;
+}
+
+type RunOptions = { readonly modifiers?: EncounterModifierSelection; readonly modifiersFollowSetup?: true };
+
+/**
+ * The encounter constructor options a `kind` run with `modifiers` is built with, which its recording
+ * keeps as `bootstrap.encounterConfig`: the source of the set, not just the set. A run on the
+ * descriptor's default (`EncounterDescriptor.defaultModifiers`) carries `modifiersFollowSetup` alone,
+ * and the encounter resolves the default from its own setup at every opening, so a tick-zero setup
+ * edit and a reconstruction agree; a saved set is the selection, none when it is empty (every
+ * modifier off, which no setup changes).
+ */
+function runOptions(kind: string, modifiers: RunModifiers): { options?: RunOptions } {
+  if (!modifiers.saved && encounterRegistry.getDescriptorForKind(kind)?.defaultModifiers !== undefined) {
+    return { options: { modifiersFollowSetup: true } };
+  }
+  return Object.keys(modifiers.selection).length > 0 ? { options: { modifiers: modifiers.selection } } : {};
+}
+
+/** Whether an engine built with `options` was built with exactly {@link runOptions}(`kind`, `modifiers`). */
+function builtWithModifiers(
+  options: Readonly<Record<string, unknown>> | undefined,
+  kind: string,
+  modifiers: RunModifiers,
+): boolean {
+  const expected = runOptions(kind, modifiers).options;
+  if (options === undefined || expected === undefined) return options === expected;
+  const keys = Object.keys(options);
+  return (
+    keys.length === Object.keys(expected).length &&
+    options.modifiersFollowSetup === expected.modifiersFollowSetup &&
+    modifierSelectionsEqual((options.modifiers ?? {}) as EncounterModifierSelection, expected.modifiers ?? {})
+  );
 }
 
 function presetsKeyFor(kind: string): string {
@@ -231,6 +311,8 @@ export function useEncounterManager({
   getEncounterEquipment,
   getEncounterInventory,
   getEncounterSupplies,
+  commitSetupLoadout,
+  keepLoadoutThroughReset,
   isFullyLoaded,
   mechanicsConfigPerEncounter,
   modifiersPerEncounter,
@@ -328,14 +410,40 @@ export function useEncounterManager({
     [getSetupMechanics],
   );
 
-  /** Saved modifiers, else the descriptor's defaults (a tutorial always plays the defaults). */
-  const getSetupModifiers = useCallback(
-    (encounterKind: string, setup: TutorialSetup | null): EncounterModifierSelection => {
+  /**
+   * The saved modifiers, else the descriptor's default for `mechanics` (a tutorial always plays the
+   * default). The saved entry's presence is the whole rule: any saved selection is the player's.
+   */
+  const resolveSetupModifiers = useCallback(
+    (
+      encounterKind: string,
+      setup: TutorialSetup | null,
+      mechanics: Readonly<Partial<MechanicsConfig>>,
+    ): EncounterModifierSelection => {
       const descriptor = encounterRegistry.getDescriptorForKind(encounterKind);
       const saved = setup ? undefined : modifiersPerEncounter[encounterKind];
-      return filterModifierSelection(descriptor?.modifiers, saved ?? descriptor?.defaultModifierSelection);
+      return filterModifierSelection(descriptor?.modifiers, saved ?? descriptor?.defaultModifiers?.(mechanics));
     },
     [modifiersPerEncounter],
+  );
+
+  /** {@link resolveSetupModifiers}, with whether it is the saved selection (else the default). */
+  const resolveRunModifiers = useCallback(
+    (
+      encounterKind: string,
+      setup: TutorialSetup | null,
+      mechanics: Readonly<Partial<MechanicsConfig>>,
+    ): RunModifiers => ({
+      selection: resolveSetupModifiers(encounterKind, setup, mechanics),
+      saved: !setup && modifiersPerEncounter[encounterKind] !== undefined,
+    }),
+    [modifiersPerEncounter, resolveSetupModifiers],
+  );
+
+  const getSetupModifiers = useCallback(
+    (encounterKind: string, setup: TutorialSetup | null): EncounterModifierSelection =>
+      resolveSetupModifiers(encounterKind, setup, getSetupMechanics(encounterKind, setup)),
+    [resolveSetupModifiers, getSetupMechanics],
   );
 
   const getSetupStartingHp = useCallback(
@@ -372,20 +480,26 @@ export function useEncounterManager({
       const mechanicsAreDefault = [...new Set([...Object.keys(mechanics), ...Object.keys(defaults)])].every(
         (key) => PLAYER_MECHANICS_TOGGLE_KEYS.has(key) || mechanics[key] === defaults[key],
       );
-      const defaultModifiers = filterModifierSelection(descriptor?.modifiers, descriptor?.defaultModifierSelection);
+      // An encounter that offers no modifiers has no selection to save, whatever an old entry holds.
+      const modifiersSaved =
+        !setup && (descriptor?.modifiers?.length ?? 0) > 0 && modifiersPerEncounter[encounterKind] !== undefined;
       return {
         kind: encounterKind,
         mode: setup ? 'tutorial' : 'saved',
         mechanics,
         modifiers,
+        modifiersSaved,
         startingHp,
-        isDefault:
-          mechanicsAreDefault &&
-          selectionsEqual(modifiers, defaultModifiers) &&
-          startingHp === variant?.startingHitpoints,
+        isDefault: mechanicsAreDefault && !modifiersSaved && startingHp === variant?.startingHitpoints,
       };
     },
-    [getEncounterDefaultMechanicsConfig, getSetupMechanics, getSetupModifiers, getSetupStartingHp],
+    [
+      getEncounterDefaultMechanicsConfig,
+      getSetupMechanics,
+      getSetupModifiers,
+      getSetupStartingHp,
+      modifiersPerEncounter,
+    ],
   );
 
   const getSavedSetup = useCallback((encounterKind: string) => getSetupView(encounterKind, null), [getSetupView]);
@@ -488,7 +602,7 @@ export function useEncounterManager({
         /** The tutorial setup the run starts in; null for the saved setup. */
         tutorial: TutorialSetup | null;
         /** Saved this same handler, so not yet in this render's state. */
-        modifiers?: EncounterModifierSelection;
+        modifiers?: RunModifiers;
         mechanics?: Readonly<Partial<MechanicsConfig>>;
       },
     ) => {
@@ -501,16 +615,22 @@ export function useEncounterManager({
 
       const descriptor = encounterRegistry.getDescriptorForKind(encounterKind);
       const startHp = getSetupStartingHp(encounterKind, opts.tutorial);
-      const modifiers =
+      const mechanics = { ...getSetupMechanicsOverrides(encounterKind, opts.tutorial), ...opts.mechanics };
+      // The default follows the mechanics this run starts with, an entry's own included.
+      const modifiers: RunModifiers =
         opts.modifiers !== undefined
-          ? filterModifierSelection(descriptor?.modifiers, opts.modifiers)
-          : getSetupModifiers(encounterKind, opts.tutorial);
+          ? { ...opts.modifiers, selection: filterModifierSelection(descriptor?.modifiers, opts.modifiers.selection) }
+          : resolveRunModifiers(
+              encounterKind,
+              opts.tutorial,
+              mergeMechanicsConfig(getEncounterDefaultMechanicsConfig(encounterKind), mechanics),
+            );
       const bindings = bindingsRef.current;
       return createSimulationEngineForNewRun({
         encounterConfig: {
           kind: encounterKind,
-          mechanics: { ...getSetupMechanicsOverrides(encounterKind, opts.tutorial), ...opts.mechanics },
-          ...(Object.keys(modifiers).length > 0 ? { options: { modifiers } } : {}),
+          mechanics,
+          ...runOptions(encounterKind, modifiers),
         },
         objTypeLoader,
         // The landing intro is a scene animation; without a viewport nothing
@@ -527,8 +647,9 @@ export function useEncounterManager({
     [
       attackStylePerCategory,
       bindingsRef,
+      getEncounterDefaultMechanicsConfig,
       getSetupMechanicsOverrides,
-      getSetupModifiers,
+      resolveRunModifiers,
       getSetupStartingHp,
       objTypeLoader,
       playerStats,
@@ -597,16 +718,20 @@ export function useEncounterManager({
     return () => clearTimeout(fallback);
   }, [exitFadePhase]);
 
-  /** Save `mechanics` (only their own keys) over `kind`'s saved mechanics. */
+  /**
+   * Save `mechanics` (only their own keys) over `kind`'s saved mechanics, a setup change its saved
+   * loadout follows. Returns the loadout the merged setup starts in.
+   */
   const mergeSavedMechanics = useCallback(
-    (kind: string, mechanics: Readonly<Partial<MechanicsConfig>>) => {
-      if (Object.keys(mechanics).length === 0) return;
-      updateMechanicsConfigPerEncounter({
-        ...mechanicsConfigPerEncounter,
-        [kind]: { ...mechanicsConfigPerEncounter[kind], ...mechanics },
-      });
+    (kind: string, mechanics: Readonly<Partial<MechanicsConfig>>): EncounterLoadout => {
+      const before = mechanicsConfigPerEncounter[kind] ?? {};
+      const after = { ...before, ...mechanics };
+      if (Object.keys(mechanics).length > 0) {
+        updateMechanicsConfigPerEncounter({ ...mechanicsConfigPerEncounter, [kind]: after });
+      }
+      return commitSetupLoadout(kind, before, after);
     },
-    [mechanicsConfigPerEncounter, updateMechanicsConfigPerEncounter],
+    [commitSetupLoadout, mechanicsConfigPerEncounter, updateMechanicsConfigPerEncounter],
   );
 
   const persistEncounterMechanicsConfig = useCallback(
@@ -644,8 +769,14 @@ export function useEncounterManager({
       }
 
       updateMechanicsConfigPerEncounter(nextPerEncounter);
+      commitSetupLoadout(encounterKind, mechanicsConfigPerEncounter[encounterKind] ?? {}, config);
     },
-    [getEncounterDefaultMechanicsConfig, mechanicsConfigPerEncounter, updateMechanicsConfigPerEncounter],
+    [
+      commitSetupLoadout,
+      getEncounterDefaultMechanicsConfig,
+      mechanicsConfigPerEncounter,
+      updateMechanicsConfigPerEncounter,
+    ],
   );
 
   const resetEncounterMechanicsConfig = useCallback(
@@ -665,6 +796,14 @@ export function useEncounterManager({
     [modifiersPerEncounter, updateModifiersPerEncounter],
   );
 
+  const resetEncounterModifiers = useCallback(
+    (encounterKind: string) => {
+      if (!(encounterKind in modifiersPerEncounter)) return;
+      updateModifiersPerEncounter(withEntry(modifiersPerEncounter, encounterKind, undefined));
+    },
+    [modifiersPerEncounter, updateModifiersPerEncounter],
+  );
+
   const saveEncounterStartingHp = useCallback(
     (encounterKind: string, hitpoints: number) => {
       updateStartingHpPerEncounter({ ...startingHpPerEncounter, [encounterKind]: hitpoints });
@@ -679,6 +818,7 @@ export function useEncounterManager({
         modifiers: modifiersPerEncounter[encounterKind],
         startingHp: startingHpPerEncounter[encounterKind],
       };
+      keepLoadoutThroughReset(encounterKind, before.mechanics ?? {});
       resetEncounterMechanicsConfig(encounterKind);
       if (encounterKind in modifiersPerEncounter) {
         updateModifiersPerEncounter(withEntry(modifiersPerEncounter, encounterKind, undefined));
@@ -696,6 +836,7 @@ export function useEncounterManager({
       };
     },
     [
+      keepLoadoutThroughReset,
       mechanicsConfigPerEncounter,
       modifiersPerEncounter,
       resetEncounterMechanicsConfig,
@@ -724,12 +865,16 @@ export function useEncounterManager({
       const kind = entryPoint.kind;
       const setup = options?.tutorial ? { ...options.tutorial, kind } : null;
       setTutorial(setup);
-      // A tutorial saves nothing; its run setup is its own.
+      // The entry resolves its destination setup once, for the engine and the gear alike: a retired
+      // kind's or a link's own setup is saved over the rest, and the loadout follows it here rather
+      // than from the next render. A tutorial saves nothing; its run setup and gear are its own.
       const entryMechanics = setup ? {} : { ...entryPoint.mechanics, ...options?.mechanics };
-      mergeSavedMechanics(kind, entryMechanics);
+      const loadout = setup ? getSetupLoadout(kind, setup) : mergeSavedMechanics(kind, entryMechanics);
+      // An edited set (the Modifiers picker's) is the player's own, saved as made; a tutorial's is its own.
+      const runModifiers: RunModifiers | undefined =
+        options?.modifiers !== undefined ? { selection: options.modifiers, saved: true } : undefined;
       if (options?.modifiers !== undefined && !setup) saveEncounterModifiers(kind, options.modifiers);
 
-      const loadout = getSetupLoadout(kind, setup);
       const encounterEquipment = loadoutOverride?.equipment ?? loadout.equipment;
       const encounterInventory = loadoutOverride?.inventory ?? loadout.inventory;
       const encounterSupplies = loadoutOverride?.supplies ?? loadout.supplies;
@@ -742,7 +887,7 @@ export function useEncounterManager({
       const loadingScene: SceneState = { kind: 'loading', targetEncounter: kind };
       const nextEngine = buildEngineForScene(
         { kind: 'encounter', encounterKind: kind },
-        { tutorial: setup, modifiers: options?.modifiers, mechanics: entryMechanics },
+        { tutorial: setup, modifiers: runModifiers, mechanics: entryMechanics },
       );
       nextEngine.setEquipment(encounterEquipment);
       nextEngine.setInventory(bindings.playerInventoryRef.current);
@@ -758,6 +903,27 @@ export function useEncounterManager({
       bindings.replay.resetReplay();
     },
     [bindingsRef, buildEngineForScene, getSetupLoadout, mergeSavedMechanics, saveEncounterModifiers, setTutorial],
+  );
+
+  const createRestartEngine = useCallback(
+    (current: SimulationEngine, runMechanics: Readonly<Partial<MechanicsConfig>> = {}): SimulationEngine | null => {
+      if (sceneState.kind !== 'encounter') return null;
+      const scene = sceneState;
+      const kind = scene.encounterKind;
+      const setup = tutorialFor(kind);
+      // The same setup a fresh entry resolves, at the mechanics the restarted run starts with.
+      const modifiers = resolveRunModifiers(kind, setup, { ...getSetupMechanics(kind, setup), ...runMechanics });
+      const { bootstrap, completionOwnership } = current.getRunConfig();
+      if (builtWithModifiers(bootstrap?.encounterConfig, kind, modifiers)) return null;
+      const engine = buildEngineForScene(scene, {
+        tutorial: setup,
+        modifiers,
+        ...(bootstrap ? { enableIntro: bootstrap.enableIntro } : {}),
+      });
+      engine.setCompletionOwnership(completionOwnership);
+      return engine;
+    },
+    [buildEngineForScene, getSetupMechanics, resolveRunModifiers, sceneState, tutorialFor],
   );
 
   const handleMechanicsConfigChange = useCallback(
@@ -868,6 +1034,8 @@ export function useEncounterManager({
     persistEncounterMechanicsConfig,
     resetEncounterMechanicsConfig,
     saveEncounterModifiers,
+    resetEncounterModifiers,
+    createRestartEngine,
     saveEncounterStartingHp,
     resetSavedSetup,
     persistEquipmentEncounterKind,

@@ -29,14 +29,24 @@ function createCacheManagerMock(): CacheManager {
 
 function createProps(overrides: Partial<UseEncounterManagerParams> = {}): UseEncounterManagerParams {
   const emptyInventory = createEmptyInventory();
+  const getEncounterEquipment = overrides.getEncounterEquipment ?? (() => ({}));
+  const getEncounterInventory = overrides.getEncounterInventory ?? (() => emptyInventory);
+  const getEncounterSupplies = overrides.getEncounterSupplies ?? (() => createEmptyCombatSupplies());
 
   return {
+    // The saved loadout, which no setup change here moves.
+    commitSetupLoadout: (kind) => ({
+      equipment: getEncounterEquipment(kind),
+      inventory: getEncounterInventory(kind),
+      supplies: getEncounterSupplies(kind),
+    }),
+    keepLoadoutThroughReset: vi.fn(),
     attackStylePerCategory: {},
     bindingsRef: { current: null },
     cacheManagerRef: { current: createCacheManagerMock() },
-    getEncounterEquipment: () => ({}),
-    getEncounterInventory: () => emptyInventory,
-    getEncounterSupplies: () => createEmptyCombatSupplies(),
+    getEncounterEquipment,
+    getEncounterInventory,
+    getEncounterSupplies,
     isFullyLoaded: false,
     mechanicsConfigPerEncounter: {},
     modifiersPerEncounter: {},
@@ -199,7 +209,10 @@ describe('useEncounterManager', () => {
 
   it('uses descriptor modifiers for direct Enter without a selection', () => {
     const engine = enterAndCaptureEngine('sol_heredit');
-    expect(engine.getRunConfig().bootstrap?.encounterConfig).toEqual({ modifiers: { blasphemy: 3 } });
+    // Recorded as the default's source, not a set: the encounter resolves it from its own start wave,
+    // so a tick-zero start-wave edit and a reconstruction take the same set.
+    expect(engine.getRunConfig().bootstrap?.encounterConfig).toEqual({ modifiersFollowSetup: true });
+    expect(engine.getConfiguredModifiers()).toEqual({ blasphemy: 3 });
   });
 
   it('keeps an explicit all-off selection instead of applying descriptor defaults', () => {
@@ -338,7 +351,7 @@ describe('useEncounterManager', () => {
         sol({ sol_heredit: { doom: 2, retired: 1 } as EncounterModifierSelection }).current.getSavedSetup('sol_heredit')
           .modifiers,
       ).toEqual({ doom: 2 });
-      expect(encounterRegistry.getDescriptor('sol_heredit')?.defaultModifierSelection).toEqual({ blasphemy: 3 });
+      expect(encounterRegistry.getDescriptor('sol_heredit')?.defaultModifiers?.({})).toEqual({ blasphemy: 3 });
     });
 
     it('saves edits and keeps them through Configure, reopening it and an ordinary entry', () => {
@@ -619,14 +632,14 @@ describe('useEncounterManager', () => {
     const definitions = encounterRegistry.getDescriptorForKind('sol_heredit')?.modifiers;
     const running = enterAndCaptureEngine('sol_heredit', {}, entered);
     // The picker opens on the run's own selection...
-    const current = runModifierSelection(running.getRunConfig().bootstrap?.encounterConfig, definitions);
+    const current = runModifierSelection(running, definitions);
     expect(current).toEqual(read);
     // ...and its restart is a fresh Enter of the same kind with the edited selection.
     const chosen = { ...current, frailty: 2 } as const;
     const restarted = enterAndCaptureEngine('sol_heredit', {}, chosen);
     expect(restarted).not.toBe(running);
     expect(restarted.getRunConfig().encounter.kind).toBe('sol_heredit');
-    expect(runModifierSelection(restarted.getRunConfig().bootstrap?.encounterConfig, definitions)).toEqual(chosen);
+    expect(runModifierSelection(restarted, definitions)).toEqual(chosen);
   });
 
   it('resetEncounterMechanicsConfig removes persisted overrides for a base encounter kind', () => {
