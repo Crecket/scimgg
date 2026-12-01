@@ -1,6 +1,7 @@
 import type { DukeState, DukeVisuals } from '../../encounters/duke/snapshot';
 import type { InfernoPublicState, InfernoVisuals } from '../../encounters/inferno/snapshot';
 import type { SolHereditPublicState, SolHereditVisuals } from '../../encounters/solHeredit/snapshot';
+import type { VardorvisState, VardorvisVisuals } from '../../encounters/vardorvis/snapshot';
 import type { YamaEncounterKind } from '../../encounters/yamaP3/contracts';
 import type { YamaPublicState, YamaVisuals } from '../../encounters/yamaP3/snapshot';
 import type { ZukPublicState, ZukVisuals } from '../../encounters/zuk/snapshot';
@@ -44,7 +45,12 @@ export type EncounterSnapshot =
       readonly state: DukeState;
       readonly visuals: DukeVisuals;
     }
-  | { readonly kind: 'zulrah'; readonly state: ZulrahPublicState; readonly visuals: ZulrahVisuals };
+  | { readonly kind: 'zulrah'; readonly state: ZulrahPublicState; readonly visuals: ZulrahVisuals }
+  | {
+      readonly kind: 'vardorvis';
+      readonly state: VardorvisState;
+      readonly visuals: VardorvisVisuals;
+    };
 
 /** The lobby is a walkable scene with no fight state. */
 export type LobbyPublicState = Record<string, never>;

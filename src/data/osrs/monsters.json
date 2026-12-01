@@ -1785,5 +1785,105 @@
       "venom": 0,
       "freeze": 0
     }
+  },
+  {
+    "ids": [
+      12223,
+      12426
+    ],
+    "name": "Vardorvis",
+    "version": "Awakened",
+    "size": 2,
+    "levels": {
+      "hitpoints": 1400,
+      "attack": 420,
+      "strength": 0,
+      "defence": 0,
+      "magic": 215,
+      "ranged": 0
+    },
+    "offensive": {
+      "attack": 190,
+      "strength": 10,
+      "magic": 0,
+      "magicDamage": 0,
+      "ranged": 0,
+      "rangedStrength": 0
+    },
+    "defensive": {
+      "stab": 215,
+      "slash": 65,
+      "crush": 85,
+      "magic": 580,
+      "ranged": 0,
+      "rangedLight": 580,
+      "rangedStandard": 580,
+      "rangedHeavy": 580,
+      "flatArmour": 0
+    },
+    "attributes": [],
+    "elementalWeakness": {
+      "element": "fire",
+      "percent": 35
+    },
+    "attackSpeed": 5,
+    "immunities": {
+      "burn": null,
+      "cannon": false,
+      "thrall": false,
+      "poison": 100,
+      "venom": 100,
+      "freeze": 0
+    }
+  },
+  {
+    "ids": [
+      12223,
+      12426
+    ],
+    "name": "Vardorvis",
+    "version": "Post-quest",
+    "size": 2,
+    "levels": {
+      "hitpoints": 700,
+      "attack": 280,
+      "strength": 0,
+      "defence": 0,
+      "magic": 215,
+      "ranged": 0
+    },
+    "offensive": {
+      "attack": 190,
+      "strength": 10,
+      "magic": 0,
+      "magicDamage": 0,
+      "ranged": 0,
+      "rangedStrength": 0
+    },
+    "defensive": {
+      "stab": 215,
+      "slash": 65,
+      "crush": 85,
+      "magic": 580,
+      "ranged": 0,
+      "rangedLight": 580,
+      "rangedStandard": 580,
+      "rangedHeavy": 580,
+      "flatArmour": 0
+    },
+    "attributes": [],
+    "elementalWeakness": {
+      "element": "fire",
+      "percent": 35
+    },
+    "attackSpeed": 5,
+    "immunities": {
+      "burn": null,
+      "cannon": false,
+      "thrall": false,
+      "poison": 100,
+      "venom": 100,
+      "freeze": 0
+    }
   }
 ]

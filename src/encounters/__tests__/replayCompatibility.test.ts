@@ -8,10 +8,12 @@ import {
   setResolvedArenaConfig,
 } from '../../core/constants';
 import { ENGINE_RUN_BOOTSTRAP_VERSION } from '../../core/engineRunConfig';
+import type { GameEvent } from '../../core/events/types';
 import { VENOM_THRESHOLD } from '../../core/poison';
 import type { EngineAction, SimulationEngine } from '../../core/SimulationEngine';
 import { ARDER_MUSCA_POISON_ITEM_ID } from '../../data/itemIds';
 import { DUKE_NPC_ID, WARDEN_ID } from '../../npcs/duke/duke';
+import { VARDORVIS_ID } from '../../npcs/vardorvis/vardorvis';
 import type { PlayerEquipment } from '../../rs/model/PlayerModelLoader';
 import { DUKE_START_PHASE_KEY } from '../../types/duke';
 import { createEmptyCombatSupplies } from '../../types/encounterLoadout';
@@ -24,8 +26,15 @@ import {
   PrayerType,
   type SimulationState,
 } from '../../types/simulation';
+import { VARDORVIS_AUDIO_EVENT, VARDORVIS_SEED_KEY, VARDORVIS_START_PHASE_KEY } from '../../types/vardorvis';
 import { baseEncounterKind, ENCOUNTER_CATALOG, encounterReplayVersion, REGISTERED_CATALOG_KINDS } from '../catalog';
 import { createSimulationEngineForNewRun, createSimulationEngineFromRunConfig } from '../simulationEngineFactory';
+import { BESIDE_BOSS_TILE as VARDORVIS_START } from '../vardorvis/arena';
+import { VARDORVIS_NPC_IDS } from '../vardorvis/constants';
+import type { VardorvisState } from '../vardorvis/snapshot';
+import { SPIKE_DAMAGE_SOURCE } from '../vardorvis/spikes';
+import { STRANGLE_DAMAGE_SOURCE } from '../vardorvis/strangle';
+import { AXE_BLEED_SOURCE, AXE_DAMAGE_SOURCE, HEAD_DAMAGE_SOURCE } from '../vardorvis/VardorvisEncounter';
 import { ZULRAH_ROTATION_KEY } from '../zulrah/controls';
 import { ZULRAH_ACTOR_ID, ZULRAH_PLAYER_START } from '../zulrah/ZulrahEncounter';
 import { REPLAY_COMPATIBILITY_DIGESTS } from './fixtures/replayCompatibilityDigests';
@@ -80,6 +89,8 @@ interface ScenarioRun {
   readonly states: readonly SimulationState[];
   /** Every damage entry the run produced, in tick order. */
   readonly hits: readonly DamageHistoryEntry[];
+  /** Each state's tick events, in step with `states` (none for the opening state). Not part of the digest. */
+  readonly events: readonly (readonly GameEvent[])[];
   readonly digest: string;
 }
 
@@ -204,6 +215,7 @@ function runScenario(scenario: Scenario): ScenarioRun {
   const random = vi.spyOn(Math, 'random');
   const states: SimulationState[] = [engine.getState()];
   const hits: DamageHistoryEntry[] = [];
+  const events: GameEvent[][] = [[]];
   const records: string[] = [canonical(tickRecord(states[0], []))];
   // Null: no walk in progress, so the click target is wherever the player stands.
   let walkTarget: Coordinate | null = null;
@@ -226,12 +238,13 @@ function runScenario(scenario: Scenario): ScenarioRun {
     const state = engine.getState();
     const tickHits = state.damageHistory.filter((hit) => hit.tick === state.currentTick);
     states.push(state);
+    events.push(engine.getLastTickEvents());
     hits.push(...tickHits);
     records.push(canonical(tickRecord(state, tickHits)));
   }
   expect(random, `${scenario.id}: a tick read Math.random, so the run is not pinned by its inputs`).not.toBeCalled();
   random.mockRestore();
-  return { states, hits, digest: fnv1a(records.join('\n')) };
+  return { states, hits, events, digest: fnv1a(records.join('\n')) };
 }
 
 // ---- Baselines ----
@@ -297,6 +310,7 @@ const ANTI_VENOM_PLUS_4 = 12913;
 const ANTI_VENOM_PLUS_3 = 12915;
 const RING_OF_RECOIL = 2550;
 const RING_OF_SUFFERING_RI = 20657;
+const SCYTHE_OF_VITUR = 22325;
 
 const attack = (targetId: string): EngineAction => ({ type: 'attackTarget', targetId });
 const protect = (prayer: PrayerType | null): EngineAction => ({ type: 'protectionPrayer', prayer });
@@ -371,6 +385,45 @@ function yamaScenario(
     },
     ...extra,
   };
+}
+
+/** Per landing tick, how many of Vardorvis' heads landed (their impact sound, one per head) and how many of them hit (a blocked head leaves no hit). */
+function vardorvisHeadLandings(
+  run: ScenarioRun,
+): { tick: number; landed: number; hit: number; prayer: PrayerType | null }[] {
+  const landings = [];
+  for (let index = 1; index < run.states.length; index++) {
+    const landed = run.events[index].filter(
+      (event) => event.type === VARDORVIS_AUDIO_EVENT && (event as { cue?: unknown }).cue === 'headImpact',
+    ).length;
+    if (landed === 0) continue;
+    const tick = run.states[index].currentTick;
+    const hit = run.hits.filter((entry) => entry.tick === tick && entry.source === HEAD_DAMAGE_SOURCE).length;
+    landings.push({ tick, landed, hit, prayer: run.states[index].activePrayer });
+  }
+  return landings;
+}
+
+/** The fight's core interactions, in any Vardorvis run: his melee, an axe hit and its bleed, a dash's cracks and a Strangle. */
+function expectVardorvisCore(run: ScenarioRun): void {
+  expectExchange(run, VARDORVIS_ID);
+  const sources = new Set(taken(run).map((hit) => hit.source));
+  expect(
+    taken(run).some((hit) => hit.source === 'Vardorvis' && hit.attackType === 'melee'),
+    'his melee',
+  ).toBe(true);
+  const firstAxe = taken(run).find((hit) => hit.source === AXE_DAMAGE_SOURCE && hit.effectiveDamage > 0);
+  expect(firstAxe, 'an axe hit').toBeDefined();
+  expect(
+    taken(run).some((hit) => hit.source === AXE_BLEED_SOURCE && hit.tick > (firstAxe?.tick ?? Infinity)),
+    'the bleed after it',
+  ).toBe(true);
+  expect(sources.has(SPIKE_DAMAGE_SOURCE), "a dash's cracks").toBe(true);
+  expect(
+    run.states.some((state) => (state.encounter.state as VardorvisState | undefined)?.strangle),
+    'a Strangle opened',
+  ).toBe(true);
+  expect(sources.has(STRANGLE_DAMAGE_SOURCE), 'the unanswered Strangle hit').toBe(true);
 }
 
 const SCENARIOS: readonly Scenario[] = [
@@ -698,6 +751,85 @@ const SCENARIOS: readonly Scenario[] = [
       expect(
         taken(run).some((hit) => hit.source === 'Venom' && hit.effectiveDamage > 0),
         'venom ticked',
+      ).toBe(true);
+    },
+  },
+  {
+    // A 60% start (the `?hp=` practice start) is below his heads and Strangle threshold with room for his heals,
+    // which an unbonused weapon cannot outpace. Standing still takes his melee, axes, bleeds and dash cracks.
+    id: 'vardorvis/heads-start',
+    kind: 'vardorvis',
+    mechanics: { infiniteHealth: true, [VARDORVIS_START_PHASE_KEY]: '60%' },
+    seeds: { [VARDORVIS_SEED_KEY]: 0x7a4d0001 },
+    combatSeed: 0x7b4d0001,
+    startPosition: VARDORVIS_START,
+    equipment: { weapon: SCYTHE_OF_VITUR },
+    inventory: [PRAYER_POTION_4],
+    ticks: 100,
+    script: {
+      1: { actions: [attack(VARDORVIS_ID), protect(PrayerType.ProtectMelee)] },
+      6: { actions: [protect(PrayerType.ProtectRange)] },
+      7: { actions: [protect(PrayerType.ProtectMelee)] },
+      21: { actions: [protect(PrayerType.ProtectRange)] },
+      22: { actions: [protect(PrayerType.ProtectMelee)] },
+      62: { actions: [protect(PrayerType.ProtectMelee)] },
+      73: { actions: [protect(PrayerType.ProtectRange)] },
+      74: { actions: [protect(PrayerType.ProtectMelee)] },
+    },
+    verify(run) {
+      expect(run.states[0].npcs.find((npc) => npc.id === VARDORVIS_ID)?.hp).toBe(840);
+      expectVardorvisCore(run);
+      // Single heads: the ones the script prays against leave no hit; the one it does not lands and drops the overhead.
+      const landings = vardorvisHeadLandings(run);
+      expect(landings.every(({ landed }) => landed === 1)).toBe(true);
+      const blocked = landings.filter(({ hit }) => hit === 0);
+      expect(blocked.map(({ prayer }) => prayer)).toEqual([
+        PrayerType.ProtectRange,
+        PrayerType.ProtectRange,
+        PrayerType.ProtectRange,
+      ]);
+      const unblocked = landings.find(({ hit }) => hit === 1);
+      expect(unblocked?.prayer, 'an unblocked head drops the protection prayer').toBeNull();
+      expect(
+        run.states.some(
+          (state) =>
+            state.currentTick > (unblocked?.tick ?? Infinity) && state.activePrayer === PrayerType.ProtectMelee,
+        ),
+        'Protect from Melee back on after the lockout',
+      ).toBe(true);
+    },
+  },
+  {
+    // The Enrage practice start: pairs on his swings, then a Strangle.
+    id: 'vardorvis/enrage-start',
+    kind: 'vardorvis',
+    mechanics: { infiniteHealth: true, [VARDORVIS_START_PHASE_KEY]: 'enrage' },
+    seeds: { [VARDORVIS_SEED_KEY]: 0x7a4d0002 },
+    combatSeed: 0x7b4d0002,
+    startPosition: VARDORVIS_START,
+    equipment: { weapon: SCYTHE_OF_VITUR },
+    ticks: 80,
+    script: {
+      1: { actions: [attack(VARDORVIS_ID), protect(PrayerType.ProtectMelee)] },
+      6: { actions: [protect(PrayerType.ProtectMagic)] },
+      7: { actions: [protect(PrayerType.ProtectRange)] },
+      8: { actions: [protect(PrayerType.ProtectMelee)] },
+    },
+    verify(run) {
+      expect(run.states[0].npcs.find((npc) => npc.id === VARDORVIS_ID)?.hp).toBe(279);
+      expectVardorvisCore(run);
+      // Enraged swings carry pairs, one of each style a tick apart. The script blocks the first pair by switching
+      // prayer between them and leaves the rest unanswered.
+      const landings = vardorvisHeadLandings(run);
+      expect(landings.slice(0, 2)).toEqual([
+        { tick: 6, landed: 1, hit: 0, prayer: PrayerType.ProtectMagic },
+        { tick: 7, landed: 1, hit: 0, prayer: PrayerType.ProtectRange },
+      ]);
+      const headHits = taken(run).filter((hit) => hit.source === HEAD_DAMAGE_SOURCE);
+      expect(new Set(headHits.map((hit) => hit.attackType))).toEqual(new Set(['magic', 'range']));
+      expect(
+        run.states.some((state) => state.npcs.filter((npc) => npc.npcTypeId === VARDORVIS_NPC_IDS.head).length === 2),
+        'a pair in flight',
       ).toBe(true);
     },
   },

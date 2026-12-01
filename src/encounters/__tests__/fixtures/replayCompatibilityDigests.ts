@@ -113,4 +113,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=19,zulrah=2': 'fe2788ca',
     'engine=20,zulrah=2': 'fe2788ca',
   },
+  'vardorvis/heads-start': {
+    'engine=20,vardorvis=1': '94e557d6',
+  },
+  'vardorvis/enrage-start': {
+    'engine=20,vardorvis=1': '9928de71',
+  },
 };

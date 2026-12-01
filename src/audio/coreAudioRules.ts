@@ -886,7 +886,7 @@ export const coreAudioRules: Record<string, SoundRule> = {
   hitsplat_spawned: {
     /**
      * One sound per hitsplat on the LOCAL PLAYER, keyed by the splat's own type — see the table in
-     * docs/architecture/audio-sound-ids.md. Poison, venom, disease, doom and every hitsplat on an
+     * docs/architecture/audio-sound-ids.md. Poison, venom, disease, doom, bleed and every hitsplat on an
      * NPC are silent in every capture, so this must stay a whitelist: keying off damage > 0
      * instead gives every poison tick a human grunt.
      */

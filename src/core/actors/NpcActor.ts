@@ -1,4 +1,4 @@
-import type { Coordinate, NpcCrawlMovement, NpcRole, TickNumber } from '../../types/simulation';
+import type { Coordinate, NpcCrawlMovement, NpcLeapMovement, NpcRole, TickNumber } from '../../types/simulation';
 import type { NpcDeathPolicy, NpcDeathRecord } from '../npcDeath';
 import type { ActorBase } from './ActorBase';
 import type { ActorId, ActorVitals, NpcCombatState, NpcFormulaStats } from './types';
@@ -76,6 +76,8 @@ export interface NpcDefinitionIdentity {
 export interface NpcActor<State extends object = object> extends ActorBase {
   kind: 'npc';
   crawlMovement?: NpcCrawlMovement;
+  /** The last leap, kept until the NPC's next move, its death or its re-registration; the snapshot publishes it only on its own tick while the NPC still stands on `to`, so a reader of the actor must apply the same gate. */
+  leapMovement?: NpcLeapMovement;
   npcTypeId: number;
   archetypeId: string;
   history: Map<TickNumber, Coordinate>;

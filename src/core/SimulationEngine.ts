@@ -130,7 +130,7 @@ import {
   SIMULATION_START_TICK,
   setArenaConfig,
 } from './constants';
-import { isValidArenaCoordinate } from './coordinates';
+import { exactBearing, isValidArenaCoordinate } from './coordinates';
 import { type DecisionRandom, generatorDecisionRandom } from './decisionRandom';
 import type { EncounterCommand } from './encounters/commands';
 import type { EncounterModifierSelection } from './encounters/encounterFactory';
@@ -144,6 +144,7 @@ import type {
   EncounterEngineRules,
   EncounterInput,
   EncounterInputState,
+  EncounterInterfaceClick,
   EncounterIntroConfig,
   EncounterNpcDefeat,
   EncounterPlayerDamageInfo,
@@ -155,6 +156,7 @@ import type {
   EnvironmentalDamage,
   EquipmentClickSlot,
   HookResult,
+  InterfacePress,
   NpcAttackRequest,
   NpcMovementInfo,
   NpcMovementRequest,
@@ -384,6 +386,9 @@ export type EngineAction =
   | { type: 'manualCast'; spellName: string; targetId: ActorId }
   | { type: 'npcInteraction'; targetId: ActorId }
   | { type: 'equipmentSlotClick'; slot: EquipmentClickSlot }
+  | ({ type: 'interfaceClick' } & EncounterInterfaceClick)
+  /** The client's own answer to a press on an interface, recorded on the press so a replay draws it from the same cycle (`InterfacePress`). The engine ignores it. */
+  | ({ type: 'interfacePress' } & InterfacePress)
   | { type: 'attackStyleChange'; index: number }
   | { type: 'selectedSpellChange'; spellName: string }
   | { type: 'setBossHp'; hp: number }
@@ -459,6 +464,7 @@ export class SimulationEngine {
   private openingIntro: EncounterIntroConfig | null = null;
   private _tutorialPaused = false;
   private pendingEquipmentSlotClicks: EquipmentClickSlot[] = [];
+  private pendingInterfaceClicks: EncounterInterfaceClick[] = [];
   /**
    * The first tick that accepts player input again ({@link EncounterContext.lockPlayerActionsUntil}):
    * every tick before it drops the player's inputs and walk.
@@ -609,6 +615,7 @@ export class SimulationEngine {
       teleportPlayer: (position: Coordinate, facing: number): void => this.teleportPlayer(position, facing),
       lockPlayerActionsUntil: (unlockTick: number): void => this.lockPlayerActionsUntil(unlockTick),
       bindPlayerMovementUntil: (unbindTick: number): void => this.bindPlayerMovementUntil(unbindTick),
+      releasePlayerMovementBind: (): void => this.releasePlayerMovementBind(),
       refreshEngineRules: (): void => this.refreshEncounterRules(false),
     };
   }
@@ -668,6 +675,11 @@ export class SimulationEngine {
       throw new RangeError(`bindPlayerMovementUntil needs a safe integer tick, got ${unbindTick}`);
     }
     this.playerMovementUnbindTick = Math.max(this.playerMovementUnbindTick, unbindTick);
+  }
+
+  /** See {@link EncounterContext.releasePlayerMovementBind}. */
+  private releasePlayerMovementBind(): void {
+    this.playerMovementUnbindTick = Math.min(this.playerMovementUnbindTick, this.worldState.tick + 1);
   }
 
   /**
@@ -738,6 +750,7 @@ export class SimulationEngine {
     this.npcDefinitions.validateActor(actor);
     this.applyEncounterMonsterStatOverride(actor);
     delete actor.crawlMovement;
+    delete actor.leapMovement;
     this.worldState.registerNpc(actor);
     if (!this.npcTurnsRunning) this.addedOutsideNpcTurns.set(actor, this.worldState.tick);
     actor.history.set(this.worldState.tick, [...actor.position] as Coordinate);
@@ -936,6 +949,7 @@ export class SimulationEngine {
     this.npcDefinitions.validateActor(npc);
     this.applyEncounterMonsterStatOverride(npc);
     delete npc.crawlMovement;
+    delete npc.leapMovement;
     this.worldState.registerNpc(npc);
     npc.history.set(SIMULATION_START_TICK, npc.position);
   }
@@ -973,6 +987,7 @@ export class SimulationEngine {
       this.npcDefinitions.validateActor(npc);
       this.applyEncounterMonsterStatOverride(npc);
       delete npc.crawlMovement;
+      delete npc.leapMovement;
       this.worldState.registerNpc(npc);
       npc.history.set(SIMULATION_START_TICK, npc.position);
     }
@@ -1447,6 +1462,7 @@ export class SimulationEngine {
     if (nextTick < this.playerActionsUnlockTick) {
       player.pendingInputOps = [];
       this.pendingEquipmentSlotClicks = [];
+      this.pendingInterfaceClicks = [];
       this.endPlayerInteraction();
     }
     // A stunned player cannot move or attack, but can still pray, eat, drink and switch gear. The action
@@ -1481,7 +1497,9 @@ export class SimulationEngine {
 
     const equipmentSlotClicks = [...this.pendingEquipmentSlotClicks];
     this.pendingEquipmentSlotClicks = [];
-    const encounterInputs: EncounterInputState = { equipmentSlotClicks };
+    const interfaceClicks = [...this.pendingInterfaceClicks];
+    this.pendingInterfaceClicks = [];
+    const encounterInputs: EncounterInputState = { equipmentSlotClicks, interfaceClicks };
     const npcMovements = new Map<string, NpcMovementInfo>();
     const setProtectionPrayer = (prayer: PrayerType | null): void => this.forceSetProtectionPrayer(prayer);
 
@@ -1855,6 +1873,7 @@ export class SimulationEngine {
     npc.movementPath = [];
     npc.isMoving = false;
     npc.isRunning = false;
+    delete npc.leapMovement;
     if (isNpcKillTurnReleaseDue(npc, tick)) {
       // A promoted kill lost this turn; what it had committed to for it still launches (a Manticore's due orb).
       for (const attack of this.encounter.releaseNpcKillTurn?.(npc, ctx, mechanics) ?? []) {
@@ -1943,6 +1962,9 @@ export class SimulationEngine {
       )
         path = [];
     }
+    // A leap is one forced move to its last tile, however far: no steps between.
+    const leap = request.movementSpeed === 'leap';
+    if (leap && path.length > 1) path = [path[path.length - 1]];
     const dest = path.length > 0 ? path[path.length - 1] : from;
     const moved = dest[0] !== from[0] || dest[1] !== from[1];
     if (moved) {
@@ -1951,6 +1973,8 @@ export class SimulationEngine {
       } else {
         delete npc.crawlMovement;
       }
+      if (leap) npc.leapMovement = { from: [...from], to: [...dest], startTick: tick };
+      else delete npc.leapMovement;
       let stepFrom = from;
       for (const tile of path) {
         this.worldState.occupancy.step(npc, stepFrom, tile);
@@ -1962,8 +1986,12 @@ export class SimulationEngine {
       recordNpcStep(npc, tick);
       npc.isRunning = path.length > 1;
       const prevStep = path.length > 1 ? path[path.length - 2] : from;
+      // A leap faces its exact bearing, not the nearest of 8 step directions.
       npc.facing =
-        npc.lockedFacing ?? this.calculateAngleFromDelta(dest[0] - prevStep[0], dest[1] - prevStep[1], npc.facing);
+        npc.lockedFacing ??
+        (leap
+          ? exactBearing(dest[0] - from[0], dest[1] - from[1])
+          : this.calculateAngleFromDelta(dest[0] - prevStep[0], dest[1] - prevStep[1], npc.facing));
       this.tickEvents.emit({
         type: 'movement',
         actorId: npc.id,
@@ -2513,6 +2541,11 @@ export class SimulationEngine {
       case 'equipmentSlotClick':
         this.queueEquipmentSlotClick(action.slot);
         break;
+      case 'interfaceClick':
+        this.queueInterfaceClick(action.interfaceId, action.component);
+        break;
+      case 'interfacePress':
+        break;
       case 'attackStyleChange':
         this.setSelectedAttackStyleIndex(action.index);
         break;
@@ -2815,6 +2848,10 @@ export class SimulationEngine {
 
   public queueEquipmentSlotClick(slot: EquipmentClickSlot): void {
     this.pendingEquipmentSlotClicks.push(slot);
+  }
+
+  public queueInterfaceClick(interfaceId: string, component: number): void {
+    this.pendingInterfaceClicks.push({ interfaceId, component });
   }
 
   private forceSetProtectionPrayer(prayer: PrayerType | null): void {
@@ -4351,10 +4388,6 @@ export class SimulationEngine {
     return this.encounter.getConfiguredModifiers?.();
   }
 
-  private calculateDamage(baseDamage: number, attackType?: DamageType, prayerReduction?: PrayerReduction): number {
-    return calculatePrayerDamage(baseDamage, attackType, this.player().activePrayer, prayerReduction);
-  }
-
   private applyEnvironmentalDamage(damage: EnvironmentalDamage, tick: TickNumber): void {
     // A batch can hold several hazards for one tick; once one kills, the rest must not roll, record
     // a hit, or log a second death.
@@ -4367,7 +4400,7 @@ export class SimulationEngine {
       tick,
       damage.prayerReduction,
       damage.playerPosition,
-      { hitsplatType: damage.hitsplatType },
+      { hitsplatType: damage.hitsplatType, checkedPrayer: damage.checkedPrayer },
     );
     if (!hit) return;
     const recoilTarget = damage.recoilTargetId === undefined ? null : this.worldState.getNpc(damage.recoilTargetId);
@@ -4389,14 +4422,18 @@ export class SimulationEngine {
     {
       damageOverTime,
       hitsplatType,
+      checkedPrayer,
     }: {
       /** A poison or venom pulse: shows its own splat and is held out of Redemption. */
       damageOverTime?: 'poison' | 'venom';
       /** See {@link EnvironmentalDamage.hitsplatType}. */
       hitsplatType?: EnvironmentalDamage['hitsplatType'];
+      /** See {@link EnvironmentalDamage.checkedPrayer}. */
+      checkedPrayer?: PrayerType | null;
     } = {},
   ): number {
     const player = this.player();
+    const overhead = checkedPrayer === undefined ? player.activePrayer : checkedPrayer;
     let baseDamage = Math.max(0, Math.floor(resolveDamage(rawBaseDamage, this.rollCombat)));
     const rules = this.getEncounterRules();
     const incomingDamageMultiplier = resolveDynamic(rules?.incomingDamageMultiplier, this.buildEngineContext());
@@ -4405,7 +4442,7 @@ export class SimulationEngine {
     }
     const hpBefore = player.vitals.hp;
     if (attackType === 'melee') baseDamage = Math.floor(baseDamage * powerOfDeathMeleeMultiplier(player, tick));
-    const effectiveDamage = this.calculateDamage(baseDamage, attackType, prayerReduction);
+    const effectiveDamage = calculatePrayerDamage(baseDamage, attackType, overhead, prayerReduction);
 
     if (!this.mechanicsConfig.infiniteHealth) {
       endPowerOfDeathOnDamage(player, effectiveDamage);
@@ -4419,7 +4456,7 @@ export class SimulationEngine {
     // event log, and the encounter hook all describe the HIT, not the healed state that follows it.
     const hpAfter = player.vitals.hp;
 
-    const prayedCorrectly = attackType === 'typeless' ? null : this.didPrayCorrectly(attackType);
+    const prayedCorrectly = attackType === 'typeless' ? null : didPrayCorrectlyShared(attackType, overhead);
 
     this.damageHistory.push({
       tick,
@@ -4427,7 +4464,7 @@ export class SimulationEngine {
       targetId: PLAYER_ACTOR_ID,
       baseDamage,
       attackType,
-      activePrayer: player.activePrayer,
+      activePrayer: overhead,
       prayedCorrectly,
       effectiveDamage,
       hpBefore,
@@ -4507,10 +4544,6 @@ export class SimulationEngine {
         this.applyFailCondition(fail, info.tick);
       }
     }
-  }
-
-  private didPrayCorrectly(attackType: Exclude<DamageType, 'typeless'>): boolean {
-    return didPrayCorrectlyShared(attackType, this.player().activePrayer);
   }
 
   private applyFailCondition(condition: FailCondition, tick: number): void {

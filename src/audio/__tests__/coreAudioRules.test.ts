@@ -1261,6 +1261,7 @@ describe('coreAudioRules', () => {
     { what: 'venom', hitsplatType: 'venom', targetId: 'player' },
     { what: 'disease', hitsplatType: 'disease', targetId: 'player' },
     { what: 'doom', hitsplatType: 'doom', targetId: 'player' },
+    { what: 'bleed', hitsplatType: 'bleed', targetId: 'player' },
     { what: 'a damage splat on an NPC', hitsplatType: 'damage', targetId: 'yama' },
   ])('stays silent for $what', ({ hitsplatType, targetId }) => {
     const player = createPlayer();
