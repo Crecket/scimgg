@@ -5,7 +5,7 @@ import { SimulationEngine } from '../../../core/SimulationEngine';
 import { AXE_WAVE_INTERVAL_TICKS } from '../../../npcs/vardorvis/axe';
 import { getVardorvisState, setVardorvisNextSwing, VARDORVIS_ID } from '../../../npcs/vardorvis/vardorvis';
 import type { Coordinate } from '../../../types/simulation';
-import { isInnerFloorTile, BESIDE_BOSS_TILE } from '../arena';
+import { BESIDE_BOSS_TILE, isInnerFloorTile } from '../arena';
 import { toLocal, VARDORVIS_NPC_IDS } from '../constants';
 import { ATTACKS_BEFORE_DASH, ENRAGE_BELOW_HP, pickSpecial } from '../specials';
 import { DASH_CLIP, SPIKE_DELAY_TICKS, SPIKE_SPOTANIMS } from '../spikes';

@@ -7,7 +7,7 @@ import { getVardorvisState, VARDORVIS_ID } from '../../../npcs/vardorvis/vardorv
 import type { SceneObjectFrameContext } from '../../../render/graphics/sceneObjectTypes';
 import { LocModelType } from '../../../rs/config/loctype/LocModelType';
 import type { Coordinate, SimulationState } from '../../../types/simulation';
-import { buildArena, BESIDE_BOSS_TILE, TENDRIL_RING } from '../arena';
+import { BESIDE_BOSS_TILE, buildArena, TENDRIL_RING } from '../arena';
 import { toLocal } from '../constants';
 import { VARDORVIS_RENDER_CONFIG } from '../renderConfig';
 import { VardorvisSceneObjectController } from '../sceneObjects';

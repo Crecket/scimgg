@@ -22,7 +22,7 @@ import {
 } from '../../../npcs/vardorvis/head';
 import { getVardorvisState, VARDORVIS_ID } from '../../../npcs/vardorvis/vardorvis';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
-import { HEAD_AREA, BESIDE_BOSS_TILE } from '../arena';
+import { BESIDE_BOSS_TILE, HEAD_AREA } from '../arena';
 import { toLocal, VARDORVIS_NPC_IDS, VARDORVIS_SPOTANIMS } from '../constants';
 import {
   attackEnrage,

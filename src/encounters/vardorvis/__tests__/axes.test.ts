@@ -25,7 +25,7 @@ import {
 import { getVardorvisState, VARDORVIS_AWAKENED_MAX_HP, VARDORVIS_ID } from '../../../npcs/vardorvis/vardorvis';
 import { RUN_ENERGY_MAX } from '../../../types/playerState';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
-import { AXE_ROUTES, isInnerFloorTile, BESIDE_BOSS_TILE } from '../arena';
+import { AXE_ROUTES, BESIDE_BOSS_TILE, isInnerFloorTile } from '../arena';
 import { toLocal, VARDORVIS_NPC_IDS } from '../constants';
 import { VARDORVIS_RENDER_CONFIG } from '../renderConfig';
 import { axeCountFor, FOURTH_AXE_MAX_CHANCE, FOURTH_AXE_RAMP_END_HP, pickAxeRoutes } from '../specials';

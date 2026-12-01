@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_SPAWN_TILE, BOUNDS, buildArena, HEAD_AREA, PILLARS, QUADRANTS, BESIDE_BOSS_TILE, TENDRIL_RING } from '../arena';
+import {
+  BESIDE_BOSS_TILE,
+  BOSS_SPAWN_TILE,
+  BOUNDS,
+  buildArena,
+  HEAD_AREA,
+  PILLARS,
+  QUADRANTS,
+  TENDRIL_RING,
+} from '../arena';
 import { toLocal } from '../constants';
 import { VARDORVIS_ARENA_COLLISION, VARDORVIS_AXE_WAVES, VARDORVIS_HEADS } from './fixtures/vardorvisCapture';
 
@@ -40,7 +49,11 @@ describe('Vardorvis arena', () => {
     expect(centre.tiles.map(key)).toContain(key(BESIDE_BOSS_TILE));
     expect(walkable.has(key(BESIDE_BOSS_TILE))).toBe(true);
     const [bx, by] = BOSS_SPAWN_TILE;
-    const insideBoss = BESIDE_BOSS_TILE[0] >= bx && BESIDE_BOSS_TILE[0] <= bx + 1 && BESIDE_BOSS_TILE[1] >= by && BESIDE_BOSS_TILE[1] <= by + 1;
+    const insideBoss =
+      BESIDE_BOSS_TILE[0] >= bx &&
+      BESIDE_BOSS_TILE[0] <= bx + 1 &&
+      BESIDE_BOSS_TILE[1] >= by &&
+      BESIDE_BOSS_TILE[1] <= by + 1;
     expect(insideBoss).toBe(false);
   });
 
