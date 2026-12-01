@@ -133,6 +133,7 @@ import {
 import { exactBearing, isValidArenaCoordinate } from './coordinates';
 import { type DecisionRandom, generatorDecisionRandom } from './decisionRandom';
 import type { EncounterCommand } from './encounters/commands';
+import type { EncounterModifierSelection } from './encounters/encounterFactory';
 import type { EncounterOutcome } from './encounters/outcome';
 import type { EncounterSnapshot } from './encounters/snapshot';
 import type {
@@ -167,6 +168,7 @@ import {
   type EngineRunConfig,
   resolveRunBootstrap,
 } from './engineRunConfig';
+import { emitEncounterVisual } from './events/encounterVisual';
 import { type EmittableGameEvent, TickEvents } from './events/TickEvents';
 import type { EquipSoundKind, GameEvent, OverheadTextSegment } from './events/types';
 import {
@@ -185,6 +187,8 @@ import {
   isNpcDeathAnimationDue,
   isNpcDeathDue,
   isNpcDeathReleaseDue,
+  isNpcKillTurnReleaseDue,
+  type NpcDeathReleaseTiming,
   pruneGraceStartTick,
   recordNpcLethalTransition,
   recordNpcStep,
@@ -612,7 +616,33 @@ export class SimulationEngine {
       lockPlayerActionsUntil: (unlockTick: number): void => this.lockPlayerActionsUntil(unlockTick),
       bindPlayerMovementUntil: (unbindTick: number): void => this.bindPlayerMovementUntil(unbindTick),
       releasePlayerMovementBind: (): void => this.releasePlayerMovementBind(),
+      refreshEngineRules: (): void => this.refreshEncounterRules(false),
     };
+  }
+
+  /**
+   * Re-read the encounter's rules after its run state changed them (a modifier taking effect). A
+   * changed max HP reduction applies from the base level, never compounding; mid-run it only lowers
+   * HP to the new ceiling (no heal), while at run start the player opens at the ceiling, as a fresh
+   * run of that setup would.
+   */
+  private refreshEncounterRules(atRunStart: boolean): void {
+    const before = this.encounterRules?.playerMaxHpReduction;
+    this.encounterRules = this.encounter.getEngineRules?.();
+    const reduction = this.encounterRules?.playerMaxHpReduction;
+    if (reduction === before) return;
+    const player = this.player();
+    const base = this.configuredStats.hitpoints.max;
+    player.vitals.maxHp =
+      reduction !== undefined && reduction > 0 && reduction <= 1
+        ? Math.max(1, base - Math.floor(base * reduction))
+        : base;
+    player.vitals.hp = atRunStart
+      ? this.startHp !== undefined
+        ? Math.max(1, Math.min(Math.floor(this.startHp), player.vitals.maxHp))
+        : player.vitals.maxHp
+      : Math.min(player.vitals.hp, player.vitals.maxHp);
+    this.syncVitalsToStats();
   }
 
   /** See {@link EncounterContext.teleportPlayer}. */
@@ -795,6 +825,7 @@ export class SimulationEngine {
       this.tickEvents.emit({ type: 'hitsplat_spawned', targetId: PLAYER_ACTOR_ID, ...splat });
     }
     if (result.gameMessage) this.tickEvents.emit({ type: 'game_message', kind: 'game', segments: result.gameMessage });
+    if (result.visual) emitEncounterVisual(this.tickEvents, result.visual);
 
     const fail = result.fail ?? null;
     if (fail && this.mechanicsConfig.infiniteStamina && fail === 'StaminaDepleted') return null;
@@ -944,7 +975,12 @@ export class SimulationEngine {
     this.worldState.actors.set(player.id, player);
     this.worldState.occupancy.add(player);
     // Run setup first, so `createNpcs` opens the configured start (Inferno: wave 69's actors).
-    this.encounter.configureRunStart?.(this.mechanicsConfig, this.runStartContext());
+    if (this.encounter.configureRunStart) {
+      this.encounter.configureRunStart(this.mechanicsConfig, this.runStartContext());
+      // The setup can choose the run's opening stage, its arena and its modifiers.
+      this.applyEncounterArenaConfig(this.encounter);
+      this.encounterRules = this.encounter.getEngineRules?.();
+    }
     const npcs = this.encounter.createNpcs(playerStart);
     this.replayTakeoverWork?.admitNpcs(0, npcs.length);
     for (const npc of npcs) {
@@ -1112,11 +1148,26 @@ export class SimulationEngine {
 
   /** The player's mechanics. A run override from `reset` stays on top of them until the next reset. */
   public setMechanicsConfig(config: Partial<MechanicsConfig>): void {
+    const setupKeys = this.encounter.runStartMechanicsKeys ?? [];
+    const setupBefore = setupKeys.map((key) => this.mechanicsConfig[key]);
+    const openingFacingBefore = this.openingFacing();
     this.playerMechanicsConfig = { ...config };
     this.mergeMechanicsConfig();
     if (this.worldState.tick === SIMULATION_START_TICK) {
-      this.encounter.configureRunStart?.(this.mechanicsConfig, this.runStartContext());
+      if (this.encounter.configureRunStart) {
+        this.encounter.configureRunStart(this.mechanicsConfig, this.runStartContext());
+        // A changed setup can open another stage with its own arena (Sol Heredit's fence or the
+        // open waves floor); an unchanged one keeps the installed arena.
+        if (setupKeys.some((key, index) => this.mechanicsConfig[key] !== setupBefore[index])) {
+          this.applyEncounterArenaConfig(this.encounter);
+        }
+        // The setup can also change the modifiers in force.
+        this.refreshEncounterRules(true);
+      }
       this.reopenIntro();
+      // A dropped intro, or a setup with a facing of its own, turns the unstarted player to it.
+      const openingFacing = this.openingFacing();
+      if (openingFacing !== openingFacingBefore) this.player().facing = openingFacing;
     }
     // Unlock toggles are not changed mid-fight from the UI, but replay takeover applies the
     // viewer's settings to a recorded run, which can lock a prayer the recording had lit.
@@ -1148,9 +1199,7 @@ export class SimulationEngine {
       intro.message === started.message
         ? started
         : null;
-    if (kept === this.openingIntro) return;
     this.openingIntro = kept;
-    this.player().facing = this.openingFacing();
   }
 
   /**
@@ -1725,9 +1774,9 @@ export class SimulationEngine {
     }
   }
 
-  /** The facing a run opens with: the landing intro's, else north. */
+  /** The facing a run opens with: the landing intro's, else the setup's own, else north. */
   private openingFacing(): number {
-    return this.openingIntro?.facingAngle ?? 1024;
+    return this.openingIntro?.facingAngle ?? this.encounter.getDefaultPlayerFacing?.(this.mechanicsConfig) ?? 1024;
   }
 
   /**
@@ -1825,11 +1874,19 @@ export class SimulationEngine {
     npc.isMoving = false;
     npc.isRunning = false;
     delete npc.leapMovement;
+    if (isNpcKillTurnReleaseDue(npc, tick)) {
+      // A promoted kill lost this turn; what it had committed to for it still launches (a Manticore's due orb).
+      for (const attack of this.encounter.releaseNpcKillTurn?.(npc, ctx, mechanics) ?? []) {
+        if (!isCurrentActorInstance(this.worldState, npc)) return;
+        this.commitNpcDeathRelease(npc, attack, 'kill-turn');
+      }
+      if (!isCurrentActorInstance(this.worldState, npc)) return;
+    }
     if (isNpcDeathReleaseDue(npc, tick)) {
       // A windup it committed to before dying still launches on its death-animation tick (Jal-Ak, Q t3860).
       for (const attack of this.npcDefinitions.releaseOnDeathAnimation(npc, this.buildNpcDefinitionContext())) {
         if (!isCurrentActorInstance(this.worldState, npc)) break;
-        this.commitNpcDeathRelease(npc, attack);
+        this.commitNpcDeathRelease(npc, attack, 'death-animation');
       }
       return;
     }
@@ -1990,7 +2047,7 @@ export class SimulationEngine {
     if (committed && !npcAttack.isContinuation) attacker.combat.lastAttackTick = tick;
   }
 
-  private commitNpcDeathRelease(attacker: NpcActor, npcAttack: NpcAttackRequest): void {
+  private commitNpcDeathRelease(attacker: NpcActor, npcAttack: NpcAttackRequest, timing: NpcDeathReleaseTiming): void {
     if (npcAttack.attackerId !== attacker.id) {
       throw new Error(`NPC '${attacker.id}' released an attack for '${npcAttack.attackerId}' as it died`);
     }
@@ -2000,6 +2057,7 @@ export class SimulationEngine {
       this.worldState,
       { attacker, target, attack: npcAttack },
       this.buildCombatBridge({ enablePendingHits: true }),
+      timing,
     );
   }
 
@@ -3707,15 +3765,15 @@ export class SimulationEngine {
       return;
     }
 
-    const hitsplatType = tickResult.state.poisonVarp >= VENOM_THRESHOLD ? 'venom' : 'poison';
+    const damageOverTime = tickResult.state.poisonVarp >= VENOM_THRESHOLD ? 'venom' : 'poison';
     this.applyDamage(
       tickResult.damage,
       'typeless',
-      hitsplatType === 'venom' ? 'Venom' : 'Poison',
+      damageOverTime === 'venom' ? 'Venom' : 'Poison',
       this.worldState.tick,
       undefined,
       undefined,
-      hitsplatType,
+      { damageOverTime },
     );
   }
 
@@ -3886,6 +3944,11 @@ export class SimulationEngine {
    *
    * Ordering is load-bearing: these all feed `initializeWorld`/`createPlayerActor`, so a caller
    * that applies them after `reset()` gets a world built from the wrong baseline.
+   *
+   * The mechanics are merged, not applied through `setMechanicsConfig`: its tick-zero run setup
+   * edit would configure the opening against the outgoing world, which `initializeWorld` then
+   * clears, leaving the encounter believing its opening actors exist. `initializeWorld` configures
+   * the run start once, against the new world.
    */
   private applyRunBootstrap(bootstrap: EngineRunBootstrap): void {
     this.configuredStats = cloneBaseStats(bootstrap.baseStats);
@@ -3893,7 +3956,8 @@ export class SimulationEngine {
     this._introEnabled = bootstrap.enableIntro;
     this._attackStylePerCategory = { ...bootstrap.attackStylePerCategory };
     this.seedCombatRandom(bootstrap.combatSeed);
-    this.setMechanicsConfig(bootstrap.mechanicsConfig);
+    this.playerMechanicsConfig = { ...bootstrap.mechanicsConfig };
+    this.mergeMechanicsConfig();
   }
 
   private rebuildActivePrayers(): void {
@@ -4316,6 +4380,14 @@ export class SimulationEngine {
     return this.encounter.kind;
   }
 
+  /**
+   * The run's modifier selection as it stands (`Encounter.getConfiguredModifiers`); undefined for an
+   * encounter whose selection is only the one it was built with, in `getRunConfig()`.
+   */
+  public getConfiguredModifiers(): EncounterModifierSelection | undefined {
+    return this.encounter.getConfiguredModifiers?.();
+  }
+
   private applyEnvironmentalDamage(damage: EnvironmentalDamage, tick: TickNumber): void {
     // A batch can hold several hazards for one tick; once one kills, the rest must not roll, record
     // a hit, or log a second death.
@@ -4328,8 +4400,7 @@ export class SimulationEngine {
       tick,
       damage.prayerReduction,
       damage.playerPosition,
-      hit ? damage.hitsplatType : undefined,
-      damage.checkedPrayer,
+      { hitsplatType: damage.hitsplatType, checkedPrayer: damage.checkedPrayer },
     );
     if (!hit) return;
     const recoilTarget = damage.recoilTargetId === undefined ? null : this.worldState.getNpc(damage.recoilTargetId);
@@ -4348,8 +4419,18 @@ export class SimulationEngine {
     tick: TickNumber,
     prayerReduction?: PrayerReduction,
     playerPosition?: Coordinate,
-    hitsplatTypeOverride?: 'damage' | 'block' | 'poison' | 'venom' | 'bleed',
-    checkedPrayer?: PrayerType | null,
+    {
+      damageOverTime,
+      hitsplatType,
+      checkedPrayer,
+    }: {
+      /** A poison or venom pulse: shows its own splat and is held out of Redemption. */
+      damageOverTime?: 'poison' | 'venom';
+      /** See {@link EnvironmentalDamage.hitsplatType}. */
+      hitsplatType?: EnvironmentalDamage['hitsplatType'];
+      /** See {@link EnvironmentalDamage.checkedPrayer}. */
+      checkedPrayer?: PrayerType | null;
+    } = {},
   ): number {
     const player = this.player();
     const overhead = checkedPrayer === undefined ? player.activePrayer : checkedPrayer;
@@ -4424,7 +4505,7 @@ export class SimulationEngine {
       type: 'hitsplat_spawned',
       targetId: PLAYER_ACTOR_ID,
       amount: effectiveDamage,
-      hitsplatType: hitsplatTypeOverride ?? (effectiveDamage > 0 ? 'damage' : 'block'),
+      hitsplatType: damageOverTime ?? (effectiveDamage > 0 ? (hitsplatType ?? 'damage') : 'block'),
     });
 
     this.killPlayerIfDepleted(tick, source);
@@ -4433,7 +4514,7 @@ export class SimulationEngine {
     // including a 0-damage one" but never classify damage-over-time pulses, and those pulses only
     // reach this generic path incidentally. Excluding them keeps an unsettled rule from being
     // decided by routing; the attack that applied the poison still procs normally.
-    if (hitsplatTypeOverride !== 'poison' && hitsplatTypeOverride !== 'venom') {
+    if (damageOverTime === undefined) {
       this.tryRedemption(tick);
     }
 
@@ -4447,9 +4528,7 @@ export class SimulationEngine {
       prayedCorrectly,
       hpBefore,
       hpAfter,
-      ...(hitsplatTypeOverride === 'poison' || hitsplatTypeOverride === 'venom'
-        ? { damageOverTime: hitsplatTypeOverride }
-        : {}),
+      ...(damageOverTime === undefined ? {} : { damageOverTime }),
     });
 
     this.syncVitalsToStats();

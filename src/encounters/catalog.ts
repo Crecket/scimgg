@@ -47,6 +47,12 @@ export interface EncounterCatalogEntry {
    * `ENGINE_RUN_BOOTSTRAP_VERSION` instead. See docs/agent-reference.md#replay-compatibility.
    */
   readonly replayVersion: number;
+  /**
+   * Former public slugs of this live kind (`/sol-heredit` before the Colosseum became `/colosseum`),
+   * still accepted on entry but never generated. Unlike a retired kind, no saved data or recording
+   * names one. Where each enters is the owning module's business (`EncounterCoreModule.legacySlugEntries`).
+   */
+  readonly legacySlugs?: readonly string[];
 }
 
 export interface RetiredEncounterKind {
@@ -70,7 +76,17 @@ export const VARDORVIS_KIND = 'vardorvis';
 export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   { kind: 'yama_p3', variantKinds: YAMA_VARIANT_KINDS, slug: 'yama', registered: true, replayVersion: 1 },
   { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 2 },
-  { kind: 'sol_heredit', variantKinds: [], slug: 'sol-heredit', registered: true, replayVersion: 1 },
+  // 2: the Fortis Colosseum waves before Sol, the Quartet warbander leaving at its death sequence + 3
+  // and exploding with Volatility, molten pools, and a tick-zero start-wave edit rebuilding the opening
+  // and its default modifiers; 1 plays back only.
+  {
+    kind: 'sol_heredit',
+    variantKinds: [],
+    slug: 'colosseum',
+    registered: true,
+    legacySlugs: ['sol-heredit'],
+    replayVersion: 2,
+  },
   {
     kind: 'inferno',
     variantKinds: [],
@@ -85,7 +101,11 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     slug: 'awakened-duke',
     registered: true,
     retiredKinds: [{ kind: LEGACY_DUKE_KIND }],
-    replayVersion: 1,
+    // 2: Freezing Gaze cover is one row deep behind each pillar. Version 1 plays back only.
+    // 3: gas flares hit 25–27, an off-row basic is melee 18 times in 55 from its own seeded stream,
+    // each bolt is rolled at its windup, each orb's side is rolled when its warning starts, and Duke
+    // can be poisoned. Version 2 plays back only.
+    replayVersion: 3,
   },
   { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 2 },
   { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 2 },

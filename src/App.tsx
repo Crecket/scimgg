@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { INTERFACE_SOUNDS, type PlayInterfaceSound } from './audio/interfaceSounds';
 import './App.css';
 import './components/LoadingScreen.css';
 import { CacheManager } from './cache/CacheManager';
@@ -82,6 +83,7 @@ import { canonicalEncounterKind } from './encounters/catalog';
 import { INFERNO_KIND } from './encounters/inferno/constants';
 import { infernoSetupQuery } from './encounters/inferno/setupLink';
 import { encounterControlsForKind } from './encounters/modules';
+import { EncounterRunPrompt, encounterModifierPresentation } from './encounters/practiceChrome';
 import { encounterRegistry } from './encounters/registry';
 import { composeRouteQuery, encounterRouteMechanics, hasEncounterRouteQuery } from './encounters/routeQuery';
 import type { DevHarnessBoot, DevHarnessSource } from './harness/devHarnessTypes';
@@ -101,6 +103,7 @@ import { useInventoryTags } from './hooks/useInventoryTags';
 import { useIsMobile } from './hooks/useIsMobile';
 import { useIsMobileDevice } from './hooks/useIsMobileDevice';
 import { useIsTouchOnly } from './hooks/useIsTouchOnly';
+import { useLeaveSiteGuard } from './hooks/useLeaveSiteGuard';
 import { useLineMarkers } from './hooks/useLineMarkers';
 import { useLiveSetting } from './hooks/useLiveSetting';
 import { useMobileEntry } from './hooks/useMobileEntry';
@@ -125,7 +128,7 @@ import { useZukSetTimer } from './hooks/useZukSetTimer';
 import { osmChromeScale } from './layout/osmClientLayout';
 import { osmFrame, osmFramePlaced } from './layout/osmFrame';
 import { DEFAULT_MOBILE_TOOL_WINDOW, type MobileToolWindowState, toolWindowReducer } from './layout/osmToolWindowState';
-import { fixedFrameSizeAtScale, placeFixedFrame } from './layout/osrsClientLayout';
+import { fixedFrameSizeAtScale, placeFixedFrame, type Rect } from './layout/osrsClientLayout';
 import { overlaySpacesForLayout } from './layout/overlayScale';
 import { fitReplayWorkspace, recordedWorkspace, resolveViewportSizeWarning } from './layout/replayWorkspaceLayout';
 import type { RenderStatus } from './render/core/renderer';
@@ -454,6 +457,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     tickAudioMetronomeVolume,
     soundEffectCache: cacheManagerRef.current,
   });
+  // The client's own interface sounds (a press or hover on an interface), on the SFX channel.
+  const playInterfaceSound = useCallback<PlayInterfaceSound>(
+    (sound) => audioEngine.play(INTERFACE_SOUNDS[sound], undefined, `interface:${sound}`),
+    [audioEngine],
+  );
   const {
     bootstrapState: { cacheDownloadState, isFullyLoaded },
     loaders,
@@ -513,7 +521,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     setInventory: setEncounterInventory,
     setSupplies: setEncounterSupplies,
     setLoadout: setEncounterLoadout,
-  } = useEncounterEquipment();
+    commitSetupLoadout,
+    keepLoadoutThroughReset,
+  } = useEncounterEquipment(mechanicsConfigPerEncounter);
   // Stable, so the mechanics-change handler built on it keeps its identity across renders.
   const updateMechanicsConfigPerEncounter = useCallback(
     (next: Record<string, Partial<MechanicsConfig>>) => updateSetting('mechanicsConfigPerEncounter', next),
@@ -546,6 +556,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     mapLocs,
     persistEncounterMechanicsConfig,
     saveEncounterModifiers,
+    resetEncounterModifiers,
+    createRestartEngine,
     saveEncounterStartingHp,
     resetSavedSetup,
     persistEquipmentEncounterKind,
@@ -566,6 +578,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     getEncounterEquipment,
     getEncounterInventory,
     getEncounterSupplies,
+    commitSetupLoadout,
+    keepLoadoutThroughReset,
     isFullyLoaded,
     mechanicsConfigPerEncounter,
     modifiersPerEncounter,
@@ -1183,6 +1197,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     fightStartCountdownActive,
     fightStartCountdownPhase,
     fightStartPresentation,
+    runAttempt,
     handleFightStartCountdownFinished,
     fastForwardTicks,
     setTutorialPaused,
@@ -1275,6 +1290,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     speedMultiplier,
     inputLagMs,
     updateAttackStylePerCategory: (next) => updateSetting('attackStylePerCategory', next),
+    createRestartEngine,
   });
   // What the graphics hold has paused, for the 3D view's status notice to name: the replay being
   // viewed, or a fight still in progress. Nothing in the lobby, while loading or once a fight ends.
@@ -1442,6 +1458,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // Where the window-fixed hint toast rests, reported by Grid, which lays out the bottom-left corner
   // it sits on.
   const [hintToastAnchor, setHintToastAnchor] = useState<HintToastAnchor | null>(null);
+  // The visible scene in window CSS pixels, as Grid reports it on a change: a desktop's run prompt centers on it.
+  const [visibleSceneRect, setVisibleSceneRect] = useState<Rect | null>(null);
   // The Mobile chrome's scale on this screen, from the whole frame and its safe area. One value
   // for the gameframe Grid draws, the left column drawn here and the recording, so a recording
   // carries exactly the scale that was on screen.
@@ -1638,6 +1656,13 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     tutorialOwned: tutorialMode,
     isReplaying: replay.replayMode,
     hasVictoryDescriptor: victoryDescriptor !== undefined,
+  });
+  useLeaveSiteGuard({
+    sceneKind: sceneState.kind,
+    outcomePhase: simulationState.encounterOutcome.phase,
+    playerFailed: simulationState.failedCondition !== null,
+    replaying: replay.replayMode,
+    currentTick: simulationState.currentTick,
   });
 
   const closeEncounterPicker = () => {
@@ -2025,17 +2050,18 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     () => composeRouteQuery(routeKind, routeKindMechanics, infernoRouteQuery),
     [routeKind, routeKindMechanics, infernoRouteQuery],
   );
-  // An address that opens such a route starts the run it asks for, saved over the setup as a pick on its setup card would be.
-  const enterEncounterFromAddress = useCallback(
-    (kind: string) => {
-      const mechanics = encounterRouteMechanics(kind, window.location.search);
+  // An address that opens such a route starts the run it asks for, and a former slug's run setup (`/sol-heredit` is wave 12) is too, saved over the setup as a pick on its setup card would be; the address's own query wins over the slug's.
+  const enterRoute = useCallback(
+    (kind: string, slugMechanics?: Readonly<Partial<MechanicsConfig>>) => {
+      const addressMechanics = encounterRouteMechanics(kind, window.location.search);
+      const mechanics = slugMechanics || addressMechanics ? { ...slugMechanics, ...addressMechanics } : undefined;
       enterEncounter(kind, undefined, mechanics ? { mechanics } : undefined);
     },
     [enterEncounter],
   );
   useRouting(
     sceneState,
-    enterEncounterFromAddress,
+    enterRoute,
     enterLobby,
     encounterRegistry,
     routeQuery,
@@ -2425,7 +2451,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   const openModifiersPicker = useCallback(() => {
     if (!settledEncounterKind) return;
     const definitions = encounterRegistry.getDescriptorForKind(settledEncounterKind)?.modifiers;
-    const selection = runModifierSelection(engineRef.current.getRunConfig().bootstrap?.encounterConfig, definitions);
+    const selection = runModifierSelection(engineRef.current, definitions);
     setModifiersPicker({ kind: settledEncounterKind, selection });
   }, [settledEncounterKind, engineRef]);
   // A picker for a fight that has ended (another encounter, the lobby) or gone under a replay closes.
@@ -2768,6 +2794,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                 modifiers={desc?.modifiers}
                 modifierSelection={saved.modifiers}
                 onModifierSelectionChange={(selection) => saveEncounterModifiers(setupKind, selection)}
+                onModifierSelectionReset={saved.modifiersSaved ? () => resetEncounterModifiers(setupKind) : undefined}
                 setupNotes={desc?.setupNotes}
                 startingHitpoints={saved.startingHp}
                 onStartingHitpointsChange={(hitpoints) => saveEncounterStartingHp(setupKind, hitpoints)}
@@ -2867,14 +2894,21 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
               <ModifiersModal
                 encounterName={desc.displayName}
                 modifiers={desc.modifiers}
-                initialSelection={modifiersPicker.selection}
-                onRestart={(selection) => {
+                // The run's set, as the saved setup the restart starts presents it: that setup decides
+                // whether a set is owned at all.
+                presentation={encounterModifierPresentation(
+                  kind,
+                  getSavedSetup(kind).mechanics,
+                  modifiersPicker.selection,
+                )}
+                onRestart={(edited) => {
                   // A fresh fight of the same kind on the normal Enter path, so the loadout and the
-                  // mechanics settings carry over and the selection is saved as its modifiers; only
-                  // Tutorial Mode's setup and safety net are left, as the encounter picker's Enter
-                  // leaves them.
+                  // mechanics settings carry over; only an edited set is saved as its modifiers, so an
+                  // unedited restart plays the saved setup's own set, a set that follows the setup
+                  // included. Only Tutorial Mode's setup and safety net are left, as the encounter
+                  // picker's Enter leaves them.
                   if (tutorialMode) exitTutorialMode();
-                  enterEncounter(kind, undefined, { modifiers: selection });
+                  enterEncounter(kind, undefined, edited === undefined ? undefined : { modifiers: edited });
                   setModifiersPicker(null);
                 }}
                 onClose={() => setModifiersPicker(null)}
@@ -3356,6 +3390,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             liveSafeAreaInsets={liveSafeAreaInsets}
                             mobileTools={mobileTools}
                             onHintToastAnchorChange={setHintToastAnchor}
+                            onVisibleSceneRectChange={setVisibleSceneRect}
                           />
                         </GridProviders>
                       </ReplayPresentationProvider>
@@ -3377,6 +3412,19 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                   isReplaying={replay.replayMode}
                   onReturnToLobby={handleReturnToLobby}
                 />
+                {/* The run's prompt between stages (the Colosseum's modifier choice): live fights only. */}
+                {!replay.replayMode && terminalDialog === 'none' && (
+                  <EncounterRunPrompt
+                    snapshot={simulationState.encounter}
+                    attempt={runAttempt}
+                    currentTick={simulationState.currentTick}
+                    execute={handleExecuteEncounterCommand}
+                    mobileLayout={isMobileLayout}
+                    mobileFrame={mobileMenuFrame}
+                    sceneRect={visibleSceneRect}
+                    playSound={playInterfaceSound}
+                  />
+                )}
                 {victoryDescriptor && (
                   <VictoryModal
                     replayPractice={replay.replayPractice}

@@ -979,6 +979,19 @@ const ZULRAH_PRESETS: Record<string, EncounterPreset> = {
   naked: NO_EQUIPMENT_FALLBACK,
 };
 
+/**
+ * The Colosseum's two preset sections. The configurer opens the one its start's default set is in
+ * (`EncounterDescriptor.defaultPreset`): Waves for a wave 1-11 start, Sol Heredit for a direct Sol
+ * start.
+ */
+export const COLOSSEUM_PRESET_SECTIONS = { waves: 'Waves', sol: 'Sol Heredit' } as const;
+
+/**
+ * The Colosseum's default set for each kind of start (`EncounterDescriptor.defaultPreset`): Max
+ * (Shadow) for a wave 1-11 start, Max (Scythe), the first preset, for a direct Sol start.
+ */
+export const COLOSSEUM_DEFAULT_PRESETS = { waves: 'waves_max', sol: 'max' } as const;
+
 export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> = {
   lobby: {
     naked: NO_EQUIPMENT_FALLBACK,
@@ -992,6 +1005,7 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
       // #Melee_only weapon1/special2 rows. The committed melee gear stays worn; ranged gear is
       // moved here as inventory switches.
       name: 'Max (Scythe)',
+      section: COLOSSEUM_PRESET_SECTIONS.sol,
       equipment: {
         head: 28254, // Sanguine torva full helm (recolor of Torva full helm)
         cape: 21295, // Infernal cape
@@ -1049,6 +1063,7 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
       // OSRS Wiki: /w/Fortis_Colosseum/Strategies#Ranged weapon2/head2/body3/legs2/legs3
       // rows plus #Melee_only weapon2/body3/legs3/hands2/feet2 and special2 rows; melee stays worn.
       name: 'Mid (Soulreaper Axe)',
+      section: COLOSSEUM_PRESET_SECTIONS.sol,
       equipment: {
         head: 24271, // Neitiznot faceguard
         cape: 21295, // Infernal cape
@@ -1106,6 +1121,7 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
       // OSRS Wiki: /w/Fortis_Colosseum/Strategies#Budget — weapon1, hands1, feet3, ring1,
       // plus Melee-only weapon3, legs4, and special2 rows for the Sol-only setup.
       name: 'Budget (Tentacle)',
+      section: COLOSSEUM_PRESET_SECTIONS.sol,
       equipment: {
         head: 12931, // Serpentine helm
         cape: 21295, // Infernal cape
@@ -1169,6 +1185,7 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
       // needs 80, or comes charged from drops), Trident of the Swamp
       // ("easiest to obtain for Ironmen"), Burning claws (special2), Dragon boots (Budget feet3).
       name: 'Ironman (Zombie Axe)',
+      section: COLOSSEUM_PRESET_SECTIONS.sol,
       equipment: {
         head: 12931, // Serpentine helm
         cape: 6570, // Fire cape
@@ -1223,6 +1240,64 @@ export const EQUIPMENT_PRESETS: Record<string, Record<string, EncounterPreset>> 
         // A standard pouch has three slots; plain Death Charge runes, no aether, for the ironman set.
         runePouch: { kind: 'standard', slots: [{ id: RUNE.blood }, { id: RUNE.soul }, { id: RUNE.death }] },
         blowpipe: { id: 25849 }, // Amethyst dart
+        selectedSpell: null,
+        spellbook: 'arceuus',
+      },
+    },
+    waves_max: {
+      // Maintainer setup: the maintainers' own RuneLite Inventory Setups export for a full Colosseum
+      // run, kept slot for slot like a community replica (docs/design/loadout-presets.md), so it is
+      // exempt from the inventory layout rules. Pinned to the export in solHereditPlayerPresets.test.ts.
+      // As requested, Sanfew serums replace the heart and both anglerfish in place.
+      // The export's stack counts (100,000 arrows and each rune) are dropped: supplies never deplete.
+      name: 'Max (Shadow)',
+      section: COLOSSEUM_PRESET_SECTIONS.waves,
+      equipment: {
+        head: 21018, // Ancestral hat
+        cape: 28955, // Blessed Dizana's quiver
+        amulet: 12002, // Occult necklace
+        weapon: 27275, // Tumeken's shadow
+        body: 27238, // Masori body (f)
+        legs: 27241, // Masori chaps (f)
+        hands: 31106, // Confliction gauntlets
+        boots: 31097, // Avernic treads (max)
+        ring: 28310, // Venator ring
+      },
+      inventory: parseInventoryFromSetup([
+        { id: 22324 }, // Ghrazi rapier
+        { id: 28307 }, // Ultor ring
+        { id: 30779 }, // Radiant oathplate chest
+        { id: 21295 }, // Infernal cape
+        { id: 29804 }, // Amulet of rancour (s)
+        { id: 22981 }, // Ferocious gloves
+        { id: 30781 }, // Radiant oathplate legs
+        { id: 28254 }, // Sanguine torva full helm
+        { id: 27610 }, // Venator bow
+        { id: 26235 }, // Zaryte vambraces
+        { id: 24780 }, // Amulet of blood fury
+        { id: 25736 }, // Holy Scythe of Vitur
+        { id: 33639 }, // Necklace of rupture
+        { id: 27235 }, // Masori mask (f)
+        { id: 13652 }, // Dragon claws
+        { id: 20997 }, // Twisted bow
+        { id: 6685 }, // Saradomin brew(4)
+        { id: 25818 }, // Book of the Dead
+        { id: 10925 }, // Sanfew serum(4)
+        { id: 10925 }, // Sanfew serum(4)
+        { id: 10925 }, // Sanfew serum(4)
+        { id: 10925 }, // Sanfew serum(4)
+        { id: 30875 }, // Surge potion(4)
+        { id: 23733 }, // Divine ranging potion(4)
+        { id: 21003 }, // Elder maul
+        { id: 23685 }, // Divine super combat potion(4)
+        { id: 12695 }, // Super combat potion(4)
+        { id: 27281 }, // Divine rune pouch
+      ]),
+      supplies: {
+        equippedAmmo: { id: 33595 }, // Seeking dragon arrow
+        quiverAmmo: null, // The export's quiver is empty.
+        runePouch: ARCEUUS_DIVINE_RUNE_POUCH, // The export's pouch: death, fire, blood, aether.
+        blowpipe: null,
         selectedSpell: null,
         spellbook: 'arceuus',
       },

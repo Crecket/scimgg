@@ -9,19 +9,20 @@ settle it, is in the [unverified behavior register](./sol-heredit-unverified.md)
 
 The captures are private; the facts the tests use are extracted into
 `src/encounters/solHeredit/__tests__/fixtures/`, `src/npcs/colosseum/__tests__/fixtures/` and
-`src/encounters/colosseum/modifiers/__tests__/fixtures/`. K, M, N, L, A and B are contiguous over the
-listed ticks.
+`src/encounters/colosseum/modifiers/__tests__/fixtures/`. All seven are contiguous over the listed
+ticks. C and K are one run: K continues C at wave 12 (C:3728..K:3958 is not captured). The wave
+captures are described in the [Fortis Colosseum facts spec](./fortis-colosseum-facts-spec.md#sources).
 Sim coordinates are world coordinates minus `(1792, 3072)`.
 
 | Alias | File | Ticks | Contents | Outcome |
 |---|---|---|---|---|
-| K | `colosseum-sol-heredit-packet-data.txt` | 3959..4237 | Sol; Frailty and Doom records present | Sol killed |
+| K | `colosseum-sol-heredit-packet-data.txt` | 3959..4237 | Sol, wave 12 of C's run; Frailty and Doom records present | Sol killed |
 | M | `colosseum-sol-heredit-solar-flare-doom-volatility-packet-data.txt` | 8266..8537 | Sol; Solarflare I, Doom, Volatility | Sol killed |
 | N | `colosseum-sol-heredit-packet-data-2.txt` | 7279..7796 | Sol; Doom and Volatility records present | Sol killed |
 | L | `colosseum-sol-heredit-long-fight-packet-data-3.txt` | 3422..5848 | Sol; Relentless II from L:3440 (stacks 1→2), Solarflare | Sol killed |
-| A | `colosseum-waves-1-12-damage-trials-solarflare3-volatility3-bees1-totemic-doom1-death-packet-data.txt` | 770..5369 | Waves 1–11 and Sol; Solarflare III, Volatility III, Bees I, Totemic, Doom; Relentless rank 0 throughout | Player death at A:5308; Sol not killed |
-| B | `colosseum-waves-bees-death(no-sol)-packet-data-1.txt` | 1821..3435 | Waves only; Bees I at wave 5 (B:2356), II at waves 6–7 (B:2625), III at wave 8 (B:3342); Relentless III from B:2366; antipoison active (negative `poison` varp) | No Sol fight |
-| C | `colosseum-no-sol-packet-data.txt` | — | Waves 1–11 only | No Sol fight |
+| A | `colosseum-waves-1-12-damage-trials-solarflare3-volatility3-bees1-totemic-doom1-death-packet-data.txt` | 770..5369 | Waves 3–11 and Sol (it opens in the wave-3 intermission; first `Wave: 3` at A:837); Solarflare III, Volatility III, Bees I, Totemic, Doom; Relentless rank 0 throughout | Player death at A:5308; Sol not killed |
+| B | `colosseum-waves-bees-death(no-sol)-packet-data-1.txt` | 1821..3435 | Waves only; Bees I at wave 5 (B:2356), II at waves 6–7 (B:2625), III at wave 8 (B:3342); Relentless III from B:2032 (in force from wave 3, B:2037); antipoison active (negative `poison` varp) | No Sol fight |
+| C | `colosseum-no-sol-packet-data.txt` | 1418..3727 | Waves 1–11, ending in the 11→12 intermission; K continues the same run | No Sol fight in C (Sol killed in K) |
 
 | Sol fight | K | M | N | L | A |
 |---|---|---|---|---|---|
@@ -235,8 +236,9 @@ with Quartet, so every Sol-specific row below is derived or modeled.
 | Sol Quartet spawn tick | control+3 | E `SOL_QUARTET_SPAWN_TICK` | Warband adds on the "Wave: N" tick in all 28 waves; Bees at wave+5 (B:2361->2366) and at Sol control+8 (A:4984) | DERIVED |
 | Sol Quartet spawn tile | seeded draw from the five captured S-member tiles | E `SOL_QUARTET_SPAWN_TILES` | B:2201/2361/2630/2975/3347; all inside Sol's arena | MODEL distribution |
 | Sol Quartet type | seeded uniform berserker/archer/seer, drawn only when Quartet is on | `SolModifierEffects` | Wiki: "An extra random Fremennik Warbander" | MODEL |
-| Sol Quartet lifecycle | one per fight, no respawn; attacks only while Sol lives; removed with the crystals at Sol death+1; unaffected by the Sol Attacks toggle | `SolModifierEffects` / encounter | Matches the Bees lifecycle; no Sol+Quartet capture | Simulator policy, not capture-verified |
-| Volatility on its death | not simulated | — | Wiki: every enemy explodes | Gap |
+| Sol Quartet lifecycle | one per fight, no respawn; attacks only while Sol lives; unaffected by the Sol Attacks toggle. A dead member is removed at its death sequence + 3, as wave warbanders are (89/89); only a living member leaves with the crystals at Sol death+1, and one already dying keeps its own removal | `SolModifierEffects.removeQuartetIfDue`, `cleanupNpcs` | Matches the Bees lifecycle; wave warband removal (fortis facts spec §6.1); no Sol+Quartet capture | Simulator policy, not capture-verified |
+| Volatility on its death | explodes on its removal tick by the waves' rule: radius by tier, gib, damage on the player's start-of-tick tile, and with Volatility III a molten pool on its tile; the D+1 cleanup of a living member never explodes | `explodeVolatilityDeath` | Wiki: every enemy explodes; wave warbanders in A (33/33, e.g. A:2662); no Sol+Quartet capture | DERIVED from the waves |
+| Modifier pools in his fight | the waves' permanent Reentry II/III pools (and Volatility III's) stay, except those under the fence warriors, removed at C; they burn "up to 15 every other tick" while he lives, and Sol's sand treats a pooled tile as covered (no strike there) | `ColosseumMoltenPools`, `MoltenSand` | Third-party encounter recordings (pools re-listed at wave 12, 4/4 fence-tile removals at C); W-Mod: Sol's sand on a pooled tile "has no additional effect" | OBSERVED (third-party); WIKI-ONLY overlap |
 
 ### Totemic
 

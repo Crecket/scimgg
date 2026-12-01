@@ -23,7 +23,7 @@ import { sharedModelTextureIndex } from '../../core/modelTextures';
 import { ReplayDeferredPrimaryIndex } from '../../core/replayDeferredPrimaryIndex';
 import { ReplayPrimaryIndex } from '../../core/replayPrimaryIndex';
 import { type AnimClipRef, CLIENT_TICK_MS, type FrameClipRef } from '../animationTypes';
-import { NpcAnimationController } from '../NpcAnimationController';
+import { NpcAnimationController, npcPrimarySpec } from '../NpcAnimationController';
 import {
   NpcInstanceManager,
   type NpcTypeLoadConfig,
@@ -558,6 +558,165 @@ describe('NpcInstanceManager interpolation endpoints', () => {
     manager.syncInstances([npc], fraction);
 
     expect(manager.getVisualPosition('mob')).toEqual(expected);
+  });
+});
+
+describe('NpcInstanceManager spawn clip movement hold', () => {
+  const actorId = 'minotaur';
+  const npcTypeId = 9400;
+  const spawnTick = 100;
+
+  /** A type whose spawn clip runs `cycles` and defers walking or not (seq `priority`). */
+  function managerWithSpawnClip(cycles: number, priority: number): NpcInstanceManager {
+    const manager = new NpcInstanceManager();
+    registerType(manager, npcTypeId, 3, 32);
+    const spawn = presentationClip('spawn', 10845, Array(cycles / 5).fill(5));
+    spawn.seqType.priority = priority;
+    manager['typeRegistry'].get(npcTypeId)!.animationSet = { spawn };
+    return manager;
+  }
+
+  /** Added at (10, 10) on `spawnTick`, then walked one tile east every tick from the next. */
+  function snapshotAt(tick: number): NpcSnapshot {
+    const steps = Math.max(0, tick - spawnTick);
+    return {
+      ...makeSnapshot({ id: actorId, npcTypeId, position: [10 + steps, 10], size: 3 }),
+      previousPosition: [10 + Math.max(0, steps - 1), 10],
+      spawnTick,
+    };
+  }
+
+  /** Drives the manager every client cycle from the add tick, as live play does. */
+  function drawnPerCycle(
+    manager: NpcInstanceManager,
+    throughCycle: number,
+    snapshot: (tick: number) => NpcSnapshot = snapshotAt,
+  ): Map<number, [number, number]> {
+    const drawn = new Map<number, [number, number]>();
+    for (let cycle = spawnTick * 30; cycle <= throughCycle; cycle++) {
+      const tick = Math.floor(cycle / 30);
+      manager.syncInstances([snapshot(tick)], (cycle - tick * 30) / 30, cycle, tick);
+      drawn.set(cycle, manager.getVisualPosition(actorId)!);
+    }
+    return drawn;
+  }
+
+  it('holds a walking NPC on its spawn tile through a 150-cycle clip, then catches up and rejoins the server route', () => {
+    const manager = managerWithSpawnClip(150, 0);
+    const drawn = drawnPerCycle(manager, 3360);
+    const serverX = (cycle: number) => Math.max(10, cycle / 30 - 91);
+    for (let cycle = 3000; cycle <= 3150; cycle++) expect(drawn.get(cycle), `cycle ${cycle}`).toEqual([10, 10]);
+    // A tile every 16 cycles from where the route first moved (cycle 3030).
+    for (let cycle = 3151; cycle <= 3287; cycle++) {
+      const x = (3030 + (cycle - 3150) * 1.875) / 30 - 91;
+      expect(drawn.get(cycle)![0], `cycle ${cycle}`).toBeCloseTo(x, 9);
+      expect(x).toBeLessThan(serverX(cycle));
+    }
+    for (let cycle = 3288; cycle <= 3360; cycle++) {
+      expect(drawn.get(cycle)![0], `cycle ${cycle}`).toBeCloseTo(serverX(cycle), 9);
+    }
+    // The route is dropped once the hold can no longer apply.
+    expect(manager['instanceRegistry'].get(actorId)?.heldRoute).toBeUndefined();
+  });
+
+  it('stands while held and walks while catching up', () => {
+    const manager = managerWithSpawnClip(150, 0);
+    const moving = (cycle: number) => {
+      const tick = Math.floor(cycle / 30);
+      manager.syncInstances([snapshotAt(tick)], (cycle - tick * 30) / 30, cycle, tick);
+      return manager['movementByActorId'].get(actorId);
+    };
+    for (let cycle = 3000; cycle < 3150; cycle++) expect(moving(cycle), `cycle ${cycle}`).toBe(false);
+    expect(moving(3150)).toBe(true);
+  });
+
+  it('reports the held position for overlays only while it differs from the server route', () => {
+    const manager = managerWithSpawnClip(150, 0);
+    drawnPerCycle(manager, 3100);
+    expect(manager.getHeldPosition(actorId)).toEqual([10, 10]);
+    drawnPerCycle(manager, 3300);
+    expect(manager.getHeldPosition(actorId)).toBeNull();
+  });
+
+  it.each([
+    { reason: 'a clip that ends before the first step (the shaman, 30 cycles)', cycles: 30, priority: 0 },
+    { reason: 'a clip that lets the NPC walk (priority 2)', cycles: 150, priority: 2 },
+  ])('draws the server route for $reason', ({ cycles, priority }) => {
+    const drawn = drawnPerCycle(managerWithSpawnClip(cycles, priority), 3200);
+    for (let cycle = 3030; cycle <= 3200; cycle++) {
+      expect(drawn.get(cycle)![0], `cycle ${cycle}`).toBeCloseTo(cycle / 30 - 91, 9);
+    }
+  });
+
+  it('draws the server route for an NPC first seen mid-hold, which has no route from its spawn tick', () => {
+    const manager = managerWithSpawnClip(150, 0);
+    manager.syncInstances([snapshotAt(103)], 0.5, 3105, 103);
+    expect(manager.getVisualPosition(actorId)).toEqual([12.5, 10]);
+  });
+
+  it('draws the server route without a presentation clock', () => {
+    const manager = managerWithSpawnClip(150, 0);
+    manager.syncInstances([snapshotAt(100)], 0);
+    manager.syncInstances([snapshotAt(102)], 0.5);
+    expect(manager.getVisualPosition(actorId)).toEqual([11.5, 10]);
+  });
+
+  it('catches up on queued steps only, not on ticks the NPC stood still', () => {
+    // One step on 101, standing 102-105, the next step on 106.
+    const walkWaitWalk = (tick: number): NpcSnapshot => {
+      const at = (t: number) => (t <= spawnTick ? 10 : t < 106 ? 11 : 12);
+      return {
+        ...makeSnapshot({ id: actorId, npcTypeId, position: [at(tick), 10], size: 3 }),
+        previousPosition: [at(tick - 1), 10],
+        spawnTick,
+      };
+    };
+    const serverX = (cycle: number) => {
+      const tick = Math.floor(cycle / 30);
+      const fraction = cycle / 30 - tick;
+      return tick === 101 ? 10 + fraction : tick === 106 ? 11 + fraction : tick < 101 ? 10 : tick < 106 ? 11 : 12;
+    };
+    const manager = managerWithSpawnClip(150, 0);
+    const moving = new Map<number, boolean | undefined>();
+    const drawn = new Map<number, [number, number]>();
+    for (let cycle = spawnTick * 30; cycle <= 3240; cycle++) {
+      const tick = Math.floor(cycle / 30);
+      manager.syncInstances([walkWaitWalk(tick)], (cycle - tick * 30) / 30, cycle, tick);
+      drawn.set(cycle, manager.getVisualPosition(actorId)!);
+      moving.set(cycle, manager['movementByActorId'].get(actorId));
+    }
+    for (let cycle = 3000; cycle <= 3150; cycle++) expect(drawn.get(cycle), `cycle ${cycle}`).toEqual([10, 10]);
+    expect(drawn.get(3158)).toEqual([10.5, 10]);
+    // Caught up on 3166; the step queued on 106 (cycle 3180) is the server's to draw.
+    for (let cycle = 3166; cycle <= 3240; cycle++) {
+      expect(drawn.get(cycle)![0], `cycle ${cycle}`).toBeCloseTo(serverX(cycle), 9);
+    }
+    expect(drawn.get(3195)).toEqual([11.5, 10]);
+    expect(moving.get(3195)).toBe(true);
+  });
+
+  it('draws the same after a timeline reset as a manager that never saw the spawn', () => {
+    const warm = managerWithSpawnClip(150, 0);
+    drawnPerCycle(warm, 3100);
+    expect(warm.getVisualPosition(actorId)).toEqual([10, 10]);
+    warm.resetTransientState();
+    warm.syncInstances([snapshotAt(103)], 0.5, 3105, 103);
+
+    const cold = managerWithSpawnClip(150, 0);
+    cold.syncInstances([snapshotAt(103)], 0.5, 3105, 103);
+
+    expect(cold.getVisualPosition(actorId)).toEqual([12.5, 10]);
+    expect(warm.getVisualPosition(actorId)).toEqual(cold.getVisualPosition(actorId));
+    expect(warm.getHeldPosition(actorId)).toEqual(cold.getHeldPosition(actorId));
+  });
+
+  it('keeps reporting the held position for a corpse killed mid-hold, where its model stays', () => {
+    const manager = managerWithSpawnClip(150, 0);
+    drawnPerCycle(manager, 3100);
+    manager.syncInstances([{ ...snapshotAt(103), alive: false }], 0.5, 3105, 103);
+    expect(manager.getDyingActorIds()).toEqual(new Set([actorId]));
+    expect(manager['dyingInstances'].get(actorId)?.instance.lastRenderPosition).toEqual([10, 10]);
+    expect(manager.getHeldPosition(actorId)).toEqual([10, 10]);
   });
 });
 
@@ -1125,6 +1284,20 @@ describe('NpcInstanceManager posed overlay geometry', () => {
       healthBarHeight: 271 / 128,
       healthBarWidth: 40,
       baseHeight: 2.5,
+    });
+  });
+
+  it('places the health bar at a configured model height before and after the first pose', () => {
+    const { manager, instance, typeData } = setup();
+    manager['typeRegistry'].set(7708, { ...typeData, healthBarModelHeight: 200 });
+
+    expect(manager.getNpcOverlayHeights('healer')?.healthBarHeight).toBe(215 / 128);
+    instance.posedVerticesY = new Int32Array([-900, 0, -128]);
+    expect(manager.getNpcOverlayHeights('healer')).toEqual({
+      hitsplatHeight: 900 / 256,
+      healthBarHeight: 215 / 128,
+      healthBarWidth: 40,
+      baseHeight: 0,
     });
   });
 
@@ -2488,6 +2661,42 @@ describe('NpcInstanceManager depth-enabled transparent ordering', () => {
         }
         if (crosses) expect(opaqueCounts.size).toBeGreaterThan(1);
         else expect([...opaqueCounts]).toEqual([0]);
+      },
+      REAL_CACHE_TEST_TIMEOUT_MS,
+    );
+
+    // Colosseum wave NPCs walked from the tick after their add: only the Minotaur's spawn clip outlasts
+    // that first step, and every one defers walking (seq `priority` 0), so only the Minotaur is held.
+    // (The Manticore's skeletal 10871 is 30 cycles too; this block loads no skeletal archives.)
+    it.each([
+      { name: 'Minotaur', npcId: 12812, spawnSeqId: 10845, duration: 150, held: true },
+      { name: 'Serpent shaman', npcId: 12811, spawnSeqId: 10861, duration: 30, held: false },
+      { name: 'Jaguar warrior', npcId: 12810, spawnSeqId: 10862, duration: 30, held: false },
+    ])(
+      'holds the $name (spawn seq $spawnSeqId) on its spawn tile: $held',
+      async ({ npcId, spawnSeqId, duration, held }) => {
+        const manager = new NpcInstanceManager();
+        await manager.loadNpcType(npcId, loader, animation, { spawnSeqId });
+        const spawn = manager['typeRegistry'].get(npcId)!.animationSet!.spawn!;
+        expect(spawn.seqType.priority).toBe(0);
+        expect(npcPrimarySpec(spawn).duration).toBe(duration);
+
+        const spawnTick = 100;
+        const at = (tick: number): NpcSnapshot => ({
+          ...makeSnapshot({
+            id: 'wave',
+            npcTypeId: npcId,
+            position: [10 + Math.max(0, tick - spawnTick), 10],
+            size: 1,
+          }),
+          previousPosition: [10 + Math.max(0, tick - spawnTick - 1), 10],
+          spawnTick,
+        });
+        for (let cycle = spawnTick * 30; cycle <= spawnTick * 30 + 45; cycle++) {
+          const tick = Math.floor(cycle / 30);
+          manager.syncInstances([at(tick)], (cycle - tick * 30) / 30, cycle, tick);
+        }
+        expect(manager.getVisualPosition('wave')).toEqual(held ? [10, 10] : [10.5, 10]);
       },
       REAL_CACHE_TEST_TIMEOUT_MS,
     );

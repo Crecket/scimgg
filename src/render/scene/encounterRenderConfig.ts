@@ -71,6 +71,17 @@ export interface EncounterNpcTypeRenderConfig {
   depthBias?: number;
   /** Additional NDC depth offset for the translucent command, relative to whole-model depthBias. */
   transparentDepthBiasOffset?: number;
+  /**
+   * OSRS height units every instance stands above its tile's ground. The actor height grid is the
+   * map's level 0, so an NPC the game draws on a bridge tile's upper level (the client takes an
+   * actor's height from level 1 where that tile is bridged) says how far up it is.
+   */
+  heightOffset?: number;
+  /**
+   * Model height, in OSRS units, the health bar is drawn above (at +15, as for any NPC), in place of
+   * the posed model's top. For a model whose top is static scenery rather than the creature.
+   */
+  healthBarModelHeight?: number;
 }
 
 export type EncounterSceneObjectControllerFactory = () => SceneObjectController<SimulationState, SceneObjectLocData>;
@@ -87,6 +98,11 @@ export interface EncounterRenderConfig {
   floorSpotAnimIds?: readonly number[];
   /** Models and sequences loaded directly by the encounter's scene, for cache trimming. */
   animatedModels?: readonly { readonly modelId: number; readonly sequenceIds: readonly number[] }[];
+  /**
+   * The scene-object LOC sequences whose frame sounds play. Scene objects running any other
+   * sequence (cache idles included) stay silent. Frame-sound extraction and cache trimming read it.
+   */
+  locFrameSoundSeqIds?: readonly number[];
   /**
    * The origin map square (`map[x]_[y]` in the OSRS cache) the terrain mesh is built around.
    * Copied from the core descriptor by {@link getEncounterRenderConfig} so SceneCompositor stays

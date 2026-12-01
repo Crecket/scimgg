@@ -458,6 +458,10 @@ export class SceneCompositor {
   private readonly failedNpcTypeLoadAttempts = new Set<number>();
   protected effectTick = 0;
   private primaryCycle = 0;
+  /** The client cycle this frame displays (30 per tick), for an encounter drawing its own effects. */
+  protected get displayedCycle(): number {
+    return this.primaryCycle;
+  }
   private replayProjectileWork: ReplayProjectileWork | undefined;
   /**
    * The history cutoff of the context this build actually renders. A restored presentation gains its
@@ -493,6 +497,8 @@ export class SceneCompositor {
    * effect. Preloaded with the encounter's assets, and what their readiness waits for.
    */
   private declaredSpotAnimIds: readonly number[] = [];
+  /** The render config's `locFrameSoundSeqIds`. */
+  private locFrameSoundSeqIds: ReadonlySet<number> = new Set();
   private previousEffectCycle: number | undefined;
   private previousEffectFrame: number | undefined;
   private readonly pendingReplaySpotAnims = new Set<number>();
@@ -661,6 +667,7 @@ export class SceneCompositor {
     this.declaredSpotAnimIds = [
       ...new Set([...(renderConfig?.spotAnimIds ?? []), ...(deathSpotAnimId === undefined ? [] : [deathSpotAnimId])]),
     ];
+    this.locFrameSoundSeqIds = new Set(renderConfig?.locFrameSoundSeqIds);
     this.npcInstanceManager.setPrimaryNpcRenderConfig(renderConfig?.primaryNpc ?? null);
     this.setSceneObjectController(renderConfig?.createSceneObjectController?.() ?? null);
   }
@@ -1084,6 +1091,8 @@ export class SceneCompositor {
     }
 
     actorFrameStates.push(...this.spotAnimRenderer.getFrameStates());
+    if (this.sceneObjectRenderer)
+      actorFrameStates.push(...this.sceneObjectRenderer.getFrameStates(this.locFrameSoundSeqIds));
 
     return actorFrameStates;
   }
@@ -1228,10 +1237,22 @@ export class SceneCompositor {
   }
 
   /**
+   * The encounter's filter, limited to the effects of ticks `state` has reached. The live viewport
+   * reads a tick's events from the engine at once but its snapshot from React state, which can commit
+   * a frame later; that older snapshot knows nothing of the new cues and must not drop them.
+   */
+  private snapshotEffectFilter(state: SimulationState): EncounterEffectFilter | undefined {
+    const filter = this.encounterEffectFilter(state);
+    if (!filter) return undefined;
+    const snapshotTick = state.currentTick;
+    return (spotAnimId, tick) => tick > snapshotTick || filter(spotAnimId, tick);
+  }
+
+  /**
    * Where an `attached` graphic rides `actorId` this frame: the player's rendered tile center on the
    * ground, or an NPC's rendered model (position and facing) while it stands; null while it is not drawn.
    */
-  private resolveAttachedActor(
+  protected resolveAttachedActor(
     actorId: string,
     state: Pick<SimulationState, 'npcs'>,
     playerVisualPosition: readonly [number, number],
@@ -2502,7 +2523,7 @@ export class SceneCompositor {
           cycle: this.primaryCycle,
           resolveActor: this.createActorVisualPositionResolver(visualPosition),
           resolveAttachment: (actorId) => this.resolveAttachedActor(actorId, simulationState, visualPosition),
-          retainEffect: this.encounterEffectFilter(simulationState),
+          retainEffect: this.snapshotEffectFilter(simulationState),
           terrainHeights: this.terrainHeights,
           resolveSurfaceHeight: this.resolveSurfaceHeight,
         },
@@ -2713,6 +2734,7 @@ export class SceneCompositor {
         : presentedNpcs,
     };
     this.uiOverlayRenderer.setNpcOverlayHeights(npcOverlayHeights);
+    this.uiOverlayRenderer.setNpcHeldPositions(is2D ? new Map() : this.buildNpcHeldPositionsMap(presentedNpcs));
     this.uiOverlayRenderer.update(currentTick, unprocessedEvents);
     this.uiOverlayRenderer.buildOverheadTexts(
       queue,
@@ -4629,6 +4651,15 @@ export class SceneCompositor {
       const actorId = this.npcRenderIdOf(npc);
       const heights = this.npcInstanceManager.getNpcOverlayHeights(actorId);
       if (heights) map.set(npc.id, heights);
+    }
+    return map;
+  }
+
+  private buildNpcHeldPositionsMap(npcs: NpcSnapshot[]): Map<string, [number, number]> {
+    const map = new Map<string, [number, number]>();
+    for (const npc of npcs) {
+      const position = this.npcInstanceManager.getHeldPosition(this.npcRenderIdOf(npc));
+      if (position) map.set(npc.id, position);
     }
     return map;
   }

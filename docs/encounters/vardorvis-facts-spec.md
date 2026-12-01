@@ -149,7 +149,7 @@ Sounds referenced by no frame are probably played by the server. RL names them:
 - **Boss hit:** 7139.
 - **Captcha:** 7056 to 7152.
 
-The recordings settle which the server plays and when (RECORDED, [Recorded sounds](#recorded-sounds)). The sim plays each of those from the encounter, and the canonical table is [audio-sound-ids.md §7](../architecture/audio-sound-ids.md#7-vardorvis).
+The recordings settle which the server plays and when (RECORDED, [Recorded sounds](#recorded-sounds)). The sim plays each of those from the encounter, and the canonical table is [audio-sound-ids.md §8](../architecture/audio-sound-ids.md#8-vardorvis).
 
 ## Recorded facts (A1 and A2)
 

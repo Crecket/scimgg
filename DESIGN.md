@@ -309,7 +309,7 @@ The palette is intentionally narrow. Restraint is part of the design quality.
 | `--color-text-dim` | Disabled and placeholder. Warm-tinted, never cool gray. |
 | `--color-error`, `--color-success`, `--color-warning`, `--color-info` | Semantic status. |
 | `--color-limited-notice` | The one deliberately untinted gray: the `i` mark and caption on a verified item with an accepted limitation. Kept neutral so it never reads as a status color. |
-| `--color-spawn-mager`, `--color-spawn-meleer`, `--color-spawn-ranger`, `--color-spawn-blob`, `--color-spawn-bat` | Inferno diagram identities: red mager, orange meleer, green ranger, yellow blob and gray bat. Those hues stay fixed, independent of the accent and status colors. Labels use heading ink over opaque tinted wells. |
+| `--color-spawn-mager`, `--color-spawn-meleer`, `--color-spawn-ranger`, `--color-spawn-blob`, `--color-spawn-bat` | Spawn diagram identities: red mager, orange meleer, green ranger, yellow blob and gray bat. The Fortis Colosseum reuses them: red serpent shaman, green javelin colossus, yellow manticore and orange shockwave colossus. Those hues stay fixed, independent of the accent and status colors. Labels use heading ink over opaque tinted wells. |
 | `--color-spawn-player` | Light blue player start marker, distinct from every monster hue. A square true-tile outline with a quiet tinted fill and an attached You label. |
 | `--color-bg-solid`, `--color-bg-elevated` | Panel base and header / drawer background. |
 | `--color-surface`, `--color-surface-inset`, `--color-surface-hover`, `--color-surface-highlight` | Control rest, press / inset, hover, overlay highlight. `surface` is also the hover-card fill, one layer above the panel. |
@@ -455,11 +455,22 @@ The desktop composition pairs a dark kit area with a warm fight-setup area acros
 
 Inferno's Edit layout summary is a chevron disclosure row with a muted, single-line state. It shares the Wave shortcuts disclosure treatment and aligns its editor with the column's leading edge. Its map uses a very faint, smoothly sampled terrain underlay and an equally quiet tile grid, quiet dashed empty spots, named monster tiles in their role colors, plain near-black square pillars, and a labeled true-tile player outline. Small monster footprints retain a faint dashed spot boundary behind them. Standing pillars have a restrained edge and centered light labels; down pillars are unfilled dotted squares with muted labels, distinct from spawn spots. Labels retain opaque text backings. No separate compass or legend competes with the map.
 
+The Fortis Colosseum's Edit layout uses the same map on its waves floor, drawn as quiet warm tiles with the same grid ink and no terrain image; its pillars are plain unlabeled squares. A spawn the game could not produce takes a warning-colored ring outside its tile, and a plain warning box with a warning-ink title sits under the map, on the raised surface with a warning-tinted hairline rather than a warning fill.
+
 Monster progress uses compact, content-sized chips with matching role-color swatches in chips and pickers, and placed/total text. An armed chip takes its monster color on the edge and a quiet tinted fill; completed kinds retain the same box with muted ink and swatches, without fading the text layer. Instructions sit above the map in native hint type on an opaque backing. Spot pickers have a quiet contextual heading. Clear spawns and Reset start use muted disabled ink when unavailable; sharing remains visually secondary to the filled primary action.
 
 Selected modifiers read as compact two-column identities: the modifier artwork leads each full name, with its Roman-numeral tier close beside it in accent ink. Names stay in label ink on an opaque setup surface, without individual frames or repeated form controls. A single framed action sits beside the section heading. Detailed modifier editing retains its wider rows and tier controls.
 
 The selected contract is a full-width warm choice row, with its name prominent and Change at the trailing edge. Its catalog uses the framed choices when revealed; canonical terms remain plain text beneath it. Short-landscape item pickers separate held-item context from search and results across two columns, using the same opaque material and restrained controls as the portrait picker.
+
+### Colosseum modifier choice
+
+The between-waves choice is in-fight chrome, not a modal: a compact panel hanging from the top of the scene, clear of the player in the middle and of the launcher column, on the opaque pane material with a raised header and footer. The header reads as one line: the wave in heading ink, then what came before it in muted ink, with a quiet chevron that hides it.
+
+- **Three tiles, one line of detail.** The offered modifiers are equal tiles in one row, the artwork above the name with its tier numeral in accent ink, using the configurer's single-choice recipe (structure edge on hover, the accent edge and quiet brass well once chosen). As in the game's own interface, one detail line below names and describes whichever tile the mouse is on, else the chosen one, with "Up from" in muted ink for an upgrade. The line keeps the height of its longest candidate, so moving between tiles never moves Continue. Touch follows the tapped choice instead.
+- **"Choose another" is secondary.** A narrow dashed tile closing the row shows how many more the run accepts; opened, they appear as small icon-and-numeral chips under the tiles, named through the same detail line. Wave 1 has no such tile.
+- **Owned modifiers are reference, not controls.** They sit in the footer before Continue, after a muted "Owned" label, as unframed icons with their tier numerals in body ink on the raised footer surface, with no pointer cursor and no pressed or selected look, so they never read as part of the choice above. The one the detail line is describing (under the mouse, or last touched) takes a quiet fill, never the accent.
+- **Hidden, it rolls up in place** to a strip the panel's width and one header tall: the wave, then the chosen modifier's icon and name, or the accent prompt to choose one, a down chevron, and Continue once there is a choice. Mobile uses the same structure at touch size, with Hide as a labeled control at the footer's start so the header stays one text line.
 
 ### Modal family
 

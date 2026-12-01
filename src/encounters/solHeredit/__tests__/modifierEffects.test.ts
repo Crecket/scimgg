@@ -3,9 +3,10 @@ import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '
 import type { EncounterModifierSelection } from '../../../core/encounters/encounterFactory';
 import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
 import { SimulationEngine } from '../../../core/SimulationEngine';
-import { SOL_ACTOR_ID } from '../../../npcs/colosseum/constants';
+import { COLOSSEUM_SPOTANIMS, SOL_ACTOR_ID } from '../../../npcs/colosseum/constants';
 import { interpolateNpcPosition } from '../../../render/npc/npcRenderPosition';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
+import { isVolatilityExplodedEvent } from '../../colosseum/modifiers/volatility';
 import { SOL_SOLARFLARE_ACTOR_PREFIX } from '../constants';
 import { SolHereditEncounter } from '../SolHereditEncounter';
 import { M_SOLARFLARE_TICKS, RUN_A_SOLARFLARE_TICKS, VOLATILITY_BLASTS } from './fixtures/solModifierCapture';
@@ -267,12 +268,21 @@ describe('modifier damage in the engine', () => {
     expect(engine.getState().failedCondition).toBe(
       scenario === 'survives' ? null : scenario === 'Doom threshold' ? 'Doom' : 'Death',
     );
+    const graphics = engine
+      .getLastTickEvents()
+      .filter(isEncounterVisualEvent)
+      .flatMap((event) => event.graphics);
+    const stings = graphics.filter((cue) => cue.spotAnimId === COLOSSEUM_SPOTANIMS.doomImpact);
+    expect(graphics.length - stings.length).toBe(50);
+    // The blast's Doom point, after the four set up on tick 8 (flushed with this tick's events).
+    expect(stings).toHaveLength(scenario === 'Doom threshold' ? 5 : 1);
+    // Its tier and centre for the sound: Sol's 5x5 from SW (31, 32).
     expect(
       engine
         .getLastTickEvents()
-        .filter(isEncounterVisualEvent)
-        .flatMap((event) => event.graphics),
-    ).toHaveLength(50);
+        .filter(isVolatilityExplodedEvent)
+        .map(({ tier, position }) => ({ tier, position })),
+    ).toEqual([{ tier: 1, position: [33, 34] }]);
   });
 });
 

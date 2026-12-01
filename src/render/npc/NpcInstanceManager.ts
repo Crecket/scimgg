@@ -51,7 +51,15 @@ import { NpcAnimationController, npcPrimarySpec } from './NpcAnimationController
 import { NpcFacingController, type NpcFacingStep } from './NpcFacingController';
 import { npcBaseSeqIds } from './npcBaseSeqIds';
 import { deriveNpcRenderFacingIntent, type NpcRenderFacingIntent } from './npcFacingIntent';
-import { interpolateNpcPosition, npcCrawlProgress } from './npcRenderPosition';
+import {
+  type HeldNpcPosition,
+  heldNpcPosition,
+  interpolateNpcPosition,
+  type NpcMove,
+  type NpcMovementHold,
+  npcCrawlProgress,
+  npcMovementHoldSettledCycle,
+} from './npcRenderPosition';
 import { isNpcStandingAt } from './npcStanding';
 
 /**
@@ -119,6 +127,10 @@ export interface NpcTypeLoadConfig {
   depthBias?: number;
   /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.transparentDepthBiasOffset}. */
   transparentDepthBiasOffset?: number;
+  /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.heightOffset}. */
+  heightOffset?: number;
+  /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.healthBarModelHeight}. */
+  healthBarModelHeight?: number;
 }
 
 export interface NpcOverlayHeights {
@@ -285,6 +297,10 @@ interface NpcTypeRenderData {
   /** The corpse lasts while its NPC is in the snapshot, rather than for its death clip's length. */
   holdDeathUntilRemoved?: boolean;
   depthBias?: number;
+  /** OSRS height units every instance stands above its tile's ground (`NpcTypeLoadConfig.heightOffset`). */
+  heightOffset?: number;
+  /** `NpcTypeLoadConfig.healthBarModelHeight`. */
+  healthBarModelHeight?: number;
 }
 
 interface NpcRenderInstance {
@@ -334,6 +350,13 @@ interface NpcRenderInstance {
   currentFacingIntent?: NpcRenderFacingIntent;
   /** Snapshot spawn tick, the origin of the type's spawn clip (see {@link NpcAnimationSet.spawn}). */
   spawnTick?: number;
+  /**
+   * Each tick's movement from the spawn tick, recorded while the spawn clip's movement hold can
+   * still apply (see {@link NpcInstanceManager.resolveHeldPosition}).
+   */
+  heldRoute?: Map<number, NpcMove>;
+  /** Where the hold draws the NPC this frame; undefined while it is drawn on the server's route. */
+  heldPosition?: [number, number];
 }
 
 export type NpcAnimationTrigger = {
@@ -499,7 +522,7 @@ export class NpcInstanceManager {
 
     const { position: initialPosition, size: initialSize } = this.getInitialModelPlacement(npcTypeId, modelData.size);
     const initialModelMatrix = new Float32Array(16);
-    this.computeModelMatrixInto(initialModelMatrix, initialPosition, initialSize, 0);
+    this.computeModelMatrixInto(initialModelMatrix, initialPosition, initialSize, 0, 0, config?.heightOffset ?? 0);
     const { commands, faceSplitMap, splitBuffers, transparentFaceMap, unsortedTransparentStatic } = this.buildNpcMesh3D(
       mesh,
       npcTypeId,
@@ -540,6 +563,8 @@ export class NpcInstanceManager {
       deathClipDurationsMs: deathClipDurationsMs(config),
       holdDeathUntilRemoved: config?.holdDeathUntilRemoved ?? false,
       depthBias: config?.depthBias,
+      ...(config?.heightOffset ? { heightOffset: config.heightOffset } : {}),
+      ...(config?.healthBarModelHeight !== undefined ? { healthBarModelHeight: config.healthBarModelHeight } : {}),
     };
 
     this.typeRegistry.set(npcTypeId, typeData);
@@ -608,17 +633,6 @@ export class NpcInstanceManager {
 
       if (!typeData) continue;
 
-      const crawlProgress = npcCrawlProgress(npc, interpFraction, currentTick);
-      // A leap is a forced move: it slides over the tick under the idle base, never the walk.
-      this.movementByActorId.set(
-        npc.id,
-        npc.leapMovement
-          ? false
-          : crawlProgress !== null
-            ? crawlProgress < 1
-            : npc.previousPosition[0] !== npc.position[0] || npc.previousPosition[1] !== npc.position[1],
-      );
-
       // An NPC that changed type (a transformation) gets a fresh instance of its new model.
       const current = this.instanceRegistry.get(npc.id);
       if (current && current.npcTypeId !== npc.npcTypeId) this.removePresentation(npc.id);
@@ -630,6 +644,21 @@ export class NpcInstanceManager {
       instance.spawnTick = npc.spawnTick;
       if (cycle !== undefined) this.settleSpawnClip(instance, cycle);
 
+      const held = this.resolveHeldPosition(instance, npc, cycle, currentTick);
+      instance.heldPosition = held?.position;
+      const crawlProgress = npcCrawlProgress(npc, interpFraction, currentTick);
+      // A leap is a forced move: it slides over the tick under the idle base, never the walk.
+      this.movementByActorId.set(
+        npc.id,
+        npc.leapMovement
+          ? false
+          : held
+            ? held.moving
+            : crawlProgress !== null
+              ? crawlProgress < 1
+              : npc.previousPosition[0] !== npc.position[0] || npc.previousPosition[1] !== npc.position[1],
+      );
+
       const modelMatrix = instance.currentModelMatrix;
       const prevM0 = modelMatrix[0];
       const prevM1 = modelMatrix[1];
@@ -638,13 +667,14 @@ export class NpcInstanceManager {
       const prevM12 = modelMatrix[12];
       const prevM13 = modelMatrix[13];
       const prevM14 = modelMatrix[14];
-      const interpPos = interpolateNpcPosition(npc, interpFraction, currentTick);
+      const interpPos = held?.position ?? interpolateNpcPosition(npc, interpFraction, currentTick);
       this.computeModelMatrixInto(
         modelMatrix,
         interpPos,
         typeData.size,
         npc.facingAngle,
         npcModelLiftFromAnimationHeightOffset(instance.animController?.getAnimationHeightOffset()),
+        typeData.heightOffset ?? 0,
       );
       instance.lastRenderPosition = [interpPos[0], interpPos[1]];
       instance.lastRenderSize = typeData.size;
@@ -788,6 +818,7 @@ export class NpcInstanceManager {
       size,
       facingAngle,
       npcModelLiftFromAnimationHeightOffset(instance.animController?.getAnimationHeightOffset()),
+      this.typeRegistry.get(instance.npcTypeId)?.heightOffset ?? 0,
     );
     if (
       prevM0 !== modelMatrix[0] ||
@@ -1169,6 +1200,49 @@ export class NpcInstanceManager {
     if (sample) controller.restorePrimaryAt(sample);
   }
 
+  /**
+   * A spawn clip whose sequence defers walking (`priority` 0, seq opcode 10; the player's walk block
+   * reads the same field) holds the NPC's drawn movement until it ends, and the NPC then catches up
+   * along its route. Every configured spawn clip defers walking; only one still playing when the
+   * server first walks the NPC changes where it is drawn (the Colosseum Minotaur's 150-cycle 10845,
+   * which it walks from the tick after its add).
+   */
+  private movementHoldOf(instance: NpcRenderInstance): NpcMovementHold | null {
+    const clip = this.typeRegistry.get(instance.npcTypeId)?.animationSet?.spawn;
+    if (!clip || clip.seqType.priority !== 0 || instance.spawnTick === undefined) return null;
+    const spawnCycle = instance.spawnTick * CLIENT_TICKS_PER_GAME_TICK;
+    return { spawnTick: instance.spawnTick, endCycle: spawnCycle + npcPrimarySpec(clip).duration };
+  }
+
+  /**
+   * Records this tick's movement and resolves the held position (see {@link heldNpcPosition}). The
+   * route is only kept until the hold has caught up; an instance first seen mid-hold (a seek) has no
+   * route from its spawn tick and is drawn on the server's.
+   */
+  private resolveHeldPosition(
+    instance: NpcRenderInstance,
+    npc: NpcSnapshot,
+    cycle: number | undefined,
+    currentTick: number | undefined,
+  ): HeldNpcPosition | null {
+    const hold = this.movementHoldOf(instance);
+    if (!hold || cycle === undefined || currentTick === undefined || cycle >= npcMovementHoldSettledCycle(hold)) {
+      instance.heldRoute = undefined;
+      return null;
+    }
+    if (currentTick < hold.spawnTick) return null;
+    instance.heldRoute ??= new Map();
+    const route = instance.heldRoute;
+    for (const tick of route.keys()) if (tick > currentTick) route.delete(tick);
+    route.set(currentTick, {
+      position: [npc.position[0], npc.position[1]],
+      previousPosition: [npc.previousPosition[0], npc.previousPosition[1]],
+      ...(npc.movementPath ? { movementPath: npc.movementPath.map(([x, y]): Coordinate => [x, y]) } : {}),
+      ...(npc.crawlMovement ? { crawlMovement: npc.crawlMovement } : {}),
+    });
+    return heldNpcPosition(hold, route, cycle, currentTick);
+  }
+
   private sampleSpawnPrimary(instance: NpcRenderInstance, cycle: number): PrimarySample<AnimClipRef> | null {
     const animationSet = this.typeRegistry.get(instance.npcTypeId)?.animationSet;
     const clip = animationSet?.spawn;
@@ -1245,6 +1319,9 @@ export class NpcInstanceManager {
     this.resetAttackTriggerState();
     for (const instance of this.instanceRegistry.values()) {
       instance.animController?.reset();
+      // A held route from before the jump would make the destination depend on what was drawn first.
+      instance.heldRoute = undefined;
+      instance.heldPosition = undefined;
     }
     this.spawnClipSettled = new WeakSet();
     this.facingController.reset();
@@ -1324,6 +1401,17 @@ export class NpcInstanceManager {
     return position ? [position[0], position[1]] : null;
   }
 
+  /**
+   * Where a spawn clip's movement hold draws an NPC this frame, or null while it is drawn on the
+   * server's route. A corpse keeps the position it was last drawn at. Overlays that place themselves
+   * from the snapshot use it to stay on the model.
+   */
+  getHeldPosition(actorId: string): [number, number] | null {
+    const instance = this.instanceRegistry.get(actorId) ?? this.dyingInstances.get(actorId)?.instance;
+    const position = instance?.heldPosition;
+    return position ? [position[0], position[1]] : null;
+  }
+
   getNpcTypeModelData(npcTypeId: number): NpcModelData | null {
     return this.typeRegistry.get(npcTypeId)?.modelData ?? null;
   }
@@ -1365,8 +1453,16 @@ export class NpcInstanceManager {
     const typeHeights = this.getNpcTypeOverlayHeights(instance.npcTypeId);
     const geometry = this.getHitTestData(actorId);
     if (!typeHeights || !geometry) return null;
+    const healthBarModelHeight = this.typeRegistry.get(instance.npcTypeId)?.healthBarModelHeight;
+    const configuredBar = healthBarModelHeight === undefined ? undefined : (healthBarModelHeight + 15) / 128;
 
-    if (!instance.posedVerticesY) return { ...typeHeights, baseHeight: geometry.modelMatrix[14] };
+    if (!instance.posedVerticesY) {
+      return {
+        ...typeHeights,
+        ...(configuredBar === undefined ? {} : { healthBarHeight: configuredBar }),
+        baseHeight: geometry.modelMatrix[14],
+      };
+    }
 
     let modelHeight = 0;
     for (let vertex = 0; vertex < geometry.verticesCount; vertex++) {
@@ -1374,7 +1470,7 @@ export class NpcInstanceManager {
     }
     return {
       hitsplatHeight: modelHeight / 2 / 128,
-      healthBarHeight: (modelHeight + 15) / 128,
+      healthBarHeight: configuredBar ?? (modelHeight + 15) / 128,
       healthBarWidth: typeHeights.healthBarWidth,
       baseHeight: geometry.modelMatrix[14],
     };
@@ -1595,11 +1691,14 @@ export class NpcInstanceManager {
     size: number,
     facingAngle: number,
     modelLift = 0,
+    heightOffset = 0,
   ): void {
     const SCALE = 1 / 128;
     const tx = position[0] + size / 2;
     const ty = position[1] + size / 2;
-    const tz = getLocCenterHeight(this.terrainHeights, position[0], position[1], size, size) + modelLift * MODEL_SCALE;
+    const tz =
+      getLocCenterHeight(this.terrainHeights, position[0], position[1], size, size) +
+      (modelLift + heightOffset) * MODEL_SCALE;
     const theta = (facingAngle / 2048) * 2 * Math.PI;
     const cos = Math.cos(theta);
     const sin = Math.sin(theta);
@@ -1636,6 +1735,7 @@ export class NpcInstanceManager {
       instance.lastRenderSize,
       instance.lastRenderFacingAngle,
       npcModelLiftFromAnimationHeightOffset(instance.animController.getAnimationHeightOffset()),
+      this.typeRegistry.get(instance.npcTypeId)?.heightOffset ?? 0,
     );
     for (const command of instance.instanceMeshCommands) {
       command.modelMatrix = instance.currentModelMatrix;
@@ -1644,7 +1744,14 @@ export class NpcInstanceManager {
 
   private createInstance(npc: NpcSnapshot, typeData: NpcTypeRenderData): NpcRenderInstance {
     const currentModelMatrix = new Float32Array(16);
-    this.computeModelMatrixInto(currentModelMatrix, npc.position, typeData.size, npc.facingAngle);
+    this.computeModelMatrixInto(
+      currentModelMatrix,
+      npc.position,
+      typeData.size,
+      npc.facingAngle,
+      0,
+      typeData.heightOffset ?? 0,
+    );
     const instanceMeshCommands = typeData.baseMeshCommands.map((cmd) => ({
       ...cmd,
       meshId: `${cmd.meshId}-${npc.id}`,

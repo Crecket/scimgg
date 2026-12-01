@@ -14,6 +14,13 @@ import type { NpcProjectileCue } from '../../core/events/encounterVisual';
 
 export const SOL_NPC_ID = 12821; // COLOSSEUM_SOL_P1
 export const SOL_SIZE = 5;
+/**
+ * COLOSSEUM_BOSS_SEATED: Sol on his throne above the north gate through waves 1-11, size 4. Its
+ * models (52580, 52583) are Sol's body and the throne LOC's own model, so the throne LOC is hidden
+ * while he sits (cache rev 232).
+ */
+export const SOL_SEATED_NPC_ID = 12827;
+export const SOL_SEATED_SIZE = 4;
 
 // --- Regular attacks -------------------------------------------------------------------------
 
@@ -160,7 +167,11 @@ export const COLOSSEUM_SEQS = {
   sol: {
     idle: 10874, // NPC_COLOSSI_FINALBOSS_01_IDLE
     walk: 10878, // NPC_COLOSSI_FINALBOSS_01_WALK
+    /** The seated NPC's stand (cache 12827); 90 cycles. */
+    sittingIdle: 10875, // NPC_COLOSSI_FINALBOSS_01_SITTING_IDLE
+    /** On the seated NPC at wave 12's T0 (5/5: A:4970, K:3992, M:8267, N:7296, L:3445); 90 cycles. */
     arenaJump: 10876,
+    /** On Sol as he is added at C (5/5: A:4976, K:3998, M:8273, N:7302, L:3451); 90 cycles. */
     arenaLand: 10877,
     /** VERIFIED: warning to ground effects is +3 in all 114 observed bursts. */
     spearTelegraph: 10883,
@@ -220,6 +231,34 @@ export const COLOSSEUM_SPOTANIMS = {
   warbandFireblast: 130, // no-sol t1461: FIREBLAST_TRAVEL, the seer's projectile
   totemProjectile: 2687, // A:946: VFX_COLOSSEUM_TOTEM_PROJECTILE_01
   totemImpact: 2688, // A:947: VFX_COLOSSEUM_TOTEM_IMPACT_01, on the healed NPC as the heal lands
+  totemSpawn: 86, // A:850: SMOKEPUFF, a map_anim on a new totem's tile (55/55 wave totems)
+  beeJarTravel: 2708, // B:2361: VFX_COLOSSEUM_BEE_JAR_TRAVEL, the jar thrown five ticks before a swarm
+  beeJarImpact: 2707, // B:2361: VFX_COLOSSEUM_BEE_JAR_IMPACT_01, a map_anim on the swarm's tile
+  doomImpact: 2712, // C:1542: VFX_DOOM_SCORPION_ATTACK_IMPACT_01, on the player with each Doom point
+  // Waves 1-11. The emitting species and Volatility read these; keep them literal so the cache trim
+  // (`scripts/discoverCacheUsage.ts`) finds them, as it finds nothing in tables that only reference them.
+  javelinSpearhead: 2673, // NPC_COLOSSI_JAVELIN_01_SPEARHEAD, the ranged projectile
+  javelinArtilleryFire: 2676, // NPC_COLOSSI_JAVELIN_01_ARTILLERY_FIRE, on the colossus as it casts
+  javelinArtilleryFalling: 2674, // NPC_COLOSSI_JAVELIN_01_ARTILLERY_SLOW, the falling javelin on its tile
+  javelinArtilleryShadow: 1446, // GARGBOSS_DEBRIS_SHADOW_90, the warning beside it
+  javelinArtilleryBlast: 2265, // WILD_FALLOFF_METEOR_BLAST_RED, the landing
+  shockwaveProjectile: 2520, // VFX_VARDORVIS_HEAD_PROJECTILE_MAGIC_01
+  shockwaveImpact: 2254, // AKKHA_MAGIC_IMPACT
+  manticoreMagicOrb: 2681, // VFX_MANTICORE_01_PROJECTILE_MAGIC_01, held and thrown
+  manticoreRangedOrb: 2683, // VFX_MANTICORE_01_PROJECTILE_RANGED_01
+  manticoreMeleeOrb: 2685, // VFX_MANTICORE_01_PROJECTILE_MELEE_01
+  // VFX_MANTICORE_01_PROJECTILE_IMPACT_*_01, on the player as an unprotected orb lands (A:1703, C:2018, B:3179)
+  manticoreMagicImpact: 2682,
+  manticoreRangedImpact: 2684,
+  manticoreMeleeImpact: 2686,
+  shamanCasting: 1458, // WATERSURGE_CASTING
+  shamanTravel: 1459, // WATERSURGE_TRAVEL
+  shamanImpact: 1460, // WATERSURGE_IMPACT
+  minotaurHeal: 444, // TZHAAR_HEAL, on the healed NPC (C:2478)
+  volatilityHumanExplosion: 2713, // VFX_COLOSSEUM_*_EXPLOSION_01 on a Volatility death, by gib
+  volatilityManticoreExplosion: 2721,
+  volatilityColossiExplosion: 2722,
+  volatilityMinotaurExplosion: 2723,
 } as const;
 
 /**

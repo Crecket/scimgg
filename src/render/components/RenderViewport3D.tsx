@@ -1902,6 +1902,14 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       // Before any camera input: a cutscene's view freezes the player's angles and zoom until it ends.
       const cutscene = sceneBuilderRef.current.getCutsceneFrame?.(currentState, interpolatedTick) ?? null;
       projection3D.setScriptedCamera(cutscene?.camera ?? null);
+      // A forced angle turns the player's own camera (a recorded replay view included) and leaves it there.
+      if (cutscene?.orbitAngle) {
+        const before = projection3D.getCameraState();
+        projection3D.updateCamera({ ...cutscene.orbitAngle });
+        const after = projection3D.getCameraState();
+        if (didOrbitCameraStateChange(before, after)) onCameraChangeRef.current?.(after);
+      }
+      projection3D.setOrbitShake(cutscene?.orbitShake ?? null);
       const fadeOverlay = cutsceneFadeRef.current;
       if (fadeOverlay) {
         const opacity = String(cutscene?.fadeOpacity ?? 0);
@@ -2233,6 +2241,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       }
       // The projection outlives this loop: a cutscene must not keep holding it.
       projection3DRef.current.setScriptedCamera(null);
+      projection3DRef.current.setOrbitShake(null);
     };
   }, [
     sceneBuilder,
