@@ -20,6 +20,14 @@ declare global {
 }
 
 /**
+ * The toolbar's status says why a boot failed. Without the toolbar (`chrome=0`, as screenshots
+ * and most tests load the page) nothing would, so the error goes to the console.
+ */
+function logBootFailure(chrome: boolean, error: unknown): void {
+  if (!chrome) console.error('[ui-harness] boot failed:', error);
+}
+
+/**
  * Harness shell: the real `<App/>` (behind its real WebGL2 gate) in harness mode, plus a small toolbar for
  * driving it by hand. Pass `?chrome=0` to drop the toolbar for clean
  * screenshots. The app itself is untouched — App exposes its live callbacks
@@ -85,6 +93,7 @@ export function UiHarnessApp({ options }: { options: HarnessOptions }) {
           })
           .catch((error: unknown) => {
             if (setup.signal.aborted) return;
+            logBootFailure(options.chrome, error);
             flushSync(() => setStatus(`failed: ${error instanceof Error ? error.message : String(error)}`));
             document.body.dataset.harnessError = 'true';
           });
@@ -98,6 +107,7 @@ export function UiHarnessApp({ options }: { options: HarnessOptions }) {
   const gated = options.open.includes('webgl2-gate');
   useEffect(() => {
     if (listError) {
+      logBootFailure(options.chrome, listError);
       setStatus(`failed: ${listError}`);
       document.body.dataset.harnessError = 'true';
       return;
@@ -105,7 +115,7 @@ export function UiHarnessApp({ options }: { options: HarnessOptions }) {
     if (!gated) return;
     setStatus('ready · WebGL2 gate (no control API)');
     document.body.dataset.harnessReady = 'true';
-  }, [gated, listError]);
+  }, [gated, listError, options.chrome]);
 
   const refreshTick = useCallback(() => {
     setStatus(`ready · tick ${controlsRef.current?.getState().currentTick ?? 0}`);

@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { resetImageCache } from '../../../util/imageCache';
 import { uninstallHarnessEnvironment } from '../harnessEnvironment';
@@ -81,4 +82,34 @@ export function registerMountedAppEnvironment(): { readonly glContexts: string[]
   });
 
   return { glContexts, requests };
+}
+
+/**
+ * Waits for a mounted harness to finish booting, and fails at once if the boot failed, with its
+ * reason: the toolbar's status, or with `chrome=0` the error UiHarnessApp logs, kept as the cause
+ * so its stack is printed. Call it straight after `render`; only a bad `?open=` list fails inside
+ * `render`, and tests of that wait for the error instead.
+ */
+export async function waitForHarnessBoot(): Promise<void> {
+  // Spying again returns a caller's own spy, which restoring would remove.
+  const own = !vi.isMockFunction(console.error);
+  const logged = vi.spyOn(console, 'error');
+  try {
+    await waitFor(
+      () => {
+        if (document.body.dataset.harnessReady !== 'true' && document.body.dataset.harnessError !== 'true') {
+          throw new Error('The UI harness is still booting');
+        }
+      },
+      { timeout: 15_000 },
+    );
+    if (document.body.dataset.harnessError !== 'true') return;
+    const status = document.querySelector('[data-testid="harness-status"]')?.textContent;
+    const loggedError = logged.mock.calls.find(([first]) => first === '[ui-harness] boot failed:')?.[1];
+    const reason = loggedError instanceof Error ? loggedError.message : loggedError;
+    const message = status ?? (reason === undefined ? 'no reason was logged' : String(reason));
+    throw new Error(`The UI harness failed to boot: ${message}`, { cause: loggedError });
+  } finally {
+    if (own) logged.mockRestore();
+  }
 }
