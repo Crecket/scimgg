@@ -339,12 +339,13 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     factory: () => new VardorvisEncounter(),
     descriptor: {
       kind: VARDORVIS_KIND,
-      displayName: 'Awakened Vardorvis',
-      description: 'Face Awakened Vardorvis in his arena.',
+      displayName: 'Vardorvis',
+      description: 'Face Vardorvis in Awakened mode from the opening or start at a later phase.',
       mapSquare: VARDORVIS_MAP_SQUARE,
       playerStart: [...VARDORVIS_START],
       loadsMapLocs: true,
       collision: { mode: 'custom' },
+      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
       victory: {
         eyebrow: 'Triumphant',
         title: 'VICTORY',

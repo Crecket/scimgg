@@ -1006,7 +1006,7 @@ describe('App remembered encounter setup', () => {
     window.history.replaceState(null, '', '/');
     const harness = renderHarness();
     await waitFor(() => expect(harness().sceneKind).toBe('lobby'));
-    act(() => harness().ui.configureEncounter('vardorvis', 'Awakened Vardorvis', ''));
+    act(() => harness().ui.configureEncounter('vardorvis', 'Vardorvis', ''));
     fireEvent.click(await screen.findByRole('radio', { name: 'Enrage' }));
     await waitFor(() => expect(window.location.search).toBe('?phase=enrage'));
     fireEvent.click(screen.getByRole('radio', { name: 'Full' }));

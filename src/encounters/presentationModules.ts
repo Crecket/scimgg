@@ -362,7 +362,12 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     // Looking south, toward him from the run's start north-west of him (`RUN_START_TILE`).
     defaultCamera: { yaw: 180, pitch: -57, zoom: 235 },
     presentation: {
+      title: 'Vardorvis',
       tagline: 'Vardorvis · Awakened',
+      // Awakened is the only mode the simulator plays, so it names the picker's one row and the
+      // configurer's context, where the other modes would be offered beside it.
+      setupContext: 'Awakened',
+      entryName: 'Awakened',
       blurb: 'Start at full health or jump straight to heads, head pairs, or enrage.',
       wikiUrl: 'https://oldschool.runescape.wiki/w/Vardorvis/Strategies#Awakened_mode',
     },
