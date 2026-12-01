@@ -12,6 +12,7 @@ The simulator plays these on policy with the least evidence behind it. The serve
 - **Strangle choice** (37): the 1/8 chance per wave.
 - **Strangle damage** (20): the roll's shape rests on one hit.
 - **Unreachable player** (41): dart or crack, and how often.
+- **Dash cadence** (7): 3 of 39 Awakened dash attacks came a swing late, unexplained.
 
 ## Source conflicts
 
@@ -23,7 +24,7 @@ The simulator plays these on policy with the least evidence behind it. The serve
 
 **6. How specials interleave with the 5-tick melee.** The recordings give each special's slot and timing ([policy](./vardorvis-policy.md#special-picker)). Unknown: whether the dash or the Strangle goes first when both are due, and whether a wave can give way to a Strangle while cracks are still to land.
 
-**7. How specials are chosen.** The Wiki says only "random". The recordings show a fixed 5-attack dash clock (with one misfit, A1 208) and waves on their own 8-tick timer; the head and Strangle draws are fitted (open questions 35 and 37).
+**7. How specials are chosen.** The Wiki says only "random". Waves run on their own 8-tick timer, and the head and Strangle draws are fitted (open questions 35 and 37). The dashes keep a 5-attack clock (`ATTACKS_BEFORE_DASH`; melee swings, entangles and the Strangle's hidden swing all count, and a dash due on an entangle or hidden swing waits for the next slot, 8 ticks after the entangle). It fits 36 of 39 Awakened dash attacks: 16 of 17 in A1 and A2 and 20 of 22 in the server packet logs (ticks here relative to each log's first tick). In the other three he swung a sixth time and dashed on the next slot: A1 203 → 208, P1 118 → 123 and P2 119 → 124. The two packet-log cases are each fight's fourth dash attack, 103 ticks after his first swing, with the player in reach on (1133, 3423), north of his north-east tile, running to (1131, 3421) on the sixth swing's tick. Normal mode keeps 6 attacks, with one 7 in 8 (N2 137 → 142). Ruled out as the cause: his health (the count is 5 from 1,316 down to 131; health sets only the dart count), the axe wave's phase, the player moving on the slot tick (P2 200 and 228 dashed with the player running), head volleys, zero-damage swings, and a tendril covering the hop's footprint (N2 174 had the same setup and dashed). A timer of about 22 to 24 ticks from the last dart fits exactly as well as the count, since his swings are always 5 apart. Unknown: whether the clock counts attacks or ticks, and whether the late dash is a draw (3 of 39, about 8%) or has a cause not yet seen; the simulator keeps the fixed count ([policy](./vardorvis-policy.md#special-picker)). Settle with: more Awakened packet logs, especially around each fight's fourth dash attack.
 
 **9. Head tile.** All 72 heads of the server packet logs rose in the central 5 by 5 (x 1127 to 1131, y 3416 to 3420), which the policy uses ([policy](./vardorvis-policy.md#head-tiles)), but three recorded heads rose outside it on true tiles (A1 62 on 1130, 3421, A1 112 on 1134, 3418, A2 211 on 1132, 3418). Unknown: what places those three. Settle with: more heads recorded from other stances.
 

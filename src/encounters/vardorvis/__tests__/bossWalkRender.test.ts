@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
+import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
 import { type ReplayDisplayFrame, ReplayRecorder } from '../../../core/ReplayRecorder';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import { getVardorvisState, VARDORVIS_ID, VARDORVIS_NPC_ID } from '../../../npcs/vardorvis/vardorvis';
@@ -18,12 +19,24 @@ import type { Coordinate } from '../../../types/simulation';
 import { BESIDE_BOSS_TILE } from '../arena';
 import { toLocal, VARDORVIS_SEQS } from '../constants';
 import { VARDORVIS_RENDER_CONFIG } from '../renderConfig';
+import { STRANGLE_CLIPS } from '../strangle';
 import { VardorvisEncounter } from '../VardorvisEncounter';
 
 // Cache 2772, NPC 12223: idle 10337 (90 cycles) and walk 10338 (60 cycles), and no run sequence (run -1), so a 2-tile tick plays the walk too, as recorded (pose 10338 on both 1- and 2-tile moves).
 const IDLE = 10337;
 const WALK = 10338;
-const SEQ_CYCLES: Readonly<Record<number, number>> = { [IDLE]: 90, [WALK]: 60 };
+// The Strangle's clips (cache 2772): entangle 10342 (60 cycles, frameStep 1, so it holds its last frame), the hold 10343 (30 cycles, frameStep 30, so it loops whole) and the release 10344 (30 cycles, frameStep -1). The mock's clips have 3 frames, so looping whole is a frameStep of 3.
+const SEQ_CYCLES: Readonly<Record<number, number>> = {
+  [IDLE]: 90,
+  [WALK]: 60,
+  [VARDORVIS_SEQS.strangleStart]: 60,
+  [VARDORVIS_SEQS.strangleHold]: 30,
+  [VARDORVIS_SEQS.strangleEnd]: 30,
+};
+const SEQ_FRAME_STEPS: Readonly<Record<number, number>> = {
+  [VARDORVIS_SEQS.strangleStart]: 1,
+  [VARDORVIS_SEQS.strangleHold]: 3,
+};
 const CACHE_INFO = { name: 'osrs', game: 'oldschool', environment: 'live', revision: 242, timestamp: '', size: 0 };
 
 /** Tick by tick, his first swing and then the player running off, which he chases. */
@@ -91,6 +104,52 @@ function recordDash(stand: Coordinate = BESIDE_BOSS_TILE): readonly ReplayDispla
   return recorder.getDisplayFrames();
 }
 
+/** Tick by tick at 1,000 health, attacking him until he wakes and then standing beside him, through his first Strangle (left to fail) and a few ticks after it. Returns the frames and the tick of his entangle clip. */
+function recordStrangle(): { frames: readonly ReplayDisplayFrame[]; start: number } {
+  for (let seed = 1; seed <= 20; seed++) {
+    const engine = new SimulationEngine({
+      encounter: new VardorvisEncounter(seed),
+      mechanics: { infiniteHealth: true },
+      combatSeed: 42,
+      startPos: BESIDE_BOSS_TILE,
+    });
+    engine.setEquipment({ weapon: 22325 }); // Scythe of vitur
+    const recorder = new ReplayRecorder();
+    recorder.startRun(engine.getRunConfig());
+    const record = () => {
+      const state = engine.getState();
+      recorder.recordFrame(
+        state.currentTick,
+        state.playerPosition,
+        state,
+        state.currentTick === 0 ? [] : engine.getLastTickEvents(),
+      );
+    };
+    record();
+    engine.setAttackTarget(VARDORVIS_ID);
+    let start = -1;
+    for (let tick = 1; tick <= 400 && (start < 0 || tick <= start + 10); tick++) {
+      const npc = engine['worldState'].getNpc(VARDORVIS_ID);
+      if (npc !== null && getVardorvisState(npc)?.firstActionTick != null) {
+        engine.setAttackTarget(null);
+        engine.setBossHp(1000);
+      }
+      engine.advanceTick(BESIDE_BOSS_TILE);
+      record();
+      const entangled = engine
+        .getLastTickEvents()
+        .some(
+          (event) =>
+            isEncounterVisualEvent(event) &&
+            event.animations.some((cue) => cue.actorId === VARDORVIS_ID && cue.clipId === STRANGLE_CLIPS.start),
+        );
+      if (start < 0 && entangled) start = tick;
+    }
+    if (start >= 0) return { frames: recorder.getDisplayFrames(), start };
+  }
+  throw new Error('No Strangle started');
+}
+
 describe('Vardorvis running his chase on screen', () => {
   const arena = getArenaConfig();
   const unbounded = getArenaAllowUnboundedFallback();
@@ -119,6 +178,7 @@ describe('Vardorvis running his chase on screen', () => {
       const third = (SEQ_CYCLES[id] ?? 30) / 3;
       sequence.frameIds = [10, 11, 12];
       sequence.frameLengths = [third, third, third];
+      sequence.frameStep = SEQ_FRAME_STEPS[id] ?? -1;
       return sequence;
     });
     await scene.loadNpc(loader, animation);
@@ -226,6 +286,41 @@ describe('Vardorvis running his chase on screen', () => {
     for (let i = 1; i < angles.length; i++)
       expect(gap(angles[i], angles[i - 1]), JSON.stringify(angles)).toBeLessThanOrEqual(32);
     expect(angles.at(-1), JSON.stringify(angles)).toBe(bearing);
+  });
+
+  it('stays in his Strangle pose from the entangle to the end of the release, even while a tick is late', async () => {
+    const { frames, start } = recordStrangle();
+    const live = await vardorvisScene(frames);
+    const cuesAt = (tick: number) =>
+      (frames[tick]?.events ?? [])
+        .filter(isEncounterVisualEvent)
+        .flatMap((event) => event.animations)
+        .filter((cue) => cue.actorId === VARDORVIS_ID)
+        .map((cue) => cue.clipId);
+    // Left to fail: the entangle, the hold from the open, and the release on the window's last tick (A2 1529, 1531 and 1534).
+    const release = start + 5;
+    expect(cuesAt(start)).toEqual([STRANGLE_CLIPS.start]);
+    expect(cuesAt(start + 2)).toEqual([STRANGLE_CLIPS.hold]);
+    expect(cuesAt(release)).toEqual([STRANGLE_CLIPS.end]);
+    for (let cycle = (start - 2) * 30; cycle < start * 30; cycle++) live(Math.floor(cycle / 30), cycle);
+    const strangleSeqs = new Set<number | undefined>([
+      VARDORVIS_SEQS.strangleStart,
+      VARDORVIS_SEQS.strangleHold,
+      VARDORVIS_SEQS.strangleEnd,
+    ]);
+    const shown: string[] = [];
+    for (let tick = start; tick <= release; tick++) {
+      for (let offset = 0; offset < 30; offset++) {
+        const { seqId } = live(tick, tick * 30 + offset);
+        if (!strangleSeqs.has(seqId)) shown.push(`${tick * 30 + offset}: ${seqId}`);
+      }
+      // The live view holds a tick's snapshot at the tick boundary until the next one lands (`tickProgress` is clamped to 1), with his clip played to its end: the entangle and the hold loop on there rather than drop him into his idle.
+      const { seqId } = live(tick, (tick + 1) * 30);
+      if (tick < release && !strangleSeqs.has(seqId)) shown.push(`late ${(tick + 1) * 30}: ${seqId}`);
+    }
+    expect(shown).toEqual([]);
+    // The release ends the loop: he is back in his idle once it has played.
+    expect(live(release + 1, (release + 1) * 30 + 1).seqId).toBe(IDLE);
   });
 
   it('walks a 1-tile tick over the whole tick too', async () => {

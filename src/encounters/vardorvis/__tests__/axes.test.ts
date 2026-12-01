@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { isNpcTargetable } from '../../../core/actors/NpcActor';
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
 import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
+import { CHAT_HIGHLIGHT_COLORS } from '../../../core/events/gameMessages';
 import type { GameEvent } from '../../../core/events/types';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import {
@@ -378,6 +379,20 @@ describe('Swinging Axes: contact', () => {
     const bleeds = hitsOn(engine, AXE_BLEED_SOURCE);
     expect(bleeds[0]?.tick).toBe(firstHit + 6);
     expect(bleeds.every((hit) => hit.effectiveDamage === AXE_BLEED_DAMAGE)).toBe(true);
+  });
+
+  it('says "You have started bleeding!" in red as the bleed starts, as all 4 in the packet logs', () => {
+    const { waveTick, routes } = firstWave();
+    const axeTick = waveTick + AXE_DELAY_AFTER_TENDRIL_TICKS;
+    const engine = standOn(axeTileAt(routes[0], 2) as Coordinate, axeTick + 2);
+    expect(hitsOn(engine, AXE_DAMAGE_SOURCE).map((hit) => hit.tick)).toContain(axeTick + 2);
+    const messages = engine.getLastTickEvents().filter((event) => event.type === 'game_message');
+    expect(messages).toContainEqual(
+      expect.objectContaining({
+        kind: 'game',
+        segments: [{ text: 'You have started bleeding!', color: CHAT_HIGHLIGHT_COLORS.red }],
+      }),
+    );
   });
 
   it('still hits on the tick it reaches its last tile and is removed, as A2 275', () => {

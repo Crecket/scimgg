@@ -32,14 +32,23 @@ interface ResolvedAnimation {
   clip: AnimClipRef;
 }
 
+/** A looping clip (`loops`) with no set duration holds the slot until it is replaced. */
 export function npcPrimarySpec(clip: AnimClipRef, options: TriggerAttackOptions = {}): PrimarySpec<AnimClipRef> {
   return {
     clip,
     priority: clip.seqType.forcedPriority,
-    duration: normalizeDurationTicks(options.durationClientTicks ?? clipDurationTicks(clip)),
+    duration:
+      options.durationClientTicks === undefined && clip.loops
+        ? Number.POSITIVE_INFINITY
+        : normalizeDurationTicks(options.durationClientTicks ?? clipDurationTicks(clip)),
     delay: Math.max(0, Math.floor(options.delayClientTicks ?? 0)),
     replaces: false,
   };
+}
+
+/** A looping clip plays on through its sequence's loop (`frameStep`); any other plays once. */
+function primaryMode(clip: AnimClipRef): AnimPlayMode {
+  return clip.loops ? 'loopFrameStep' : 'oneshot';
 }
 
 function normalizeDurationTicks(value: number): number {
@@ -129,7 +138,7 @@ export class NpcAnimationController {
     this.primaryTrack = primary
       ? {
           state: 'attack',
-          mode: 'oneshot',
+          mode: primaryMode(primary.clip),
           clip: primary.clip,
           elapsedTicks: primary.elapsedTicks,
           durationClientTicks: primary.duration,
@@ -290,7 +299,7 @@ export class NpcAnimationController {
     }
     const spec = npcPrimarySpec(clip, signal);
     this._turnReleaseCount = 0;
-    this.setPrimary('attack', clip, 'oneshot', spec.duration, spec.delay);
+    this.setPrimary('attack', clip, primaryMode(clip), spec.duration, spec.delay);
   }
 
   /**
@@ -430,7 +439,10 @@ export class NpcAnimationController {
       clip,
       mode,
       elapsedTicks: 0,
-      durationClientTicks: this.normalizeDurationTicks(durationClientTicks),
+      durationClientTicks:
+        durationClientTicks === Number.POSITIVE_INFINITY
+          ? durationClientTicks
+          : this.normalizeDurationTicks(durationClientTicks),
       delayClientTicks: Math.max(0, Math.floor(delayClientTicks)),
     };
   }

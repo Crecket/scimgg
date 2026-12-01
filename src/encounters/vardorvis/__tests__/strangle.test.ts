@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { encounterInterfaceBlocksGameView } from '../../../components/EncounterInterfaceOverlaySlot';
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
 import { type EncounterVisualEvent, isEncounterVisualEvent } from '../../../core/events/encounterVisual';
+import { CHAT_HIGHLIGHT_COLORS } from '../../../core/events/gameMessages';
 import { mulberry32 } from '../../../core/rng';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import { AXE_WAVE_INTERVAL_TICKS } from '../../../npcs/vardorvis/axe';
@@ -428,6 +429,32 @@ describe('Strangle: in the fight', () => {
     const before = [...player(engine).position];
     step(engine, seen, FAR_TILE);
     expect(player(engine).position).not.toEqual(before);
+  });
+
+  it('sends the start as a red game message and the escape as a green spam message, as all 9 of each in the packet logs', () => {
+    const { engine, seen, strangle } = untilOpen();
+    const sent = (text: string) =>
+      engine
+        .getLastTickEvents()
+        .filter(
+          (event) =>
+            event.type === 'game_message' &&
+            (event as { segments: readonly { text: string }[] }).segments.some((segment) => segment.text === text),
+        );
+    expect(sent(STRANGLE_MESSAGES.start)).toEqual([
+      expect.objectContaining({
+        kind: 'game',
+        segments: [{ text: STRANGLE_MESSAGES.start, color: CHAT_HIGHLIGHT_COLORS.red }],
+      }),
+    ]);
+    clickAll(engine, strangle, seen);
+    step(engine, seen);
+    expect(sent(STRANGLE_MESSAGES.escape)).toEqual([
+      expect.objectContaining({
+        kind: 'spam',
+        segments: [{ text: STRANGLE_MESSAGES.escape, color: CHAT_HIGHLIGHT_COLORS.green }],
+      }),
+    ]);
   });
 
   it('accepts a click on a spore over the window, one at a time, and clears on the last', () => {

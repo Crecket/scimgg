@@ -21,6 +21,8 @@ import type {
   NpcMovementRequest,
 } from '../../core/encounters/types';
 import { type EncounterGraphicCue, emitEncounterVisual } from '../../core/events/encounterVisual';
+import { CHAT_HIGHLIGHT_COLORS } from '../../core/events/gameMessages';
+import type { GameMessageKind } from '../../core/events/types';
 import { isNpcLiving } from '../../core/npcDeath';
 import { isPlayerUnderFootprint } from '../../core/npcPursuit';
 import { mulberry32 } from '../../core/rng';
@@ -51,6 +53,7 @@ import {
   HEAD_FLIGHT_CYCLES,
   HEAD_FLIGHT_TICKS,
   HEAD_GAZE_MESSAGE,
+  HEAD_IMPACT_HEIGHT,
   HEAD_LAUNCH_DELAY_CYCLES,
   HEAD_LOCKOUT_TICKS,
   HEAD_MAX_HIT,
@@ -61,6 +64,7 @@ import {
   HEAD_START_HP,
   type HeadStyle,
   MELEE_RESUME_AFTER_HEAD_TICKS,
+  SECOND_HEAD_LINGER_TICKS,
 } from '../../npcs/vardorvis/head';
 import {
   applyVardorvisScaling,
@@ -185,7 +189,7 @@ const SPIKE_DAMAGE = {
 } as const satisfies EnvironmentalDamage;
 // Wiki (https://oldschool.runescape.wiki/w/Vardorvis/Strategies, Fight overview): a player he cannot reach makes him "either dart to them to catch up (without creating cracks) or launch a crack under the player". No recording has one, so the two are even.
 const UNREACHABLE_DART_CHANCE = 0.5;
-// Every recorded dash moved him at most 3 tiles (A1, A2 and the packet logs), the ones that caught a player up 2 (A1 175, N1 105 and P2 202), so a later dart leaps no farther to reach one.
+// The recorded dashes that caught a player up moved him 2 tiles (A1 175, N1 105 and P2 202), and no recorded dash moved him more than 3 except a dart off a hop the player ran from, which the server moved 4 tiles from the hop tile (P2 229: (1133, 3421) to (1129, 3422)). So a later dart leaps at most 3 tiles to reach one.
 const CATCH_UP_DART_TILES = 3;
 
 export const HEAD_DAMAGE_SOURCE = "Vardorvis' Head";
@@ -199,8 +203,12 @@ const HEAD_PROTECTION: Record<HeadStyle, PrayerType> = {
   magic: PrayerType.ProtectMagic,
   ranged: PrayerType.ProtectRange,
 };
-// A1 tick 115 and A2 tick 246, the impact tick of each unblocked head.
-const HEAD_LOCKOUT_MESSAGE = [{ text: "You've been injured and can't use protection prayers!" }] as const;
+// A1 tick 115 and A2 tick 246, the impact tick of each unblocked head: once per head, in red <col=ff3045> (P1 334, 335 and 339, all 3 in the packet logs). The engine's white "can't use that prayer!" answers each refused click during the lockout.
+const HEAD_LOCKOUT_MESSAGE = [
+  { text: "You've been injured and can't use protection prayers!", color: CHAT_HIGHLIGHT_COLORS.red },
+] as const;
+// On every axe hit that starts or restarts the bleed, in red <col=ff3045> (4 of 4 in the packet logs).
+const BLEED_START_MESSAGE = 'You have started bleeding!';
 
 interface AxeWave {
   readonly tendrilTick: number;
@@ -232,6 +240,8 @@ interface HeadShot {
   readonly tile: Coordinate;
   readonly style: HeadStyle;
   readonly landTick: number;
+  /** The tick it is removed: its landing, or a tick later for the second head of a pair (`SECOND_HEAD_LINGER_TICKS`). */
+  readonly despawnTick: number;
 }
 
 function newEncounterSeed(): number {
@@ -619,7 +629,7 @@ export class VardorvisEncounter implements Encounter {
   }
 
   /**
-   * The tile a later dart starts from. After a hop in place that is the tile he hopped to, unless the player ran off on the hop's tick: then the recordings kept him on his tile (A2 275 and K 71, `playerRan`) and crossed the player from there on the next dart (A2 276, K 72). The sim moves him before the player's turn, so it cannot see that step coming; it hops anyway and plans the next dart from the tile he hopped off, so it lands and cracks as recorded.
+   * The tile a later dart starts from. After a hop in place that is the tile he hopped to, unless the player ran off on the hop's tick: then the next dart is planned from the tile he hopped off, so it lands and cracks as recorded (A2 276, K 72). The hop itself still happens, as the server did it: the packet logs hop him while the player runs (P2 228: (1132, 3421) to (1133, 3421) as the player ran from (1133, 3423); P1 289 hopped him back the same way), and the next dart leaps from the hop tile (P2 229, 4 tiles). The RuneLite recordings' snapshots showed him on his tile on those ticks (A2 275 and K 71, `playerRan`).
    */
   private dartOrigin(boss: NpcActor, player: Readonly<Coordinate>): Coordinate {
     const hop = this.hop;
@@ -781,7 +791,7 @@ export class VardorvisEncounter implements Encounter {
     this.waves = this.waves.filter((wave) => wave.tendrilIds.length + wave.staticIds.length + wave.axes.size > 0);
     this.landSpikes(ctx, damages);
     if (this.queuedHead?.tick === ctx.tick) {
-      if (boss && isNpcLiving(boss)) this.launchHead(this.queuedHead.style, ctx);
+      if (boss && isNpcLiving(boss)) this.launchHead(this.queuedHead.style, ctx, true);
       this.queuedHead = null;
     }
     // After the axes, which take the overhead the player had before a head drops it (policy).
@@ -908,7 +918,7 @@ export class VardorvisEncounter implements Encounter {
     if (ctx.tick === strangle.openTick) {
       // Bound for the whole window; resolving releases it from the next tick.
       ctx.bindPlayerMovementUntil(strangle.openTick + STRANGLE_WINDOW_TICKS + 1);
-      this.message(ctx, STRANGLE_MESSAGES.start);
+      this.message(ctx, STRANGLE_MESSAGES.start, CHAT_HIGHLIGHT_COLORS.red);
       emitVardorvisAudio(ctx.tickEvents, 'strangleOpen');
       this.strangleVisual(ctx, STRANGLE_CLIPS.hold, player ? STRANGLE_PLAYER_SPOTANIMS.entangle : null);
       return;
@@ -929,14 +939,15 @@ export class VardorvisEncounter implements Encounter {
     ctx.releasePlayerMovementBind();
     const boss = ctx.world.getNpc(VARDORVIS_ID);
     if (boss) poseVardorvisUntil(boss, ctx.tick + STRANGLE_CLOSE_AFTER_RESOLVE_TICKS);
-    this.message(ctx, cleared ? STRANGLE_MESSAGES.escape : STRANGLE_MESSAGES.fail);
+    if (cleared) this.message(ctx, STRANGLE_MESSAGES.escape, CHAT_HIGHLIGHT_COLORS.green, 'spam');
+    else this.message(ctx, STRANGLE_MESSAGES.fail);
     emitVardorvisAudio(ctx.tickEvents, cleared ? 'strangleEscape' : 'strangleFail');
     this.strangleVisual(ctx, STRANGLE_CLIPS.end, player ? STRANGLE_PLAYER_SPOTANIMS.release : null);
     if (!cleared && player?.alive) damages.push({ ...STRANGLE_DAMAGE });
   }
 
-  private message(ctx: EncounterContext, text: string): void {
-    ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: [{ text }] });
+  private message(ctx: EncounterContext, text: string, color?: string, kind: GameMessageKind = 'game'): void {
+    ctx.tickEvents.emit({ type: 'game_message', kind, segments: [color === undefined ? { text } : { text, color }] });
   }
 
   /** His Strangle clip, and the tendrils' graphic on the player when there is one. */
@@ -970,7 +981,7 @@ export class VardorvisEncounter implements Encounter {
     this.lastVolleyTick = ctx.tick;
     const [first, second] = headVolley(boss.vitals.hp, this.headRandom);
     ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: HEAD_GAZE_MESSAGE });
-    this.launchHead(first, ctx);
+    this.launchHead(first, ctx, false);
     const firstLand = ctx.tick + HEAD_FLIGHT_TICKS;
     if (second) this.queuedHead = { style: second, tick: ctx.tick + 1 };
     // No swing while a head flies, the next 2 ticks after it lands (Wiki). Both recorded pairs swung 2 ticks after the first head landed, a tick after the second (A1 181 to 186, A2 260 to 265).
@@ -978,7 +989,7 @@ export class VardorvisEncounter implements Encounter {
     holdVardorvisMelee(boss, Math.max(firstLand + MELEE_RESUME_AFTER_HEAD_TICKS, lastLand + 1));
   }
 
-  private launchHead(style: HeadStyle, ctx: EncounterContext): void {
+  private launchHead(style: HeadStyle, ctx: EncounterContext, second: boolean): void {
     const player = ctx.world.getPlayer();
     const boss = ctx.world.getNpc(VARDORVIS_ID);
     const footprint: Coordinate[] = boss
@@ -996,7 +1007,14 @@ export class VardorvisEncounter implements Encounter {
     );
     ctx.spawnNpc(head);
     emitVardorvisAudio(ctx.tickEvents, style === 'magic' ? 'magicHeadLaunch' : 'rangedHeadLaunch');
-    this.heads.push({ id: head.id, tile, style, landTick: ctx.tick + HEAD_FLIGHT_TICKS });
+    const landTick = ctx.tick + HEAD_FLIGHT_TICKS;
+    this.heads.push({
+      id: head.id,
+      tile,
+      style,
+      landTick,
+      despawnTick: second ? landTick + SECOND_HEAD_LINGER_TICKS : landTick,
+    });
     const spot = HEAD_SPOTANIMS[style];
     const arrival = HEAD_LAUNCH_DELAY_CYCLES + HEAD_FLIGHT_CYCLES;
     const target = player ? actorVisualTarget(player) : null;
@@ -1017,22 +1035,23 @@ export class VardorvisEncounter implements Encounter {
         : [],
       graphics: [
         { spotAnimId: spot.tell, target: { kind: 'attached', actorId: head.id }, delayCycles: 0, height: 0 },
-        ...(target ? [{ spotAnimId: spot.impact, target, delayCycles: arrival, height: 0 }] : []),
+        ...(target ? [{ spotAnimId: spot.impact, target, delayCycles: arrival, height: HEAD_IMPACT_HEIGHT }] : []),
       ],
     });
   }
 
+  /** Each head lands once, on its `landTick`; the second of a pair is only removed a tick later. */
   private landHeads(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
     const player = ctx.world.getPlayer();
     for (const head of this.heads) {
+      if (head.despawnTick === ctx.tick) ctx.despawnNpc(head.id);
       if (head.landTick !== ctx.tick) continue;
-      ctx.despawnNpc(head.id);
       // The same impact sound whether the prayer blocks it or not (A1 115 and A2 246 were unblocked).
       emitVardorvisAudio(ctx.tickEvents, 'headImpact');
       if (!player?.alive || player.activePrayer === HEAD_PROTECTION[head.style]) continue;
       damages.push({ ...HEAD_DAMAGE, attackType: head.style === 'magic' ? 'magic' : 'range' });
     }
-    this.heads = this.heads.filter((head) => head.landTick > ctx.tick);
+    this.heads = this.heads.filter((head) => head.despawnTick > ctx.tick);
   }
 
   /** An axe hit decided now, before a head landing this tick can drop the overhead, to land after his melee. */
@@ -1091,7 +1110,7 @@ export class VardorvisEncounter implements Encounter {
       // A new hit restarts the bleed rather than stacking a second one (policy).
       this.bleed = bleedTicks(ctx.tick);
       this.bleedHitTick = ctx.tick;
-      ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: [{ text: 'You have started bleeding!' }] });
+      this.message(ctx, BLEED_START_MESSAGE, CHAT_HIGHLIGHT_COLORS.red);
       emitVardorvisAudio(ctx.tickEvents, 'axeHit');
     }
   }
@@ -1128,7 +1147,7 @@ export class VardorvisEncounter implements Encounter {
           this.volleyDue && this.lastVolleyTick !== null && boss
             ? this.lastVolleyTick + headGapTicks(boss.vitals.hp)
             : null,
-        headsInFlight: this.heads.length,
+        headsInFlight: this.heads.filter((head) => head.landTick > ctx.tick).length,
         exitRockLocId: this.exitRockLocId(ctx.tick),
         strangle: this.strangleSnapshot(ctx.tick),
       },

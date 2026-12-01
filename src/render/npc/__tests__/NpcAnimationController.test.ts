@@ -218,6 +218,61 @@ describe('NpcAnimationController', () => {
     });
   });
 
+  describe('a looping attack clip (`loops`)', () => {
+    function loopingClips() {
+      const idle = createFrameClip('idle', [60], [1]);
+      // Loops its last two frames (frameStep 2), at priority 4.
+      const hold = { ...createFrameClip('hold', [20, 21, 22], [2, 2, 2]), loops: true };
+      hold.seqType.frameStep = 2;
+      hold.seqType.forcedPriority = 4;
+      const lower = createFrameClip('lower', [30, 31], [2, 2]);
+      lower.seqType.forcedPriority = 3;
+      const release = createFrameClip('release', [40, 41], [2, 2]);
+      release.seqType.forcedPriority = 6;
+      return { animationSet: { idle, attack: hold, attackClips: { hold, lower, release } }, hold, lower, release };
+    }
+
+    it('loops per its frameStep instead of ending, keeps out lower clips, and gives way to a higher one', () => {
+      const { animationSet, lower, release } = loopingClips();
+      const controller = new NpcAnimationController({ animationSet, modelAdapter: createMockAdapter() });
+      controller.triggerAttack();
+      controller.update(makeInput({ deltaMs: 0 }));
+      const frames: number[] = [];
+      for (let cycle = 0; cycle < 14; cycle++) {
+        frames.push(controller.getFrameState()?.currentFrameIndex ?? -1);
+        controller.update(makeInput());
+      }
+      // The intro once, then frames 1 and 2 over and over; never back to the idle.
+      expect(frames).toEqual([0, 0, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2]);
+      expect(npcPrimarySpec(animationSet.attack).duration).toBe(Number.POSITIVE_INFINITY);
+      controller.triggerAttack({ clip: lower });
+      controller.update(makeInput());
+      expect(controller.getFrameState()).toMatchObject({ seqId: 20 });
+      controller.triggerAttack({ clip: release });
+      controller.update(makeInput());
+      expect(controller.getFrameState()).toMatchObject({ seqId: 40, currentFrameIndex: 0 });
+      for (let cycle = 0; cycle < 4; cycle++) controller.update(makeInput());
+      expect(controller.getFrameState()).toMatchObject({ seqId: 60 });
+    });
+
+    it('restores a replay seek into its loop on the live frame', () => {
+      const { animationSet, hold } = loopingClips();
+      const live = new NpcAnimationController({ animationSet, modelAdapter: createMockAdapter() });
+      const sought = new NpcAnimationController({ animationSet, modelAdapter: createMockAdapter() });
+      const timeline = new ReplayPrimaryIndex<PrimarySpec<AnimClipRef>, AnimClipRef>([
+        { frameIndex: 0, tick: 0, value: npcPrimarySpec(hold) },
+      ]);
+      live.triggerAttack();
+      live.update(makeInput({ deltaMs: 0 }));
+      for (let cycle = 1; cycle <= 40; cycle++) {
+        live.update(makeInput());
+        sought.restorePrimaryAt(timeline.sample({ cycle, throughFrameIndex: 0 }, animationSet, (cue) => cue).primary);
+        sought.update(makeInput({ deltaMs: 0 }));
+        expect(sought.getFrameState(), `cycle ${cycle}`).toEqual(live.getFrameState());
+      }
+    });
+  });
+
   describe('accepted replay primary restoration', () => {
     it('matches chronological delayed Yama phases, duration override and rejected secondary cues', () => {
       const attack = createFrameClip('attack', [100, 101, 102], [20, 20, 20]);

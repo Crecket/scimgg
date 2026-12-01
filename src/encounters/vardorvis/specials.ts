@@ -111,7 +111,7 @@ export function waveGivesWayToStrangle(hp: number, previousWaveWasStrangle: bool
   return random() < STRANGLE_WAVE_CHANCE;
 }
 
-// The special picker, fitted in docs/encounters/vardorvis-policy.md#special-picker. Recorded: every dash attack but one came after exactly 5 of his attacks, counting each melee swing, Strangle entangle and the Strangle's hidden swing (16 of the 17 in A1 and A2, from the first after his first 5 swings; A1 208 came after 6). So the dashes keep their own clock of attack slots, with no draw. No dash, warning or spike came from an entangle to the interface closing (A1 and A2, and the normal-mode kills 20261128-185918-Vardorvis.jsonl and 20261129-142100-region-4405.jsonl).
+// The special picker, fitted in docs/encounters/vardorvis-policy.md#special-picker. Recorded: 36 of 39 Awakened dash attacks came after exactly 5 of his attacks, counting each melee swing, Strangle entangle and the Strangle's hidden swing (16 of 17 in A1 and A2, from the first after his first 5 swings; 20 of 22 in the server packet logs). The other three came after 6 (A1 208, P1 123, P2 124); nothing recorded explains them, and a timer fits as well as the count (open question 7). So the dashes keep their own clock of attack slots, with no draw. No dash, warning or spike came from an entangle to the interface closing (A1 and A2, and the normal-mode kills 20261128-185918-Vardorvis.jsonl and 20261129-142100-region-4405.jsonl).
 export const ATTACKS_BEFORE_DASH = 5;
 
 export interface SpecialPickerState {

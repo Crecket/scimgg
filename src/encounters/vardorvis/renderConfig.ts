@@ -33,6 +33,8 @@ export const VARDORVIS_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
         [STRANGLE_CLIPS.hold]: VARDORVIS_SEQS.strangleHold,
         [STRANGLE_CLIPS.end]: VARDORVIS_SEQS.strangleEnd,
       },
+      // Cache 2772: the entangle (frameStep 1) holds its last frame and the hold (frameStep 30 of 30) loops whole, each until the next Strangle clip replaces it, as the client plays them: the server sends 10343 once per Strangle (A2 1531, 1705), and its loop outranks the melee clip sent on the hidden swing (10340, priority 3 to its 4; A2 1532, 1706). Played once, each would end on a tick boundary and drop him into his idle while the live view waits for the next tick.
+      loopingAttackClips: [STRANGLE_CLIPS.start, STRANGLE_CLIPS.hold],
       deathSeqId: VARDORVIS_SEQS.death,
       spawnSeqId: VARDORVIS_SEQS.rise,
     },

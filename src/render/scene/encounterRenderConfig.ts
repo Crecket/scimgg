@@ -44,6 +44,10 @@ export interface EncounterNpcTypeRenderConfig {
    */
   holdFinishedClips?: boolean;
   /**
+   * Keys of `attackClips` that play on as their cache sequence loops them (`frameStep`: the tail it loops back over, -1 holding the last frame) until a clip that outranks them, or the death clip, replaces them, rather than ending after one play. For a sequence the server sends once and the client keeps looping while the next one is due: between ticks the live view holds a snapshot until the next lands, and a one-play clip would drop the NPC into its idle there. The sequence's `maxLoops` is not modeled, so the encounter must cue the clip that ends one.
+   */
+  loopingAttackClips?: readonly string[];
+  /**
    * Death clips selected by the dead snapshot's `deathCause`, in place of `deathSeqId`. Each
    * entry's `durationMs` is its corpse retention, as `deathDurationMs` is for the default clip;
    * omit it to retain the corpse for the clip's own length.

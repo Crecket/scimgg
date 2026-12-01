@@ -43,6 +43,10 @@ export const HEAD_SPOTANIMS: Record<HeadStyle, { projectile: number; tell: numbe
   magic: { projectile: 2520, tell: 2549, impact: 2551 },
   ranged: { projectile: 2521, tell: 2550, impact: 2552 },
 };
+// The impact spotanim's height: all 71 recorded impacts (2551 and 2552, both Awakened and the normal-mode packet logs) are sent with height=124.
+export const HEAD_IMPACT_HEIGHT = 124;
+// The second head of a pair is removed the tick after its impact (spawn + 4), a single or first head on the impact tick (spawn + 3): all 21 complete pairs of the Awakened packet logs (8 in P1, second heads spawned 237 to 337; 13 in P2, 191 to 331). Presentation only: it has landed and does nothing more.
+export const SECOND_HEAD_LINGER_TICKS = 1;
 // Every recorded head projectile: start height 124, end height 96, slope 8, start offset 0.
 export const HEAD_PROJECTILE_SHAPE = { startHeight: 124, endHeight: 96, slope: 8, startOffset: 0 } as const;
 

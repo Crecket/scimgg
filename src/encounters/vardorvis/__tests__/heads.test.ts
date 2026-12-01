@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { isNpcTargetable } from '../../../core/actors/NpcActor';
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
 import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
+import { CHAT_HIGHLIGHT_COLORS } from '../../../core/events/gameMessages';
 import { mulberry32 } from '../../../core/rng';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import {
   HEAD_FLIGHT_CYCLES,
   HEAD_FLIGHT_TICKS,
   HEAD_GAZE_MESSAGE,
+  HEAD_IMPACT_HEIGHT,
   HEAD_LAUNCH_DELAY_CYCLES,
   HEAD_LOCKOUT_TICKS,
   HEAD_MAX_HIT,
@@ -18,6 +20,7 @@ import {
   HEAD_START_HP,
   type HeadStyle,
   MELEE_RESUME_AFTER_HEAD_TICKS,
+  SECOND_HEAD_LINGER_TICKS,
   VARDORVIS_HEAD_NPC_ID,
 } from '../../../npcs/vardorvis/head';
 import { getVardorvisState, VARDORVIS_ID } from '../../../npcs/vardorvis/vardorvis';
@@ -636,8 +639,12 @@ describe("Vardorvis' Head: in the fight", () => {
         expect(passed, `seed ${seed} ${volley.tick}`).toEqual([]);
         if (hp < HEAD_PAIR_HP && volley.tick - last < 16) consecutive++;
       });
+      const launchTicks = new Set(seen.launches.map((launch) => launch.tick));
       for (const head of seen.heads.values()) {
-        if (head.removed !== null) expect(head.removed).toBe(head.spawn + HEAD_FLIGHT_TICKS);
+        if (head.removed === null) continue;
+        // The second of a pair, launched the tick after the first, goes a tick after it lands.
+        const second = launchTicks.has(head.spawn - 1);
+        expect(head.removed).toBe(head.spawn + HEAD_FLIGHT_TICKS + (second ? SECOND_HEAD_LINGER_TICKS : 0));
       }
     }
     // Below 700, volleys ride consecutive 8-tick waves, as 10 of 14 packet-log waves from 700 to 462 did.
@@ -682,6 +689,7 @@ describe("Vardorvis' Head: in the fight", () => {
     const points = new Map<number, number>();
     const prayers = new Map<number, PrayerType | null>();
     const messages = new Map<number, string[]>();
+    const segments = new Map<number, unknown[]>();
     watch(
       engine,
       swing + 120,
@@ -712,6 +720,10 @@ describe("Vardorvis' Head: in the fight", () => {
                 : [],
             ),
         );
+        segments.set(
+          tick,
+          engine.getLastTickEvents().flatMap((event) => (event.type === 'game_message' ? [event.segments] : [])),
+        );
       },
     );
     if (!launch) throw new Error('no head');
@@ -730,11 +742,16 @@ describe("Vardorvis' Head: in the fight", () => {
     expect(drained).toBeGreaterThanOrEqual(HEAD_PRAYER_DRAIN);
     expect(drained).toBeLessThanOrEqual(HEAD_PRAYER_DRAIN + 1);
     expect(messages.get(land)).toContain("You've been injured and can't use protection prayers!");
+    // In red, as all 3 in the packet logs (P1 334, 335 and 339).
+    expect(segments.get(land)).toContainEqual([
+      { text: "You've been injured and can't use protection prayers!", color: CHAT_HIGHLIGHT_COLORS.red },
+    ]);
 
-    // Refused on the impact tick's two successors, allowed on the third (A2: messages 246, 247, 248).
+    // Locked on the impact tick and the two after it, allowed on the third (A2 246 to 248). The red message comes once, on the impact; each refused click on the two ticks after it gets the white one, as in the packet logs (P1 335 and 336).
     for (let tick = land; tick < land + HEAD_LOCKOUT_TICKS; tick++) expect(prayers.get(tick)).toBeNull();
     for (const tick of [land + 1, land + 2]) {
       expect(messages.get(tick)).toContain("You've been injured and can't use that prayer!");
+      expect(messages.get(tick)).not.toContain("You've been injured and can't use protection prayers!");
     }
     expect(prayers.get(land + HEAD_LOCKOUT_TICKS)).toBe(PrayerType.ProtectMelee);
   });
@@ -763,6 +780,43 @@ describe("Vardorvis' Head: in the fight", () => {
       orders.add(`${first.style}-${second.style}`);
     }
     expect(orders).toEqual(new Set(['magic-ranged', 'ranged-magic']));
+  });
+
+  it("removes a pair's second head a tick after it lands, the first on its landing, and each lands once (P1 and P2: all 21 complete pairs)", () => {
+    let pairs = 0;
+    for (const seed of [71, 72, 73]) {
+      const engine = createRun(seed);
+      const swing = wakeAt(engine, 650);
+      const seen = watch(engine, swing + 60);
+      const [first, second] = seen.launches;
+      expect(second.tick).toBe(first.tick + 1);
+      const removed = (launch: Launch) =>
+        [...seen.heads.values()].find((head) => head.spawn === launch.tick)?.removed ?? null;
+      expect(removed(first), `seed ${seed}`).toBe(first.tick + HEAD_FLIGHT_TICKS);
+      expect(removed(second), `seed ${seed}`).toBe(second.tick + HEAD_FLIGHT_TICKS + SECOND_HEAD_LINGER_TICKS);
+      expect(SECOND_HEAD_LINGER_TICKS).toBe(1);
+      // Unprayed, each head hits once, on its own landing, and the lingering tick adds nothing.
+      const hits = headHits(engine).filter((hit) => hit.tick >= first.tick && hit.tick <= second.tick + 5);
+      expect(hits.map((hit) => hit.tick)).toEqual([first.tick + HEAD_FLIGHT_TICKS, second.tick + HEAD_FLIGHT_TICKS]);
+      pairs++;
+    }
+    expect(pairs).toBe(3);
+  });
+
+  it('draws the impact on the player at the recorded height 124 (all 71 packet-log impacts)', () => {
+    const engine = createRun(71);
+    const swing = wakeAt(engine, 650);
+    const impacts: number[] = [];
+    const impactIds = new Set(Object.values(HEAD_SPOTANIMS).map(({ impact }) => impact));
+    watch(engine, swing + 60, BESIDE_BOSS_TILE, undefined, () => {
+      for (const event of engine.getLastTickEvents()) {
+        if (!isEncounterVisualEvent(event)) continue;
+        for (const graphic of event.graphics) if (impactIds.has(graphic.spotAnimId)) impacts.push(graphic.height);
+      }
+    });
+    expect(impacts.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(impacts)).toEqual(new Set([HEAD_IMPACT_HEIGHT]));
+    expect(HEAD_IMPACT_HEIGHT).toBe(124);
   });
 
   it('holds his melee while a head flies and swings again 2 ticks after it lands', () => {

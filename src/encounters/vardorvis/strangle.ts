@@ -70,7 +70,7 @@ export function layoutSpores(count: number, random: () => number): Coordinate[] 
   return spores;
 }
 
-/** The game messages of every recording, with no colour tags (one normal-mode file carries red and green highlight tags). */
+/** The game messages of every recording, without their color tags. The packet logs (both Awakened and both normal-mode kills) send the start as a game message in red `<col=ff3045>` (9 of 9) and the escape as a spam message in green `<col=229628>` (9 of 9), which the encounter adds (`CHAT_HIGHLIGHT_COLORS`); no packet log has a failure, so it is sent plain. */
 export const STRANGLE_MESSAGES = {
   start: 'Vardorvis entangles you in some tendrils!',
   escape: 'You manage to escape from the tendrils.',

@@ -14,6 +14,8 @@ export interface SkeletalClipRef {
   seq: SkeletalSeq;
   skeletalStart: number;
   skeletalEnd: number;
+  /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.loopingAttackClips}. */
+  loops?: boolean;
 }
 
 export interface FrameClipRef {
@@ -23,6 +25,8 @@ export interface FrameClipRef {
   seqType: SeqType;
   frameIds: readonly number[];
   frameLengths: readonly number[];
+  /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.loopingAttackClips}. */
+  loops?: boolean;
 }
 
 export type AnimClipRef = SkeletalClipRef | FrameClipRef;

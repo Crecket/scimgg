@@ -8,6 +8,7 @@ import {
   setResolvedArenaConfig,
 } from '../../core/constants';
 import { ENGINE_RUN_BOOTSTRAP_VERSION } from '../../core/engineRunConfig';
+import type { GameEvent } from '../../core/events/types';
 import { VENOM_THRESHOLD } from '../../core/poison';
 import type { EngineAction, SimulationEngine } from '../../core/SimulationEngine';
 import { ARDER_MUSCA_POISON_ITEM_ID } from '../../data/itemIds';
@@ -25,7 +26,7 @@ import {
   PrayerType,
   type SimulationState,
 } from '../../types/simulation';
-import { VARDORVIS_SEED_KEY, VARDORVIS_START_PHASE_KEY } from '../../types/vardorvis';
+import { VARDORVIS_AUDIO_EVENT, VARDORVIS_SEED_KEY, VARDORVIS_START_PHASE_KEY } from '../../types/vardorvis';
 import { baseEncounterKind, ENCOUNTER_CATALOG, encounterReplayVersion, REGISTERED_CATALOG_KINDS } from '../catalog';
 import { createSimulationEngineForNewRun, createSimulationEngineFromRunConfig } from '../simulationEngineFactory';
 import { BESIDE_BOSS_TILE as VARDORVIS_START } from '../vardorvis/arena';
@@ -88,6 +89,8 @@ interface ScenarioRun {
   readonly states: readonly SimulationState[];
   /** Every damage entry the run produced, in tick order. */
   readonly hits: readonly DamageHistoryEntry[];
+  /** Each state's tick events, in step with `states` (none for the opening state). Not part of the digest. */
+  readonly events: readonly (readonly GameEvent[])[];
   readonly digest: string;
 }
 
@@ -212,6 +215,7 @@ function runScenario(scenario: Scenario): ScenarioRun {
   const random = vi.spyOn(Math, 'random');
   const states: SimulationState[] = [engine.getState()];
   const hits: DamageHistoryEntry[] = [];
+  const events: GameEvent[][] = [[]];
   const records: string[] = [canonical(tickRecord(states[0], []))];
   // Null: no walk in progress, so the click target is wherever the player stands.
   let walkTarget: Coordinate | null = null;
@@ -234,12 +238,13 @@ function runScenario(scenario: Scenario): ScenarioRun {
     const state = engine.getState();
     const tickHits = state.damageHistory.filter((hit) => hit.tick === state.currentTick);
     states.push(state);
+    events.push(engine.getLastTickEvents());
     hits.push(...tickHits);
     records.push(canonical(tickRecord(state, tickHits)));
   }
   expect(random, `${scenario.id}: a tick read Math.random, so the run is not pinned by its inputs`).not.toBeCalled();
   random.mockRestore();
-  return { states, hits, digest: fnv1a(records.join('\n')) };
+  return { states, hits, events, digest: fnv1a(records.join('\n')) };
 }
 
 // ---- Baselines ----
@@ -382,16 +387,15 @@ function yamaScenario(
   };
 }
 
-/** Per landing tick, how many of Vardorvis' heads landed and how many of them hit (a blocked head leaves no hit). */
+/** Per landing tick, how many of Vardorvis' heads landed (their impact sound, one per head) and how many of them hit (a blocked head leaves no hit). */
 function vardorvisHeadLandings(
   run: ScenarioRun,
 ): { tick: number; landed: number; hit: number; prayer: PrayerType | null }[] {
-  const heads = (state: SimulationState) =>
-    new Set(state.npcs.filter((npc) => npc.npcTypeId === VARDORVIS_NPC_IDS.head).map((npc) => npc.id));
   const landings = [];
   for (let index = 1; index < run.states.length; index++) {
-    const now = heads(run.states[index]);
-    const landed = [...heads(run.states[index - 1])].filter((id) => !now.has(id)).length;
+    const landed = run.events[index].filter(
+      (event) => event.type === VARDORVIS_AUDIO_EVENT && (event as { cue?: unknown }).cue === 'headImpact',
+    ).length;
     if (landed === 0) continue;
     const tick = run.states[index].currentTick;
     const hit = run.hits.filter((entry) => entry.tick === tick && entry.source === HEAD_DAMAGE_SOURCE).length;
