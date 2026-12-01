@@ -40,13 +40,12 @@ export function square([x, y]: Coordinate, radius: number): Coordinate[] {
   return tiles;
 }
 
-export const COVER_TILES = PILLAR_ROWS.flatMap((y) =>
-  [27, 35].flatMap((x): Coordinate[] => [
-    [x, y - 1],
-    [x, y - 2],
-    [x, y - 3],
-  ]),
+// Gaze cover spans the walkable row immediately south of the pillar footprint.
+// See docs/encounters/duke-capture-analysis.md#damage-and-cover-samples.
+export const COVER_TILES = PILLARS.filter(([x]) => x >= BOUNDS.minX && x <= BOUNDS.maxX).map(
+  ([x, y]): Coordinate => [x, y - 1],
 );
+
 export function isInMeleeLane([x, y]: Coordinate): boolean {
   return x >= WARDEN_TILE[0] - 1 && x <= WARDEN_TILE[0] + WARDEN_SIZE && y === WARDEN_TILE[1] - 1;
 }

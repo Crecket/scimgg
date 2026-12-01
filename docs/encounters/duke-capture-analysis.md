@@ -700,8 +700,21 @@ The Awakened phase and damage samples use the 12 Awakened recordings.
   `[27, 51]` or `[35, 51]` before movement. A5 fails from `[31, 50]`
   and takes 93 at t359. A10 fails from `[33, 49]` despite reaching
   `[35, 51]` on the check tick and takes 96 at t381
-  (A5:L11238–11385, A10:L11893–12031). The two failed rolls cannot establish
-  a 65 minimum. The rear pillar cover tiles remain untested.
+  (A5:L11238–11385, A10:L11893–12031). In a regular kill the player steps
+  from `[27, 51]` to `[27, 50]` on t122, stays there through the failed
+  check on t123, and takes 89 damage on t124. A second regular recording
+  shows successful checks at t80 and t116 while stationary at `[36, 51]`,
+  one tile east of `[35, 51]`. The player avoids the check at t152 from
+  true tile `[36, 47]`, directly behind the east rear pillar. On t188,
+  stepping from `[34, 47]` onto `[35, 47]` on the check tick is too late.
+  The player takes 89 on t189. The simulator applies one row of cover
+  across the walkable width of each pillar. Replaying the two regular
+  recordings' positions at the recorded check offsets matches all 14
+  outcomes, including the earlier t195 step from `[26, 51]` to `[27, 51]`.
+  The outer western and farther rear tiles follow the same geometry in
+  the model. The Awakened rolls leave the damage floor open.
+  [Regular capture fixture](../../src/encounters/duke/__tests__/fixtures/dukeCombatCapture.ts) ·
+  [Duke strategy guide](https://oldschool.runescape.wiki/w/Duke_Sucellus/Strategies#Battle_phase)
 - **Gas.** Six isolated nonlethal pulse hits are 25, 26, and four 27s.
   The filter requires a nearby idle smoke sound, one direct splat, and no
   competing pool, orb or attack at that tick. Low and high examples are

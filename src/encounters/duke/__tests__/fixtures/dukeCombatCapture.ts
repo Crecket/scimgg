@@ -155,6 +155,31 @@ export const DUKE_FAILED_GAZE_CAPTURE = {
   cover: [35, 51] as Coordinate,
 };
 
+// 20261130-225135-Duke-Sucellus_2.jsonl:6059–6125. Regular Duke, west front pillar.
+export const REGULAR_DUKE_GAZE_COVER_CAPTURE = {
+  windupTick: 119,
+  stepBackTick: 122,
+  messageTick: 123,
+  hitTick: 124,
+  cover: [27, 51] as Coordinate,
+  exposed: [27, 50] as Coordinate,
+};
+
+// 20261130-233009-Duke-Sucellus.jsonl. Successful checks at t80, t116 and t152.
+export const REGULAR_DUKE_EAST_GAZE_COVER_TILES: Coordinate[] = [
+  [36, 51],
+  [36, 47],
+];
+
+// 20261130-233009-Duke-Sucellus.jsonl:6684–6754. Arrival at rear cover on the check tick.
+export const REGULAR_DUKE_REAR_GAZE_ENTRY_CAPTURE = {
+  windupTick: 184,
+  messageTick: 188,
+  hitTick: 189,
+  beforeCover: [34, 47] as Coordinate,
+  cover: [35, 47] as Coordinate,
+};
+
 // 20261127-023028-Duke-Sucellus_8.jsonl:10279–10413. On tick 315 the
 // bolt hits for 45 before the icicles hit for 4.
 export const DUKE_ENRAGED_MAGIC_TO_MELEE_CAPTURE = {
