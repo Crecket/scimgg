@@ -538,6 +538,7 @@ export class LeviathanEncounter implements Encounter {
     const leviathan = ctx.world.getNpc(LEVIATHAN_ID);
     const player = ctx.world.getPlayer();
     if (!leviathan?.alive || !player) return;
+    this.endStunAtEnrageHp(leviathan, info.tick);
     // A stun whose spell has landed holds from its landing, though its turn has not come round yet.
     if (this.pendingStun && info.tick >= this.pendingStun.landTick) this.applyStun(leviathan, ctx);
     if (info.attackType === 'magic') this.recordAreaMagic(info.tick, player.position, ctx);
@@ -548,8 +549,8 @@ export class LeviathanEncounter implements Encounter {
     }
     // Policy: a shadow spell during a special, through its end clip, does nothing.
     if (this.special && info.tick <= this.special.endTick) return;
-    // Once enraged it cannot be stunned (Crecket, in game).
-    if (this.enraged) return;
+    // At or below 540 HP it cannot be stunned, enrage roar or not (Crecket, in game).
+    if (this.enraged || leviathan.vitals.hp <= ENRAGE_HP) return;
     if (info.spellId === undefined || !SHADOW_SPELLS.has(info.spellId)) return;
     // One stun at a time: a second shadow spell while the first is in flight does nothing more.
     if (this.pendingStun !== null) return;
@@ -566,10 +567,28 @@ export class LeviathanEncounter implements Encounter {
     ctx.resetPlayerAttackDelay();
   }
 
-  onPlayerAttackResolved(info: EncounterPlayerAttackInfo): void {
+  onPlayerAttackResolved(info: EncounterPlayerAttackInfo, ctx: Pick<EncounterPlayerAttackContext, 'world'>): void {
     // `resolveTargetHitDamage` sees only the player's own hits; a thrall's damage "counts as damage dealt by the
     // player that summoned it" (/w/Thrall), so it counts toward the 25% reset here.
-    if (info.targetId === LEVIATHAN_ID && info.via === 'thrall') this.damageSinceReset += info.effectiveDamage;
+    if (info.targetId !== LEVIATHAN_ID) return;
+    if (info.via === 'thrall') this.damageSinceReset += info.effectiveDamage;
+    const leviathan = ctx.world.getNpc(LEVIATHAN_ID);
+    if (leviathan?.alive) this.endStunAtEnrageHp(leviathan, info.tick);
+  }
+
+  /**
+   * At or below 540 HP every stun effect is gone (Crecket, in game): a stun, one in flight and a pending wound all
+   * end at once, and a stunned Leviathan takes its next action, the enrage roar, without waiting the stun out.
+   */
+  private endStunAtEnrageHp(leviathan: NpcActor, tick: number): void {
+    if (this.enraged || leviathan.vitals.hp > ENRAGE_HP) return;
+    this.pendingStun = null;
+    this.woundLaunchTick = null;
+    this.resetOnStunEnd = false;
+    if (tick >= this.stunnedUntilTick) return;
+    this.stunnedUntilTick = tick;
+    this.stunFacing = null;
+    leviathan.combat.nextActionTick = tick;
   }
 
   /** The stun taking hold as its spell lands: the volley pauses where it is, for `LEVIATHAN_STUN_TICKS`. */
@@ -773,6 +792,7 @@ export class LeviathanEncounter implements Encounter {
     if (this.enraged && this.enrageTick === null) this.startEnrage(ctx, 0);
     if (this.pathfinder.spawnIfDue(this.blockers, ctx)) message(ctx, PATHFINDER_MESSAGE);
     if (!player?.alive) return { environmentalDamages: [] };
+    this.endStunAtEnrageHp(actor, ctx.tick);
     if (this.pendingStun && ctx.tick >= this.pendingStun.landTick) this.applyStun(actor, ctx);
     // The renderer turns the primary NPC from `facing` as well as `actionFacing`: keep the two in step.
     actor.actionFacing = this.facing(ctx);

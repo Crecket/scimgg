@@ -937,6 +937,47 @@ describe('Awakened Leviathan', () => {
     expect(run.delayResets).toEqual([]);
   });
 
+  it('drops a stun, its pending wound and a stun in flight at the enrage HP, and takes no new one', () => {
+    const land = (run: ReturnType<typeof stunnableRun>) => {
+      const boss = run.boss()!;
+      boss.vitals.hp = 540;
+      run.encounter.onPlayerAttackResolved(
+        {
+          tick: run.engine.currentTick,
+          sourceId: 'player',
+          targetId: LEVIATHAN_ID,
+          attackType: 'magic',
+          baseDamage: 5,
+          effectiveDamage: 5,
+          hpBefore: 545,
+          hpAfter: 540,
+        },
+        { world: { getNpc: () => boss } } as unknown as EncounterPlayerAttackContext,
+      );
+    };
+    const stunned = stunnableRun();
+    runTo(stunned.engine, 9);
+    stunned.attack(9, STUN_TILE);
+    stunned.attack(10, WOUND_TILE, 'magic');
+    runTo(stunned.engine, 10);
+    expect(snapshot(stunned.engine).state.stunnedUntilTick).toBeGreaterThan(11);
+    land(stunned);
+    // The wound attack in flight is an ordinary hit now, neither doubled nor capped.
+    expect(stunned.hit(11, 30, 'magic', 10)).toBe(30);
+    const played = runTo(stunned.engine, 11);
+    expect(played.get('roar')).toEqual([11]);
+    expect(snapshot(stunned.engine).state).toMatchObject({ enraged: true });
+    expect(snapshot(stunned.engine).state.stunnedUntilTick).toBeLessThanOrEqual(11);
+
+    const inFlight = stunnableRun();
+    runTo(inFlight.engine, 8);
+    inFlight.attack(10, STUN_TILE);
+    land(inFlight);
+    inFlight.attack(11, STUN_TILE);
+    runTo(inFlight.engine, 14);
+    expect(snapshot(inFlight.engine).state.stunnedUntilTick).toBeLessThan(9);
+  });
+
   it('lets a hit from behind through the cap and breaks the stun', () => {
     const run = stunnableRun();
     runTo(run.engine, 9);
