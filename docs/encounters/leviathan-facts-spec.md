@@ -10,6 +10,7 @@ Sources:
 - **R1** = a normal-mode (post-quest) kill recorded with the Scim recorder (schema 6): `20261130-201117-region-8291.jsonl`, 1:31.80. Its ticks are quoted as recorded. Awakened mode shares the animations; R1's timings are corroboration for Awakened.
 - **R2** = an Awakened attempt that ended in death, recorded the same way: `20261130-202706-region-8291.jsonl`. Its ticks are quoted as recorded.
 - **P1** = an RSProx text dump of the server stream of a complete Awakened kill through the enrage, `leviathan-awakened-packet-data-1.txt` (boss spawn on tick 6604, death on 7162). Its ticks are quoted as recorded.
+- **P2** = a packet log of the end of an Awakened attempt that died in the enrage, `leviathan-awakened-packet-data-incomplete-death-2-scrubbed.txt` (ticks 2754–2875; the enrage wound on 2852, death on 2869).
 
 Tick bases: the tables quote R1 and R2 ticks as recorded (absolute) unless marked relative. R1's boss spawned on absolute tick 357 and R2's on 1239; a relative tick is the absolute tick minus that spawn tick (R1's 489 is relative 132, R2's 1739 is relative 500). The fixtures, the policy and the open questions use relative ticks.
 
@@ -96,6 +97,8 @@ Names come from RL `AnimationID` and `SpotanimID`. Lengths come from C. "How it 
 | Tornado | Awakened: at 50% (1,350) a tornado "will spawn in the arena and move towards the player", dealing "40+ damage" on contact | S, Awakened mode |
 | Enrage | At 20% (180 normal, 540 Awakened) it roars, drops "one set of debris", and an abyssal pathfinder spawns. Debris then "will continually drop from above, including the permanent blocker debris". Normal: attack speed 2, magic and ranged orbs only, bites still possible. Awakened: "attack speed is doubled to one tick". | S, Enrage phase and Awakened mode; W |
 | Recorded enrage (Awakened) | Orbs every tick from 7136 to 7161, magic and ranged, with a 60-cycle flight, landing 3 ticks after launch | P1 |
+| Recorded enrage start (Awakened) | From the wound: its clip on 0, the debris set and the pathfinder's arrival graphics on 1, the roar clip and the chip on 2, the pathfinder on 4, the first orb on 7 | P1 (7129), P2 (2852) |
+| Recorded piercing (Awakened) | Correctly prayed orbs outside the pathfinder's area: magic 17, 15, 27, 24, 16 of 55, ranged 10, 0 of 41 | P2 (2862–2868) |
 | Recorded enrage (normal mode) | Orbs every 2 ticks from 495 (relative 138, 6 ticks after the enrage roar), magic and ranged, with a 120-cycle flight | R1 ticks 495–503 |
 | Recorded stuns (Awakened) | 11 stuns. Unbroken stuns held the stun idle for 8 and 9 ticks (1687–1694 and 1714–1722). Nine wound hits landed, each on the 10th or 11th tick after the stun message. | R2 |
 | Recorded specials | Lightning Barrage and Smoke Blast alternated, Lightning first. Lightning: 10285 three ticks after the break, the 10286 loop for 35 ticks, then 10287. Smoke Blast: 10288 +3, 10289 +4, 10290 +13, 10287 +16, with projectile 2472 landing in 60 cycles. Rubble appears on the player's tiles every 2 ticks, 5–6 per blast. | R2 |

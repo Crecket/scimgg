@@ -109,12 +109,12 @@ export function isInLivePathfinderArea(world: Pick<WorldState, 'getNpc'>, positi
 }
 
 /**
- * The share of a pierced orb that gets through the correct protection prayer: a quarter of its roll, floored.
- * GUESS, fitted to one normal-mode enrage (2026-12-02, 13 correctly prayed orbs outside the area dealt 1–7, ranged
- * at most 5 of a 24 max, magic at most 7 of a 32 max); S says only "pierce through protection prayers" and the
- * main page "slightly pierce prayer". Awakened is unrecorded: double-check there (open question 11).
+ * The share of a pierced orb that gets through the correct protection prayer: half its roll, floored. Fitted to P2
+ * (Awakened): prayed orbs outside the area dealt magic 17, 15, 27, 24 and 16 of a 55 max and ranged 10 and 0 of 41, and
+ * testing in game put it at about 50% (Crecket, 2026-12-02). One normal-mode enrage fits nearer a quarter (13 hits of
+ * 1–7, of 24 ranged and 32 magic); the Wiki gives no amount (open question 11).
  */
-export const PATHFINDER_OUTSIDE_PRAYER_SHARE = 0.25;
+export const PATHFINDER_OUTSIDE_PRAYER_SHARE = 0.5;
 
 /**
  * Whether an orb launched on `launchTick` pierces the protection prayer at its prayer check: the pathfinder was up

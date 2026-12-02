@@ -140,7 +140,7 @@ const ORB_DAMAGE_SOURCE = 'Leviathan orb';
  */
 const AREA_MAGIC_RECORD_TICKS = 20;
 // Awakened enrage attacks every tick (Strategies, Awakened mode), magic and ranged only. Recorded
-// (leviathan-awakened-packet-data-1.txt): one orb every tick from 7136 to 7161, each with a 60-cycle flight
+// (P1, leviathan-awakened-packet-data-1.txt): one orb every tick from 7136 to 7161, each with a 60-cycle flight
 // (start 30, end 90), the first landing 3 ticks later on 7139. R1's normal-mode enrage has 5 ticks and 120 cycles.
 export const ENRAGE_STEP: LeviathanVolleyStep = {
   intervalTicks: 1,
@@ -150,8 +150,8 @@ export const ENRAGE_STEP: LeviathanVolleyStep = {
   flightCycles: 60,
 };
 /**
- * Recorded (`LEVIATHAN_PATHFINDER`): R1's enrage roar on relative tick 132, its first enraged orb on 138. The
- * pathfinder spawns `PATHFINDER_SPAWN_DELAY_TICKS` after the same roar.
+ * From the enrage roar's debris to the first enraged orb. Recorded (P1 7130 → 7136, P2 2853 → 2859, both Awakened);
+ * R1 (normal mode) has 5, 133 → 138. The pathfinder spawns `PATHFINDER_SPAWN_DELAY_TICKS` after the wound.
  */
 export const ENRAGE_FIRST_ORB_DELAY_TICKS = 6;
 /** Recorded: R1's and R2's chat on each wound tick, before the special's own line (`SPECIAL_MESSAGES`). */
@@ -360,6 +360,8 @@ export class LeviathanEncounter implements Encounter {
   private readonly pathfinder = new LeviathanPathfinder();
   /** The enrage roar's tick (or an enraged start's first tick), which the continual debris counts from. */
   private enrageTick: number | null = null;
+  /** The tick a wound's enrage roar is due: the one after the wound's clip (`enrageDuringSpecial`). */
+  private enrageRoarTick: number | null = null;
 
   constructor(private seed = newSeed()) {
     this.random = mulberry32(seed);
@@ -422,6 +424,7 @@ export class LeviathanEncounter implements Encounter {
     this.tornado.clear();
     this.pathfinder.clear();
     this.enrageTick = null;
+    this.enrageRoarTick = null;
   }
 
   /** Drops the special under way with everything it has in flight. */
@@ -479,6 +482,7 @@ export class LeviathanEncounter implements Encounter {
     this.pathfinder.despawn(ctx);
     this.pathfinder.clear();
     this.enrageTick = null;
+    this.enrageRoarTick = null;
     if (this.enraged) {
       this.startEnrage(ctx, 0);
       this.pathfinder.spawnIfDue(this.blockers, ctx);
@@ -520,7 +524,7 @@ export class LeviathanEncounter implements Encounter {
         return { kind: 'damage', damage: dealt, blockStatDrains: true };
       },
       // Enraged orbs (never a bite) pierce the protection prayer outside the pathfinder's area (`orbPiercesPrayer`),
-      // letting a share of the hit through (`PATHFINDER_OUTSIDE_PRAYER_SHARE`, a guess).
+      // letting a share of the hit through (`PATHFINDER_OUTSIDE_PRAYER_SHARE`, fitted).
       npcHitProtectionOverride: ({ attackerId, style, launchTick }, ctx) =>
         attackerId === LEVIATHAN_ID && style !== 'melee' && orbPiercesPrayer(launchTick, ctx)
           ? { type: 'reduce', value: PATHFINDER_OUTSIDE_PRAYER_SHARE }
@@ -719,17 +723,23 @@ export class LeviathanEncounter implements Encounter {
   private startEnrage(
     ctx: Pick<EncounterContext, 'tick'> & Partial<Pick<EncounterContext, 'tickEvents'>>,
     spawnDelayTicks: number,
+    roarTick: number = ctx.tick,
   ): void {
     this.enraged = true;
     // A shadow spell still in flight lands on an enraged boss: no stun.
     this.pendingStun = null;
-    this.enrageTick = ctx.tick;
+    this.enrageTick = roarTick;
     this.pathfinder.schedule(ctx.tick + spawnDelayTicks);
     // An enraged start or phase change spawns it at once, with no arrival.
-    if (spawnDelayTicks === 0 || !ctx.tickEvents) return;
+    if (spawnDelayTicks === 0 || !ctx.tickEvents || roarTick !== ctx.tick) return;
+    this.emitArrival(ctx.tickEvents);
+  }
+
+  /** The pathfinder's arrival graphics, with the enrage roar's debris. */
+  private emitArrival(tickEvents: EncounterContext['tickEvents']): void {
     // Its arrival on the corner it is due on, as the blockers stand now (`pathfinderArrivalTiles`).
     const centre = pathfinderSpawnCentre(this.blockers);
-    emitEncounterVisual(ctx.tickEvents, {
+    emitEncounterVisual(tickEvents, {
       animations: [],
       projectiles: [],
       graphics: PATHFINDER_ARRIVAL_DELAYS_CYCLES.flatMap((delayCycles) =>
@@ -744,9 +754,8 @@ export class LeviathanEncounter implements Encounter {
   }
 
   /**
-   * At or below 540 HP during a special, the special ends at once and the enrage begins on that tick. Recorded (R1,
-   * relative 132): the wound that took it under 540 started a Smoke Blast, whose 2494 never came; that tick's
-   * STUN_01 and debris set were the enrage roar, with the pathfinder 4 ticks later and the first enraged orb 6 later.
+   * At or below 540 HP during a special, the special ends at once and the enrage begins on that tick. Recorded for a
+   * wound (R1 relative 132, P1 7129, P2 2852): its special's effects never come, and the pathfinder is up 4 ticks later.
    * That a hit during a special ends it the same way is Policy (open question 11).
    */
   private enrageDuringSpecial(ctx: EncounterContext): void {
@@ -755,9 +764,15 @@ export class LeviathanEncounter implements Encounter {
     if (this.enraged || !leviathan?.alive || leviathan.vitals.hp > ENRAGE_HP) return;
     if (!special || ctx.tick > special.endTick) return;
     this.clearSpecial();
+    if (ctx.tick === this.breakTick) {
+      // Recorded (R1, P1 and P2): the wound's clip plays on its tick; the debris and arrival graphics come a tick
+      // later with the throw end, and in P1 and P2 the roar clip and chip a tick after that.
+      this.enrageRoarTick = ctx.tick + 1;
+      this.startEnrage(ctx, PATHFINDER_SPAWN_DELAY_TICKS, this.enrageRoarTick);
+      leviathan.combat.nextActionTick = this.enrageRoarTick;
+      return;
+    }
     this.startEnrage(ctx, PATHFINDER_SPAWN_DELAY_TICKS);
-    // The wound's break roar is the enrage roar: it plays once, here, with the debris.
-    this.breakTick = Number.NEGATIVE_INFINITY;
     // The debris centres on the player's tile as the tick began, as for a roar on the boss's own turn.
     const tickStartTile = ctx.world.getPlayer()?.history.get(ctx.tick - 1) ?? ctx.playerPos;
     this.roar(leviathan, ctx, ENRAGE_FIRST_ORB_DELAY_TICKS, tickStartTile);
@@ -806,6 +821,12 @@ export class LeviathanEncounter implements Encounter {
       return { environmentalDamages: [] };
     }
 
+    if (this.enrageRoarTick !== null && ctx.tick >= this.enrageRoarTick) {
+      this.enrageRoarTick = null;
+      this.followUp = { tick: ctx.tick, clipId: 'projectileEnd' };
+      this.emitArrival(ctx.tickEvents);
+      return this.roar(actor, ctx, ENRAGE_FIRST_ORB_DELAY_TICKS);
+    }
     if (!this.enraged && actor.vitals.hp <= ENRAGE_HP) {
       // "The boss roars, drops one set of debris" (Strategies, Enrage phase). The first enraged orb follows
       // `ENRAGE_FIRST_ORB_DELAY_TICKS` later (Recorded, R1).

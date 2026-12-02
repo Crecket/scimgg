@@ -2231,7 +2231,7 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     }
   });
 
-  it("lets a quarter of the orbs launched once it is up through an outside player's protection prayer, as NPC hits", () => {
+  it("lets half of the orbs launched once it is up through an outside player's protection prayer, as NPC hits", () => {
     const engine = createRun();
     engine.queueProtectionPrayer(PrayerType.ProtectMagic);
     const spawnTick = spawnPathfinder(engine);
@@ -2248,6 +2248,14 @@ describe('Awakened Leviathan enrage pathfinder', () => {
       expect(hit.sourceNpcTypeId, `tick ${hit.tick}`).toBe(LEVIATHAN_NPC_ID);
     }
     expect(hits.some(({ effectiveDamage }) => effectiveDamage > 0)).toBe(true);
+  });
+
+  it('lets through enough of a prayed orb for every pierced hit recorded in Awakened (P2)', () => {
+    const recorded = { magic: [17, 15, 27, 24, 16], range: [10, 0] };
+    const most = (max: number) => Math.floor(max * PATHFINDER_OUTSIDE_PRAYER_SHARE);
+    // Awakened max hits: 55 magic, 41 ranged. The 27 is the most half of 55 gives; a quarter would give 13.
+    expect(Math.max(...recorded.magic)).toBe(most(55));
+    expect(Math.max(...recorded.range)).toBeLessThanOrEqual(most(41));
   });
 
   it('applies the Elysian spirit shield to a pierced orb, as to any NPC hit', () => {
@@ -2644,28 +2652,29 @@ describe('Awakened Leviathan enrage during a special', () => {
     ]);
   });
 
-  it('enrages at once when a wound takes it to 540: the break roar is the enrage roar (R1 relative 132)', () => {
+  it('enrages at once when a wound takes it to 540: the debris a tick after the wound (R1, P1 and P2)', () => {
     const run = stunnableRun();
     const w = wound(run, 9);
     run.engine.setBossHp(ENRAGE_HP);
-    const ticks = watch(run.engine, w + ORB_AFTER_ROAR + 2);
+    const ticks = watch(run.engine, w + 10);
     expect(snapshot(run.engine).state.enraged).toBe(true);
-    // One roar, with its debris set, on the wound tick, and no second roar after it.
-    expect(ticksWhere(ticks, ({ clips }) => clips.includes('roar'))).toEqual([w]);
+    // Recorded (P1 and P2): the wound's clip, the throw end a tick later, the roar's the tick after.
+    expect(ticksWhere(ticks, ({ clips }) => clips.includes('roar'))).toEqual([w, w + 2]);
+    expect(ticks.get(w + 1)?.clips).toContain('projectileEnd');
     expect(ticks.get(w)?.clips.filter((clip) => clip === 'roar')).toHaveLength(1);
     // Its debris set, then the continual debris 8 ticks after it.
-    expect(ticksWhere(ticks, ({ thrown }) => thrown)).toEqual([w, w + PATHFINDER_FIRST_DEBRIS_GAP_TICKS]);
-    expect(chipTicks(run.engine)).toContain(w + 1);
+    expect(ticksWhere(ticks, ({ thrown }) => thrown)).toEqual([w + 1, w + 1 + PATHFINDER_FIRST_DEBRIS_GAP_TICKS]);
+    expect(chipTicks(run.engine)).toContain(w + 2);
     // The special ends at once: none of its clips play.
     expect(ticksWhere(ticks, ({ clips }) => clips.some((clip) => SPECIAL_CLIPS.includes(clip)))).toEqual([]);
     expect(damageTicks(run.engine, 'Lightning Barrage')).toEqual([]);
-    // The pathfinder 4 ticks after it, with the recorded chat, and the first enraged orb 6 after it.
+    // The pathfinder 4 ticks after it, with the recorded chat, and the first enraged orb 7 after it (P1 and P2).
     expect(pathfinders(run.engine)[0]).toMatchObject({ spawnTick: w + SPAWN_AFTER_ROAR });
     expect(ticksWhere(ticks, ({ chat }) => chat.includes('The Leviathan focuses on you intensely...'))).toEqual([
       w + SPAWN_AFTER_ROAR,
     ]);
-    expect(ticksWhere(ticks, launched)[0]).toBe(w + ORB_AFTER_ROAR);
-    expect([SPAWN_AFTER_ROAR, ORB_AFTER_ROAR]).toEqual([4, 6]);
+    expect(ticksWhere(ticks, launched)[0]).toBe(w + 7);
+    expect(SPAWN_AFTER_ROAR).toBe(4);
     expect([...ticks.values()].flatMap(({ chat }) => chat)).not.toContain('The Leviathan becomes enraged!');
   });
 
