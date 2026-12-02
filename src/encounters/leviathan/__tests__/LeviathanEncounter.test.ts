@@ -1132,6 +1132,100 @@ describe('Awakened Leviathan', () => {
     expect(run.hit(run.engine.currentTick, 30, 'magic', launchTick)).toBe(60);
   });
 
+  describe("a thrall, whose hits lower its HP as the player's do", () => {
+    /** Spawns a greater thrall that attacks from the current tick. */
+    function thrallOn(run: ReturnType<typeof stunnableRun>) {
+      const { engine } = run;
+      const thrall = createThrallActor({
+        variant: THRALL_VARIANTS.find(({ kind, tier }) => kind === 'ghost' && tier === 'greater')!,
+        position: WOUND_TILE,
+        tick: engine.currentTick,
+        durationTicks: 400,
+        ownerId: 'player',
+      });
+      (Reflect.get(engine, 'spawnEncounterNpc') as (actor: NpcActor) => void).call(engine, thrall);
+      const system = Reflect.get(engine, 'thrallSystem') as ThrallSystem;
+      return {
+        hits: () => engine.getDamageHistory().filter(({ via }) => via === 'thrall'),
+        /** Advances until the thrall has dealt damage, keeping it in combat. */
+        untilDamage(limit = 40) {
+          const before = this.hits().filter(({ effectiveDamage }) => effectiveDamage > 0).length;
+          const end = engine.currentTick + limit;
+          while (engine.currentTick < end) {
+            system.onPlayerAttackStarted(LEVIATHAN_ID, engine.currentTick);
+            engine.advanceTick(START_TILE);
+            const dealt = this.hits().filter(({ effectiveDamage }) => effectiveDamage > 0);
+            if (dealt.length > before) return dealt.at(-1)!;
+          }
+          throw new Error('The thrall dealt no damage');
+        },
+      };
+    }
+
+    it('takes each hit off in full, unstunned, stunned and during a special', () => {
+      const run = stunnableRun();
+      runTo(run.engine, 6);
+      const thrall = thrallOn(run);
+      const full = (hit: { hpBefore: number; hpAfter: number; baseDamage: number; effectiveDamage: number }) => {
+        expect(hit.effectiveDamage).toBe(hit.baseDamage);
+        expect(hit.hpBefore - hit.hpAfter).toBe(hit.baseDamage);
+      };
+      full(thrall.untilDamage());
+      const stunTick = run.engine.currentTick + 3;
+      runTo(run.engine, stunTick);
+      run.attack(stunTick, STUN_TILE);
+      const stunnedHit = thrall.untilDamage(15);
+      expect(stunnedHit.tick).toBeLessThan(snapshot(run.engine).state.stunnedUntilTick);
+      full(stunnedHit);
+      const tick = run.engine.currentTick;
+      run.attack(tick, WOUND_TILE, 'range');
+      expect(run.hit(tick + 1, 40, 'range', tick)).toBe(40);
+      full(thrall.untilDamage());
+    });
+
+    it('brings the tornado at 1,350', () => {
+      const run = stunnableRun();
+      runTo(run.engine, 6);
+      run.engine.setBossHp(1351);
+      const thrall = thrallOn(run);
+      runTo(run.engine, 7);
+      expect(run.engine.getState().npcs.filter(({ npcTypeId }) => npcTypeId === TORNADO_NPC_ID)).toHaveLength(0);
+      thrall.untilDamage();
+      advance(run.engine);
+      expect(run.engine.getState().npcs.filter(({ npcTypeId }) => npcTypeId === TORNADO_NPC_ID)).toHaveLength(1);
+    });
+
+    it('brings the enrage at 540, unstunned or ending a stun', () => {
+      for (const stun of [false, true]) {
+        const run = stunnableRun();
+        runTo(run.engine, 6);
+        run.engine.setBossHp(541);
+        const thrall = thrallOn(run);
+        runTo(run.engine, 7);
+        if (stun) {
+          run.attack(run.engine.currentTick + 1, STUN_TILE);
+          runTo(run.engine, run.engine.currentTick + 1);
+          expect(snapshot(run.engine).state.stunnedUntilTick).toBeGreaterThan(run.engine.currentTick);
+        }
+        const hit = thrall.untilDamage();
+        expect(hit.hpAfter).toBeLessThanOrEqual(ENRAGE_HP);
+        expect(snapshot(run.engine).state.stunnedUntilTick).toBeLessThanOrEqual(hit.tick);
+        runTo(run.engine, hit.tick + 12);
+        expect(snapshot(run.engine).state.enraged).toBe(true);
+      }
+    });
+
+    it('kills it', () => {
+      const run = stunnableRun(7, undefined, 'enrage');
+      runTo(run.engine, 6);
+      run.engine.setBossHp(1);
+      const thrall = thrallOn(run);
+      expect(thrall.untilDamage().hpAfter).toBe(0);
+      for (let i = 0; i < 12; i++) run.engine.advanceTick(START_TILE);
+      expect(run.encounter.getOutcome().phase).toBe('victory');
+    });
+  });
+
   it('floors a real ranged wound hit at 65% of its max, the plan judging the wound before the launch records it', () => {
     const run = stunnableRun(7, new DummyTypeLoader(TEST_CACHE_INFO, ObjType));
     // Walk to the wound tile, then stun it as if from the stun tile.
