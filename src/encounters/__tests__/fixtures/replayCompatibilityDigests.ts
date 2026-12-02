@@ -16,6 +16,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=20,lobby=2': '5cf5d845',
     'engine=21,lobby=2': '5cf5d845',
     'engine=22,lobby=2': '5cf5d845',
+    'engine=22,lobby=3': '5cf5d845',
   },
   'inferno/wave1': {
     'engine=17,inferno=1': '9208b313',
