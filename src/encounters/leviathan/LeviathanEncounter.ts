@@ -548,7 +548,7 @@ export class LeviathanEncounter implements Encounter {
     }
     // Policy: a shadow spell during a special, through its end clip, does nothing.
     if (this.special && info.tick <= this.special.endTick) return;
-    // Once enraged it can no longer be stunned (Crecket, in game; the Wiki is silent).
+    // Once enraged it cannot be stunned (Crecket, in game).
     if (this.enraged) return;
     if (info.spellId === undefined || !SHADOW_SPELLS.has(info.spellId)) return;
     // One stun at a time: a second shadow spell while the first is in flight does nothing more.
