@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { isInsidePathfinderArea, PATHFINDER_ID } from '../../../encounters/leviathan/pathfinder';
 import type { Coordinate } from '../../../types/simulation';
-import { PATHFINDER_GLOW, pathfinderAreaBounds, pathfinderAreaEdges, pathfinderGlow } from '../leviathanSceneBuilder';
+import type { NpcMesh3DCommand, RenderQueue } from '../../core/commands';
+import {
+  LeviathanSceneCompositor,
+  PATHFINDER_GLOW,
+  pathfinderAreaBounds,
+  pathfinderAreaEdges,
+  pathfinderGlow,
+} from '../leviathanSceneBuilder';
 
 describe('pathfinder area outline', () => {
   it('bounds exactly the tiles the mechanic counts as inside', () => {
@@ -54,5 +61,53 @@ describe('pathfinder glow', () => {
     expect(pathfinderGlow(state([31, 42]))).toBeNull();
     expect(pathfinderGlow(state([27, 42], []))).toBeNull();
     expect(pathfinderGlow(state([27, 42], [{ ...pathfinder, alive: false }]))).toBeNull();
+  });
+});
+
+describe('tile overlays on a floor LOC', () => {
+  it('get new mesh ids once the floor lifts them, so the renderer drops the buffers at the old height', () => {
+    const scene = new LeviathanSceneCompositor();
+    const bounds = { minX: 0, maxX: 7, minY: 0, maxY: 7, width: 8, height: 8 };
+    const ground = Array.from({ length: 9 }, () => new Int32Array(9));
+    const draw = () => {
+      const queue = { commands: [] as NpcMesh3DCommand[] };
+      const target = queue as unknown as RenderQueue;
+      scene['pushTileMesh3D'](target, 3, 3, 100, 0.5, 'fill', 0, 0);
+      scene['buildTileGrid3D'](target, { color: '#ffffff', opacity: 0.5, width: 1 });
+      queue.commands.push(
+        scene['createOutlineMesh3D'](3, 3, 3, 3, 100),
+        scene['createCornerOutlineMesh3D'](3, 3, 100),
+        ...(scene['createJoinedEdgeCommands'](
+          [
+            [
+              [3, 3],
+              [4, 3],
+            ],
+            [
+              [4, 3],
+              [4, 4],
+            ],
+          ],
+          null,
+          { color: { r: 1, g: 1, b: 1, a: 1 }, widthPx: 2, hslColor: 100, zIndex: 0 },
+        ) as NpcMesh3DCommand[]),
+      );
+      return queue.commands;
+    };
+    const highest = ({ positions }: NpcMesh3DCommand) => Math.max(...positions.filter((_, i) => i % 3 === 2));
+
+    scene['prepareCenterTerrain'](ground, bounds);
+    const before = draw();
+    scene['floorHeights'] = new Map([['3,3', -128]]);
+    scene['prepareCenterTerrain'](ground, bounds);
+    const after = draw();
+
+    expect(after).toHaveLength(before.length);
+    after.forEach((command, i) => {
+      expect(highest(command)).toBeCloseTo(highest(before[i]) + 1);
+      expect(command.meshId).not.toBe(before[i].meshId);
+    });
+    // Still cached from frame to frame.
+    expect(draw().map(({ meshId }) => meshId)).toEqual(after.map(({ meshId }) => meshId));
   });
 });

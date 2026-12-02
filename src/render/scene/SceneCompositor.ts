@@ -360,6 +360,13 @@ export class SceneCompositor {
   /** The arena's height grid before floor LOC tops (`EncounterRenderConfig.floorLocs`) are laid over it. */
   private baseTerrainHeights: Int32Array[] | null = null;
   private floorHeights: ReadonlyMap<string, number> = new Map();
+  /**
+   * Ends the mesh id of every tile overlay once floor LOCs lift the height grid: the renderer caches buffers by mesh
+   * id, so one drawn before the LOCs loaded would stay at the height under the floor.
+   */
+  private get overlayHeightKey(): string {
+    return this.floorHeights.size > 0 ? '-on-floor' : '';
+  }
   protected readonly surfaceHeightResolver = new SceneSurfaceHeightResolver();
   protected readonly resolveSurfaceHeight: SurfaceHeightResolver = (worldX, worldY) =>
     this.surfaceHeightResolver.hasTerrain
@@ -3653,7 +3660,7 @@ export class SceneCompositor {
 
     const result: NpcMesh3DCommand = {
       kind: 'mesh3d',
-      meshId: `outline-${minTileX}-${minTileY}-${maxTileX}-${maxTileY}-${hslColor}-${opacity}-${lineWidth}`,
+      meshId: `outline-${minTileX}-${minTileY}-${maxTileX}-${maxTileY}-${hslColor}-${opacity}-${lineWidth}${this.overlayHeightKey}`,
       materialId: 'tile-outline',
       cullFace: 'none',
       modelMatrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
@@ -3814,7 +3821,7 @@ export class SceneCompositor {
 
     const result: NpcMesh3DCommand = {
       kind: 'mesh3d',
-      meshId: `corner-outline-${tileX}-${tileY}-${hslColor}-${opacity}-${lineWidth}`,
+      meshId: `corner-outline-${tileX}-${tileY}-${hslColor}-${opacity}-${lineWidth}${this.overlayHeightKey}`,
       materialId: 'tile-outline',
       cullFace: 'none',
       modelMatrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
@@ -4205,7 +4212,7 @@ export class SceneCompositor {
         );
         const cornerMesh: NpcMesh3DCommand = {
           kind: 'mesh3d',
-          meshId: `edge-join-${x}-${y}-${dirX}-${dirY}-${hslColor}-${opacity}-${width}`,
+          meshId: `edge-join-${x}-${y}-${dirX}-${dirY}-${hslColor}-${opacity}-${width}${this.overlayHeightKey}`,
           materialId: 'tile-outline',
           cullFace: 'none',
           modelMatrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
@@ -4261,7 +4268,7 @@ export class SceneCompositor {
 
     const result: NpcMesh3DCommand = {
       kind: 'mesh3d',
-      meshId: `edge-${ax}-${ay}-${bx}-${by}-${hslColor}-${opacity}-${lineWidth}`,
+      meshId: `edge-${ax}-${ay}-${bx}-${by}-${hslColor}-${opacity}-${lineWidth}${this.overlayHeightKey}`,
       materialId: 'tile-outline',
       cullFace: 'none',
       modelMatrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
@@ -4562,7 +4569,7 @@ export class SceneCompositor {
       if (!style) return 'n';
       return `${style.enabled ? 1 : 0},${style.color},${style.opacity},${style.width},${style.cornerOnly ? 1 : 0}`;
     };
-    let key = `${hoveredTile?.[0] ?? 'n'},${hoveredTile?.[1] ?? 'n'}|${targetTile?.[0] ?? 'n'},${targetTile?.[1] ?? 'n'}|${playerTile[0]},${playerTile[1]}|${po ? `${po.style},${po.color},${po.lineWidth ?? ''}` : 'n'}|ti:${tileIndicatorStyleKey(tileIndicatorConfig?.trueTile)}|${tileIndicatorStyleKey(tileIndicatorConfig?.destinationTile)}|${tileIndicatorStyleKey(tileIndicatorConfig?.hoverTile)}`;
+    let key = `${this.overlayHeightKey}|${hoveredTile?.[0] ?? 'n'},${hoveredTile?.[1] ?? 'n'}|${targetTile?.[0] ?? 'n'},${targetTile?.[1] ?? 'n'}|${playerTile[0]},${playerTile[1]}|${po ? `${po.style},${po.color},${po.lineWidth ?? ''}` : 'n'}|ti:${tileIndicatorStyleKey(tileIndicatorConfig?.trueTile)}|${tileIndicatorStyleKey(tileIndicatorConfig?.destinationTile)}|${tileIndicatorStyleKey(tileIndicatorConfig?.hoverTile)}`;
     for (const npc of simulationState.npcs) {
       if (!npc.outline || !npc.alive) continue;
       const o = npc.outline;
@@ -4850,7 +4857,7 @@ export class SceneCompositor {
 
     queue.commands.push({
       kind: 'mesh3d',
-      meshId: `${meshIdPrefix}-${x}-${y}`,
+      meshId: `${meshIdPrefix}-${x}-${y}${this.overlayHeightKey}`,
       materialId: 'tile-outline',
       cullFace: 'none',
       modelMatrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
@@ -4876,7 +4883,8 @@ export class SceneCompositor {
     const opacity = Math.min(1, style.opacity);
     const lineWidth = markerWidthWorld(clampTileGridWidth(style.width));
     const cached = this.cachedTileGrid;
-    if (cached?.heights !== heights || cached.command.meshId !== tileGridMeshId(bounds, hslColor, opacity, lineWidth)) {
+    const meshId = tileGridMeshId(bounds, hslColor, opacity, lineWidth) + this.overlayHeightKey;
+    if (cached?.heights !== heights || cached.command.meshId !== meshId) {
       const command = buildTileGridMesh({
         bounds,
         cornerHeight: (x, y) => -getTerrainHeight(heights, x, y) / 128,
@@ -4884,7 +4892,7 @@ export class SceneCompositor {
         opacity,
         lineWidth,
       });
-      this.cachedTileGrid = command ? { heights, command: { ...command, zIndex: Z_LAYERS.GRID } } : null;
+      this.cachedTileGrid = command ? { heights, command: { ...command, meshId, zIndex: Z_LAYERS.GRID } } : null;
     }
     if (this.cachedTileGrid) queue.commands.push(this.cachedTileGrid.command);
   }
