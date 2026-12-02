@@ -182,7 +182,7 @@ Not modeled (cosmetic): the Venator bow's three-sound stack (weapon not in our r
 | Death Charge faded (`status_effect_expired`, `death_charge`) | **5056** |
 | Thrall cast (`spell_self_cast`, spotanim 1873 / 1874 / 1875) | **5063** / **5048** / **5058**, then **5054** |
 | Thrall returns to the grave after timing out (`status_effect_expired`, `thrall`) | **5054** |
-| Ghost thrall attack (`thrall_attack`) | **211** at the ghost, **212** at the target delayed to the projectile's endtime, both `sound_area` range 12 |
+| Ghost thrall attack (`thrall_attack`) | **211** at the ghost, **212** at the target delayed to the projectile's endtime, both `sound_area` range 1 |
 | Skeleton thrall attack (`thrall_attack`) | **2700**, delay 20, `sound_area` range 1 at the skeleton |
 | Zombie thrall attack (`thrall_attack`) | **918**, `sound_area` range 11 at the zombie |
 
@@ -201,7 +201,7 @@ ran out with a proc unspent. A charge whose last proc pays out does not play it.
 10194's 1957 hits in the Inferno capture are Deadeye flicks, not Rigour. Mystic Vigour appears
 (`prayer_mysticmight` + `prayer_mysticvigour`) but its rule's 10100 is in no capture.
 
-Thralls: every recorded cast plays the kind's sound then 5054, both undelayed synths, and a timed-out thrall's "returns to the grave." message brings 5054 alone a tick after its `npc_despawn`. The attack sounds are `sound_area` on the attack tick: the skeleton's 2700 delay 20 range 1 and the zombie's 918 range 11. The ghost's 211 and 212 follow an older Vardorvis recording (every attack, range 12, 212 at the target with the projectile's endtime as its delay); a newer recording logs the ghost's 211 with range 1 and no 212 at all, so the range and the impact sound are unsettled. None of the thrall seqs or graphics carries frame sounds.
+Thralls: every recorded cast plays the kind's sound then 5054, both undelayed synths, and a timed-out thrall's "returns to the grave." message brings 5054 alone a tick after its `npc_despawn`. The attack sounds are `sound_area` on the attack tick: the skeleton's 2700 delay 20 range 1 and the zombie's 918 range 11. The ghost's range is 1 since the [3 November 2026 update](https://oldschool.runescape.wiki/w/Update:Quest_Month_Kick_Off,_TFA_Tweaks_%26_More); whether the impact sound 212 still plays is unsettled (the newer recording's recorder does not log out-of-range sounds). None of the thrall seqs or graphics carries frame sounds.
 
 `human_death` carries no sound in either capture that contains it, and cache seq 8970 has no frame
 sounds, so player death is very likely silent in game. We still play 512, gated to the player:

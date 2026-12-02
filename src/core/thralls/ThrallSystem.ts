@@ -11,8 +11,10 @@ import { type EncounterVisualBatch, encounterVisual, type NpcVisualTarget } from
 import type { EmittableGameEvent } from '../events/TickEvents';
 import { standardNpcCombatMove } from '../npcCombatMovement';
 import { canReceiveNewAttack } from '../npcDeath';
+import { canNpcTakeStep } from '../npcMovementCollision';
+import { npcFootprintsOverlap } from '../npcOccupancy';
+import { findNpcReachRoute } from '../npcRouteFinding';
 import type { NpcDefinitionContext } from '../npcs/types';
-import { canMoveInDirection } from '../pathfinder';
 import type { WorldState } from '../WorldState';
 import {
   type ThrallState,
@@ -31,6 +33,7 @@ import {
   THRALL_WANDER_CHANCE,
   THRALL_WANDER_RADIUS,
   type ThrallKind,
+  type ThrallVariant,
 } from './thrallData';
 
 export type ThrallTurnContext = NpcDefinitionContext;
@@ -50,6 +53,8 @@ export interface ThrallSystemHost {
   /** The engine's own removal (OSRS `del`): no death, no `actor_died`, no death clip. */
   despawnNpc(npcId: ActorId): void;
   emit(event: EmittableGameEvent): void;
+  /** False when the encounter's `validateAttack` refuses an attack of `attackKind` on `targetId`. */
+  encounterAllowsAttack(attackKind: AttackKind, targetId: ActorId): boolean;
 }
 
 interface GraveNotice {
@@ -91,21 +96,21 @@ export class ThrallSystem {
     const owner = this.host.world.getPlayer();
     // Its spawn seq holds it in place (THRALL_SPAWN_SEQ_TICKS).
     if (ctx.tick < state.firstAttackTick) return idle;
-    const target = owner?.alive ? this.combatTarget(state, ctx.tick) : null;
+    const variant = thrallVariantOf(state);
+    const target = owner?.alive ? this.combatTarget(state, variant, ctx.tick) : null;
+    // A detour leads to the target it was found for.
+    if (thrall.combat.targetId !== (target?.id ?? null)) state.detour = null;
     thrall.combat.targetId = target?.id ?? null;
     // It wanders only once the player's fighting is over: inside the combat window it waits on a target it cannot reach yet (submerged, attack-locked).
     if (!target) return inCombatWindow(state, ctx.tick) ? idle : { ...idle, movement: wanderStep(thrall, state, ctx) };
     state.wanderTo = null;
 
-    const variant = thrallVariantOf(state);
-    thrall.combat.attackRange = thrallAttackRange(variant.kind, thrall.position, target);
-    const movement = standardNpcCombatMove(thrall, ctx);
+    const movement = pursuitStep(thrall, state, target, variant.kind, ctx);
     const position = movement.at(-1)?.path.at(-1) ?? thrall.position;
-    const range = thrallAttackRange(variant.kind, position, target);
     if (
       ctx.tick < thrall.combat.nextActionTick ||
       !canReceiveNewAttack(target) ||
-      !hasNpcAttackReach({ position, size: thrall.size, combat: thrall.combat }, target, range)
+      !canAttackFrom(thrall, variant.kind, position, target)
     ) {
       return { ...idle, movement };
     }
@@ -250,12 +255,15 @@ export class ThrallSystem {
     return this.host.world.getOwnedNpcs(PLAYER_ACTOR_ID).filter(thrallDefinition.isActor);
   }
 
-  /** The player's target while their last attack is within the combat window and the player could start an attack on it (`canInitiateAttackOnNpc`: not submerged, untargetable or attack-locked); otherwise the thrall idles. */
-  private combatTarget(state: ThrallState, tick: number): NpcActor | null {
+  /**
+   * The player's target while their last attack is within the combat window, the player could start an attack on it (`canInitiateAttackOnNpc`: not submerged, untargetable or attack-locked), and the encounter allows the thrall's own attack kind on it (`validateAttack`, whatever the player's own attack was); otherwise the thrall idles.
+   */
+  private combatTarget(state: ThrallState, variant: ThrallVariant, tick: number): NpcActor | null {
     const { playerTargetId } = state;
     if (playerTargetId === null || !inCombatWindow(state, tick)) return null;
     const target = this.host.world.getNpc(playerTargetId);
-    return target?.alive && !isOwnedNpc(target) && canInitiateAttackOnNpc(target, tick) ? target : null;
+    if (!target?.alive || isOwnedNpc(target) || !canInitiateAttackOnNpc(target, tick)) return null;
+    return this.host.encounterAllowsAttack(ATTACK_KIND[thrallDamageType(variant)], target.id) ? target : null;
   }
 }
 
@@ -265,16 +273,17 @@ function inCombatWindow(state: Pick<ThrallState, 'lastPlayerAttackTick'>, tick: 
 }
 
 /**
- * Out of combat a thrall wanders near the tile it rose on: while standing still it sets off, with `THRALL_WANDER_CHANCE` a tick, for a random tile within `THRALL_WANDER_RADIUS` of it, then walks there a tile a tick, diagonally first. A blocked step ends the walk.
+ * Out of combat a thrall wanders near the tile it rose on: while standing still within `THRALL_WANDER_RADIUS` of it, it sets off, with `THRALL_WANDER_CHANCE` a tick, for a random tile within that radius of it, then walks there a tile a tick, diagonally first. A blocked step ends the walk. Left further away by a chase, it stands where it is and does not walk back.
  */
 function wanderStep(thrall: NpcActor<ThrallState>, state: ThrallState, ctx: ThrallTurnContext): NpcMovementRequest[] {
   const decisions = contextDecisions(ctx);
   const [x, y] = thrall.position;
   if (!state.wanderTo) {
+    const [hx, hy] = state.homeTile;
+    if (Math.max(Math.abs(x - hx), Math.abs(y - hy)) > THRALL_WANDER_RADIUS) return [];
     if (!decisions.chance({ site: 'thrall.wander.start', tick: ctx.tick, actorId: thrall.id }, THRALL_WANDER_CHANCE)) {
       return [];
     }
-    const [hx, hy] = state.homeTile;
     const tiles: Coordinate[] = [];
     for (let dy = -THRALL_WANDER_RADIUS; dy <= THRALL_WANDER_RADIUS; dy++) {
       for (let dx = -THRALL_WANDER_RADIUS; dx <= THRALL_WANDER_RADIUS; dx++) {
@@ -291,9 +300,78 @@ function wanderStep(thrall: NpcActor<ThrallState>, state: ThrallState, ctx: Thra
   const sy = Math.sign(ty - y);
   const candidates: Coordinate[] = [[x + sx, y + sy]];
   if (sx !== 0 && sy !== 0) candidates.push([x + sx, y], [x, y + sy]);
-  const step = candidates.find(([cx, cy]) => (cx !== x || cy !== y) && canMoveInDirection(x, y, cx, cy));
+  const step = candidates.find((candidate) =>
+    canNpcTakeStep(thrall.position, candidate, { width: thrall.size, height: thrall.size }),
+  );
   if (!step || (step[0] === tx && step[1] === ty)) state.wanderTo = null;
   return step ? [{ npcId: thrall.id, path: [step] }] : [];
+}
+
+/** The attack's own reach test from `position`: its range there, the target's whole footprint and NPC line of sight. */
+function canAttackFrom(
+  thrall: NpcActor<ThrallState>,
+  kind: ThrallKind,
+  position: Coordinate,
+  target: NpcActor,
+): boolean {
+  return hasNpcAttackReach(
+    { position, size: thrall.size, combat: thrall.combat },
+    target,
+    thrallAttackRange(kind, position, target),
+  );
+}
+
+/**
+ * One step toward a tile it can attack `target` from. The hostile NPCs' direct step comes first; once that is blocked short of reach, a breadth-first route to the nearest such tile (/w/Thrall § Changes: thralls path around obstacles), followed on later turns while it still ends in reach, so the thrall does not fall back to the direct step and walk back into the obstacle. It walks through other NPCs (`passThruNpcs`) but never onto its target or through walls.
+ */
+function pursuitStep(
+  thrall: NpcActor<ThrallState>,
+  state: ThrallState,
+  target: NpcActor,
+  kind: ThrallKind,
+  ctx: ThrallTurnContext,
+): NpcMovementRequest[] {
+  thrall.combat.attackRange = thrallAttackRange(kind, thrall.position, target);
+  if (canAttackFrom(thrall, kind, thrall.position, target)) {
+    state.detour = null;
+    return [];
+  }
+  // Standing on its target: the hostile NPCs' step off it.
+  if (npcFootprintsOverlap(thrall, target)) {
+    state.detour = null;
+    return standardNpcCombatMove(thrall, ctx);
+  }
+  if (state.detour === null) {
+    const direct = standardNpcCombatMove(thrall, ctx);
+    if (direct.length > 0) return direct;
+  }
+  const canOccupy = (southWest: Coordinate, size: number): boolean =>
+    !npcFootprintsOverlap({ position: southWest, size }, target);
+  const footprint = { width: thrall.size, height: thrall.size };
+  const kept = state.detour;
+  const keepDetour =
+    kept !== null &&
+    kept.length > 0 &&
+    canOccupy(kept[0], thrall.size) &&
+    canNpcTakeStep(thrall.position, kept[0], footprint) &&
+    canAttackFrom(thrall, kind, kept[kept.length - 1], target);
+  let steps = keepDetour ? kept : null;
+  if (steps === null) {
+    const route = findNpcReachRoute({
+      source: thrall.position,
+      size: thrall.size,
+      canOccupy,
+      arrived: (southWest) => canAttackFrom(thrall, kind, southWest, target),
+    });
+    steps = route.kind === 'exact' && route.steps.length > 0 ? route.steps : null;
+  }
+  if (steps === null) {
+    state.detour = null;
+    return [];
+  }
+  const [next, ...rest] = steps;
+  state.detour = rest.length > 0 ? rest : null;
+  return [{ npcId: thrall.id, path: [next] }];
 }
 
 /**

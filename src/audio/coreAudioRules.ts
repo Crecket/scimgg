@@ -197,8 +197,10 @@ type ThrallAttackSound = { readonly id: number; readonly range: number; readonly
 
 /** Each kind's attack: a `sound_area` at the thrall's tile, and for the ghost one at the target's tile when its projectile lands. */
 const THRALL_ATTACK_SOUNDS: Readonly<Record<ThrallKind, { launch: ThrallAttackSound; impact?: ThrallAttackSound }>> = {
-  // An older Vardorvis recording has 211 at range 12 plus 212 at the target; a newer one has 211 at range 1 and no 212. The older one is used.
-  ghost: { launch: { id: 211, range: 12 }, impact: { id: 212, range: 12 } },
+  // The range is 1 since the 3 November 2026 update
+  // (https://oldschool.runescape.wiki/w/Update:Quest_Month_Kick_Off,_TFA_Tweaks_%26_More);
+  // whether 212 still plays is unsettled (see docs/research/thrall-open-questions.md §5).
+  ghost: { launch: { id: 211, range: 1 }, impact: { id: 212, range: 1 } },
   skeleton: { launch: { id: 2700, range: 1, delayCycles: 20 } },
   zombie: { launch: { id: 918, range: 11 } },
 };

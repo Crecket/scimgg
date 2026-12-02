@@ -18,16 +18,20 @@ client ops, not spellbook, item or prayer clicks.
 | The first attack comes 4 ticks after the cast at the earliest (the first thrall projectile is at cast + 4 in 34 of 61 casts, later when the player was not yet attacking), matching `THRALL_SPAWN_SEQ_TICKS` | all 61 casts |
 | Thrall sound attenuation is 1 tile, down from 12, since 3 November 2026 | [Update: Quest Month Kick Off, TFA Tweaks & More](https://oldschool.runescape.wiki/w/Update:Quest_Month_Kick_Off,_TFA_Tweaks_%26_More) |
 | Thralls route around obstacles (13 July 2022, improved 31 January 2024) | /w/Thrall § Changes |
+| The thrall spawns on a random one of the 8 tiles around the player, facing south (W 13, SW 8, SE 8, N 8, NW 8, S 7, E 5, NE 4 of 61 casts; `spawnangle=south` on all) | all 61 casts |
+| Out of combat the thrall does not follow the player. When it stops attacking it stays on its tile facing its last target; it turns only with its first wander step, which carries `facing type=reset` | `duke-awakened-packet-data-2.txt` ticks 5469–5476; Yama captures with the player about 25 tiles away, e.g. `yama_forfeit_breath.txt` ticks 310–370 |
+| A thrall keeps attacking the player's target for 16 ticks after the player's last attack and stops after that; it resumes the tick after the player's next attack. No launch in the solo captures comes more than 16 ticks after the player's last attack, 18 come 13 to 16 after it, and the next 4-tick slot is skipped each time | `duke-awakened-packet-data-2.txt` ticks 5452–5477 (last attack 5452, launches to 5468, none at 5472, resumed 5477); `yama-contract-of-glyphic-attenuation-packet-data-2.txt` ticks 19029–19052 |
 | An NPC's projectile at another NPC gets no blanket extra tick when its target is processed first | `npcProjectileHitDelay` in [`npcAttackRequest.ts`](../../src/core/combat/npcAttackRequest.ts) (glyph endtimes 140 / 108 / 84 landing at +4 / +3 / +2) |
 
 ## 1. Cast ordering against the tick's other inputs
 
-**Now:** `applyAction` runs `castThrall` on the click, outside the ordered input band
-(`processInputBand`). Prayer cost, cooldown, despawn and spawn happen before any input queued
-earlier in the same tick. Mark of Darkness and Death Charge work the same way.
+**Now:** a cast is one op in the tick's ordered input band (`processInputBand`), like a drink or a
+prayer click. It runs at its place in click order and sees the prayer points an earlier op in the
+same tick wrote, and an encounter's action lock (Inferno's wave-69 intro) drops it with the rest
+of the queue. The recorded `castThrall` action is unchanged. Mark of Darkness and Death Charge
+still run on the click.
 
-**Why uncertain:** the engine applies a tick's other inputs in click order, and an encounter's
-action lock clears that queue (Inferno's wave-69 intro), which a cast made on the click escapes.
+**Why uncertain:** this treats a cast like every other client op the server reads in arrival order.
 No capture shows how the game orders a cast after a same-tick drink: there are no click packets,
 and same-tick co-occurrences only show the server's output order (prayer toggles and a cast at
 `yama-packet-data.txt` tick 568 and `colosseum-no-sol-packet-data.txt` tick 2364; a potion drink
@@ -53,26 +57,23 @@ A recording with a recast at + 19 is only an upper bound.
 
 **Record:** recast as soon as possible, clicking the spell every tick from cast + 14, a few times.
 
-## 3. Ghost projectile timing and the adjacent-ghost hit delay
+## 3. Projectile timing and hit delay (settled)
 
-**Now:** the ghost projectile is `{ delay: 15, lengthAdjustment: 0, stepMultiplier: 10 }`
-(`THRALL_KIND_VISUALS.ghost`), so endtimes are 25, 35, 45 and so on at whole-tile distances. At
-distance 1 the hit is due on the launch tick (`floor(25 / 30) = 0`).
+Measured from every thrall projectile in the captures, with d the Chebyshev distance from the
+thrall's tile to the target's south-west tile (what `projectileDistance` measures):
 
-**Why uncertain:** the captures hold 2,888 `thrall_magic_travel (1907)` launches with endtimes in
-**5-cycle** steps from 25 to 85:
+| Projectile | End time (client cycles) | Fit | Simulator |
+|---|---|---|---|
+| Ghost, `thrall_magic_travel (1907)` | 25 + 5·d | all but a handful of 2,888 launches, d = 0 to 12 | `{ delay: 15, lengthAdjustment: 10, stepMultiplier: 5 }` |
+| Skeleton, `thrall_ranged_travel (1906)` | 67 + 5·d | every launch, d = 2 to 10 | `{ delay: 57, lengthAdjustment: 10, stepMultiplier: 5 }` |
 
-| endtime | 25 | 30 | 35 | 40 | 45 | 50 | 55 | 60 | 65 | 70 | 75 | 80 | 85 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| launches | 26 | 342 | 344 | 282 | 515 | 582 | 209 | 205 | 121 | 93 | 95 | 73 | 1 |
-
-A 10-cycle step at whole-tile distances cannot produce 30, 40, 50 and so on, and 85 is beyond
-range 6 under that model, so the distance measure or the step is probably wrong. The 26 launches
-at endtime 25 are adjacent ghosts whose splat tick has not been read yet.
-
-**Measure:** for each endtime, the thrall's and target's tiles and sizes and the tick of the
-thrall's splat on the target, kept apart from the player's own splats. Fit the projectile model
-from those and pin it in a fixture.
+The hit lands `floor(endtime / 30)` ticks after the launch: the ghost's splat comes at launch + 1
+for end times 30 to 55 and launch + 2 for 60 to 85. At end time 25 (d = 0, the thrall on the
+target's south-west tile) the hit is due on the launch tick, goes through the target's hit queue,
+and lands at launch + 1 in 22 of 25 cases, because the target has already taken its turn by then.
+The simulator steps a thrall off its target before attacking, so it never launches from d = 0;
+those 26 captured launches show a ghost attacking from under its target, which is not modeled.
+The skeleton samples are few (58 launches) and noisier beyond end time 87.
 
 ## 4. Cast confirmation message and the active flag
 
@@ -84,8 +85,8 @@ from those and pin it in a fixture.
 
 ## 5. Ghost impact graphic and sound; zombie sound range
 
-**Now:** the ghost plays 211 at launch and 212 at the target, both range 12, with impact spotanim
-1908, from an older Vardorvis recording; the skeleton plays 2700 at range 1 and the zombie 918 at
+**Now:** the ghost plays 211 at launch and 212 at the target, both range 1, with impact spotanim
+1908 from an older Vardorvis recording; the skeleton plays 2700 at range 1 and the zombie 918 at
 range 11.
 
 **Why uncertain:** the 3 November 2026 update settles the range at 1. Whether 212 and 1908 still
@@ -99,9 +100,8 @@ needs its recording dated against that update.
 
 | Value | Simulator | Evidence |
 |---|---|---|
-| Combat window after the player's last attack | 10 ticks | recordings allow 10 to 12 |
-| Idle wander radius and start chance | 2 tiles, 1 in 5 a tick | fitted |
-| Spawn tile order | S, W, then N, E, SW, SE, NW, NE | only S and W seen; the spawn tile relative to the player is not yet measured from the captures' 126 thrall `add`s (`spawnangle` is facing, not position) |
+| Idle wander start chance | 1 in 27 a standing idle tick, only within 2 tiles of the spawn tile | Within 2 tiles of the spawn tile: 31 walks in 840 standing idle ticks (11 in 161 before the first attack, 20 in 679 after combat; the higher rate before the first attack is from only 4 stretches). Further away: 4 walks in 583 ticks, so a thrall left away from its spawn tile after a chase stays put. Steps in the 8 ticks before the thrall's next attack are pursuit and are not counted |
+| Idle wander radius | 2 tiles around the spawn tile | most idle step destinations are within 2 tiles of the spawn tile, e.g. `yama_forfeit_breath.txt` ticks 289–370 |
 | Range 5 from the target's south or west side | the axis that sets the distance decides | the article gives only the two numbers |
 | A thrall hit wakes an idle NPC against the player; backstab treats the target as damaged by the player | follows "counts as the player's damage" | not observed |
 | Lesser and superior NPC type ids | 10878/10879, 10881/10882, 10884/10885 | unnamed in the cache; captures name only the greater ids |
@@ -110,20 +110,40 @@ Each needs a recording or a policy entry the maintainers approve.
 
 ## 7. Routing
 
-**Now:** pursuit uses hostile NPCs' greedy step (`standardNpcCombatMove`), which can stall
-behind a pillar; idle wander checks steps with `canMoveInDirection`, which allows corner cuts that
-NPC collision does not.
+**Now:** pursuit takes hostile NPCs' greedy step while it makes progress. Once that is blocked
+short of reach, a breadth-first search (`findNpcReachRoute` in `npcRouteFinding.ts`) finds the
+nearest tile from which the thrall can attack, by the attack's own test (range at that tile, the
+target's footprint, line of sight), and the thrall follows that route a step a turn until it is in
+reach or the target changes. Idle wander checks steps with `canNpcTakeStep`, so it cannot cut a
+blocked corner.
 
-**Open:** the article says thralls route around obstacles, but not the tie-break or the goal tile.
-The candidate is a breadth-first search through `npcRouteFinding.ts` to any tile from which the
-thrall can attack (`hasNpcAttackReach` with `thrallAttackRange`), with `canNpcTakeStep` for idle
-wander. A capture of a thrall routing around an obstacle would settle the tie-break.
+**Open:** the article says thralls route around obstacles, but not the goal tile or the tie-break.
+Ours come from the search's neighbor order: deterministic, but not observed. A capture of a thrall
+routing around an obstacle would settle both.
+
+## 7a. Whether a click alone starts the thrall
+
+**Now:** the thrall takes the player's target when the player's attack starts, and keeps it while
+that attack is within the 16-tick window.
+
+**Why uncertain:** every thrall engagement in the captures is consistent with this: the thrall's
+first attack on a target never comes before the player's attack on it, and usually the tick after.
+No case shows a click alone starting the thrall. One case is ambiguous:
+`yama-contract-of-glyphic-attenuation-packet-data-2.txt`, thrall cast t19565, the player attacks a
+void flare t19566 and clicks Yama t19568 while on cooldown; the thrall walks three tiles straight
+toward Yama t19569–19571, the player's attack on Yama starts t19571 and the thrall's t19572. The
+walk could be a wander (it ends 3 tiles from the spawn tile, one more than the fitted radius) or a
+pursuit, but it does not fit pursuit of the void flare (the player's last attacked target, to the
+south-west), and a ghost already 4 tiles from Yama was within its range of 6 before it moved.
+
+**Record:** after more than 16 idle ticks, click a target out of reach and walk to it, watching
+when the thrall moves; and attack a large target with a ghost from 4 to 6 tiles away.
 
 ## 8. Policy questions for the maintainers
 
 - The Master Combat Achievements setting is on by default (`DEFAULT_MECHANICS_CONFIG`).
-- Whether a thrall honors an encounter's `validateAttack` with its own attack kind. Without it, a
-  thrall can kill Sol Heredit's beam crystals and solarflares (1 HP, not untargetable) when an
-  attack input names one. Inferno's pillars are already untargetable, and a melee thrall cannot
-  reach Zuk on the normal floor.
+- A thrall honors an encounter's `validateAttack` with its own attack kind, checked every turn
+  before it moves or attacks, so it cannot kill Sol Heredit's beam crystals and solarflares (1 HP,
+  not untargetable) when an attack input names one, and a zombie thrall does not melee Zuk. The
+  article does not say how thralls treat targets the player cannot attack.
 - Whether Mark of Darkness and Death Charge also move into the input band (question 1).

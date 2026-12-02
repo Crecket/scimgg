@@ -26,6 +26,8 @@ export interface ThrallState {
   readonly homeTile: Coordinate;
   /** The tile it is wandering to, or null while it stands still. */
   wanderTo: Coordinate | null;
+  /** The rest of a route around an obstacle to a tile it can attack its current target (`combat.targetId`) from, once the direct step was blocked. */
+  detour: readonly Coordinate[] | null;
 }
 
 /** Movement and actions belong to `ThrallSystem`, so the definition takes no move or tick of its own. */
@@ -121,6 +123,7 @@ export function createThrallActor(input: {
       playerTargetId: null,
       homeTile: [...position] as Coordinate,
       wanderTo: null,
+      detour: null,
     },
   );
 }

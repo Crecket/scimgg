@@ -202,14 +202,33 @@ describe('coreAudioRules', () => {
       ...(projectileArrivalCycles === undefined ? {} : { projectileArrivalCycles }),
     });
 
-    it('plays the ghost launch at its tile and the impact at the target when the projectile lands', () => {
+    it('plays only the ghost launch for a listener on the ghost tile', () => {
       const player = createPlayer();
       player.onEvents([attack('ghost', 55)], [10, 10]);
 
-      expect(mockAudioEngine.play.mock.calls).toEqual([
-        [211, { channel: 'area', volume: 1 }, 'event:thrall_attack'],
-        [212, { channel: 'area', volume: expect.any(Number), delayMs: 55 * 20 }, 'event:thrall_attack'],
-      ]);
+      expect(mockAudioEngine.play).toHaveBeenCalledExactlyOnceWith(
+        211,
+        { channel: 'area', volume: 1 },
+        'event:thrall_attack',
+      );
+    });
+
+    it('plays only the ghost impact at projectile arrival for a listener next to the target', () => {
+      const player = createPlayer();
+      player.onEvents([attack('ghost', 55)], [11, 13]);
+
+      expect(mockAudioEngine.play).toHaveBeenCalledExactlyOnceWith(
+        212,
+        { channel: 'area', volume: 1, delayMs: 55 * 20 },
+        'event:thrall_attack',
+      );
+    });
+
+    it('plays neither ghost sound for a listener at least three tiles from both', () => {
+      const player = createPlayer();
+      player.onEvents([attack('ghost', 55)], [13, 10]);
+
+      expect(mockAudioEngine.play).not.toHaveBeenCalled();
     });
 
     it.each([

@@ -23,7 +23,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=20,inferno=1': '9208b313',
     'engine=21,inferno=1': '9208b313',
   },
-  'inferno/wave1-greater-ghost-thrall': { 'engine=21,inferno=1': '93dfcbf0' },
+  'inferno/wave1-greater-ghost-thrall': { 'engine=21,inferno=1': '8d0c69c6' },
   'inferno/wave61': {
     'engine=17,inferno=1': 'ba546cf1',
     'engine=18,inferno=1': 'ba546cf1',

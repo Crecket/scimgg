@@ -266,7 +266,10 @@ function runScenario(scenario: Scenario): ScenarioRun {
 /**
  * Records a run, then rebuilds it through the production takeover path (`reconstructReplayPrefix`: the run config, then the recorded inputs through frame `handoff`) and plays the rest live from the same script. Returns both runs' per-tick records.
  */
-function runThroughTakeover(scenario: Scenario, handoff: number): { recorded: string[]; takenOver: string[] } {
+function runThroughTakeover(
+  scenario: Scenario,
+  handoff: number,
+): { recorded: string[]; takenOver: string[]; takenOverState: SimulationState } {
   interface Step {
     readonly input: Coordinate;
     readonly actions: EngineAction[];
@@ -334,7 +337,7 @@ function runThroughTakeover(scenario: Scenario, handoff: number): { recorded: st
     play(rebuilt, tick);
     takenOver.push(record(rebuilt));
   }
-  return { recorded, takenOver };
+  return { recorded, takenOver, takenOverState: rebuilt.getState() };
 }
 
 // ---- Baselines ----
@@ -537,17 +540,22 @@ const SCENARIOS: readonly Scenario[] = [
       44: { actions: [attack('inferno_nibbler_1')] },
     },
     verify(run) {
-      const thrall = last(run).npcs.find((npc) => npc.id.startsWith('thrall'));
+      const thrall = last(run).npcs.find((npc) => npc.ownerId === 'player');
       expect(thrall, 'the thrall stands in the world').toBeDefined();
       expect(run.thrallAttacks.length, 'the thrall attacked').toBeGreaterThan(0);
-      // Its damage is credited to the player, so it is logged as a player attack on the target a tick or more later.
+      // Its damage is credited to the player, so it is logged as a player attack, via the thrall, on the target a tick or more later.
       expect(
         run.thrallAttacks.some((attack) =>
           run.hits.some(
-            (hit) => hit.source === 'PlayerAttack' && hit.targetId === attack.targetId && hit.tick > attack.tick,
+            (hit) =>
+              hit.source === 'PlayerAttack' &&
+              hit.via === 'thrall' &&
+              hit.creditedToId === 'player' &&
+              hit.targetId === attack.targetId &&
+              hit.tick > attack.tick,
           ),
         ),
-        'a hit followed the thrall attack on its target',
+        'a credited thrall hit followed the thrall attack on its target',
       ).toBe(true);
     },
   },
@@ -1030,12 +1038,14 @@ describe('replay compatibility lock', () => {
 
 describe('taking over a run with a thrall out', () => {
   const thrallScenario = SCENARIOS.find((scenario) => scenario.id === 'inferno/wave1-greater-ghost-thrall')!;
-  // Walks before and after the handoff at tick 20, so the thrall has to follow the rebuilt player.
+  // The player walks before and after the handoff at tick 20, and casts after the first walk, out of the thrall's range of the bat, so the thrall walks to it in the rebuilt run.
   const moving: Scenario = {
     ...thrallScenario,
     script: {
       ...thrallScenario.script,
+      2: { actions: [] },
       10: { actions: [] },
+      9: { actions: [{ type: 'castThrall', spellName: 'Resurrect Greater Ghost' }] },
       14: { actions: [attack('inferno_bat_0')] },
       6: { walk: [34, 36] },
       30: { walk: [24, 28] },
@@ -1043,10 +1053,24 @@ describe('taking over a run with a thrall out', () => {
   };
 
   it('continues the recorded fight through the production rebuild, thrall position and hits included', () => {
-    const { recorded, takenOver } = runThroughTakeover(moving, 20);
+    const { recorded, takenOver, takenOverState } = runThroughTakeover(moving, 20);
     expect(takenOver).toEqual(recorded);
-    const thrallMoved = new Set(recorded.map((record) => JSON.stringify(JSON.parse(record).npcs.at(-1)?.position)));
-    expect(thrallMoved.size, 'the thrall followed the walking player').toBeGreaterThan(2);
+    const thrallId = takenOverState.npcs.find((npc) => npc.ownerId === 'player')?.id;
+    expect(thrallId, 'the rebuilt run still has the thrall out').toBeDefined();
+    const thrallTiles = new Set(
+      recorded.flatMap((record) => {
+        const thrall = JSON.parse(record).npcs.find((npc: { id: string }) => npc.id === thrallId);
+        return thrall ? [JSON.stringify(thrall.position)] : [];
+      }),
+    );
+    expect(thrallTiles.size, 'the thrall walked toward its target').toBeGreaterThan(1);
+    expect(
+      takenOverState.damageHistory.some(
+        (hit) =>
+          hit.tick > 20 && hit.source === 'PlayerAttack' && hit.via === 'thrall' && hit.creditedToId === 'player',
+      ),
+      'the rebuilt thrall landed a credited hit after the handoff',
+    ).toBe(true);
   });
 });
 

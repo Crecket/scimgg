@@ -138,7 +138,7 @@ import {
   setArenaConfig,
 } from './constants';
 import { exactBearing, isValidArenaCoordinate } from './coordinates';
-import { type DecisionRandom, generatorDecisionRandom } from './decisionRandom';
+import { type DecisionRandom, generatorDecisionRandom, uniformOptions } from './decisionRandom';
 import type { EncounterCommand } from './encounters/commands';
 import type { EncounterModifierSelection } from './encounters/encounterFactory';
 import type { EncounterOutcome } from './encounters/outcome';
@@ -203,9 +203,9 @@ import {
   reviveNpc,
   startNpcDeath,
 } from './npcDeath';
+import { canNpcTakeStep } from './npcMovementCollision';
 import { npcFootprintsOverlap } from './npcOccupancy';
 import { NpcDefinitionCollection, type NpcDefinitionContext } from './npcs';
-import { canMoveInDirection } from './pathfinder';
 import { applyPlayerPoison, VENOM_THRESHOLD } from './poison';
 import {
   type PrayerInputOutcome,
@@ -378,7 +378,7 @@ export interface SimulationEngineOptions {
   mechanics?: Partial<MechanicsConfig>;
 }
 
-/** Where a thrall may spawn around the player, in order: S, W, N, E, SW, SE, NW, NE. */
+/** The player's eight neighbors a thrall may spawn on; the order only fixes the spawn draw's option order. */
 const THRALL_SPAWN_OFFSETS: readonly Coordinate[] = [
   [0, -1],
   [-1, 0],
@@ -584,6 +584,8 @@ export class SimulationEngine {
       world: this.worldState,
       despawnNpc: (npcId) => this.despawnEncounterNpc(npcId),
       emit: (event) => this.tickEvents.emit(event),
+      encounterAllowsAttack: (attackKind, targetId) =>
+        this.getEncounterRules()?.validateAttack?.(attackKind, targetId, this.buildEngineContext()) !== false,
     });
     this.combatRandomOverride = options.combatRandom;
     this.combatSeed = normalizeCombatSeed(options.combatSeed);
@@ -2573,11 +2575,13 @@ export class SimulationEngine {
   /**
    * Cast a Resurrect spell. A cast that fails (cooldown, no Book of the Dead, too few prayer points, wrong spellbook, Magic level or runes) changes nothing: no prayer is spent and the old thrall stays. A good cast spends the prayer points, starts the shared cooldown, removes the old thrall at once (its grave message goes out on the cast tick) and spawns the new one. It never touches the player's attack timer or target.
    *
-   * Spawn tile: the first free neighbour of the player in the order S, W, N, E, SW, SE, NW, NE (only south and west were seen in game). With no free neighbour it spawns on the player's tile, since thralls do not block movement.
+   * Spawn tile: a uniformly random free neighbor of the player ({@link thrallSpawnTile}), facing south. With no free neighbor it spawns on the player's tile, since thralls do not block movement.
    *
    * https://oldschool.runescape.wiki/w/Thrall: it lasts one tick per current Magic level, doubled with the Master Combat Achievement rewards.
+   *
+   * Runs from the input band at the cast's place in the tick's FIFO, so it sees the prayer points an earlier op in the same tick wrote, and an action lock drops it with the rest of the queue.
    */
-  public castThrall(spellName: string): void {
+  private castThrall(spellName: string): void {
     const player = this.player();
     const variant = getThrallVariant(spellName);
     if (!variant) return;
@@ -2628,11 +2632,19 @@ export class SimulationEngine {
     );
   }
 
+  /**
+   * A uniformly random neighbor of `from` the thrall could step to under its own movement rules (`canNpcTakeStep`), or `from` itself when none is free; a lone free neighbor is taken without a draw. Captures: every one of the 8 neighbors occurs (docs/research/thrall-open-questions.md, What is settled).
+   */
   private thrallSpawnTile(from: Coordinate): Coordinate {
-    const free = THRALL_SPAWN_OFFSETS.map(([dx, dy]): Coordinate => [from[0] + dx, from[1] + dy]).find(([x, y]) =>
-      canMoveInDirection(from[0], from[1], x, y),
+    const free = THRALL_SPAWN_OFFSETS.map(([dx, dy]): Coordinate => [from[0] + dx, from[1] + dy]).filter((tile) =>
+      canNpcTakeStep(from, tile, { width: 1, height: 1 }),
     );
-    return free ?? [from[0], from[1]];
+    if (free.length === 0) return [from[0], from[1]];
+    if (free.length === 1) return free[0];
+    return this.combatDecisions.choose(
+      { site: 'thrall.spawn.tile', tick: this.worldState.tick, actorId: PLAYER_ACTOR_ID },
+      uniformOptions(free),
+    );
   }
 
   public triggerHomeTeleport(): void {
@@ -2690,7 +2702,7 @@ export class SimulationEngine {
         this.castDeathCharge();
         break;
       case 'castThrall':
-        this.castThrall(action.spellName);
+        this.queueInput({ type: 'cast_thrall', spellName: action.spellName });
         break;
       case 'ctrlClick':
         this.setCtrlClickOverride(action.ctrlKey);
@@ -2895,6 +2907,7 @@ export class SimulationEngine {
           case 'attack_target':
           case 'npc_interaction':
           case 'pickup_ground_item':
+          case 'cast_thrall':
             break;
           default: {
             const exhaustive: never = op;
@@ -3188,6 +3201,9 @@ export class SimulationEngine {
         case 'pickup_ground_item':
           player.pendingNpcInteraction = undefined;
           player.pendingItemPickup = { groundItemId: op.groundItemId };
+          break;
+        case 'cast_thrall':
+          this.castThrall(op.spellName);
           break;
         default: {
           const exhaustive: never = op;

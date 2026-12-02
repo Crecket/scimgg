@@ -3,7 +3,7 @@ import type { ProjAnimTiming } from '../combat/hitDelay';
 /**
  * Arceuus thrall data: the nine Resurrect spells, their NPC types and the per-kind cues.
  *
- * Spell levels, prayer costs, max hits and the cooldown: https://oldschool.runescape.wiki/w/Thrall. Cue ids, projectile timings and sounds were recorded in game.
+ * Spell levels, prayer costs and max hits: https://oldschool.runescape.wiki/w/Thrall. Cue ids, projectile timings and sounds were recorded in game.
  */
 
 export type ThrallKind = 'ghost' | 'skeleton' | 'zombie';
@@ -83,7 +83,8 @@ export const THRALL_KIND_VISUALS: Readonly<Record<ThrallKind, ThrallKindVisuals>
     attackSeqId: 11101,
     castSoundId: 5063,
     projectileId: 1907,
-    projectileTiming: { delay: 15, lengthAdjustment: 0, stepMultiplier: 10, progress: 32 },
+    // End time 25 + 5·d, d to the target's south-west tile (`projectileDistance`); see docs/research/thrall-open-questions.md §3.
+    projectileTiming: { delay: 15, lengthAdjustment: 10, stepMultiplier: 5, progress: 32 },
     projectileArc: { slope: 15, startHeight: 110, endHeight: 124 },
     // The newer recordings show no impact graphic, but their recorder logs no delayed spotanims, so the older Vardorvis one wins.
     impactSpotAnimId: 1908,
@@ -97,6 +98,7 @@ export const THRALL_KIND_VISUALS: Readonly<Record<ThrallKind, ThrallKindVisuals>
     attackSeqId: 13672,
     castSoundId: 5048,
     projectileId: 1906,
+    // End time 67 + 5·d, d as for the ghost; see docs/research/thrall-open-questions.md §3.
     projectileTiming: { delay: 57, lengthAdjustment: 10, stepMultiplier: 5, progress: 32 },
     projectileArc: { slope: 15, startHeight: 100, endHeight: 124 },
     impactSpotAnimId: null,
@@ -126,13 +128,19 @@ export const THRALL_CAST_SEQ_ID = 8973;
 export const THRALL_SHARED_CAST_SOUND_ID = 5054;
 export const THRALL_SPAWN_SEQ_TICKS = 4;
 export const THRALL_ATTACK_SPEED = 4;
-/** https://oldschool.runescape.wiki/w/Thrall */
+/**
+ * Shared by all nine Resurrect spells: https://oldschool.runescape.wiki/w/Resurrect_Greater_Ghost?oldid=15300140 (16 or 17: docs/research/thrall-open-questions.md §2).
+ */
 export const THRALL_RESURRECT_COOLDOWN_TICKS = 16;
-/** Fitted: how long after the player's last attack a thrall keeps attacking. */
-export const THRALL_COMBAT_WINDOW_TICKS = 10;
-/** Fitted: how far from where it rose an idle thrall wanders. */
+/**
+ * A thrall keeps attacking while `tick - lastPlayerAttackTick <= 16`: `duke-awakened-packet-data-2.txt` t5452-5477 (docs/research/thrall-open-questions.md, What is settled).
+ */
+export const THRALL_COMBAT_WINDOW_TICKS = 16;
+/** How far from where it rose an idle thrall wanders, and how near it must stand to start a wander: `yama_forfeit_breath.txt` t289-370 (docs/research/thrall-open-questions.md §6). */
 export const THRALL_WANDER_RADIUS = 2;
-/** Fitted: the chance a standing idle thrall sets off for a new wander tile each tick. */
-export const THRALL_WANDER_CHANCE = 1 / 5;
+/**
+ * The chance a standing idle thrall within `THRALL_WANDER_RADIUS` of its spawn tile sets off on a wander each tick; further away it stays put. Fitted from the captures, e.g. `yama_forfeit_breath.txt` t289-370; see docs/research/thrall-open-questions.md §6.
+ */
+export const THRALL_WANDER_CHANCE = 1 / 27;
 /** Book of the Dead, the item that enables the Resurrect spells. */
 export const BOOK_OF_THE_DEAD_ITEM_ID = 25818;

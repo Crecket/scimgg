@@ -9,7 +9,7 @@ import type { NpcActor } from '../../actors/NpcActor';
 import type { ArenaConfig } from '../../arena/ArenaConfig';
 import { getArenaConfig, isWalkableTile, setArenaConfig } from '../../constants';
 import type { EncounterOutcome } from '../../encounters/outcome';
-import type { Encounter } from '../../encounters/types';
+import type { Encounter, EncounterEngineRules } from '../../encounters/types';
 import { type GameEvent, isCoreEvent } from '../../events/types';
 import { SimulationEngine } from '../../SimulationEngine';
 import type { WorldState } from '../../WorldState';
@@ -35,6 +35,8 @@ function arenaWithout(blocked: readonly (readonly [number, number])[]): ArenaCon
 
 class CastTestEncounter implements Encounter {
   readonly kind = 'thrall-cast-test';
+  /** A tick whose inputs an action lock drops, as wave 69's intro locks them from `onTickStart`. */
+  lockTick: number | null = null;
   constructor(
     private readonly arena: ArenaConfig,
     private readonly npcs: readonly NpcActor[],
@@ -73,6 +75,14 @@ class CastTestEncounter implements Encounter {
   getNpcDamageSourceLabel(): string {
     return 'ThrallCastTest';
   }
+  getEngineRules(): EncounterEngineRules {
+    return {
+      onTickStart: (ctx) => {
+        if (ctx.tick === this.lockTick) ctx.lockPlayerActionsUntil(ctx.tick + 1);
+        return null;
+      },
+    };
+  }
 }
 
 function dummy(position: Coordinate): NpcActor {
@@ -109,11 +119,18 @@ interface Options {
   readonly runes?: readonly number[];
   readonly magic?: number;
   readonly prayer?: number;
+  /** Carried after the runes and the book. */
+  readonly extraItems?: readonly number[];
+  readonly combatSeed?: number;
 }
 
 function fixture(options: Options = {}) {
   const encounter = new CastTestEncounter(arenaWithout(options.blocked ?? []), [dummy([10, 14])]);
-  const engine = new SimulationEngine({ encounter, startPos: PLAYER_POS });
+  const engine = new SimulationEngine({
+    encounter,
+    startPos: PLAYER_POS,
+    ...(options.combatSeed === undefined ? {} : { combatSeed: options.combatSeed }),
+  });
   engine.setMechanicsConfig({ masterCombatAchievements: options.mca ?? false });
   const world = Reflect.get(engine, 'worldState') as WorldState;
   const player = world.getPlayer()!;
@@ -121,6 +138,7 @@ function fixture(options: Options = {}) {
   engine.setInventory([
     ...(options.runes ?? GREATER_RUNES).map((id) => ({ id })),
     ...(book === 'inventory' ? [{ id: BOOK_OF_THE_DEAD_ITEM_ID }] : []),
+    ...(options.extraItems ?? []).map((id) => ({ id })),
   ]);
   if (book === 'equipment') engine.setEquipment({ shield: BOOK_OF_THE_DEAD_ITEM_ID });
   engine.setCombatSupplies({ ...player.combatSupplies, spellbook: options.spellbook ?? 'arceuus' });
@@ -138,7 +156,8 @@ function fixture(options: Options = {}) {
   };
   const thralls = () => world.getOwnedNpcs('player');
   const cast = (spellName = GREATER_GHOST): void => engine.applyAction({ type: 'castThrall', spellName });
-  return { engine, world, player, events, step, runTo, thralls, cast };
+  const castCount = (): number => events.filter((event) => isCoreEvent(event, 'spell_self_cast')).length;
+  return { engine, encounter, world, player, events, step, runTo, thralls, cast, castCount };
 }
 
 let previousArena = getArenaConfig();
@@ -152,7 +171,7 @@ afterEach(() => {
 });
 
 describe('casting a thrall', () => {
-  it('spends the prayer points and spawns the greater ghost south of the player', () => {
+  it('spends the prayer points and spawns the greater ghost next to the player', () => {
     const f = fixture();
     f.cast();
     f.step();
@@ -160,7 +179,8 @@ describe('casting a thrall', () => {
     expect(f.player.prayerState.points).toBe(44);
     expect(f.player.stats.prayer.current).toBe(44);
     const [thrall] = f.thralls();
-    expect(thrall).toMatchObject({ npcTypeId: 10880, position: [10, 9], ownerId: 'player' });
+    expect(thrall).toMatchObject({ npcTypeId: 10880, ownerId: 'player' });
+    expect(Math.max(Math.abs(thrall.position[0] - 10), Math.abs(thrall.position[1] - 10))).toBe(1);
     const cast = f.events.find((event) => isCoreEvent(event, 'spell_self_cast'));
     expect(cast).toMatchObject({ animationId: 8973, spotAnimId: 1873 });
   });
@@ -194,76 +214,65 @@ describe('casting a thrall', () => {
     ]);
   });
 
-  it.each([
-    ['one tile south', [], [10, 9]],
-    ['west when south is blocked', [[10, 9]], [9, 10]],
-    [
-      'north when south and west are blocked',
-      [
+  // The captures' 61 casts rose on every one of the player's 8 neighbors.
+  describe('the spawn tile', () => {
+    const SEEDS = Array.from({ length: 80 }, (_, index) => index + 1);
+    const spawnTile = (options: Options): Coordinate => {
+      const f = fixture(options);
+      f.cast();
+      f.step();
+      const [thrall] = f.thralls();
+      expect(thrall.facing, 'it rises facing south').toBe(0);
+      return [...thrall.position] as Coordinate;
+    };
+    const key = ([x, y]: Coordinate): string => `${x},${y}`;
+
+    it('is any of the 8 neighbors across seeds', () => {
+      const seen = new Set(SEEDS.map((combatSeed) => key(spawnTile({ combatSeed }))));
+      const neighbors = [-1, 0, 1].flatMap((dx) =>
+        [-1, 0, 1].flatMap((dy) => (dx === 0 && dy === 0 ? [] : [key([10 + dx, 10 + dy])])),
+      );
+      expect([...seen].sort()).toEqual(neighbors.sort());
+    });
+
+    // With the south and west tiles blocked, the thrall's own step rules also refuse the diagonals past them.
+    it('is never a blocked neighbor or one past a blocked corner', () => {
+      const blocked: [number, number][] = [
         [10, 9],
         [9, 10],
-      ],
-      [10, 11],
-    ],
-    [
-      'east after S, W, N',
-      [
-        [10, 9],
-        [9, 10],
-        [10, 11],
-      ],
-      [11, 10],
-    ],
-    [
-      'south-west after the four sides',
-      [
-        [10, 9],
-        [9, 10],
-        [10, 11],
-        [11, 10],
-      ],
-      [9, 9],
-    ],
-    [
-      'south-east after SW',
-      [
-        [10, 9],
-        [9, 10],
-        [10, 11],
-        [11, 10],
-        [9, 9],
-      ],
-      [11, 9],
-    ],
-    [
-      'north-west after SE',
-      [
+      ];
+      const seen = new Set(SEEDS.map((combatSeed) => key(spawnTile({ combatSeed, blocked }))));
+      expect([...seen].sort()).toEqual(['10,11', '11,10', '11,11']);
+    });
+
+    it("is the player's own tile when no neighbor is free", () => {
+      const blocked: [number, number][] = [
         [10, 9],
         [9, 10],
         [10, 11],
         [11, 10],
-        [9, 9],
-        [11, 9],
-      ],
-      [9, 11],
-    ],
-    [
-      'north-east last',
-      [
-        [10, 9],
-        [9, 10],
-        [10, 11],
-        [11, 10],
-        [9, 9],
-        [11, 9],
-        [9, 11],
-      ],
-      [11, 11],
-    ],
-  ] as const)('spawns %s', (_name, blocked, expected) => {
-    const f = fixture({ blocked });
-    f.cast();
-    expect(f.thralls()[0].position).toEqual(expected);
+      ];
+      expect(spawnTile({ blocked })).toEqual([10, 10]);
+    });
+
+    // `yama_forfeit_breath.txt`: never targeted, it sets off 7 times before its first attack, within 3 tiles of its spawn tile.
+    it('wanders near it with no target', () => {
+      const f = fixture({ combatSeed: 1, magic: 99, mca: true });
+      f.cast();
+      f.step();
+      const [thrall] = f.thralls();
+      const spawn = [...thrall.position] as Coordinate;
+      const tiles = new Set<string>();
+      for (let tick = 0; tick < 150; tick++) {
+        f.step();
+        expect(
+          Math.max(Math.abs(thrall.position[0] - spawn[0]), Math.abs(thrall.position[1] - spawn[1])),
+        ).toBeLessThanOrEqual(2);
+        tiles.add(key(thrall.position));
+      }
+      expect(thrall.combat.targetId).toBeNull();
+      expect(tiles.size, 'it moved').toBeGreaterThan(1);
+    });
   });
 
   it.each([
@@ -274,8 +283,9 @@ describe('casting a thrall', () => {
   ])('lasts the current Magic level in ticks at %s', (_name, magic, mca, duration) => {
     const f = fixture({ magic, mca });
     f.runTo(5);
-    const castTick = f.engine.currentTick;
     f.cast();
+    f.step();
+    const castTick = f.engine.currentTick;
     const state = f.thralls()[0] as NpcActor & { state: { expiresTick: number } };
     expect(state.state.expiresTick).toBe(castTick + duration);
   });
@@ -291,6 +301,7 @@ describe('casting a thrall', () => {
   it('accepts the Book of the Dead equipped as well as carried', () => {
     const f = fixture({ book: 'equipment' });
     f.cast();
+    f.step();
     expect(f.thralls()).toHaveLength(1);
   });
 
@@ -313,12 +324,27 @@ describe('casting a thrall', () => {
     expect(f.player.prayerState.points).toBe(38);
   });
 
-  it('shares one 16-tick cooldown across all nine spells', () => {
+  // The boundary is counted between the ticks the casts EXECUTE on, not the clicks: the cooldown is
+  // set in the input band and the timer band counts it down later in the same tick.
+  it('shares one 16-tick cooldown across all nine spells: refused 15 ticks after a cast, accepted at 16', () => {
     const f = fixture();
     f.cast();
-    expect(f.player.combatTimers.resurrectCooldownTicks).toBe(16);
-    f.runTo(f.engine.currentTick + 16);
-    expect(f.player.combatTimers.resurrectCooldownTicks).toBe(0);
+    f.step();
+    const castTick = f.engine.currentTick;
+    expect(f.thralls()).toHaveLength(1);
+
+    f.runTo(castTick + 14);
+    f.cast('Resurrect Greater Zombie');
+    f.step();
+    expect(f.engine.currentTick).toBe(castTick + 15);
+    expect(f.thralls()).toEqual([expect.objectContaining({ npcTypeId: 10880 })]);
+    expect(f.player.prayerState.points).toBe(44);
+
+    f.cast('Resurrect Greater Zombie');
+    f.step();
+    expect(f.engine.currentTick).toBe(castTick + 16);
+    expect(f.thralls()).toEqual([expect.objectContaining({ npcTypeId: 10886 })]);
+    expect(f.player.prayerState.points).toBe(38);
   });
 
   describe('a failed cast changes nothing', () => {
@@ -337,18 +363,13 @@ describe('casting a thrall', () => {
 
     it('during the cooldown', () => {
       const f = fixture();
-      f.cast();
-      f.runTo(f.engine.currentTick + 15);
-      const id = f.thralls()[0].id;
-      const points = f.player.prayerState.points;
-      f.cast();
-      expect(f.thralls().map((t) => t.id)).toEqual([id]);
-      expect(f.player.prayerState.points).toBe(points);
+      expectRefused(f, () => f.runTo(f.engine.currentTick + 10));
     });
 
     it('without the Book of the Dead', () => {
       const f = fixture({ book: 'none' });
       f.cast();
+      f.step();
       expect(f.thralls()).toHaveLength(0);
       expect(f.player.prayerState.points).toBe(50);
       expect(f.player.combatTimers.resurrectCooldownTicks).toBe(0);
@@ -357,6 +378,7 @@ describe('casting a thrall', () => {
     it('with 5 prayer for a greater thrall (cost 6)', () => {
       const f = fixture({ prayer: 5 });
       f.cast();
+      f.step();
       expect(f.thralls()).toHaveLength(0);
       expect(f.player.prayerState.points).toBe(5);
       expect(f.player.combatTimers.resurrectCooldownTicks).toBe(0);
@@ -365,6 +387,7 @@ describe('casting a thrall', () => {
     it('on another spellbook', () => {
       const f = fixture({ spellbook: 'standard' });
       f.cast();
+      f.step();
       expect(f.thralls()).toHaveLength(0);
       expect(f.player.prayerState.points).toBe(50);
     });
@@ -372,6 +395,7 @@ describe('casting a thrall', () => {
     it('at Magic 75 for a greater thrall', () => {
       const f = fixture({ magic: 75 });
       f.cast();
+      f.step();
       expect(f.thralls()).toHaveLength(0);
       expect(f.player.prayerState.points).toBe(50);
     });
@@ -379,6 +403,7 @@ describe('casting a thrall', () => {
     it('without the runes', () => {
       const f = fixture({ runes: [] });
       f.cast();
+      f.step();
       expect(f.thralls()).toHaveLength(0);
       expect(f.player.prayerState.points).toBe(50);
     });
@@ -403,28 +428,114 @@ describe('casting a thrall', () => {
     it('ignores a name that is not a Resurrect spell', () => {
       const f = fixture();
       f.cast('Death Charge');
+      f.step();
       expect(f.thralls()).toHaveLength(0);
       expect(f.player.prayerState.points).toBe(50);
     });
   });
 
   it('does not reset the attack timer or the target', () => {
-    const f = fixture();
-    f.engine.setAttackTarget('dummy');
-    f.runTo(f.engine.currentTick + 3);
-    const before = structuredClone({
+    const attackState = (f: ReturnType<typeof fixture>) => ({
       attackTarget: f.player.attackTarget,
       cooldownTracks: f.player.cooldownTracks,
       autoAttackPause: f.player.autoAttackPause,
+      nextAttackTick: f.engine.getPlayerNextAttackTick(f.player.id),
     });
-    f.cast();
-    expect(f.thralls()).toHaveLength(1);
-    expect({
-      attackTarget: f.player.attackTarget,
-      cooldownTracks: f.player.cooldownTracks,
-      autoAttackPause: f.player.autoAttackPause,
-    }).toEqual(before);
-    expect(before.attackTarget).toBe('dummy');
+    const [withCast, without] = [fixture(), fixture()];
+    for (const f of [withCast, without]) {
+      f.engine.setAttackTarget('dummy');
+      f.runTo(f.engine.currentTick + 3);
+    }
+    withCast.cast();
+    withCast.step();
+    without.step();
+    expect(withCast.thralls()).toHaveLength(1);
+    expect(attackState(withCast)).toEqual(attackState(without));
+    expect(withCast.player.attackTarget).toBe('dummy');
+  });
+
+  describe('runs at its place in the tick input queue', () => {
+    const SUPER_RESTORE_4 = 3024;
+    /** Slot after the three runes and the book. */
+    const RESTORE_SLOT = 4;
+    const drink = (f: ReturnType<typeof fixture>): void =>
+      f.engine.applyAction({ type: 'itemAction', inventoryIndex: RESTORE_SLOT, option: 'default' });
+
+    it('does nothing at click time', () => {
+      const f = fixture();
+      f.cast();
+      expect(f.thralls()).toHaveLength(0);
+      expect(f.player.prayerState.points).toBe(50);
+      expect(f.player.combatTimers.resurrectCooldownTicks).toBe(0);
+    });
+
+    it('pays with the points a restore dose drunk earlier in the same tick put in', () => {
+      const restoreOnly = fixture({ prayer: 5, extraItems: [SUPER_RESTORE_4] });
+      drink(restoreOnly);
+      restoreOnly.step();
+      const restored = restoreOnly.player.prayerState.points;
+      expect(restored).toBeGreaterThan(5);
+
+      const f = fixture({ prayer: 5, extraItems: [SUPER_RESTORE_4] });
+      drink(f);
+      f.cast();
+      f.step();
+      expect(f.thralls()).toHaveLength(1);
+      expect(f.player.prayerState.points).toBe(restored - 6);
+    });
+
+    it('is refused, charging nothing, when the restore dose comes after it', () => {
+      const restoreOnly = fixture({ prayer: 5, extraItems: [SUPER_RESTORE_4] });
+      drink(restoreOnly);
+      restoreOnly.step();
+
+      const f = fixture({ prayer: 5, extraItems: [SUPER_RESTORE_4] });
+      f.cast();
+      drink(f);
+      f.step();
+      expect(f.thralls()).toHaveLength(0);
+      expect(f.player.prayerState.points).toBe(restoreOnly.player.prayerState.points);
+      expect(f.player.combatTimers.resurrectCooldownTicks).toBe(0);
+      expect(f.castCount()).toBe(0);
+    });
+
+    it('pays once for two casts in one tick: the second meets the first one cooldown', () => {
+      const f = fixture();
+      f.cast();
+      f.cast('Resurrect Greater Zombie');
+      f.step();
+      expect(f.thralls()).toEqual([expect.objectContaining({ npcTypeId: 10880 })]);
+      expect(f.player.prayerState.points).toBe(44);
+      expect(f.castCount()).toBe(1);
+    });
+
+    it('is dropped with the rest of the queue on an action-locked tick', () => {
+      const f = fixture();
+      f.encounter.lockTick = f.engine.currentTick + 1;
+      f.cast();
+      f.step();
+      f.step();
+      expect(f.thralls()).toHaveLength(0);
+      expect(f.player.prayerState.points).toBe(50);
+      expect(f.player.combatTimers.resurrectCooldownTicks).toBe(0);
+      expect(f.castCount()).toBe(0);
+    });
+
+    it('does not carry into the next run when a reset comes before its tick', () => {
+      const f = fixture();
+      f.cast();
+      f.engine.reset();
+      f.events.length = 0;
+      f.step();
+      f.step();
+      expect(f.thralls()).toHaveLength(0);
+      expect(f.castCount()).toBe(0);
+
+      // The new run could cast it, so nothing but the reset stopped the stale one.
+      f.cast();
+      f.step();
+      expect(f.thralls()).toHaveLength(1);
+    });
   });
 
   // /w/Thrall: Magic 38 / 57 / 76 and 2 / 4 / 6 prayer points for the lesser / superior / greater tier.
