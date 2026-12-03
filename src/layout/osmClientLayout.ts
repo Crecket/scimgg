@@ -30,6 +30,14 @@ export const OSM_MINIMAP_MASK: Rect = { x: 53, y: 8, width: 152, height: 152 };
 export const OSM_MAP_COMPASS_FRAME: Rect = { x: 29, y: 0, width: 182, height: 166 };
 /** 601:37 ORBS; minus-zero width fills MAP_CONTAINER. */
 const OSM_ORBS: Rect = { x: 0, y: 5, width: 234, height: 202 };
+/**
+ * MAP_CONTAINER with the minimap hidden, shrunk to what it still draws. This and the hidden
+ * places below are measured from a mobile client screenshot (about 1.75 px per logical px), not
+ * read from the cache; XP_DROPS' 84-column inset (osmXpDropRightInset) corroborates the width.
+ */
+export const OSM_MAP_CONTAINER_HIDDEN = { right: 0, top: 0, width: 137, height: 146 } as const;
+/** The compass ring (sprite 5813) with the minimap hidden, local to OSM_MAP_CONTAINER_HIDDEN. */
+export const OSM_COMPASS_RING_HIDDEN: Rect = { x: 94, y: 60, width: 43, height: 43 };
 /** 601:50, expanded or collapsed. */
 export const OSM_TAB_RAIL = { expandedWidth: 85, collapsedWidth: 58, height: 280 } as const;
 /** 601:63–69/89–95 backgrounds and 71–77/97–103 interactive stones. */
@@ -315,16 +323,22 @@ export interface OsmChromeLayout {
  * The left chat column (601:41) is deliberately not drawn: Mobile has no chatbox yet (a known
  * parity gap, see docs/architecture/workspace-docking.md).
  */
-export function osmChromeLayout(frame: Size, tabsCollapsed: boolean, sidePanelOnLeft = false): OsmChromeLayout {
+export function osmChromeLayout(
+  frame: Size,
+  tabsCollapsed: boolean,
+  sidePanelOnLeft = false,
+  minimapHidden = false,
+): OsmChromeLayout {
+  const map = minimapHidden ? OSM_MAP_CONTAINER_HIDDEN : OSM_MAP_CONTAINER;
   const rail = osmTabRailPlacement(frame.height, tabsCollapsed);
   const side = osmSidePanelPlacement(frame.height, tabsCollapsed);
   return {
     frame,
     mapContainer: {
-      x: frame.width - OSM_MAP_CONTAINER.right - OSM_MAP_CONTAINER.width,
-      y: OSM_MAP_CONTAINER.top,
-      width: OSM_MAP_CONTAINER.width,
-      height: OSM_MAP_CONTAINER.height,
+      x: frame.width - map.right - map.width,
+      y: map.top,
+      width: map.width,
+      height: map.height,
     },
     tabRail: { x: frame.width - rail.right - rail.width, y: rail.top, width: rail.width, height: rail.height },
     sidePanel: {
@@ -352,6 +366,14 @@ export const OSM_ORB_FRAME_ORIGINS = {
   prayer: { x: 0, y: 71 },
   run: { x: 10, y: 107 },
   special: { x: 38, y: 139 },
+} as const;
+/** The XP orb and orb frames with the minimap hidden, local to OSM_MAP_CONTAINER_HIDDEN. */
+export const OSM_XP_ORB_HIDDEN: Rect = { x: 0, y: 8, width: 27, height: 27 };
+export const OSM_ORB_FRAME_ORIGINS_HIDDEN = {
+  hitpoints: { x: 28, y: 4 },
+  prayer: { x: 28, y: 40 },
+  run: { x: 28, y: 76 },
+  special: { x: 28, y: 112 },
 } as const;
 export const OSM_ORB_FRAME = {
   width: 65,
