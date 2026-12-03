@@ -31,13 +31,17 @@ export const OSM_MAP_COMPASS_FRAME: Rect = { x: 29, y: 0, width: 182, height: 16
 /** 601:37 ORBS; minus-zero width fills MAP_CONTAINER. */
 const OSM_ORBS: Rect = { x: 0, y: 5, width: 234, height: 202 };
 /**
- * MAP_CONTAINER with the minimap hidden, shrunk to what it still draws. This and the hidden
- * places below are measured from a mobile client screenshot (about 1.75 px per logical px), not
- * read from the cache; XP_DROPS' 84-column inset (osmXpDropRightInset) corroborates the width.
+ * MAP_CONTAINER with the minimap hidden (`%osm_minimap_toggle`), when group 898 `orbs_osm_nomap`
+ * replaces 897 in 601:37 ORBS. Its 898:2 block is 137 wide, right-anchored, as XP_DROPS' 84-column
+ * inset (osmXpDropRightInset) agrees. Cut to what the simulator draws: ORBS' 5 rows plus the
+ * bottom orb frame's 108 + 34, not the store and world map buttons below it.
  */
-export const OSM_MAP_CONTAINER_HIDDEN = { right: 0, top: 0, width: 137, height: 146 } as const;
-/** The compass ring (sprite 5813) with the minimap hidden, local to OSM_MAP_CONTAINER_HIDDEN. */
-export const OSM_COMPASS_RING_HIDDEN: Rect = { x: 94, y: 60, width: 43, height: 43 };
+export const OSM_MAP_CONTAINER_HIDDEN = { right: 0, top: 0, width: 137, height: 147 } as const;
+/**
+ * 898:44, the 43x43 compass layer (mask sprite 1179 and ring sprite 5813, both centered), right 1
+ * and 55 down 898:2; local to OSM_MAP_CONTAINER_HIDDEN.
+ */
+export const OSM_COMPASS_RING_HIDDEN: Rect = { x: 93, y: 60, width: 43, height: 43 };
 /** 601:50, expanded or collapsed. */
 export const OSM_TAB_RAIL = { expandedWidth: 85, collapsedWidth: 58, height: 280 } as const;
 /** 601:63–69/89–95 backgrounds and 71–77/97–103 interactive stones. */
@@ -367,13 +371,18 @@ export const OSM_ORB_FRAME_ORIGINS = {
   run: { x: 10, y: 107 },
   special: { x: 38, y: 139 },
 } as const;
-/** The XP orb and orb frames with the minimap hidden, local to OSM_MAP_CONTAINER_HIDDEN. */
+/**
+ * Group 898 `orbs_osm_nomap`, mounted into 601:37 ORBS (0,5 inside MAP_CONTAINER) like 897. Its
+ * 898:2 block is right-anchored, so x = 137 - width - offset; local to OSM_MAP_CONTAINER_HIDDEN.
+ * 898:3 — the XP drops orb, right 110, 3 down.
+ */
 export const OSM_XP_ORB_HIDDEN: Rect = { x: 0, y: 8, width: 27, height: 27 };
+/** 898:4/15/23/31 — the four orb frames, right 44, at 0/36/72/108 down 898:2. */
 export const OSM_ORB_FRAME_ORIGINS_HIDDEN = {
-  hitpoints: { x: 28, y: 4 },
-  prayer: { x: 28, y: 40 },
-  run: { x: 28, y: 76 },
-  special: { x: 28, y: 112 },
+  hitpoints: { x: 28, y: 5 },
+  prayer: { x: 28, y: 41 },
+  run: { x: 28, y: 77 },
+  special: { x: 28, y: 113 },
 } as const;
 export const OSM_ORB_FRAME = {
   width: 65,

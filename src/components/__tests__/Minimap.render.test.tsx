@@ -256,7 +256,7 @@ describe('Minimap hidden in the Mobile layout', () => {
             onSpecialAttackToggle={() => {}}
             mobileContainer={{
               frame: { scale: 1, origin: { x: 0, y: 0 }, size: { width: 1000, height: 503 } },
-              rect: { x: 863, y: 0, width: 137, height: 146 },
+              rect: { x: 863, y: 0, width: 137, height: 147 },
               minimapHidden: true,
             }}
           />

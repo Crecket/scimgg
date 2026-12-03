@@ -66,7 +66,7 @@ describe('native default positions', () => {
   it('moves the XP drops right, clear of the smaller map block, with the minimap hidden', () => {
     expect(osmXpDropsTopRight(frame, true)).toEqual({ x: 856, y: 2 });
     const { mapContainer } = osmChromeLayout(frame, false, false, true);
-    expect(mapContainer).toEqual({ x: 863, y: 0, width: 137, height: 146 });
+    expect(mapContainer).toEqual({ x: 863, y: 0, width: 137, height: 147 });
   });
 
   it('puts the boss bar at the HUD offset plus the mobile and XP-side margins, clear of no chat', () => {
