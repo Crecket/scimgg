@@ -72,6 +72,7 @@ export const LEVIATHAN_SPOTANIMS = {
   stunImpact: 2379,
   smokeSpit: 2472,
   smokeSpitLanding: 2473,
+  rubbleCrumble: 2474,
   smokeExplosion: 2494,
   smokeBlast: 2505,
   lightningCharge: 2493,

@@ -132,7 +132,12 @@ const STAY_ROCKS = [
   LEVIATHAN_SPOTANIMS.rockStay3,
   LEVIATHAN_SPOTANIMS.rockStay4,
 ] as const;
-const VICTORY_COMPLETION_DELAY_TICKS = 3;
+/**
+ * Ticks from the kill to the rubble crumbling, which is when the fight completes. Recorded (P1): the death clip on 7162,
+ * the Leviathan gone on 7168, and on 7169 graphic 2474 on every rock as each turns into the walkable LOC 29733; R1 also
+ * has the rubble gone on the tick after the Leviathan.
+ */
+const RUBBLE_CRUMBLE_DELAY_TICKS = 7;
 const ORB_DAMAGE_SOURCE = 'Leviathan orb';
 /**
  * Bookkeeping, not a mechanic: how long a recorded area magic launch is kept, well past any magic hit's flight (a
@@ -338,6 +343,8 @@ export class LeviathanEncounter implements Encounter {
   private followUp: { readonly tick: number; readonly clipId: string } | null = null;
   /** The tick the roar's chip hit lands on. */
   private chipTick = Number.NEGATIVE_INFINITY;
+  /** The tick the rubble crumbles after the kill (`RUBBLE_CRUMBLE_DELAY_TICKS`). */
+  private crumbleTick = Number.NEGATIVE_INFINITY;
   private lastOrbTick = Number.NEGATIVE_INFINITY;
   private stunStartTick = Number.NEGATIVE_INFINITY;
   /** A stunning shadow spell in flight: the stun takes hold on `landTick`, when it lands. */
@@ -415,6 +422,7 @@ export class LeviathanEncounter implements Encounter {
     this.blockers = new Set();
     this.followUp = null;
     this.chipTick = Number.NEGATIVE_INFINITY;
+    this.crumbleTick = Number.NEGATIVE_INFINITY;
     this.lastOrbTick = Number.NEGATIVE_INFINITY;
     this.stunStartTick = Number.NEGATIVE_INFINITY;
     this.pendingStun = null;
@@ -699,14 +707,32 @@ export class LeviathanEncounter implements Encounter {
     this.tornado.despawn(ctx);
     // The pathfinder goes too (R1: it despawned on the death tick).
     this.pathfinder.despawn(ctx);
+    this.crumbleTick = defeat.tick + RUBBLE_CRUMBLE_DELAY_TICKS;
     if (ownership !== 'encounter-owned') return;
     this.outcome = {
       phase: 'resolving',
       decisiveTick: defeat.tick,
-      completionTick: defeat.tick + VICTORY_COMPLETION_DELAY_TICKS,
+      completionTick: defeat.tick + RUBBLE_CRUMBLE_DELAY_TICKS,
       primaryActorId: LEVIATHAN_ID,
       completionActorIds: [LEVIATHAN_ID],
     };
+  }
+
+  /** Every rock crumbles (graphic 2474) and leaves the arena open, as after the kill in P1. */
+  private crumbleRubble(ctx: EncounterContext): void {
+    if (this.blockers.size === 0) return;
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [],
+      projectiles: [],
+      graphics: [...this.blockers].map((tile) => ({
+        spotAnimId: LEVIATHAN_SPOTANIMS.rubbleCrumble,
+        target: { kind: 'tile' as const, position: tile.split(',').map(Number) as Coordinate },
+        delayCycles: 0,
+        height: 0,
+      })),
+    });
+    this.blockers = new Set();
+    setArenaConfig(buildArena(this.blockers), getArenaAllowUnboundedFallback());
   }
 
   /** The tornado's and the pathfinder's steps; the Leviathan never moves. */
@@ -1231,6 +1257,7 @@ export class LeviathanEncounter implements Encounter {
   }
 
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
+    if (ctx.tick === this.crumbleTick) this.crumbleRubble(ctx);
     if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick && ctx.world.getPlayer()?.alive) {
       this.outcome = { ...this.outcome, phase: 'victory' };
     }

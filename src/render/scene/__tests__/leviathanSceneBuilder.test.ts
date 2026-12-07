@@ -47,18 +47,31 @@ describe('pathfinder area outline', () => {
 });
 
 describe('pathfinder glow', () => {
-  const pathfinder = { id: PATHFINDER_ID, alive: true, position: [26, 41] as Coordinate };
-  const state = (playerPosition: Coordinate, npcs = [pathfinder]) =>
-    ({ npcs, playerPosition }) as unknown as Parameters<typeof pathfinderGlow>[0];
+  // Its south-west tile (26, 41): centre (27, 42).
+  const pathfinder = { id: PATHFINDER_ID, alive: true, position: [27, 41], previousPosition: [26, 41] };
+  const state = (playerPreviousPosition: Coordinate, npcs: object[] = [pathfinder]) =>
+    ({ npcs, playerPreviousPosition }) as unknown as Parameters<typeof pathfinderGlow>[0];
 
-  it("glows the recorded tint on a player inside the live pathfinder's area, edge included", () => {
+  it('glows the recorded tint within 2 tiles of its centre as the tick began, edge included', () => {
     expect(pathfinderGlow(state([27, 42]))).toBe(PATHFINDER_GLOW);
-    expect(pathfinderGlow(state([30, 45]))).toBe(PATHFINDER_GLOW);
+    expect(pathfinderGlow(state([29, 44]))).toBe(PATHFINDER_GLOW);
+    expect(pathfinderGlow(state([25, 40]))).toBe(PATHFINDER_GLOW);
     expect(PATHFINDER_GLOW).toEqual([9, 7, 70, 70]);
   });
 
-  it('has no glow outside its area, or with no pathfinder up', () => {
-    expect(pathfinderGlow(state([31, 42]))).toBeNull();
+  it('has no glow 3 tiles out, though that is still inside its 7×7 area, as recorded', () => {
+    expect(isInsidePathfinderArea([27, 42], [30, 42])).toBe(true);
+    expect(pathfinderGlow(state([30, 42]))).toBeNull();
+    expect(pathfinderGlow(state([24, 45]))).toBeNull();
+  });
+
+  it('judges from where both stood as the tick began, not where they stand now', () => {
+    // Now (28, 42) is the centre and the player 3 out of the old one: no glow, as P1 7147.
+    expect(pathfinderGlow(state([30, 43]))).toBeNull();
+    expect(pathfinderGlow(state([29, 43]))).toBe(PATHFINDER_GLOW);
+  });
+
+  it('has no glow with no pathfinder up', () => {
     expect(pathfinderGlow(state([27, 42], []))).toBeNull();
     expect(pathfinderGlow(state([27, 42], [{ ...pathfinder, alive: false }]))).toBeNull();
   });

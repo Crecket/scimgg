@@ -118,13 +118,15 @@ export const PATHFINDER_OUTSIDE_PRAYER_SHARE = 0.5;
 
 /**
  * Whether an orb launched on `launchTick` pierces the protection prayer at its prayer check: the pathfinder was up
- * by the launch (W Changes, 16 August 2023: not between the enrage and its spawn) and the player now stands outside
- * its area (S, Enrage phase). Judging it at the check from both tiles then is Policy (open question 11).
+ * by the launch (W Changes, 16 August 2023: not between the enrage and its spawn) and the player stood outside its
+ * area as the tick began (S, Enrage phase). The check runs after the pathfinder's step and before the player's, so
+ * its tile then is `previousPosition`. Recorded (P2 2868): a ranged orb on Protect from Missiles dealt 0 with the player
+ * 3 tiles from its centre as the tick began and 4 after its step; P2 2867, 4 tiles out as the tick began, pierced.
  */
 export function orbPiercesPrayer(launchTick: number, ctx: Pick<EncounterEngineContext, 'world' | 'player'>): boolean {
   const actor = ctx.world.getNpc(PATHFINDER_ID);
   if (!actor?.alive || actor.spawnTick === undefined || actor.spawnTick > launchTick) return false;
-  return !isInsidePathfinderArea(centreOf(actor), ctx.player.position);
+  return !isInsidePathfinderArea(centreOf({ position: actor.previousPosition }), ctx.player.position);
 }
 
 const southWest = ([x, y]: Coordinate): Coordinate => [x - 1, y - 1];

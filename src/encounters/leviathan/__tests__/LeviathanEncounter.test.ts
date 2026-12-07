@@ -1224,6 +1224,25 @@ describe('Awakened Leviathan', () => {
       for (let i = 0; i < 12; i++) run.engine.advanceTick(START_TILE);
       expect(run.encounter.getOutcome().phase).toBe('victory');
     });
+
+    it('crumbles every rock 7 ticks after the kill, as recorded, and only then completes the fight', () => {
+      const run = stunnableRun(7, undefined, 'enrage');
+      runTo(run.engine, 20);
+      run.engine.setBossHp(1);
+      const thrall = thrallOn(run);
+      const kill = thrall.untilDamage().tick;
+      runTo(run.engine, kill + 6);
+      expect(run.encounter.getOutcome().phase).toBe('resolving');
+      const rocks = snapshot(run.engine).visuals.blockers.length;
+      expect(rocks).toBeGreaterThan(0);
+      runTo(run.engine, kill + 7);
+      expect(snapshot(run.engine).visuals.blockers).toEqual([]);
+      const crumbles = visuals(run.engine)
+        .flatMap(({ graphics }) => graphics)
+        .filter(({ spotAnimId }) => spotAnimId === LEVIATHAN_SPOTANIMS.rubbleCrumble);
+      expect(crumbles).toHaveLength(rocks);
+      expect(run.encounter.getOutcome().phase).toBe('victory');
+    });
   });
 
   it('floors a real ranged wound hit at 65% of its max, the plan judging the wound before the launch records it', () => {
@@ -1657,10 +1676,13 @@ describe('Awakened Leviathan specials', () => {
     expect(damageTicks(run.engine, 'Smoke Blast debris')).toEqual([w + 6]);
     const blockers = snapshot(run.engine).visuals.blockers;
     run.encounter.onNpcDefeated({ npcId: LEVIATHAN_ID, tick: run.engine.currentTick }, {} as never, 'external-owned');
+    // Until the rubble crumbles, 7 ticks after the kill, no spit adds to it.
+    runTo(run.engine, w + 12);
+    expect(snapshot(run.engine).visuals.blockers).toEqual(blockers);
     runTo(run.engine, w + 20);
     expect(damageTicks(run.engine, 'Smoke Blast debris')).toEqual([w + 6]);
     expect(damageTicks(run.engine, 'Smoke Blast')).toEqual([]);
-    expect(snapshot(run.engine).visuals.blockers).toEqual(blockers);
+    expect(snapshot(run.engine).visuals.blockers).toEqual([]);
   });
 });
 
@@ -2377,7 +2399,7 @@ describe('Awakened Leviathan enrage pathfinder', () => {
   it('pierces only an orb from the Leviathan launched once it was up, at a player outside its area', () => {
     const rules = new LeviathanEncounter(7).getEngineRules();
     const spawnTick = 11;
-    const pathfinder = { alive: true, position: [26, 41], spawnTick };
+    const pathfinder = { alive: true, position: [26, 41], previousPosition: [26, 41], spawnTick };
     const pierces = (
       hit: Partial<{ attackerId: string; style: 'range' | 'magic' | 'melee'; launchTick: number }>,
       playerPos: Coordinate = START_TILE,
@@ -2401,6 +2423,11 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     // Inside its 7×7 area, the edge included.
     expect(pierces({}, [30, 45])).toBe(false);
     expect(pierces({}, [31, 42])).toBe(true);
+    // Judged from where it stood as the tick began, before this tick's step (P2 2868).
+    pathfinder.position = [25, 41];
+    expect(pierces({}, [30, 42])).toBe(false);
+    pathfinder.previousPosition = [25, 41];
+    expect(pierces({}, [30, 42])).toBe(true);
   });
 
   it('lets the right protection prayer block the orbs for a player inside its area (Policy), and no other', () => {
