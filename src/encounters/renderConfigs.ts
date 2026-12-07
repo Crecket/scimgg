@@ -8,6 +8,7 @@ import type { AuthoredEncounterRenderConfig } from '../render/scene/encounterRen
 import { THRALL_RENDER_CONFIG } from '../render/scene/thrallRenderConfig';
 import { DUKE_KIND, LEVIATHAN_KIND, VARDORVIS_KIND } from './catalog';
 import { DUKE_RENDER_CONFIG } from './duke/renderConfig';
+import { GREAT_OLM_RENDER_CONFIG } from './greatOlm/renderConfig';
 import { INFERNO_RENDER_CONFIG } from './inferno/renderConfig';
 import { LEVIATHAN_RENDER_CONFIG } from './leviathan/renderConfig';
 import { LOBBY_BOSS_NPCS } from './lobby/metadata';
@@ -30,6 +31,7 @@ export const ENCOUNTER_RENDER_CONFIGS: ReadonlyMap<string, AuthoredEncounterRend
   ['zulrah', ZULRAH_RENDER_CONFIG],
   [LEVIATHAN_KIND, LEVIATHAN_RENDER_CONFIG],
   [VARDORVIS_KIND, VARDORVIS_RENDER_CONFIG],
+  ['great_olm', GREAT_OLM_RENDER_CONFIG],
 ]);
 
 /**

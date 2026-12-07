@@ -88,7 +88,10 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     slug: 'colosseum',
     registered: true,
     legacySlugs: ['sol-heredit'],
-    replayVersion: 2,
+    // 4: Colosseum NPCs take turns in server index order, bees teleport from their death sequence,
+    // colossi and the Manticore wait a tick after stepping out from under the player, and warband
+    // and Minotaur melee lands only if swung while alive. Version 3 plays back only.
+    replayVersion: 4,
   },
   {
     kind: 'inferno',
@@ -114,6 +117,7 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 2 },
   { kind: LEVIATHAN_KIND, variantKinds: [], slug: 'awakened-leviathan', registered: true, replayVersion: 41 },
   { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 1 },
+  { kind: 'great_olm', variantKinds: [], slug: 'olm', registered: true, replayVersion: 1 },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(
