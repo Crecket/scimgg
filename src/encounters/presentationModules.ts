@@ -16,6 +16,7 @@
 import type { ComponentType } from 'react';
 import { dukeAudioRules } from '../audio/dukeAudio';
 import type { SoundRules } from '../audio/EventAudioPlayer';
+import { leviathanAudioRules } from '../audio/leviathanAudioRules';
 import { olmAudioRules } from '../audio/olmAudioRules';
 import { solHereditAudioRules } from '../audio/solHereditAudioRules';
 import { vardorvisAudioRules } from '../audio/vardorvisAudioRules';
@@ -368,6 +369,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     // The common scene plus the pathfinder's area outline: orbs, the roar and the stun are `encounter_visual`
     // cues, and the render config brings the clips and the rubble locs.
     kind: LEVIATHAN_KIND,
+    audioRules: leviathanAudioRules,
     sceneBuilder: createLeviathanSceneBuilder,
     // Facing north from the platform's south side, toward the pool. Simulator policy.
     defaultCamera: { yaw: 0, pitch: -45, zoom: 260 },

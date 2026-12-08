@@ -191,6 +191,14 @@ export const LEVIATHAN_RANDOM_DEBRIS_SPREAD = 14;
 export const LEVIATHAN_RANDOM_DEBRIS_WEIGHTS: readonly number[] = [1, 1, 1, 1, 1, 0.52, 0.22];
 /** Every recorded stays rock fell 50 cycles after the roar (R1, R2). */
 export const LEVIATHAN_STAY_ROCK_DELAY_CYCLES = 50;
+/**
+ * Ticks from a roar to its rock landing, by the rock's graphic delay: 6 for 20 cycles, 7 for 50 and 8 for 80. Recorded
+ * (P1): all 93 rocks that landed before the kill sounded on their tiles those ticks later. Its damage on the same
+ * tick is an inference (open question 4).
+ */
+export function debrisFallTicks(delayCycles: number): number {
+  return LEVIATHAN_DEBRIS_FALL_TICKS + Math.round((delayCycles - LEVIATHAN_STAY_ROCK_DELAY_CYCLES) / 30);
+}
 export const LEVIATHAN_FIRST_VOLLEY_DELAY_TICKS = 5;
 
 /**
