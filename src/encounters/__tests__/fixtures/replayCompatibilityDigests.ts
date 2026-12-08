@@ -216,5 +216,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=22,great_olm=1': '2018a653',
     'engine=23,great_olm=1': '2018a653',
     'engine=24,great_olm=1': '2018a653',
+    // Head stat drains now persist into head phase; this opening has no draining special.
+    'engine=24,great_olm=2': '2018a653',
   },
 };
