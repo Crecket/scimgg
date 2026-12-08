@@ -226,11 +226,10 @@ export const LEVIATHAN_STUN_TICKS = 8;
 export const LEVIATHAN_STUN_DELAY_TICKS = 2;
 export const LEVIATHAN_STUNNED_HIT_CAP = 10;
 /**
- * The "gaping wound on its backside" (Strategies, Fight overview): the least angle, at its centre, between
- * the player at the stun and an attacker that hits the wound. R2's nine wound hits came from 132–172° away,
- * taking the stun tile as the direction it faced; 120 is Policy (open question 6).
+ * The "gaping wound on its backside" (Strategies, Fight overview): how many of the platform's eight sections round from
+ * the player's at the stun an attack must start to hit it (`isBehind`). Recorded: every one of 40 wound hits was 3 or 4.
  */
-export const LEVIATHAN_WOUND_MIN_ANGLE_DEGREES = 120;
+export const LEVIATHAN_WOUND_MIN_SECTIONS = 3;
 /**
  * A ranged hit on the wound deals at least "~65% of your maximum hit" (Strategies, Fight overview). The exact 65%,
  * and the attack never missing so that the minimum always applies, are Policy (open question 6).

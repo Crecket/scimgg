@@ -31,6 +31,7 @@ import {
   platformTiles,
   poolDistance,
   START_TILE,
+  woundSection,
 } from '../arena';
 import type { LeviathanAudioCue } from '../audioCues';
 import {
@@ -96,6 +97,7 @@ import {
   LEVIATHAN_SMOKE,
   LEVIATHAN_STUNS,
   LEVIATHAN_TORNADO,
+  LEVIATHAN_WOUND_SHOTS,
 } from './fixtures/leviathanCapture';
 
 let arena = getArenaConfig();
@@ -859,12 +861,43 @@ describe('Awakened Leviathan', () => {
     expect(rules.resolveTargetHitDamage?.(hit, { tick: 19 } as EncounterEngineContext)).toMatchObject({ damage: 60 });
   });
 
-  it("treats R2's nine wound tiles as behind and the stun tiles as in front", () => {
-    for (const [stun, wound] of R2_WOUNDS) {
+  it("treats the tile a stun was cast from as in front, for each of R2's stuns", () => {
+    // R2_WOUNDS pairs each wound with the player's tile at the stun's chat, which is not the facing the wound is judged
+    // from; the cast tiles and launch tiles of R2's wounds are in LEVIATHAN_WOUND_SHOTS, below.
+    for (const [stun] of R2_WOUNDS) {
       const facing: Coordinate = [stun[0] - LEVIATHAN_CENTER[0], stun[1] - LEVIATHAN_CENTER[1]];
-      expect(isBehind(facing, wound), `${wound} after a stun from ${stun}`).toBe(true);
       expect(isBehind(facing, stun), `${stun}`).toBe(false);
     }
+  });
+
+  it('takes the wound from the three sections opposite the cast tile, for every recorded shot during a stun', () => {
+    const angle = (cast: Coordinate, from: Coordinate) => {
+      const [ax, ay] = [cast[0] - LEVIATHAN_CENTER[0], cast[1] - LEVIATHAN_CENTER[1]];
+      const [bx, by] = [from[0] - LEVIATHAN_CENTER[0], from[1] - LEVIATHAN_CENTER[1]];
+      return (Math.acos((ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by))) * 180) / Math.PI;
+    };
+    for (const { source, stunTick, kind, cast, from } of LEVIATHAN_WOUND_SHOTS) {
+      const facing: Coordinate = [cast[0] - LEVIATHAN_CENTER[0], cast[1] - LEVIATHAN_CENTER[1]];
+      expect(isBehind(facing, from), `${source} ${stunTick}: ${from} after a cast from ${cast}`).toBe(kind === 'wound');
+      const apart = Math.abs(woundSection(from) - woundSection(cast));
+      if (kind === 'wound') expect([3, 4]).toContain(Math.min(apart, 8 - apart));
+    }
+    const wounds = LEVIATHAN_WOUND_SHOTS.filter(({ kind }) => kind === 'wound');
+    expect(wounds).toHaveLength(40);
+    // No angle at its centre separates them: the least is 98°, which the old 120° rule turned away.
+    expect(Math.min(...wounds.map(({ cast, from }) => angle(cast, from)))).toBeLessThan(100);
+  });
+
+  it('splits the platform into eight sections clockwise from the north, along the line markers', () => {
+    const counts = Array.from({ length: 8 }, () => 0);
+    for (const tile of platformTiles()) counts[woundSection(tile.split(',').map(Number) as unknown as Coordinate)]++;
+    expect(counts).toEqual([41, 39, 47, 34, 36, 37, 47, 39]);
+    // Beside the pool's corners the lines run diagonally: (36, 31) is south-east, (35, 31) south.
+    expect(woundSection([36, 31])).toBe(3);
+    expect(woundSection([35, 31])).toBe(4);
+    expect(woundSection([33, 28])).toBe(4);
+    expect(woundSection([28, 33])).toBe(5);
+    expect(woundSection([26, 33])).toBe(6);
   });
 
   it('pauses the volley through a stun and keeps its orb count', () => {

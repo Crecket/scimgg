@@ -863,3 +863,59 @@ export const LEVIATHAN_PLUS: readonly {
   },
   { roar: 500, centre: [27, 28], player: [27, 28], rubbleTick: null, rubble: [], otherRubble: [] },
 ];
+
+/**
+ * Every player shot that landed during a recorded stun, in both Awakened packet logs (P1, P2) and seven recordings
+ * (2026-11-30 to 2026-12-01, named by their start time): the player's tile at the Shadow spell's cast (2 ticks before the
+ * stun's chat), the tile the shot launched from, and whether it hit the wound ("You hit the Leviathan right in its weak
+ * spot!" as it landed) or the front (no such chat). Ticks are each source's own.
+ */
+export const LEVIATHAN_WOUND_SHOTS: readonly {
+  source: string;
+  stunTick: number;
+  kind: 'wound' | 'front';
+  cast: Coordinate;
+  from: Coordinate;
+}[] = [
+  { source: 'P1', stunTick: 6617, kind: 'wound', cast: [26, 33], from: [36, 31] },
+  { source: 'P1', stunTick: 6678, kind: 'wound', cast: [36, 29], from: [38, 39] },
+  { source: 'P1', stunTick: 6710, kind: 'wound', cast: [36, 43], from: [38, 33] },
+  { source: 'P1', stunTick: 6766, kind: 'wound', cast: [40, 39], from: [30, 41] },
+  { source: 'P1', stunTick: 6798, kind: 'wound', cast: [30, 43], from: [28, 33] },
+  { source: 'P1', stunTick: 6859, kind: 'wound', cast: [30, 43], from: [28, 33] },
+  { source: 'P1', stunTick: 6891, kind: 'wound', cast: [30, 29], from: [28, 39] },
+  { source: 'P1', stunTick: 6944, kind: 'wound', cast: [40, 33], from: [30, 31] },
+  { source: 'P1', stunTick: 6977, kind: 'wound', cast: [30, 29], from: [28, 39] },
+  { source: 'P1', stunTick: 7034, kind: 'wound', cast: [26, 33], from: [36, 31] },
+  { source: 'P1', stunTick: 7068, kind: 'wound', cast: [26, 39], from: [36, 41] },
+  { source: 'P1', stunTick: 7123, kind: 'wound', cast: [40, 33], from: [30, 31] },
+  { source: 'P2', stunTick: 2781, kind: 'wound', cast: [36, 43], from: [36, 31] },
+  { source: 'P2', stunTick: 2845, kind: 'wound', cast: [40, 33], from: [30, 31] },
+  { source: '20261130-201117', stunTick: 478, kind: 'wound', cast: [24, 34], from: [40, 41] },
+  { source: '20261130-202706', stunTick: 1247, kind: 'wound', cast: [26, 30], from: [36, 41] },
+  { source: '20261130-202706', stunTick: 1307, kind: 'wound', cast: [27, 44], from: [38, 33] },
+  { source: '20261130-202706', stunTick: 1341, kind: 'wound', cast: [40, 29], from: [31, 41] },
+  { source: '20261130-202706', stunTick: 1401, kind: 'wound', cast: [25, 30], from: [36, 41] },
+  { source: '20261130-202706', stunTick: 1437, kind: 'wound', cast: [41, 43], from: [29, 31] },
+  { source: '20261130-202706', stunTick: 1498, kind: 'wound', cast: [40, 28], from: [28, 40] },
+  { source: '20261130-202706', stunTick: 1531, kind: 'wound', cast: [26, 44], from: [38, 34] },
+  { source: '20261130-202706', stunTick: 1593, kind: 'wound', cast: [26, 29], from: [38, 38] },
+  { source: '20261130-202706', stunTick: 1628, kind: 'wound', cast: [37, 29], from: [28, 39] },
+  { source: '20261201-105540', stunTick: 233, kind: 'wound', cast: [33, 30], from: [36, 42] },
+  { source: '20261201-145249', stunTick: 200, kind: 'wound', cast: [25, 31], from: [39, 42] },
+  { source: '20261201-145249', stunTick: 261, kind: 'wound', cast: [42, 36], from: [25, 39] },
+  { source: '20261201-150346', stunTick: 89, kind: 'wound', cast: [24, 30], from: [36, 41] },
+  { source: '20261201-150346', stunTick: 150, kind: 'wound', cast: [39, 42], from: [28, 35] },
+  { source: '20261201-150346', stunTick: 191, kind: 'wound', cast: [26, 40], from: [36, 31] },
+  { source: '20261201-150346', stunTick: 258, kind: 'wound', cast: [39, 32], from: [28, 41] },
+  { source: '20261201-150653', stunTick: 332, kind: 'wound', cast: [25, 42], from: [36, 31] },
+  { source: '20261201-150653', stunTick: 391, kind: 'wound', cast: [39, 31], from: [29, 41] },
+  { source: '20261201-153558', stunTick: 95, kind: 'wound', cast: [24, 28], from: [32, 41] },
+  { source: '20261201-153558', stunTick: 134, kind: 'front', cast: [27, 44], from: [27, 44] },
+  { source: '20261201-153558', stunTick: 134, kind: 'wound', cast: [27, 44], from: [38, 37] },
+  { source: '20261201-153558', stunTick: 194, kind: 'wound', cast: [39, 42], from: [28, 35] },
+  { source: '20261201-153558', stunTick: 231, kind: 'wound', cast: [26, 36], from: [38, 32] },
+  { source: '20261201-153558', stunTick: 288, kind: 'wound', cast: [36, 30], from: [28, 40] },
+  { source: '20261201-153558', stunTick: 323, kind: 'wound', cast: [27, 42], from: [38, 35] },
+  { source: '20261201-153558', stunTick: 381, kind: 'wound', cast: [29, 30], from: [38, 37] },
+];
