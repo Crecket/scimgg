@@ -266,6 +266,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=23,leviathan=42': '8fdda5f2',
     'engine=23,leviathan=43': '8fdda5f2',
     'engine=23,leviathan=44': '8fdda5f2',
+    'engine=24,leviathan=44': '8fdda5f2',
   },
   'leviathan/enrage-start': {
     'engine=18,leviathan=10': 'c987e9d4',
@@ -305,5 +306,6 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=23,leviathan=42': '17376368',
     'engine=23,leviathan=43': '17376368',
     'engine=23,leviathan=44': '17376368',
+    'engine=24,leviathan=44': '17376368',
   },
 };
