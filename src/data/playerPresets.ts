@@ -2089,7 +2089,7 @@ const leviathanInventory = parseInventoryFromSetup([
   { id: 12625 }, // Stamina potion(4)
   { id: 23733 }, // Divine ranging potion(4)
   { id: 27655 }, // Webweaver bow: two specs to open the enrage
-  { id: 12926 }, // Toxic blowpipe
+  { id: 34681 }, // Ascension crossbows
   ...Array.from({ length: 5 }, () => ({ id: 13441 })), // Anglerfish
   ...Array.from({ length: 4 }, () => ({ id: HALIBUT_ITEM_ID })),
   ...Array.from({ length: 4 }, () => ({ id: 13441 })), // Anglerfish
@@ -2106,13 +2106,13 @@ EQUIPMENT_PRESETS.leviathan = {
     equipment: leviathanEquipment,
     inventory: leviathanInventory,
     supplies: {
-      equippedAmmo: null,
-      quiverAmmo: { id: 33595 }, // Seeking dragon arrow
+      equippedAmmo: { id: 34696 }, // Diamond ascension bolts (e), for the crossbows
+      quiverAmmo: { id: 33595 }, // Seeking dragon arrow, for the twisted bow
       runePouch: {
         kind: 'divine',
         slots: [{ id: RUNE.chaos }, { id: RUNE.death }, { id: RUNE.soul }, { id: RUNE.air }],
       },
-      blowpipe: { id: 11230 }, // Dragon dart (blowpipe policy, see above)
+      blowpipe: null,
       selectedSpell: 'Shadow Rush',
       spellbook: 'ancient',
     },
