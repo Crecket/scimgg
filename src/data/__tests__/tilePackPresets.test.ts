@@ -97,7 +97,7 @@ describe('Leviathan tile pack', () => {
   it("round-trips the supplied export in the Leviathan's own region", () => {
     const preset = getListedPresetsForEncounter('leviathan').find(({ id }) => id === 'leviathan_tiles');
     expect(preset).toBeDefined();
-    expect(preset?.defaultActive).toBeFalsy();
+    expect(preset?.defaultActive).toBe(true);
     const points: RuneLiteGroundMarkerPoint[] = JSON.parse(
       exportRuneLiteMarkers(preset?.markers ?? [], 'leviathan') ?? '[]',
     );

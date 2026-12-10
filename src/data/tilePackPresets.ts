@@ -427,6 +427,8 @@ const LEVIATHAN_TILES: TilePackPreset = {
     rl(23, 34, '#00A30088', '3', TRANSPARENT_FILL),
     rl(31, 27, '#00FFAD00', '1', TRANSPARENT_FILL),
   ],
+  // On by default, like Zuk's: the dodge tiles are what the fight is learnt from; switching it off sticks.
+  defaultActive: true,
 };
 
 function rlTiles(aarrggbb: string, tiles: readonly (readonly [x: number, y: number])[]): TileMarker[] {
