@@ -2088,8 +2088,9 @@ const leviathanInventory = parseInventoryFromSetup([
   { id: 3024 }, // Super restore(4)
   { id: 12625 }, // Stamina potion(4)
   { id: 23733 }, // Divine ranging potion(4)
-  { id: 27655 }, // Webweaver bow
-  ...Array.from({ length: 6 }, () => ({ id: 13441 })), // Anglerfish
+  { id: 27655 }, // Webweaver bow: two specs to open the enrage
+  { id: 12926 }, // Toxic blowpipe
+  ...Array.from({ length: 5 }, () => ({ id: 13441 })), // Anglerfish
   ...Array.from({ length: 4 }, () => ({ id: HALIBUT_ITEM_ID })),
   ...Array.from({ length: 4 }, () => ({ id: 13441 })), // Anglerfish
   ...Array.from({ length: 4 }, () => ({ id: HALIBUT_ITEM_ID })),
