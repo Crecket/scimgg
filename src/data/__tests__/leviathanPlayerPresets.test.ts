@@ -7,7 +7,7 @@ import { EQUIPMENT_PRESETS } from '../playerPresets';
 import { getSpellRuneRequirement } from '../spellRunes';
 
 const TWISTED_BOW = 20997;
-const TOXIC_BLOWPIPE = 12926;
+const WEBWEAVER_BOW = 27655;
 
 describe('Leviathan loadouts', () => {
   const presets = EQUIPMENT_PRESETS.leviathan;
@@ -27,7 +27,7 @@ describe('Leviathan loadouts', () => {
     for (const item of preset.inventory) {
       if (item) expect(findInventoryItem(item.id) ?? findEquipmentCatalogItem(item.id), `${item.id}`).toBeDefined();
     }
-    for (const weapon of [TWISTED_BOW, TOXIC_BLOWPIPE]) {
+    for (const weapon of [TWISTED_BOW, WEBWEAVER_BOW]) {
       expect(describeWeaponVerificationGaps(weapon)).not.toContain('Attacks as if unarmed.');
     }
     for (const [stat, required] of Object.entries(preset.requirements ?? {})) {
@@ -44,7 +44,7 @@ describe('Leviathan loadouts', () => {
 
   it('keeps the listed layout: potions and the special first, the orb slot empty, utilities last', () => {
     const ids = preset.inventory.map((item) => item?.id ?? null);
-    expect(ids.slice(0, 6)).toEqual([3024, 3024, 3024, 12625, 23733, TOXIC_BLOWPIPE]);
+    expect(ids.slice(0, 6)).toEqual([3024, 3024, 3024, 12625, 23733, WEBWEAVER_BOW]);
     expect(ids.slice(24)).toEqual([null, 28327, 13441, 27281]);
     expect(ids.filter((id) => id === 13441)).toHaveLength(11);
     expect(ids.filter((id) => id === 32336)).toHaveLength(8);

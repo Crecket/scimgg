@@ -78,7 +78,9 @@ export interface EngineRunBootstrap {
 // Version 24: Revitalisation (+), Prayer enhance (+) (a new timed prayer restore) and Xeric's aid (+)
 // take effect when drunk, and their last dose leaves no vial; an imported setup could already carry
 // these ids, which did nothing before. Overload (+) is unchanged. Version 23 plays back only.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 24;
+// Version 25: the charged Webweaver bow (27655) fires and has Swarm; an imported setup could already
+// carry it, which attacked as if unarmed before. Version 24 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 25;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;
