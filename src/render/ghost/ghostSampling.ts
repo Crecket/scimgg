@@ -49,6 +49,7 @@ export function sampleGhostPose(frames: readonly GhostFrame[], tick: number, tic
       previousTile: frame.previousTile,
       path: frame.path,
       tile: frame.tile,
+      forcedMove: frame.forcedMove,
       facing: frame.facing,
       attacking: frame.attackTarget !== null,
       running: frame.running,

@@ -7,8 +7,12 @@ import {
   OLM_HEAD_NPC_ID,
   OLM_LEFT_CLAW_ACTOR_ID,
   OLM_LEFT_CLAW_NPC_ID,
+  OLM_LEFT_CLAW_REGEN_ACTOR_ID,
+  OLM_LEFT_CLAW_REGEN_NPC_ID,
   OLM_RIGHT_CLAW_ACTOR_ID,
   OLM_RIGHT_CLAW_NPC_ID,
+  OLM_RIGHT_CLAW_REGEN_ACTOR_ID,
+  OLM_RIGHT_CLAW_REGEN_NPC_ID,
   OLM_SIZE,
 } from './constants';
 
@@ -35,7 +39,13 @@ const NO_NPC_ANIMATIONS = {
   death: null,
 } as const;
 
-const makeOlmDef = (id: string) => createNpcDefinition<object, undefined>({ id, move: false });
+/**
+ * A part's death is processed by the shared hit-queue rule (`src/core/npcDeath.ts`): on the lethal
+ * tick K when another hit follows the lethal one or is still queued, otherwise on K+1. Its fall seq
+ * starts then (great-olm-facts-spec.md): 54/54 recorded claw deaths with a splat after the lethal one
+ * fall on K, and 31/32 with nothing in flight fall on K+1; the head's at its death likewise.
+ */
+const makeOlmDef = (id: string) => createNpcDefinition<object, undefined>({ id, move: false, deathPolicy: 'queued' });
 
 export const olmHeadDefinition = makeOlmDef('olm_head');
 export const olmLeftClawDefinition = makeOlmDef('olm_left_claw');
@@ -155,4 +165,46 @@ export function createOlmRightClawActor(options: CreateOlmPartOptions): NpcActor
     }),
     {},
   );
+}
+
+/**
+ * The bar over a P3 hand that is down, filling until the hand comes back (`filled` of `window`
+ * ticks). Scenery: never targetable or attackable, and no part of the fight's HP.
+ */
+export function createOlmClawRegenActor(
+  hand: 'left' | 'right',
+  options: Pick<CreateOlmPartOptions, 'position' | 'facingAngle' | 'addedTick'>,
+  filled: number,
+  window: number,
+): NpcActor {
+  return {
+    id: hand === 'left' ? OLM_LEFT_CLAW_REGEN_ACTOR_ID : OLM_RIGHT_CLAW_REGEN_ACTOR_ID,
+    kind: 'npc',
+    npcTypeId: hand === 'left' ? OLM_LEFT_CLAW_REGEN_NPC_ID : OLM_RIGHT_CLAW_REGEN_NPC_ID,
+    archetypeId: 'olm_claw_regen',
+    role: 'npc',
+    position: [...options.position],
+    previousPosition: [...options.position],
+    size: OLM_SIZE,
+    facing: options.facingAngle,
+    lockedFacing: options.facingAngle,
+    vitals: { hp: 1, maxHp: 1 },
+    alive: true,
+    untargetable: true,
+    blocksNpcMovement: false,
+    alwaysShowHealthBar: true,
+    healthBarWhenUntargetable: true,
+    healthBarVitals: { hp: filled, maxHp: window },
+    combat: {
+      attackSpeed: 4,
+      attackRange: 0,
+      attackStyle: 'typeless',
+      nextActionTick: 0,
+      lastAttackTick: null,
+      targetId: null,
+      animations: { ...NO_NPC_ANIMATIONS },
+    },
+    history: new Map([[options.addedTick, [...options.position] as Coordinate]]),
+    spawnTick: options.addedTick,
+  };
 }

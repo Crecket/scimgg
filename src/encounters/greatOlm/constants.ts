@@ -1,5 +1,7 @@
 import type { ArenaConfig } from '../../core/arena/ArenaConfig';
 import {
+  OLM_CHEST_CRYSTAL_LOC_ID,
+  OLM_EXIT_CRYSTAL_LOC_ID,
   OLM_HEAD_EMPTY_LOC_ID,
   OLM_LEFT_CLAW_EMPTY_LOC_ID,
   OLM_RIGHT_CLAW_EMPTY_LOC_ID,
@@ -9,7 +11,50 @@ import type { Coordinate } from '../../types/simulation';
 
 export const GREAT_OLM_KIND = 'great_olm';
 
+export const OLM_CLAW_SPECIAL_EVENT = 'olm_claw_special';
+/** A Crystal Burst erupting at `position` (its sound cue; the eruption has no graphic). */
+export const OLM_CRYSTAL_BURST_EVENT = 'olm_crystal_burst';
 export const OLM_PHASE_ANIM_EVENT = 'olm_phase_anim';
+/** The Left Claw's Auto-Heal running its course (its end sound). */
+export const OLM_AUTO_HEAL_END_EVENT = 'olm_auto_heal_end';
+/** A portal moving the player off `position` (its warp sound). */
+export const OLM_PORTAL_WARP_EVENT = 'olm_portal_warp';
+/** A Life Siphon hit landing on a player (its sound, from the head's NPC tile `position`). */
+export const OLM_LIFE_SIPHON_HIT_EVENT = 'olm_life_siphon_hit';
+/** The exit crystal shattering at the Great Olm's death (its sounds, from `position`). */
+export const OLM_EXIT_CRYSTAL_EVENT = 'olm_exit_crystal';
+/** A magic auto that missed, splashing on the player (its sound, from `position`, `delayCycles` late). */
+export const OLM_MAGIC_SPLASH_EVENT = 'olm_magic_splash';
+/** A P1/P2 transition's crystal wave launching (its sound, from `position`). */
+export const OLM_TRANSITION_WAVE_EVENT = 'olm_transition_wave';
+/** Where a transition wave's launch sound plays from (recordings: every one of 600). */
+export const OLM_TRANSITION_WAVE_SOUND_ORIGIN: Coordinate = [33, 43];
+/**
+ * The exit crystal's south-west tile (2x2, rotation 0; recordings: centred on `[33, 54]`, its sounds and
+ * graphic on `[32, 53]`).
+ */
+export const OLM_EXIT_CRYSTAL_TILE: Coordinate = [32, 53];
+/**
+ * The exit crystal's object is gone this many ticks after it starts to shatter, and the crystal on
+ * the chest's tile becomes the chest then (recordings 22/22: `DmNE3_ZY@3536`, gone 3540).
+ */
+export const OLM_EXIT_CRYSTAL_SHATTER_TICKS = 4;
+/** The chest's tile: LOC `30027` (Crystal) in the map, `30028` (Ancient chest) once the exit is open. */
+export const OLM_CHEST_TILE: Coordinate = [33, 55];
+
+/**
+ * Where the game plays Olm's area sounds from, per wall (recordings, every `area_sound`): the Left
+ * Claw's specials `1551` (East `[38, 38]` 281, West `[25, 48]` 265), its Auto-Heal cast and end, also
+ * `1551` (West `[20, 48]` 55; on the East at the specials' origin), and the head's fall and rise `3405`
+ * (120). Not the NPCs' tiles.
+ */
+export const OLM_SOUND_ORIGINS: Record<
+  OlmSide,
+  { readonly clawSpecial: Coordinate; readonly autoHeal: Coordinate; readonly head: Coordinate }
+> = {
+  east: { clawSpecial: [38, 38], autoHeal: [38, 38], head: [38, 44] },
+  west: { clawSpecial: [25, 48], autoHeal: [20, 48], head: [25, 44] },
+};
 
 /** Region 12889 = map square (50, 89). */
 export const OLM_MAP_X = 50;
@@ -18,6 +63,10 @@ export const OLM_MAP_SQUARE = { x: OLM_MAP_X, y: OLM_MAP_Y } as const;
 
 /** Static empty wall-pocket LOCs in map 50,89 replaced dynamically by OlmSceneObjectController. */
 export const OLM_EXCLUDED_STATIC_LOC_IDS: ReadonlySet<number> = new Set([
+  // Drawn by OlmSceneObjectController, which shatters the exit crystal and opens the chest at the
+  // Great Olm's death.
+  OLM_EXIT_CRYSTAL_LOC_ID,
+  OLM_CHEST_CRYSTAL_LOC_ID,
   OLM_HEAD_EMPTY_LOC_ID,
   OLM_LEFT_CLAW_EMPTY_LOC_ID,
   OLM_RIGHT_CLAW_EMPTY_LOC_ID,
@@ -31,11 +80,19 @@ export type PrayerSphereType = 'magic' | 'range' | 'melee';
 
 export const OLM_CYCLE_STEP = {
   AUTO_1: 0,
-  NULL_1: 1,
+  NULL: 1,
   AUTO_2: 2,
-  NULL_2: 3,
+  SPECIAL: 3,
 } as const;
 export type OlmCycleStep = (typeof OLM_CYCLE_STEP)[keyof typeof OLM_CYCLE_STEP];
+
+export const OLM_CLAW_SPECIAL = {
+  CRYSTAL_BURST: 0,
+  LIGHTNING: 1,
+  TELEPORT_PORTALS: 2,
+  LEFT_HAND_HEAL: 3,
+} as const;
+export type OlmClawSpecial = (typeof OLM_CLAW_SPECIAL)[keyof typeof OLM_CLAW_SPECIAL];
 
 /**
  * Direct OSRS Region 12889 (50, 89) coordinates (`+X` east, `+Y` north).

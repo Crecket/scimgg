@@ -57,6 +57,8 @@ export interface GhostFrame {
   readonly tile: GhostTile;
   /** The tiles stepped this tick, in order (empty when standing). */
   readonly path: readonly GhostTile[];
+  /** A forced move this tick, glided from `from` rather than walked. */
+  readonly forcedMove?: { readonly from: GhostTile; readonly to: GhostTile };
   /** OSRS angle after the tick (0 = south, 512 = west, 1024 = north, 1536 = east). */
   readonly facing: number;
   readonly running: boolean;
@@ -74,7 +76,7 @@ export interface GhostFrame {
 
 /** One animation the tick starts: the cue the replay plays for the player, with its candidate sequences. */
 export interface GhostAnimationCue {
-  readonly kind: 'attack' | 'consume' | 'block';
+  readonly kind: 'attack' | 'consume' | 'block' | 'forced_move';
   /** Candidate sequence ids, most specific first; the first frame-based one in the cache plays. */
   readonly sequenceIds: readonly number[];
 }

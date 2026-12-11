@@ -64,6 +64,7 @@ export interface MechanicsConfig {
   /** Great Olm: opening wall ('east' | 'west' | 'random'). */
   olmSide?: string;
   olmAttacks?: boolean;
+  olmSpecials?: boolean;
   olmMageHandDead?: boolean;
   olmShowFov?: boolean;
   /**
@@ -123,6 +124,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   DUKE_ALWAYS_BILE_KEY,
   VARDORVIS_AXE_TRUE_TILES_KEY,
   'olmAttacks',
+  'olmSpecials',
   'olmMageHandDead',
   'olmShowFov',
 ] as const;
@@ -333,11 +335,23 @@ export interface NpcState extends NpcSnapshot {
   history: Map<TickNumber, Coordinate>;
 }
 
+/**
+ * The player shoved from `from` onto `to` this tick by a forced move (the game's `exactmove`,
+ * `EncounterContext.forceMovePlayer`): the true tile is already `to`, and the renderer glides the
+ * player there over the following tick, on the standing pose rather than a walk.
+ */
+export interface PlayerForcedMove {
+  readonly from: Readonly<Coordinate>;
+  readonly to: Readonly<Coordinate>;
+}
+
 export interface SimulationState {
   currentTick: TickNumber;
   playerPosition: Coordinate;
   playerPreviousPosition: Coordinate;
   playerMovementPath: Coordinate[];
+  /** Present only on the tick the player was force-moved; see {@link PlayerForcedMove}. */
+  playerForcedMove?: PlayerForcedMove;
   playerFacingAngle: number;
   playerIsMoving: boolean;
   playerIsRunning: boolean;

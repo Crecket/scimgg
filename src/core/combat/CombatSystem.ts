@@ -167,6 +167,12 @@ export interface AttackResolution {
   sourceDeathPolicy?: SourceDeathPolicy;
   /** The actor this hit counts as dealt by, when not its source: the player, for their thrall's hits. */
   creditedToId?: ActorId;
+  /**
+   * Presentation only: an attack on the player whose roll failed shows no hitsplat (and so no block
+   * sound); the attacker's encounter draws the splash. Great Olm's magic autos (recordings: no splat
+   * on 96/101 recorded splashes).
+   */
+  splashesOnMiss?: true;
 }
 
 export const PLAYER_ACTOR_ID: ActorId = 'player';
@@ -637,6 +643,7 @@ export class CombatSystem {
         equipmentHitEffects: attack.equipmentHitEffects,
         sourceDeathPolicy,
         ...(attack.creditedToId === undefined ? {} : { creditedToId: attack.creditedToId }),
+        splashesOnMiss: attack.splashesOnMiss,
       };
       this.queuePendingHit(world, pendingHit, { source: attacker, target, prayerReduction: attack.prayerReduction });
       return true;
@@ -816,6 +823,7 @@ export class CombatSystem {
           equipmentHitEffects: pendingHit.equipmentHitEffects,
           prayerCheckAt: pendingHit.prayerCheckAt,
           creditedToId: pendingHit.creditedToId,
+          splashesOnMiss: pendingHit.splashesOnMiss,
         },
         // The multipliers are the LAUNCH tick's, not this bridge's — see
         // {@link PendingHitDamageMultipliers}. Spreading `{}` would silently leave the
@@ -1106,6 +1114,7 @@ export class CombatSystem {
       ricochets: override.ricochets,
       weaponMotion: override.weaponMotion,
       sourceDeathPolicy: override.sourceDeathPolicy,
+      splashesOnMiss: override.splashesOnMiss,
     };
   }
 
@@ -1216,7 +1225,8 @@ export class CombatSystem {
       amount: damageApplied.effectiveDamage,
       hitsplatType: attack.hitsplatType ?? (damageApplied.effectiveDamage > 0 ? 'damage' : 'block'),
     };
-    bridge.events.emit(hitsplatEvent);
+    const splashed = attack.splashesOnMiss === true && !attack.accuracySucceeded && target.kind === 'player';
+    if (!splashed) bridge.events.emit(hitsplatEvent);
 
     bridge.onDamageApplied?.(damageApplied);
 
