@@ -54,9 +54,9 @@ const BEAM_TILES: Readonly<Record<number, string>> = {
 /** Recorded: each beam graphic starts 2 cycles later per ring out from its centre. */
 const BEAM_DELAY_CYCLES_PER_RING = 2;
 /**
- * A beam hit. Recorded (`LEVIATHAN_BEAM_HITS`): all 19 beam hits, 18 in the third-party recordings (2026-11-25 to
- * 2026-12-01, both modes) and one in leviathan-awakened-packet-data-1.txt (tick 6632), were 18 to 22; S gives "~15-20".
- * Drawing it evenly from that range is Fitted.
+ * A beam hit. Recorded: all 24 recorded beam hits were 18 to 22, the 19 in `LEVIATHAN_BEAM_HITS` (18 in the
+ * third-party recordings, 2026-11-25 to 2026-12-01, both modes, and one in leviathan-awakened-packet-data-1.txt tick
+ * 6632) and R2's five (18, 22, 22, 19 and 18); S gives "~15-20". Drawing it evenly from that range is Fitted.
  */
 export const LIGHTNING_BEAM_DAMAGE: readonly [number, number] = [18, 22];
 /** Policy: R2's one orb hit was 11; S gives the orbs "a similar amount of damage" to the beam (open question 13). */

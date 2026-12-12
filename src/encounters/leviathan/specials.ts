@@ -118,8 +118,8 @@ export function specialClipsAt(special: ActiveSpecial, tick: number): readonly S
  * Damage to it from an attack started on `launchTick`: x0.67, floored, for an attack started from the wound tick
  * through the end clip, wherever it lands. The wound hit itself, which starts the special, is not reduced. Recorded
  * (`LEVIATHAN_SPECIAL_END_HITS`, six Awakened recordings of 2026-11-25 and 2026-11-26): the 43 bow shots started up to
- * the end clip that landed after it hit at most 54, against an unreduced max hit of about 83, while two shots started
- * after it hit 68 and 74. Judging the start of the window by the launch too is Policy.
+ * the end clip that landed after it hit at most 54, against an unreduced max hit of about 83, while the 13 started
+ * after it hit up to 74 (68 and 74 above 54). Judging the start of the window by the launch too is Policy.
  */
 export function reduceSpecialDamage(special: ActiveSpecial | null, launchTick: number, damage: number): number {
   if (!special || launchTick < special.woundTick || launchTick > special.endTick) return damage;

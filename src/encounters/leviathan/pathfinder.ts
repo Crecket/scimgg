@@ -74,7 +74,8 @@ export const PATHFINDER_SPAWN_CLEARANCE = 2;
 
 /**
  * Its spawn centre: the first corner clockwise from the north-west with no blocker within
- * `PATHFINDER_SPAWN_CLEARANCE` of it (open question 11).
+ * `PATHFINDER_SPAWN_CLEARANCE` of it, or the north-west if all four are blocked (Policy: no recording has all four
+ * blocked; open question 11).
  */
 export function pathfinderSpawnCentre(blockers: ReadonlySet<string>): Coordinate {
   const clear = ([cx, cy]: Coordinate) => {

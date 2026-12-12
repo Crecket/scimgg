@@ -3,8 +3,10 @@ import type { Coordinate } from '../../types/simulation';
 
 /**
  * The Leviathan's five Tails in the lake around the platform: scenery NPCs that never move or turn, idle, and flick on
- * each of its bites and roars. Recorded (2026-12-01, every recording): the same five, size 7, on the same south-west
- * tiles and facings in every fight, from the arena's load.
+ * each of its bites and on the roar of each wound hit, not a volley's roar. Recorded: the same five, size 7, on the
+ * same south-west tiles and facings in every fight, from the arena's load (R3–R6, 2026-12-01; P1 tick 7129 and the
+ * 2026-11-25 13:07 recording agree); the flicks on N's bites (ticks 1436 and 1444) and P1's wound roar (7129), none on
+ * N's volley roars (1429 and 1457).
  */
 
 export interface TailType {

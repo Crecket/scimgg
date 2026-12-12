@@ -3668,7 +3668,7 @@ describe('Awakened Leviathan sounds', () => {
     expect(spitLandings.map(({ tick, position }) => `${tick} ${position?.join(',')}`)).toEqual(firstLandings);
   });
 
-  it('cries twice on a wound that brings the enrage, rumbles with the arrival, and cries with the enrage roar (P1, P2)', () => {
+  it('cries twice on a wound that brings the enrage, rumbles with the enrage debris, and cries with the enrage roar (P1, P2)', () => {
     const run = stunnableRun();
     const w = wound(run, 9);
     run.engine.setBossHp(ENRAGE_HP);

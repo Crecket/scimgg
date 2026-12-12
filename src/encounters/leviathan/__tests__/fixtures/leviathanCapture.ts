@@ -1623,8 +1623,10 @@ export const LEVIATHAN_WOUND_LAUNCHES: readonly {
 
 /**
  * Every wound hit (the hit landing with "You hit the Leviathan right in its weak spot!") in both Awakened packet logs and
- * six Awakened recordings (2026-11-25 and 2026-11-26), all bow shots by one player, with the max-hit splats (hitsplat
- * type 43) among them. The recordings' other max-hit splats on it run 77 to 88, so the bow's max hit is about 83.
+ * six Awakened recordings (2026-11-25 and 2026-11-26), all Twisted bow shots, with the max-hit splats (hitsplat type 43)
+ * among them. Two players: the packet logs' and the recordings'. The recordings' other max-hit splats on it run 77 to
+ * 88, so that bow's max hit is about 83; the packet logs' player showed max-hit splats of 83 too, in a recording of
+ * 2026-12-01 (docs/research/webweaver-bow.md).
  */
 export const LEVIATHAN_WOUND_HITS: readonly {
   source: string;
@@ -1844,7 +1846,7 @@ export const LEVIATHAN_TORNADO_EDGE_HOLD: { source: string; tick: number; tornad
 /**
  * Ranged hits on the normal-mode Leviathan started inside the pathfinder's area, in 68 third-party normal-mode
  * recordings (2026-11-26 to 2026-12-01): one player's blowpipe shots with a max hit of 27 (26 max-hit splats of
- * 27, none higher), away from stuns, specials and the kill. `counts[d]` is how many hit `d`. None missed and none was
+ * 27 among all its shots, none higher, 24 of them in these counts), away from stuns, specials and the kill. `counts[d]` is how many hit `d`. None missed and none was
  * under 7; the area's 20% minimum is 5.
  */
 export const LEVIATHAN_NORMAL_AREA_RANGED_HITS: { maxHit: number; counts: readonly number[] } = {
