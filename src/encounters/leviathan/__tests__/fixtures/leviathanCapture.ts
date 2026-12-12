@@ -1726,3 +1726,57 @@ export const LEVIATHAN_AWAKENED_BITE_EXPOSURES: readonly { source: string; attac
     ],
   },
 ];
+
+/**
+ * Bow shots on it around the end of a special, in six Awakened recordings (2026-11-25 and 2026-11-26), one player's
+ * Twisted bow (max hit about 83): by when each started and landed relative to the special's end clip (`endOffset` ticks
+ * after the wound, 42 for a Lightning Barrage and 16 for a Smoke Blast), the hit each did. Wounds that brought the
+ * enrage, which cancels the special, are left out.
+ */
+export const LEVIATHAN_SPECIAL_END_HITS: readonly {
+  special: 'lightning' | 'smoke';
+  launchOffset: number;
+  landOffset: number;
+  hits: readonly number[];
+}[] = [
+  {
+    special: 'lightning',
+    launchOffset: -1,
+    landOffset: 1,
+    hits: [36, 0, 40, 0, 0, 28, 35, 28, 29, 28, 0, 36, 0, 0, 30],
+  },
+  { special: 'lightning', launchOffset: 0, landOffset: 2, hits: [38, 48, 45, 6, 5, 0, 4, 3] },
+  { special: 'lightning', launchOffset: 1, landOffset: 3, hits: [10, 68] },
+  { special: 'lightning', launchOffset: 2, landOffset: 4, hits: [32, 74] },
+  { special: 'lightning', launchOffset: 4, landOffset: 6, hits: [41, 35] },
+  {
+    special: 'smoke',
+    launchOffset: -2,
+    landOffset: 1,
+    hits: [48, 47, 48, 7, 0, 37, 41, 26, 26, 4, 54, 51, 0, 32, 39, 0, 0, 27, 14, 0],
+  },
+  { special: 'smoke', launchOffset: 1, landOffset: 4, hits: [23] },
+  { special: 'smoke', launchOffset: 2, landOffset: 5, hits: [48, 0, 0, 0, 4] },
+  { special: 'smoke', launchOffset: 4, landOffset: 7, hits: [40] },
+];
+
+/**
+ * A shot started the tick before a stun took hold and landing during it, in 60 normal-mode stuns of third-party
+ * recordings (2026-11-26 to 2026-12-01): each time the shadow spell was cast 2 ticks before the stun's chat, a bow shot
+ * started the tick after the cast, as the stun's attack-delay reset allows, and it landed 2 ticks after the chat, during
+ * the stun. Its hit each time.
+ */
+export const LEVIATHAN_STUN_EDGE_HITS: {
+  castOffset: number;
+  launchOffset: number;
+  landOffset: number;
+  hits: readonly number[];
+} = {
+  castOffset: -2,
+  launchOffset: -1,
+  landOffset: 2,
+  hits: [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 4, 6, 7, 7, 8, 8, 11, 14, 15, 15, 16, 17, 18, 19, 20, 20, 20, 21,
+    23, 24, 24, 24, 26, 26, 28, 28, 28, 30, 31, 32, 32, 33, 33, 34, 36, 37, 38, 38, 39, 40, 42, 43, 44,
+  ],
+};

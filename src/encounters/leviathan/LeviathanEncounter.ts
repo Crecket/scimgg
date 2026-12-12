@@ -552,10 +552,12 @@ export class LeviathanEncounter implements Encounter {
           return { kind: 'damage', damage: style === 'magic' ? damage * 2 : damage, blockStatDrains: true };
         }
         const doubled = areaDoubled ? damage * 2 : damage;
-        const dealt =
-          ctx.tick < this.stunAt(ctx.tick).until
-            ? Math.min(doubled, LEVIATHAN_STUNNED_HIT_CAP)
-            : reduceSpecialDamage(this.special, ctx.tick, doubled);
+        // The stun's cap and the special's reduction go by when the attack started, not when it lands (Recorded:
+        // `LEVIATHAN_STUN_EDGE_HITS`, `LEVIATHAN_SPECIAL_END_HITS`).
+        const started = launchTick ?? ctx.tick;
+        const dealt = this.isStunnedAt(started)
+          ? Math.min(doubled, LEVIATHAN_STUNNED_HIT_CAP)
+          : reduceSpecialDamage(this.special, started, doubled);
         this.damageSinceReset += dealt;
         return { kind: 'damage', damage: dealt, blockStatDrains: true };
       },
@@ -711,6 +713,13 @@ export class LeviathanEncounter implements Encounter {
   private hitsWound(tick: number, from: Coordinate): boolean {
     const { woundUntil, facing } = this.stunAt(tick);
     return tick < woundUntil && this.woundLaunchTick === null && facing !== null && isBehind(facing, from);
+  }
+
+  /** Whether it was stunned on `tick`: from the stun taking hold (the spell landing) to its end or its break. */
+  private isStunnedAt(tick: number): boolean {
+    const start =
+      this.pendingStun && tick >= this.pendingStun.landTick ? this.pendingStun.landTick : this.stunStartTick;
+    return tick >= start && tick < this.stunAt(tick).until;
   }
 
   /** The stun as it stands on `tick`, counting a spell that has landed before its turn has taken it up. */

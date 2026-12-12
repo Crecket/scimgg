@@ -101,6 +101,8 @@ import {
   LEVIATHAN_PATHFINDER_SPAWNS,
   LEVIATHAN_RANDOM_ROCKS,
   LEVIATHAN_SMOKE,
+  LEVIATHAN_SPECIAL_END_HITS,
+  LEVIATHAN_STUN_EDGE_HITS,
   LEVIATHAN_STUNS,
   LEVIATHAN_TELEGRAPHS,
   LEVIATHAN_TORNADO,
@@ -954,6 +956,22 @@ describe('Awakened Leviathan', () => {
     );
     expect(rules.resolveTargetHitDamage?.(hit, ctx)).toMatchObject({ damage: LEVIATHAN_STUNNED_HIT_CAP });
     expect(rules.resolveTargetHitDamage?.(hit, { tick: 19 } as EncounterEngineContext)).toMatchObject({ damage: 60 });
+    // The cap goes by the attack's start: one started before the stun took hold lands in full during it.
+    expect(
+      rules.resolveTargetHitDamage?.({ ...hit, launchTick: 19 }, { tick: 22 } as EncounterEngineContext),
+    ).toMatchObject({ damage: 60 });
+    expect(
+      rules.resolveTargetHitDamage?.({ ...hit, launchTick: 20 }, { tick: 22 } as EncounterEngineContext),
+    ).toMatchObject({ damage: LEVIATHAN_STUNNED_HIT_CAP });
+  });
+
+  it('fits the recorded shots started the tick before a stun took hold: they landed during it uncapped', () => {
+    const { castOffset, launchOffset, landOffset, hits } = LEVIATHAN_STUN_EDGE_HITS;
+    expect(castOffset).toBe(-LEVIATHAN_STUN_DELAY_TICKS);
+    expect(launchOffset).toBeLessThan(0);
+    expect(landOffset).toBeLessThan(LEVIATHAN_STUN_TICKS);
+    expect(hits).toHaveLength(60);
+    expect(hits.filter((hit) => hit > LEVIATHAN_STUNNED_HIT_CAP)).toHaveLength(37);
   });
 
   it("treats the tile a stun was cast from as in front, for each of R2's stuns", () => {
@@ -1497,7 +1515,9 @@ describe('Awakened Leviathan', () => {
     expect(orbTicks(played)).toEqual([resume, resume + 2]);
   });
 
-  it.each([1, 2])('keeps a wound attack started %i tick(s) before the stun ends through a 25%% reset there', (early) => {
+  it.each([
+    1, 2,
+  ])('keeps a wound attack started %i tick(s) before the stun ends through a 25%% reset there', (early) => {
     const run = stunnableRun();
     runTo(run.engine, 6);
     run.hit(6, LEVIATHAN_RESET_DAMAGE);
@@ -1847,15 +1867,29 @@ describe('Awakened Leviathan specials', () => {
     );
   });
 
-  it('reduces damage to it by a third from the wound tick to the end clip', () => {
+  it('reduces by a third the damage of attacks started from the wound tick through the end clip, wherever they land', () => {
     const run = stunnableRun();
     const w = wound(run, FIRST_WOUND_STUN);
     const end = w + lightning(LEVIATHAN_LIGHTNING.clips[10287]);
     expect(LEVIATHAN_SPECIAL_DAMAGE_MULTIPLIER).toBe(0.67);
-    expect(run.hit(w, 100)).toBe(67);
-    expect(run.hit(w + 1, 10)).toBe(6);
-    expect(run.hit(end, 100)).toBe(67);
-    expect(run.hit(end + 1, 100)).toBe(100);
+    expect(run.hit(w + 2, 100, 'range', w)).toBe(67);
+    expect(run.hit(w + 1, 10, 'range', w)).toBe(6);
+    // Started by the end clip and landing after it: reduced (Recorded, LEVIATHAN_SPECIAL_END_HITS).
+    expect(run.hit(end + 2, 100, 'range', end)).toBe(67);
+    expect(run.hit(end + 3, 100, 'range', end + 1)).toBe(100);
+  });
+
+  it("fits the recorded hits around a special's end: at most 0.67 of the max hit for shots started by the end clip", () => {
+    // The bow's max hit is about 83 (LEVIATHAN_WOUND_HITS), so a reduced hit is at most floor(83 * 0.67) = 55.
+    const reducedMax = Math.floor(83 * LEVIATHAN_SPECIAL_DAMAGE_MULTIPLIER);
+    const started = (by: boolean) =>
+      LEVIATHAN_SPECIAL_END_HITS.filter(({ launchOffset, landOffset }) => landOffset > 0 && launchOffset <= 0 === by);
+    const reduced = started(true).flatMap(({ hits }) => hits);
+    expect(reduced).toHaveLength(43);
+    expect(Math.max(...reduced)).toBeLessThanOrEqual(reducedMax);
+    // Each landed after the end clip, where judging by the landing tick would not reduce it.
+    expect(started(true).every(({ landOffset }) => landOffset > 0)).toBe(true);
+    expect(Math.max(...started(false).flatMap(({ hits }) => hits))).toBeGreaterThan(reducedMax);
   });
 
   it('ignores a stun during a special', () => {
