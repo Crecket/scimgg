@@ -1220,6 +1220,66 @@ export const LEVIATHAN_PATHFINDER_SPAWNS: {
   ],
 };
 
+// Telegraph blockers: the two stays that fall away from the player's "+" (or single stay in normal mode) and show the next special, in third-party recordings (2026-11-25 to 2026-12-01) and the two Awakened packet logs (leviathan-awakened-packet-data-1.txt 7130, leviathan-awakened-packet-data-(incomplete-death)-2.txt 2853). The fight's first roar left a pair every time (77 of 77: 70 normal-mode first roars, 5 Awakened and the 2 packet logs' enrage roars, the first roar of those fights), and no later roar did: none of the 518 normal-mode roars with no special since the last, nor the 71 first roars after a special, nor the 15 later Awakened enrage sets. `tiles` counts the 154 telegraph blockers per tile, zone by zone; every pair matched the special due next.
+export const LEVIATHAN_TELEGRAPHS: {
+  firstRoars: number;
+  firstRoarsWithPair: number;
+  firstRoarsAfterSpecial: number;
+  firstRoarsAfterSpecialWithPair: number;
+  zones: Readonly<Record<'north' | 'south' | 'east' | 'west', readonly { tile: Coordinate; count: number }[]>>;
+} = {
+  firstRoars: 77,
+  firstRoarsWithPair: 77,
+  firstRoarsAfterSpecial: 71,
+  firstRoarsAfterSpecialWithPair: 0,
+  zones: {
+    north: [
+      { tile: [32, 42], count: 4 },
+      { tile: [33, 42], count: 3 },
+      { tile: [34, 42], count: 7 },
+      { tile: [32, 43], count: 5 },
+      { tile: [33, 43], count: 1 },
+      { tile: [34, 43], count: 1 },
+      { tile: [32, 44], count: 3 },
+      { tile: [33, 44], count: 6 },
+      { tile: [34, 44], count: 2 },
+    ],
+    south: [
+      { tile: [33, 28], count: 5 },
+      { tile: [34, 28], count: 2 },
+      { tile: [35, 28], count: 2 },
+      { tile: [33, 29], count: 5 },
+      { tile: [34, 29], count: 6 },
+      { tile: [35, 29], count: 1 },
+      { tile: [33, 30], count: 3 },
+      { tile: [34, 30], count: 4 },
+      { tile: [35, 30], count: 4 },
+    ],
+    east: [
+      { tile: [40, 35], count: 5 },
+      { tile: [41, 35], count: 6 },
+      { tile: [42, 35], count: 5 },
+      { tile: [40, 36], count: 5 },
+      { tile: [41, 36], count: 5 },
+      { tile: [42, 36], count: 3 },
+      { tile: [40, 37], count: 2 },
+      { tile: [41, 37], count: 7 },
+      { tile: [42, 37], count: 7 },
+    ],
+    west: [
+      { tile: [24, 35], count: 5 },
+      { tile: [25, 35], count: 6 },
+      { tile: [26, 35], count: 3 },
+      { tile: [24, 36], count: 0 },
+      { tile: [25, 36], count: 6 },
+      { tile: [26, 36], count: 7 },
+      { tile: [24, 37], count: 2 },
+      { tile: [25, 37], count: 9 },
+      { tile: [26, 37], count: 7 },
+    ],
+  },
+};
+
 // R2 plus-of-five roars (boss clip 10282 on 470, then the 10280 clip on 500). `player` is the player's server tile on the roar tick, which is the plus's centre. The rubble (LOC 47590) of the first roar appears on 477, 7 ticks later, on the centre, north, east, west and south tiles; two more rubble from the roar's debris appear on the same tick, at (35, 30) and (32, 42). The second roar has no recorded rubble: the player's death message is on 507, exactly 7 ticks after it, and no rubble spawn is recorded then.
 export const LEVIATHAN_PLUS: readonly {
   roar: number;

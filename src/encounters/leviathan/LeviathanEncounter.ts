@@ -286,25 +286,21 @@ function flash(spotAnimId: number, height = 0) {
  * See docs/encounters/leviathan-facts-spec.md and leviathan-policy.md.
  */
 /**
- * Where a roar's two telegraph blockers fall, within two tiles of the centre's axis. S: the first roar's debris "to
- * the east and west" means a Lightning Barrage first, "to the north and south" a Smoke Blast. Recorded: R1's first
- * roar left (35, 28) and (34, 42) before its Smoke Blast, R2's 1709 roar (35, 30) and (32, 42) when a Smoke Blast was
- * next, and R4's first roar (2026-12-01, tick 60) (24, 37) and (42, 37), the platform's west and east edges, before a
- * Lightning Barrage. Only the first roar since the last special drops them: R4's next roar (81) left none with a
- * Lightning Barrage still next. The two need not share a row or column:
- * three recorded east-west pairs share their row, (-9, 1)/(9, 1), (-8, -1)/(8, -1) and (-8, 1)/(7, 1) from the centre
- * (2026-12-01 R4 and 15:08, 2026-12-02), but the Awakened packet log's (-7, 0)/(8, 1) does not (2026-12-02, tick 7130),
- * nor do the north-south (0, 8)/(1, -7) in R3 and (-1, 6)/(2, -6) in R2. Policy: the bands and a tile drawn evenly in
- * each (open question 13).
+ * Where the fight's first roar drops its two telegraph blockers, one drawn evenly in each 3×3 zone: north and south of
+ * the pool before a Smoke Blast, east and west before a Lightning Barrage (S: the first debris "to the east and west"
+ * means a Lightning Barrage first, "to the north and south" a Smoke Blast). Recorded (`LEVIATHAN_TELEGRAPHS`): all 154
+ * telegraph blockers of 77 first roars (70 in third-party normal-mode recordings, 2026-11-26 to 2026-12-01, 5 Awakened
+ * enrage roars in recordings of 2026-11-25 and 2026-11-26, and the two Awakened packet logs' enrage roars,
+ * leviathan-awakened-packet-data-1.txt 7130 and leviathan-awakened-packet-data-(incomplete-death)-2.txt 2853) fell in
+ * these zones, the north one x 32–34 and the south one x 33–35, each pair on the special due next. No other roar left
+ * one, the 71 recorded first roars after a special included (all normal mode; S's "a good indicator ... after the
+ * first attack sequence ends"). The even draw is Fitted: every tile but (24, 36) was hit (open question 13).
  */
 export const TELEGRAPH_SIDES: Readonly<Record<LeviathanSpecial, readonly ((tile: Coordinate) => boolean)[]>> = {
-  smoke: [
-    ([x, y]) => y >= 42 && y <= 44 && Math.abs(x - LEVIATHAN_CENTER[0]) <= 2,
-    ([x, y]) => y >= 28 && y <= 30 && Math.abs(x - LEVIATHAN_CENTER[0]) <= 2,
-  ],
+  smoke: [([x, y]) => y >= 42 && y <= 44 && x >= 32 && x <= 34, ([x, y]) => y >= 28 && y <= 30 && x >= 33 && x <= 35],
   lightning: [
-    ([x, y]) => x >= 40 && x <= 42 && Math.abs(y - LEVIATHAN_CENTER[1]) <= 2,
-    ([x, y]) => x >= 24 && x <= 26 && Math.abs(y - LEVIATHAN_CENTER[1]) <= 2,
+    ([x, y]) => x >= 40 && x <= 42 && y >= 35 && y <= 37,
+    ([x, y]) => x >= 24 && x <= 26 && y >= 35 && y <= 37,
   ],
 };
 
@@ -376,7 +372,7 @@ export class LeviathanEncounter implements Encounter {
   /** The special the last wound started; it runs until its end clip, the volleys until its next volley. */
   private special: ActiveSpecial | null = null;
   private lastSpecial: LeviathanSpecial | null = null;
-  /** Whether a roar has dropped the telegraph since the last special (or the run's start). */
+  /** Whether a roar has dropped the telegraph this fight: only its first does (`TELEGRAPH_SIDES`). */
   private telegraphed = false;
   /** Smoke Blast spits in flight. */
   private spits: { readonly tile: Coordinate; readonly landTick: number; readonly first: boolean }[] = [];
@@ -719,7 +715,6 @@ export class LeviathanEncounter implements Encounter {
     this.followUp = null;
     const kind = this.upcomingSpecial();
     this.lastSpecial = kind;
-    this.telegraphed = false;
     this.clearSpecial();
     this.special = startSpecial(kind, tick);
     this.resetVolleys(leviathan, tick, this.special.nextVolleyTick - tick);
@@ -1111,9 +1106,8 @@ export class LeviathanEncounter implements Encounter {
   }
 
   /**
-   * A set of debris: the random rocks (`scatterRocks`) and the "+" of permanent blockers on the player, returning their graphics. A
-   * roar's set also leaves two more blockers that show the next special (`telegraph`): north and south of the pool
-   * for a Smoke Blast, east and west for a Lightning Barrage.
+   * A set of debris: the random rocks (`scatterRocks`) and the "+" of permanent blockers on the player, returning their graphics. The
+   * fight's first roar also leaves two more blockers that show the next special (`telegraph`, `TELEGRAPH_SIDES`).
    */
   private dropDebris(ctx: EncounterContext, [px, py]: Coordinate, telegraph?: LeviathanSpecial) {
     // Awakened: the blocker on the player's tile becomes five, in a "+" (Strategies, Awakened mode).

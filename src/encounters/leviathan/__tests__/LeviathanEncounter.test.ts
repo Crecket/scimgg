@@ -100,6 +100,7 @@ import {
   LEVIATHAN_PATHFINDER_SPAWNS,
   LEVIATHAN_SMOKE,
   LEVIATHAN_STUNS,
+  LEVIATHAN_TELEGRAPHS,
   LEVIATHAN_TORNADO,
   LEVIATHAN_WOUND_SHOTS,
 } from './fixtures/leviathanCapture';
@@ -549,7 +550,7 @@ describe('Awakened Leviathan', () => {
     for (const { delayCycles } of stays) expect(delayCycles).toBe(LEVIATHAN_STAY_ROCK_DELAY_CYCLES);
   });
 
-  it('fits every recorded telegraph pair to the bands of its special', () => {
+  it('fits every recorded telegraph pair to the 3×3 zones of its special', () => {
     // Offsets from the centre, [first side, second side] in `TELEGRAPH_SIDES` order.
     const recorded: [LeviathanSpecial, Coordinate, Coordinate][] = [
       ['lightning', [9, 1], [-9, 1]], // 2026-12-01 R4, tick 60
@@ -565,6 +566,24 @@ describe('Awakened Leviathan', () => {
       for (const [side, tile] of tiles.entries()) {
         expect(TELEGRAPH_SIDES[special][side](tile), `${special} ${tile}`).toBe(true);
       }
+    }
+    // Every one of the 154 recorded telegraph blockers is in its zone, and each zone is the 3×3 they came from.
+    const { zones } = LEVIATHAN_TELEGRAPHS;
+    const sides: [readonly { tile: Coordinate; count: number }[], (tile: Coordinate) => boolean][] = [
+      [zones.north, TELEGRAPH_SIDES.smoke[0]],
+      [zones.south, TELEGRAPH_SIDES.smoke[1]],
+      [zones.east, TELEGRAPH_SIDES.lightning[0]],
+      [zones.west, TELEGRAPH_SIDES.lightning[1]],
+    ];
+    expect(sides.flatMap(([zone]) => zone).reduce((sum, { count }) => sum + count, 0)).toBe(154);
+    for (const [zone, inZone] of sides) {
+      const platform = [...platformTiles()].map((tile) => tile.split(',').map(Number) as unknown as Coordinate);
+      expect(
+        platform
+          .filter(inZone)
+          .map((tile) => tile.join(','))
+          .sort(),
+      ).toEqual(zone.map(({ tile }) => tile.join(',')).sort());
     }
   });
 
@@ -588,7 +607,9 @@ describe('Awakened Leviathan', () => {
     expect(perTile(7, 7)).toBe(0);
   });
 
-  it('drops the telegraph only at the first roar since the last special, as R4 recorded', () => {
+  it("drops the telegraph only at the fight's first roar, as recorded", () => {
+    expect(LEVIATHAN_TELEGRAPHS.firstRoarsWithPair).toBe(LEVIATHAN_TELEGRAPHS.firstRoars);
+    expect(LEVIATHAN_TELEGRAPHS.firstRoarsAfterSpecialWithPair).toBe(0);
     const engine = createRun();
     const [x, y] = START_TILE;
     const away: Coordinate = [x, y - 2];
@@ -610,6 +631,23 @@ describe('Awakened Leviathan', () => {
       ({ permanent, tile }) => permanent && !plus.has(tile.join(',')),
     );
     expect(others).toEqual([]);
+  });
+
+  it('drops no telegraph at the first roar after a special, the fight having roared before', () => {
+    const run = stunnableRun();
+    runTo(run.engine, 21);
+    const w = wound(run, 30);
+    let roarTick: number | undefined;
+    while (run.engine.currentTick < w + 120 && roarTick === undefined) {
+      advance(run.engine);
+      if (clips(run.engine).includes('roar') && run.engine.currentTick > w) roarTick = run.engine.currentTick;
+    }
+    if (roarTick === undefined) throw new Error('No roar after the special');
+    const [px, py] = run.engine.getState().playerPosition;
+    const near = (tile: Coordinate) => Math.abs(tile[0] - px) + Math.abs(tile[1] - py) <= 1;
+    const thrown = snapshot(run.engine).visuals.debris.filter(({ thrownTick }) => thrownTick === roarTick);
+    expect(thrown.length).toBeGreaterThan(0);
+    expect(thrown.filter(({ permanent, tile }) => permanent && !near(tile))).toEqual([]);
   });
 
   it('leaves two blockers at the first roar that show the next special: north and south for a Smoke Blast, east and west for a Lightning Barrage', () => {
