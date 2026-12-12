@@ -211,13 +211,6 @@ export function isBehind(facing: Coordinate, from: Coordinate): boolean {
   return Math.min(apart, 8 - apart) >= LEVIATHAN_WOUND_MIN_SECTIONS;
 }
 
-/** Tiles (Chebyshev) from a platform tile to the pool, whose four corner tiles are platform. */
-export function poolDistance([x, y]: Coordinate): number {
-  const toBox = (minX: number, maxX: number, minY: number, maxY: number) =>
-    Math.max(minX - x, x - maxX, minY - y, y - maxY, 0);
-  return Math.min(toBox(29, 37, 33, 39), toBox(30, 36, 32, 40));
-}
-
 /** The platform with each blocked tile removed. */
 export function buildArena(blocked: ReadonlySet<string> = new Set()): ArenaConfig {
   const walkableTiles = platformTiles();

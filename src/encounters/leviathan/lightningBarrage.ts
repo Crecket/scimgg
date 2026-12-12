@@ -1,5 +1,5 @@
 import type { Coordinate } from '../../types/simulation';
-import { LEVIATHAN_CENTER, platformTiles } from './arena';
+import { LEVIATHAN_CENTER } from './arena';
 
 /**
  * The Lightning Barrage: a beam from its centre that turns after the player, and orbs that fall on fixed tiles
@@ -19,20 +19,48 @@ export const LIGHTNING_BEAM_STEP_DEGREES = 18;
 /** Recorded: an orb burst comes as the beam turns onto every fourth direction, 9°, 81°, 153°, 225° or 297°. */
 const SPOKE_STEPS = 4;
 /**
- * Fitted to R2's beam graphics: tiles within 0.5 + 0.1 per tile along of its line (open question 13), out to the
- * platform's corners. Recorded: the beam lights the corner tiles 9 out on both axes, 12.73 tiles away, in all three
- * recordings with a Lightning Barrage (2026-11-30 R2, 2026-12-01 15:03 and 15:35); a 12-tile reach left them safe.
+ * The tiles the beam lights in each of its 20 directions, nearest ring first (local tiles; the pool's and its centre's
+ * included, as the graphics show them). Recorded: in 2,876 beam ticks, 245 in the Awakened packet logs
+ * (leviathan-awakened-packet-data-1.txt and leviathan-awakened-packet-data-(incomplete-death)-2.txt) and 2,631 in 46
+ * third-party recordings (2026-11-25 to 2026-12-01), each direction lit exactly the same tiles every time, the 709
+ * burst ticks included, from 59 to 387 ticks a direction. Some directions skip their innermost tiles (9° starts on
+ * the second ring out).
  */
-const BEAM_HALF_WIDTH = 0.5;
-const BEAM_SPREAD = 0.1;
-const BEAM_REACH = Math.hypot(9, 9);
+const BEAM_TILES: Readonly<Record<number, string>> = {
+  9: '33,38 33,39 33,40 34,40 33,41 34,41 33,42 34,42 33,43 34,43 35,43 33,44 34,44 35,44 33,45 34,45 35,45 35,46',
+  27: '33,36 34,38 34,39 35,39 35,40 35,41 36,41 35,42 36,42 37,42 36,43 37,43 38,43 36,44 37,44 38,44 36,45 37,45 38,45 39,45 36,46 37,46 38,46 39,46 40,46 36,47 37,47 38,47',
+  45: '33,36 34,37 35,38 36,39 36,40 37,39 37,40 37,41 38,40 38,41 38,42 39,41 39,42 39,43 40,42 40,43 39,44 40,44 41,42 41,43 41,44 40,45 41,45 42,43 42,44 42,45',
+  63: '33,36 35,37 36,37 36,38 37,38 38,38 38,39 39,38 39,39 39,40 40,39 40,40 40,41 41,39 41,40 41,41 42,39 42,40 42,41 42,42 43,39 43,40',
+  81: '33,36 34,36 35,36 36,36 37,36 37,37 38,36 38,37 39,36 39,37 40,36 40,37 40,38 41,36 41,37 41,38 42,36 42,37 42,38 43,37 43,38 44,37',
+  99: '34,36 35,36 36,36 37,35 37,36 38,35 38,36 39,35 39,36 40,34 40,35 40,36 41,34 41,35 41,36 42,34 42,35 42,36 43,34 43,35 43,36 44,34 44,35 44,36',
+  117: '35,35 36,34 36,35 37,34 38,33 38,34 39,32 39,33 39,34 40,31 40,32 40,33 41,31 41,32 41,33 42,30 42,31 42,32 42,33 43,33 44,33',
+  135: '33,36 34,35 35,34 36,33 36,32 37,32 37,33 37,31 38,31 38,32 38,30 39,30 39,31 39,29 40,29 40,30 39,28 40,28 41,28 41,29 41,30 40,27 41,27 42,27 42,28 42,29',
+  153: '33,36 34,34 34,33 35,33 35,32 35,31 36,31 35,30 36,30 37,30 36,29 37,29 38,29 36,28 37,28 38,28 36,27 37,27 38,27 39,27',
+  171: '33,36 33,35 33,34 33,33 33,32 34,32 33,31 34,31 33,30 34,30 33,29 34,29 35,29 33,28 34,28 35,28 33,27 34,27 35,27',
+  189: '33,36 33,35 33,34 33,33 32,32 33,32 32,31 33,31 32,30 33,30 31,29 32,29 33,29 31,28 32,28 33,28 31,27 32,27 33,27 31,26 32,26 33,26',
+  207: '33,36 32,34 31,33 32,33 31,32 30,31 31,31 29,30 30,30 31,30 28,29 29,29 30,29 28,28 29,28 30,28 27,27 28,27 29,27 30,27 28,26 29,26 30,26',
+  225: '33,36 32,35 31,34 30,33 29,32 29,33 30,32 28,31 28,32 29,31 27,30 27,31 28,30 26,29 26,30 27,29 25,28 25,29 25,30 26,28 27,28 24,27 24,28 24,29 25,27 26,27',
+  243: '33,36 31,35 30,34 30,35 29,34 28,33 28,34 27,32 27,33 27,34 26,31 26,32 26,33 25,31 25,32 25,33 24,30 24,31 24,32 24,33 23,31 23,32',
+  261: '33,36 32,36 31,36 30,36 29,35 29,36 28,35 28,36 27,35 27,36 26,34 26,35 26,36 25,34 25,35 25,36 24,34 24,35 24,36 23,33 23,34 23,35 22,34 22,35',
+  279: '33,36 32,36 31,36 30,36 29,36 29,37 28,36 28,37 27,36 27,37 26,36 26,37 26,38 25,36 25,37 25,38 24,36 24,37 24,38 23,36 23,37 23,38 22,36',
+  297: '33,36 31,37 30,37 30,38 29,38 28,38 28,39 27,38 27,39 27,40 26,39 26,40 26,41 25,39 25,40 25,41 24,39 24,40 24,41 24,42 23,39 23,40 23,41',
+  315: '33,36 32,37 31,38 30,39 29,39 29,40 30,40 28,40 28,41 29,41 27,41 27,42 28,42 26,42 26,43 27,43 25,42 25,43 25,44 26,44 27,44 24,43 24,44 24,45 25,45 26,45',
+  333: '33,36 32,38 31,39 32,39 31,40 30,41 31,41 29,42 30,42 31,42 28,43 29,43 30,43 28,44 29,44 30,44 27,45 28,45 29,45 30,45 27,46 28,46 29,46',
+  351: '33,36 33,37 33,38 33,39 32,40 33,40 32,41 33,41 32,42 33,42 31,43 32,43 33,43 31,44 32,44 33,44 31,45 32,45 33,45',
+};
 /** Recorded: each beam graphic starts 2 cycles later per ring out from its centre. */
 const BEAM_DELAY_CYCLES_PER_RING = 2;
 /** Policy: R2's highest beam hit was 22 (18, 22, 22, 19 and 18); its one orb hit was 11 (open question 13). */
 export const LIGHTNING_BEAM_MAX_HIT = 22;
 export const LIGHTNING_ORB_MAX_HIT = 22;
-/** Fitted: R2's 45 bursts had 1 to 9 orbs, besides one of 12 and one of 13 (open question 13). */
-const MAX_ORBS = 9;
+/**
+ * How many orbs a burst has: entry i is how often i + 1 were recorded. Recorded: the 709 bursts in the Awakened packet
+ * logs (leviathan-awakened-packet-data-1.txt 53, leviathan-awakened-packet-data-(incomplete-death)-2.txt 7) and 46
+ * third-party recordings (2026-11-25 to 2026-12-01, 649), each orb of a burst on a different tile; drawing from these
+ * weights is Fitted (open question 13).
+ */
+export const ORB_BURST_SIZE_WEIGHTS: readonly number[] = [26, 49, 87, 98, 106, 89, 62, 52, 57, 37, 22, 13, 6, 5];
+const ORB_BURST_WEIGHT_TOTAL = ORB_BURST_SIZE_WEIGHTS.reduce((sum, weight) => sum + weight, 0);
 /** Recorded: every orb lands 4, 5 or 6 ticks after it launches, about as often each. */
 const ORB_FLIGHT_TICKS = [4, 5, 6] as const;
 /** The orb projectile as recorded in R2: packet slope, start offset and heights, from its centre. */
@@ -69,13 +97,6 @@ export const LIGHTNING_ORB_TILES: readonly Coordinate[] = [
   [39, 39],
   [39, 41],
 ];
-
-/** The tiles the beam can light: the platform, and the pool it rises from (x 29–37, y 32–40). */
-const BEAM_AREA: readonly Coordinate[] = (() => {
-  const tiles = platformTiles();
-  for (let x = 29; x <= 37; x++) for (let y = 32; y <= 40; y++) tiles.add(`${x},${y}`);
-  return [...tiles].map((tile) => tile.split(',').map(Number) as [number, number]);
-})();
 
 function normalize(bearing: number): number {
   return ((bearing % 360) + 360) % 360;
@@ -125,16 +146,11 @@ export function beamDelayCycles(tile: Coordinate): number {
   return BEAM_DELAY_CYCLES_PER_RING * beamRing(tile);
 }
 
-/** The tiles the beam pointing at `bearing` lights, nearest first. */
+/** The tiles the beam pointing at `bearing` lights, nearest first (`BEAM_TILES`). */
 export function beamTiles(bearing: number): Coordinate[] {
-  const radians = (bearing * Math.PI) / 180;
-  const [ux, uy] = [Math.sin(radians), Math.cos(radians)];
-  return BEAM_AREA.filter(([x, y]) => {
-    const [dx, dy] = [x - LEVIATHAN_CENTER[0], y - LEVIATHAN_CENTER[1]];
-    const along = dx * ux + dy * uy;
-    if (along < 0 || Math.hypot(dx, dy) > BEAM_REACH) return false;
-    return Math.abs(dx * uy - dy * ux) <= BEAM_HALF_WIDTH + BEAM_SPREAD * along;
-  }).sort((a, b) => beamRing(a) - beamRing(b));
+  const tiles = BEAM_TILES[bearing];
+  if (tiles === undefined) throw new RangeError(`No Lightning Barrage beam at ${bearing}°`);
+  return tiles.split(' ').map((tile) => tile.split(',').map(Number) as [number, number]);
 }
 
 export interface LightningOrb {
@@ -143,12 +159,17 @@ export interface LightningOrb {
 }
 
 /**
- * A burst: 1 to `MAX_ORBS` orbs on distinct orb tiles, each with its own flight (Fitted counts, Recorded tiles).
- * Drawing each tile uniformly from the 28 recorded orb tiles is Policy (open question 13).
+ * A burst: 1 to 14 orbs (`ORB_BURST_SIZE_WEIGHTS`) on distinct orb tiles, each with its own flight. Each tile is drawn
+ * evenly from the 28 recorded orb tiles: Fitted, the 4,120 recorded landings fell 131 to 161 times on each.
  */
 export function drawOrbBurst(random: () => number): LightningOrb[] {
   const open = [...LIGHTNING_ORB_TILES];
-  const count = 1 + Math.floor(random() * MAX_ORBS);
+  let roll = random() * ORB_BURST_WEIGHT_TOTAL;
+  let count = 1;
+  while (count < ORB_BURST_SIZE_WEIGHTS.length && roll >= ORB_BURST_SIZE_WEIGHTS[count - 1]) {
+    roll -= ORB_BURST_SIZE_WEIGHTS[count - 1];
+    count += 1;
+  }
   const orbs: LightningOrb[] = [];
   for (let i = 0; i < count; i++) {
     const [tile] = open.splice(Math.floor(random() * open.length), 1);

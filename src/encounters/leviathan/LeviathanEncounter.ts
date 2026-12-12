@@ -26,16 +26,7 @@ import { createLeviathan, LEVIATHAN_ID, LEVIATHAN_NPC_ID, leviathanDefinitions }
 import { actorVisualTarget } from '../../npcs/projectileCue';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { LEVIATHAN_KIND } from '../catalog';
-import {
-  buildArena,
-  isBehind,
-  isBiteTile,
-  LEVIATHAN_CENTER,
-  LEVIATHAN_TILE,
-  platformTiles,
-  poolDistance,
-  START_TILE,
-} from './arena';
+import { buildArena, isBehind, isBiteTile, LEVIATHAN_CENTER, LEVIATHAN_TILE, platformTiles, START_TILE } from './arena';
 import { emitLeviathanAudio, type LeviathanAudioCue } from './audioCues';
 import {
   debrisFallTicks,
@@ -50,9 +41,7 @@ import {
   LEVIATHAN_ORB_LAUNCH_DELAY_CYCLES,
   LEVIATHAN_ORB_PROJECTILE,
   LEVIATHAN_PLAYER_PUSH_SEQ,
-  LEVIATHAN_RANDOM_DEBRIS_MIN,
-  LEVIATHAN_RANDOM_DEBRIS_SPREAD,
-  LEVIATHAN_RANDOM_DEBRIS_WEIGHTS,
+  LEVIATHAN_RANDOM_DEBRIS_PATTERNS,
   LEVIATHAN_RESET_DAMAGE,
   LEVIATHAN_RESET_STEP,
   LEVIATHAN_ROAR_CHIP_DELAY_TICKS,
@@ -158,7 +147,7 @@ export const ENRAGE_STEP: LeviathanVolleyStep = {
 };
 /**
  * From the enrage roar's debris to the first enraged orb. Recorded (P1 7130 → 7136, P2 2853 → 2859, both Awakened);
- * R1 (normal mode) has 5, 133 → 138. The pathfinder spawns `PATHFINDER_SPAWN_DELAY_TICKS` after the wound.
+ * R1 (normal mode) has 5, 133 → 138. The pathfinder spawns `PATHFINDER_SPAWN_DELAY_TICKS` after the debris.
  */
 export const ENRAGE_FIRST_ORB_DELAY_TICKS = 6;
 /** Recorded: R1's and R2's chat on each wound tick, before the special's own line (`SPECIAL_MESSAGES`). */
@@ -287,25 +276,21 @@ function flash(spotAnimId: number, height = 0) {
  * See docs/encounters/leviathan-facts-spec.md and leviathan-policy.md.
  */
 /**
- * Where a roar's two telegraph blockers fall, within two tiles of the centre's axis. S: the first roar's debris "to
- * the east and west" means a Lightning Barrage first, "to the north and south" a Smoke Blast. Recorded: R1's first
- * roar left (35, 28) and (34, 42) before its Smoke Blast, R2's 1709 roar (35, 30) and (32, 42) when a Smoke Blast was
- * next, and R4's first roar (2026-12-01, tick 60) (24, 37) and (42, 37), the platform's west and east edges, before a
- * Lightning Barrage. Only the first roar since the last special drops them: R4's next roar (81) left none with a
- * Lightning Barrage still next. The two need not share a row or column:
- * three recorded east-west pairs share their row, (-9, 1)/(9, 1), (-8, -1)/(8, -1) and (-8, 1)/(7, 1) from the centre
- * (2026-12-01 R4 and 15:08, 2026-12-02), but the Awakened packet log's (-7, 0)/(8, 1) does not (2026-12-02, tick 7130),
- * nor do the north-south (0, 8)/(1, -7) in R3 and (-1, 6)/(2, -6) in R2. Policy: the bands and a tile drawn evenly in
- * each (open question 13).
+ * Where the fight's first roar drops its two telegraph blockers, one drawn evenly in each 3×3 zone: north and south of
+ * the pool before a Smoke Blast, east and west before a Lightning Barrage (S: the first debris "to the east and west"
+ * means a Lightning Barrage first, "to the north and south" a Smoke Blast). Recorded (`LEVIATHAN_TELEGRAPHS`): all 154
+ * telegraph blockers of 77 first roars (70 in third-party normal-mode recordings, 2026-11-26 to 2026-12-01, 5 Awakened
+ * enrage roars in recordings of 2026-11-25 and 2026-11-26, and the two Awakened packet logs' enrage roars,
+ * leviathan-awakened-packet-data-1.txt 7130 and leviathan-awakened-packet-data-(incomplete-death)-2.txt 2853) fell in
+ * these zones, the north one x 32–34 and the south one x 33–35, each pair on the special due next. No other roar left
+ * one, the 71 recorded first roars after a special included (all normal mode; S's "a good indicator ... after the
+ * first attack sequence ends"). The even draw is Fitted: every tile but (24, 36) was hit (open question 13).
  */
 export const TELEGRAPH_SIDES: Readonly<Record<LeviathanSpecial, readonly ((tile: Coordinate) => boolean)[]>> = {
-  smoke: [
-    ([x, y]) => y >= 42 && y <= 44 && Math.abs(x - LEVIATHAN_CENTER[0]) <= 2,
-    ([x, y]) => y >= 28 && y <= 30 && Math.abs(x - LEVIATHAN_CENTER[0]) <= 2,
-  ],
+  smoke: [([x, y]) => y >= 42 && y <= 44 && x >= 32 && x <= 34, ([x, y]) => y >= 28 && y <= 30 && x >= 33 && x <= 35],
   lightning: [
-    ([x, y]) => x >= 40 && x <= 42 && Math.abs(y - LEVIATHAN_CENTER[1]) <= 2,
-    ([x, y]) => x >= 24 && x <= 26 && Math.abs(y - LEVIATHAN_CENTER[1]) <= 2,
+    ([x, y]) => x >= 40 && x <= 42 && y >= 35 && y <= 37,
+    ([x, y]) => x >= 24 && x <= 26 && y >= 35 && y <= 37,
   ],
 };
 
@@ -379,7 +364,7 @@ export class LeviathanEncounter implements Encounter {
   /** The special the last wound started; it runs until its end clip, the volleys until its next volley. */
   private special: ActiveSpecial | null = null;
   private lastSpecial: LeviathanSpecial | null = null;
-  /** Whether a roar has dropped the telegraph since the last special (or the run's start). */
+  /** Whether a roar has dropped the telegraph this fight: only its first does (`TELEGRAPH_SIDES`). */
   private telegraphed = false;
   /** Smoke Blast spits in flight. */
   private spits: { readonly tile: Coordinate; readonly landTick: number; readonly first: boolean }[] = [];
@@ -525,7 +510,7 @@ export class LeviathanEncounter implements Encounter {
     this.enrageRoarTick = null;
     if (this.enraged) {
       this.startEnrage(ctx, 0);
-      this.pathfinder.spawnIfDue(this.blockers, ctx);
+      this.pathfinder.spawnIfDue(ctx);
     }
     leviathan.combat.nextActionTick = ctx.tick + 1;
   }
@@ -734,7 +719,6 @@ export class LeviathanEncounter implements Encounter {
     this.followUp = null;
     const kind = this.upcomingSpecial();
     this.lastSpecial = kind;
-    this.telegraphed = false;
     this.clearSpecial();
     this.special = startSpecial(kind, tick);
     this.resetVolleys(leviathan, tick, this.special.nextVolleyTick - tick);
@@ -803,8 +787,9 @@ export class LeviathanEncounter implements Encounter {
   }
 
   /**
-   * The enrage begins: the continual debris counts from here, and the pathfinder is due `spawnDelayTicks` later,
-   * `PATHFINDER_SPAWN_DELAY_TICKS` after the enrage roar (Recorded, R1). The caller spawns it once due.
+   * The enrage begins: the continual debris counts from its roar, and the pathfinder is due `spawnDelayTicks` after
+   * the roar's debris (`PATHFINDER_SPAWN_DELAY_TICKS`, Recorded), on the corner clear as the enrage begins. The caller
+   * spawns it once due.
    */
   private startEnrage(
     ctx: Pick<EncounterContext, 'tick'> & Partial<Pick<EncounterContext, 'tickEvents'>>,
@@ -815,7 +800,7 @@ export class LeviathanEncounter implements Encounter {
     // A shadow spell still in flight lands on an enraged boss: no stun.
     this.pendingStun = null;
     this.enrageTick = roarTick;
-    this.pathfinder.schedule(ctx.tick + spawnDelayTicks);
+    this.pathfinder.schedule(roarTick + spawnDelayTicks, this.blockers);
     // An enraged start or phase change spawns it at once, with no arrival.
     if (spawnDelayTicks === 0 || !ctx.tickEvents || roarTick !== ctx.tick) return;
     this.emitArrival(ctx.tickEvents);
@@ -824,7 +809,7 @@ export class LeviathanEncounter implements Encounter {
   /** The pathfinder's arrival graphics, with the enrage roar's debris. */
   private emitArrival(tickEvents: EncounterContext['tickEvents']): void {
     // Its arrival on the corner it is due on, as the blockers stand now (`pathfinderArrivalTiles`).
-    const centre = pathfinderSpawnCentre(this.blockers);
+    const centre = this.pathfinder.dueCentre() ?? pathfinderSpawnCentre(this.blockers);
     // Recorded (P1 7130, P2): the rumble with the arrival.
     emitLeviathanAudio(tickEvents, 'enrageArrival');
     emitEncounterVisual(tickEvents, {
@@ -903,7 +888,7 @@ export class LeviathanEncounter implements Encounter {
     // A run started enraged has no enrage roar: the enrage begins on its first turn, with the pathfinder at once
     // (Policy, open question 11).
     if (this.enraged && this.enrageTick === null) this.startEnrage(ctx, 0);
-    if (this.pathfinder.spawnIfDue(this.blockers, ctx)) message(ctx, PATHFINDER_MESSAGE);
+    if (this.pathfinder.spawnIfDue(ctx)) message(ctx, PATHFINDER_MESSAGE);
     if (!player?.alive) return { environmentalDamages: [] };
     this.endStunAtEnrageHp(actor, ctx.tick);
     if (this.pendingStun && ctx.tick >= this.pendingStun.landTick) this.applyStun(actor, ctx);
@@ -1125,9 +1110,8 @@ export class LeviathanEncounter implements Encounter {
   }
 
   /**
-   * A set of debris: the random rocks (`scatterRocks`) and the "+" of permanent blockers on the player, returning their graphics. A
-   * roar's set also leaves two more blockers that show the next special (`telegraph`): north and south of the pool
-   * for a Smoke Blast, east and west for a Lightning Barrage.
+   * A set of debris: the random rocks (`scatterRocks`) and the "+" of permanent blockers on the player, returning their graphics. The
+   * fight's first roar also leaves two more blockers that show the next special (`telegraph`, `TELEGRAPH_SIDES`).
    */
   private dropDebris(ctx: EncounterContext, [px, py]: Coordinate, telegraph?: LeviathanSpecial) {
     // Awakened: the blocker on the player's tile becomes five, in a "+" (Strategies, Awakened mode).
@@ -1139,18 +1123,23 @@ export class LeviathanEncounter implements Encounter {
       [px, py - 1],
     ];
     const platform = platformTiles();
-    const permanent = plus.filter((tile) => platform.has(key(tile)) && !this.blockers.has(key(tile)));
+    // No rock falls on rubble, nor on a tile where an earlier set's rock is still falling or lands this tick. Recorded
+    // (`LEVIATHAN_FALLING_SKIPS`): none of the 2,026 rocks of the 99 recorded sets thrown while an earlier set's were
+    // still falling (on 925 tiles) fell on such a tile, and each of the 9 "+" or player's tiles under one got none.
+    const falling = new Set(this.debris.filter(({ landTick }) => landTick >= ctx.tick).map(({ tile }) => key(tile)));
+    const taken = (tile: string) => this.blockers.has(tile) || falling.has(tile);
+    const permanent = plus.filter((tile) => platform.has(key(tile)) && !taken(key(tile)));
     if (telegraph) {
       for (const side of TELEGRAPH_SIDES[telegraph]) {
         const open = [...platform]
-          .filter((tile) => !this.blockers.has(tile) && !permanent.some((p) => key(p) === tile))
+          .filter((tile) => !taken(tile) && !permanent.some((p) => key(p) === tile))
           .map((tile) => tile.split(',').map(Number) as unknown as Coordinate)
           .filter(side);
         if (open.length === 0) continue;
         permanent.push(open[Math.floor(this.debrisRandom() * open.length)]);
       }
     }
-    const open = [...platform].filter((tile) => !this.blockers.has(tile) && !permanent.some((p) => key(p) === tile));
+    const open = [...platform].filter((tile) => !taken(tile) && !permanent.some((p) => key(p) === tile));
     const scattered = scatterRocks(
       open.map((tile) => tile.split(',').map(Number) as unknown as Coordinate),
       this.debrisRandom,
@@ -1195,9 +1184,10 @@ export class LeviathanEncounter implements Encounter {
         : [];
     const player = key(ctx.playerPos);
     let blockersChanged = false;
+    // Rocks landing this tick stay listed through it, so a set thrown later this tick keeps off their tiles.
+    this.debris = this.debris.filter(({ landTick }) => landTick >= ctx.tick);
     const landing = this.debris.filter(({ landTick }) => landTick === ctx.tick);
     if (landing.length > 0) {
-      this.debris = this.debris.filter(({ landTick }) => landTick > ctx.tick);
       for (const { tile, permanent } of landing) {
         // Recorded (P1): every rock sounds on its tile as it lands (106 of 106 before the kill).
         emitLeviathanAudio(ctx.tickEvents, 'rockLanding', tile);
@@ -1426,21 +1416,43 @@ export class LeviathanEncounter implements Encounter {
   }
 }
 
-/** A set's random rocks: a drawn number of different `open` tiles, the far ones less likely (constants.ts). */
+/** The index drawn from `weights`, each as likely as its weight. */
+function drawWeighted(weights: readonly number[], random: () => number): number {
+  let roll = random() * weights.reduce((sum, weight) => sum + weight, 0);
+  let index = 0;
+  while (index < weights.length - 1 && roll >= weights[index]) {
+    roll -= weights[index];
+    index += 1;
+  }
+  return index;
+}
+
+/**
+ * A set's random rocks on different `open` tiles: a pattern, then its number of rocks, then each tile by its ring's
+ * weight (constants.ts).
+ */
 export function scatterRocks(open: readonly Coordinate[], random: () => number): Coordinate[] {
-  const draw = () => Math.floor(random() * (LEVIATHAN_RANDOM_DEBRIS_SPREAD + 1));
-  const count = LEVIATHAN_RANDOM_DEBRIS_MIN + draw() + draw();
+  const pattern =
+    LEVIATHAN_RANDOM_DEBRIS_PATTERNS[
+      drawWeighted(
+        LEVIATHAN_RANDOM_DEBRIS_PATTERNS.map(({ sets }) => sets),
+        random,
+      )
+    ];
+  const count = pattern.minRocks + drawWeighted(pattern.rockCounts, random);
+  const [cx, cy] = LEVIATHAN_CENTER;
   const left = open
-    .map((tile) => ({ tile, weight: LEVIATHAN_RANDOM_DEBRIS_WEIGHTS[poolDistance(tile)] ?? 0 }))
+    .map((tile) => ({
+      tile,
+      weight: pattern.ringWeights[Math.max(Math.abs(tile[0] - cx), Math.abs(tile[1] - cy))] ?? 0,
+    }))
     .filter(({ weight }) => weight > 0);
   const picked: Coordinate[] = [];
   while (picked.length < count && left.length > 0) {
-    let roll = random() * left.reduce((sum, { weight }) => sum + weight, 0);
-    let index = 0;
-    while (index < left.length - 1 && roll >= left[index].weight) {
-      roll -= left[index].weight;
-      index += 1;
-    }
+    const index = drawWeighted(
+      left.map(({ weight }) => weight),
+      random,
+    );
     picked.push(left.splice(index, 1)[0].tile);
   }
   return picked;

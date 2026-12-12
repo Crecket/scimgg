@@ -29,7 +29,6 @@ import {
   LEVIATHAN_CENTER,
   LEVIATHAN_TILE,
   platformTiles,
-  poolDistance,
   START_TILE,
   woundSection,
 } from '../arena';
@@ -43,8 +42,6 @@ import {
   LEVIATHAN_NEXT_VOLLEY_DELAY_TICKS,
   LEVIATHAN_ORB_LAUNCH_DELAY_CYCLES,
   LEVIATHAN_PLAYER_PUSH_SEQ,
-  LEVIATHAN_RANDOM_DEBRIS_MIN,
-  LEVIATHAN_RANDOM_DEBRIS_SPREAD,
   LEVIATHAN_RESET_DAMAGE,
   LEVIATHAN_RESET_STEP,
   LEVIATHAN_SPOTANIMS,
@@ -61,11 +58,13 @@ import { ENRAGE_STEP, LeviathanEncounter, launchTile, scatterRocks, TELEGRAPH_SI
 import {
   beamTiles,
   bearingTo,
+  drawOrbBurst,
   firstBeamBearing,
   isBeamSpoke,
   LIGHTNING_BEAM_STEP_DEGREES,
   LIGHTNING_LAST_BEAM_OFFSET,
   LIGHTNING_ORB_TILES,
+  ORB_BURST_SIZE_WEIGHTS,
   turnBeam,
 } from '../lightningBarrage';
 import {
@@ -82,6 +81,7 @@ import {
   pathfinderStep,
 } from '../pathfinder';
 import { blastIsBlocked, SMOKE_WAVE_GRAPHICS, smokeWaveGraphics, supercoverLine } from '../smokeBlast';
+import type { LeviathanDebris } from '../snapshot';
 import { LEVIATHAN_SPECIAL_DAMAGE_MULTIPLIER, type LeviathanSpecial, SPECIAL_MESSAGES } from '../specials';
 import {
   TORNADO_CONTACT_DAMAGE,
@@ -94,11 +94,17 @@ import {
   tornadoStep,
 } from '../tornado';
 import {
+  LEVIATHAN_BEAM_SHAPES,
+  LEVIATHAN_FALLING_SKIPS,
   LEVIATHAN_LIGHTNING,
   LEVIATHAN_PATHFINDER,
+  LEVIATHAN_PATHFINDER_SPAWNS,
+  LEVIATHAN_RANDOM_ROCKS,
   LEVIATHAN_SMOKE,
   LEVIATHAN_STUNS,
+  LEVIATHAN_TELEGRAPHS,
   LEVIATHAN_TORNADO,
+  LEVIATHAN_TORNADO_SPAWNS,
   LEVIATHAN_WOUND_LAUNCHES,
   LEVIATHAN_WOUND_SHOTS,
 } from './fixtures/leviathanCapture';
@@ -515,6 +521,39 @@ describe('Awakened Leviathan', () => {
     expect(getArenaConfig().walkableTiles?.has(`${x},${y}`)).toBe(false);
   });
 
+  it('drops no rock on a tile where an earlier rock is still falling or lands that tick, as recorded', () => {
+    const { skips, rocksOnFallingTiles } = LEVIATHAN_FALLING_SKIPS;
+    expect(rocksOnFallingTiles).toBe(0);
+    // Every recorded skip had a rock falling on it as the set was thrown, landing that tick or later.
+    for (const { setTick, fallingThrown, fallingLands } of skips) {
+      expect(fallingThrown).toBeLessThan(setTick);
+      expect(fallingLands).toBeGreaterThanOrEqual(setTick);
+    }
+    const encounter = new LeviathanEncounter(7);
+    const engine = new SimulationEngine({
+      encounter,
+      mechanics: { [LEVIATHAN_START_PHASE_KEY]: 'opening', infiniteHealth: true },
+      combatSeed: 42,
+    });
+    const roarTick = 21;
+    runTo(engine, roarTick - 1);
+    const [x, y] = START_TILE;
+    // An earlier rock landing on the roar's tick east of the player, and one landing later north of them.
+    const internals = encounter as unknown as { debris: LeviathanDebris[] };
+    internals.debris.push(
+      { tile: [x + 1, y], thrownTick: roarTick - 8, landTick: roarTick, permanent: false },
+      { tile: [x, y + 1], thrownTick: roarTick - 4, landTick: roarTick + 3, permanent: false },
+    );
+    runTo(engine, roarTick);
+    const thrown = snapshot(engine).visuals.debris.filter(({ thrownTick }) => thrownTick === roarTick);
+    const tiles = thrown.map(({ tile }) => tile.join(','));
+    expect(tiles).not.toContain(`${x + 1},${y}`);
+    expect(tiles).not.toContain(`${x},${y + 1}`);
+    // The rest of the "+" still falls.
+    const stays = thrown.filter(({ permanent }) => permanent).map(({ tile }) => tile.join(','));
+    expect(stays).toEqual(expect.arrayContaining([`${x},${y}`, `${x - 1},${y}`, `${x},${y - 1}`]));
+  });
+
   it('rises from the pool, and drops a falling rock on each debris tile as it roars', () => {
     const engine = createRun();
     const roarTick = 21;
@@ -532,7 +571,7 @@ describe('Awakened Leviathan', () => {
     expect(new Set(rocks.map(({ spotAnimId }) => spotAnimId))).toEqual(new Set([2475, 2476, 2477, 2478, 2479, 2480]));
   });
 
-  it('drops 7 to 35 random rocks and the plus at each roar', () => {
+  it('drops 9 to 36 random rocks and the plus at each roar', () => {
     const engine = createRun();
     runTo(engine, 20);
     engine.advanceTick(START_TILE);
@@ -543,12 +582,12 @@ describe('Awakened Leviathan', () => {
       .filter(({ target }) => target.kind === 'tile');
     const stays = rocks.filter(({ spotAnimId }) => spotAnimId >= 2477 && spotAnimId <= 2480);
     expect(stays).toHaveLength(7);
-    expect(rocks.length - 7).toBeGreaterThanOrEqual(LEVIATHAN_RANDOM_DEBRIS_MIN);
-    expect(rocks.length - 7).toBeLessThanOrEqual(LEVIATHAN_RANDOM_DEBRIS_MIN + 2 * LEVIATHAN_RANDOM_DEBRIS_SPREAD);
+    expect(rocks.length - 7).toBeGreaterThanOrEqual(LEVIATHAN_RANDOM_ROCKS.patterns.close.fewest);
+    expect(rocks.length - 7).toBeLessThanOrEqual(LEVIATHAN_RANDOM_ROCKS.patterns.spread.most);
     for (const { delayCycles } of stays) expect(delayCycles).toBe(LEVIATHAN_STAY_ROCK_DELAY_CYCLES);
   });
 
-  it('fits every recorded telegraph pair to the bands of its special', () => {
+  it('fits every recorded telegraph pair to the 3×3 zones of its special', () => {
     // Offsets from the centre, [first side, second side] in `TELEGRAPH_SIDES` order.
     const recorded: [LeviathanSpecial, Coordinate, Coordinate][] = [
       ['lightning', [9, 1], [-9, 1]], // 2026-12-01 R4, tick 60
@@ -565,29 +604,60 @@ describe('Awakened Leviathan', () => {
         expect(TELEGRAPH_SIDES[special][side](tile), `${special} ${tile}`).toBe(true);
       }
     }
+    // Every one of the 154 recorded telegraph blockers is in its zone, and each zone is the 3×3 they came from.
+    const { zones } = LEVIATHAN_TELEGRAPHS;
+    const sides: [readonly { tile: Coordinate; count: number }[], (tile: Coordinate) => boolean][] = [
+      [zones.north, TELEGRAPH_SIDES.smoke[0]],
+      [zones.south, TELEGRAPH_SIDES.smoke[1]],
+      [zones.east, TELEGRAPH_SIDES.lightning[0]],
+      [zones.west, TELEGRAPH_SIDES.lightning[1]],
+    ];
+    expect(sides.flatMap(([zone]) => zone).reduce((sum, { count }) => sum + count, 0)).toBe(154);
+    for (const [zone, inZone] of sides) {
+      const platform = [...platformTiles()].map((tile) => tile.split(',').map(Number) as unknown as Coordinate);
+      expect(
+        platform
+          .filter(inZone)
+          .map((tile) => tile.join(','))
+          .sort(),
+      ).toEqual(zone.map(({ tile }) => tile.join(',')).sort());
+    }
   });
 
-  it('scatters as many rocks as recorded, fewer far from the pool and none at 7 tiles', () => {
+  it('scatters rocks close round the pool or spread to ring 10, as many and as far out as recorded', () => {
     const open = [...platformTiles()].map((tile) => tile.split(',').map(Number) as unknown as Coordinate);
+    const ring = ([x, y]: Coordinate) => Math.max(Math.abs(x - LEVIATHAN_CENTER[0]), Math.abs(y - LEVIATHAN_CENTER[1]));
     const random = mulberry32(1);
-    const sets = Array.from({ length: 2000 }, () => scatterRocks(open, random));
-    const counts = sets.map((set) => set.length);
-    expect([Math.min(...counts), Math.max(...counts)]).toEqual([7, 35]);
-    const rocks = sets.flat();
-    // Recorded mean: 21.2 a set.
-    expect(Math.abs(rocks.length / sets.length - 21.2)).toBeLessThan(0.7);
+    const draws = 6000;
+    const sets = Array.from({ length: draws }, () => scatterRocks(open, random));
     for (const set of sets) expect(new Set(set.map(String)).size).toBe(set.length);
-    const perTile = (near: number, far: number) => {
-      const within = (tile: Coordinate) => poolDistance(tile) >= near && poolDistance(tile) <= far;
-      return rocks.filter(within).length / open.filter(within).length;
-    };
-    // Recorded rocks per tile: 4.22 within 4 tiles of the pool, then 2.21, 0.91 and 0.
-    expect(Math.abs(perTile(5, 5) / perTile(1, 4) - 2.21 / 4.22)).toBeLessThan(0.06);
-    expect(Math.abs(perTile(6, 6) / perTile(1, 4) - 0.91 / 4.22)).toBeLessThan(0.06);
-    expect(perTile(7, 7)).toBe(0);
+    const { patterns } = LEVIATHAN_RANDOM_ROCKS;
+    const past8 = (set: Coordinate[]) => set.filter((tile) => ring(tile) >= 9).length;
+    const close = sets.filter((set) => past8(set) === 0);
+    const spread = sets.filter((set) => past8(set) > 0);
+    // Recorded: no set had exactly one rock past ring 8; drawn, very few.
+    expect(LEVIATHAN_RANDOM_ROCKS.setsWithOneRockPastRing8).toBe(0);
+    expect(sets.filter((set) => past8(set) === 1).length / draws).toBeLessThan(0.005);
+    // Seeded, so exact: each pattern within 2 percentage points of its recorded share.
+    expect(Math.abs(close.length / draws - patterns.close.sets / LEVIATHAN_RANDOM_ROCKS.sets)).toBeLessThan(0.02);
+    for (const [drawn, { fewest, most, ringMeans }] of [
+      [close, patterns.close],
+      [spread, patterns.spread],
+    ] as const) {
+      const counts = drawn.map((set) => set.length);
+      expect(Math.min(...counts)).toBeGreaterThanOrEqual(fewest);
+      expect(Math.max(...counts)).toBeLessThanOrEqual(most);
+      // Within a quarter of a rock of the recorded mean, ring by ring, and none past the recorded rings.
+      for (let r = 4; r <= 11; r++) {
+        const mean = drawn.flat().filter((tile) => ring(tile) === r).length / drawn.length;
+        expect(Math.abs(mean - (ringMeans[r] ?? 0)), `ring ${r}`).toBeLessThan(0.25);
+      }
+    }
   });
 
-  it('drops the telegraph only at the first roar since the last special, as R4 recorded', () => {
+  it("drops the telegraph only at the fight's first roar, as recorded", () => {
+    expect(LEVIATHAN_TELEGRAPHS.firstRoarsWithPair).toBe(LEVIATHAN_TELEGRAPHS.firstRoars);
+    expect(LEVIATHAN_TELEGRAPHS.firstRoarsAfterSpecialWithPair).toBe(0);
     const engine = createRun();
     const [x, y] = START_TILE;
     const away: Coordinate = [x, y - 2];
@@ -609,6 +679,23 @@ describe('Awakened Leviathan', () => {
       ({ permanent, tile }) => permanent && !plus.has(tile.join(',')),
     );
     expect(others).toEqual([]);
+  });
+
+  it('drops no telegraph at the first roar after a special, the fight having roared before', () => {
+    const run = stunnableRun();
+    runTo(run.engine, 21);
+    const w = wound(run, 30);
+    let roarTick: number | undefined;
+    while (run.engine.currentTick < w + 120 && roarTick === undefined) {
+      advance(run.engine);
+      if (clips(run.engine).includes('roar') && run.engine.currentTick > w) roarTick = run.engine.currentTick;
+    }
+    if (roarTick === undefined) throw new Error('No roar after the special');
+    const [px, py] = run.engine.getState().playerPosition;
+    const near = (tile: Coordinate) => Math.abs(tile[0] - px) + Math.abs(tile[1] - py) <= 1;
+    const thrown = snapshot(run.engine).visuals.debris.filter(({ thrownTick }) => thrownTick === roarTick);
+    expect(thrown.length).toBeGreaterThan(0);
+    expect(thrown.filter(({ permanent, tile }) => permanent && !near(tile))).toEqual([]);
   });
 
   it('leaves two blockers at the first roar that show the next special: north and south for a Smoke Blast, east and west for a Lightning Barrage', () => {
@@ -1412,6 +1499,27 @@ describe('Awakened Leviathan', () => {
 });
 
 describe('Awakened Leviathan launch tile and beam reach', () => {
+  it('lights the recorded tiles in each of its 20 directions, the same on every tick', () => {
+    const { directions, checks } = LEVIATHAN_BEAM_SHAPES;
+    expect(directions.map(({ bearing }) => bearing)).toEqual(Array.from({ length: 20 }, (_, i) => 9 + 18 * i));
+    expect(directions.reduce((sum, { beamTicks }) => sum + beamTicks, 0)).toBe(LEVIATHAN_BEAM_SHAPES.beamTicks);
+    const ring = ([x, y]: Coordinate) => Math.max(Math.abs(x - LEVIATHAN_CENTER[0]), Math.abs(y - LEVIATHAN_CENTER[1]));
+    for (const { bearing, tiles, reach } of directions) {
+      const lit = beamTiles(bearing);
+      expect(lit, `${bearing}°`).toHaveLength(tiles);
+      expect(new Set(lit.map((tile) => tile.join(','))).size, `${bearing}°`).toBe(tiles);
+      expect(Math.max(...lit.map(ring)), `${bearing}°`).toBe(reach);
+      // Nearest first, for the graphics' ring delays.
+      expect(lit.map(ring), `${bearing}°`).toEqual([...lit.map(ring)].sort((a, b) => a - b));
+    }
+    for (const { bearing, lit, dark } of checks) {
+      for (const tile of lit) expect(beamTiles(bearing), `${bearing}° ${tile}`).toContainEqual(tile);
+      for (const tile of dark) expect(beamTiles(bearing), `${bearing}° ${tile}`).not.toContainEqual(tile);
+    }
+    // Only recorded directions exist.
+    expect(() => beamTiles(0)).toThrow(RangeError);
+  });
+
   it('lights the walkable corner tiles, 12.04 tiles out, as every recorded beam towards a corner did', () => {
     const at = (dx: number, dy: number) => (tile: Coordinate) =>
       tile[0] === LEVIATHAN_CENTER[0] + dx && tile[1] === LEVIATHAN_CENTER[1] + dy;
@@ -1818,6 +1926,23 @@ describe('Awakened Leviathan Lightning Barrage', () => {
     }
   });
 
+  it('throws 1 to 14 orbs a burst, as often as the 709 recorded bursts did, each on a different tile', () => {
+    // Recorded sizes 1-14 (`ORB_BURST_SIZE_WEIGHTS`): 26, 49, 87, 98, 106, 89, 62, 52, 57, 37, 22, 13, 6, 5.
+    expect(ORB_BURST_SIZE_WEIGHTS.reduce((sum, weight) => sum + weight, 0)).toBe(709);
+    const random = mulberry32(3);
+    const draws = 20000;
+    const sizes = new Array<number>(ORB_BURST_SIZE_WEIGHTS.length).fill(0);
+    for (let i = 0; i < draws; i++) {
+      const burst = drawOrbBurst(random);
+      expect(new Set(burst.map(({ tile }) => tile.join(','))).size).toBe(burst.length);
+      sizes[burst.length - 1] += 1;
+    }
+    // Seeded, so exact; within a percentage point of the recorded share for every size.
+    ORB_BURST_SIZE_WEIGHTS.forEach((weight, i) => {
+      expect(Math.abs(sizes[i] / draws - weight / 709), `${i + 1} orbs`).toBeLessThan(0.01);
+    });
+  });
+
   it("follows R2's first barrage: the far end on every tick, and an orb burst on each turn onto a spoke", () => {
     const bearings = recordedBearings();
     let previous: number | null = null;
@@ -1828,16 +1953,11 @@ describe('Awakened Leviathan Lightning Barrage', () => {
       if (previous !== null && previous !== bearing && isBeamSpoke(bearing)) bursts.push(tick);
       previous = bearing;
       const tiles = beamTiles(bearing);
-      // The recorded far end, or a tile beside it on the same ring (the fixture keeps one of a ring's tiles).
-      expect(
-        tiles.some(
-          (beam) => ring(beam) === ring(tile) && Math.abs(beam[0] - tile[0]) + Math.abs(beam[1] - tile[1]) <= 1,
-        ),
-        `tick ${tick}`,
-      ).toBe(true);
-      // Recorded: a burst tick's beam stops a ring short; every other tick's reaches as far.
+      // The recorded far end is one of its tiles.
+      expect(tiles, `tick ${tick}`).toContainEqual(tile);
+      // The recorded beam reaches as far on every tick, burst ticks included.
       const reach = Math.max(...tiles.map(ring));
-      expect(reach, `tick ${tick}`).toBe(burstTicks.includes(tick) ? ring(tile) + 1 : ring(tile));
+      expect(reach, `tick ${tick}`).toBe(ring(tile));
     }
     expect(bursts).toEqual(burstTicks);
   });
@@ -1952,7 +2072,7 @@ describe('Awakened Leviathan Lightning Barrage', () => {
     for (const burst of burstTicks) {
       const fired = orbs.filter(({ tick }) => rel(tick) === burst);
       expect(fired.length).toBeGreaterThanOrEqual(1);
-      expect(fired.length).toBeLessThanOrEqual(9);
+      expect(fired.length).toBeLessThanOrEqual(ORB_BURST_SIZE_WEIGHTS.length);
       expect(new Set(fired.map(({ tile }) => tile.join(','))).size).toBe(fired.length);
     }
     for (const orb of orbs) {
@@ -2069,8 +2189,12 @@ describe('Awakened Leviathan tornado', () => {
   const REACH = Math.max(Math.abs(SPAWN[0] - START_TILE[0]), Math.abs(SPAWN[1] - START_TILE[1]));
 
   it('rises on each recorded spawn tile for some seed, and on no other', () => {
-    const tiles = new Set(Array.from({ length: 100 }, (_, seed) => tornadoSpawnTile(seed).join(',')));
-    expect([...tiles].sort()).toEqual(['34,41', '36,42', '42,35']);
+    const recorded = LEVIATHAN_TORNADO_SPAWNS.map(({ tile }) => tile.join(',')).sort();
+    // No recorded spawn tile came twice.
+    expect(new Set(recorded).size).toBe(recorded.length);
+    expect(TORNADO_SPAWN_TILES.map((tile) => tile.join(',')).sort()).toEqual(recorded);
+    const tiles = new Set(Array.from({ length: 200 }, (_, seed) => tornadoSpawnTile(seed).join(',')));
+    expect([...tiles].sort()).toEqual(recorded);
   });
 
   const tornadoes = (engine: SimulationEngine) =>
@@ -2131,12 +2255,12 @@ describe('Awakened Leviathan tornado', () => {
       const blocked = (tile: Coordinate) => !platformTiles().has(tile.join(','));
       expect(loop.filter(blocked), 'every loop tile is on the platform').toEqual([]);
       // The roars' rubble would wall the loop off: this checks the chase alone, so no debris falls.
-      // The loop opens with two ticks standing still, so the tornado must not rise beside its first tile.
-      const seed = [7, 8, 9, 10, 11, 12].find((candidate) => {
-        const [x, y] = tornadoSpawnTile(candidate);
-        return Math.max(Math.abs(x - loop[0][0]), Math.abs(y - loop[0][1])) >= 3;
-      });
-      if (seed === undefined) throw new Error('No seed with a distant spawn');
+      // From R2's spawn tile, where R2 ran it. The loop starts as the tornado rises, at a fixed point, so from some other
+      // recorded spawn tiles the tornado meets it on its way in: a player would time their start.
+      const seed = Array.from({ length: 50 }, (_, candidate) => candidate).find(
+        (candidate) => tornadoSpawnTile(candidate).join(',') === LEVIATHAN_TORNADO.path[0].join(','),
+      );
+      if (seed === undefined) throw new Error("No seed with R2's spawn");
       const encounter = new LeviathanEncounter(seed);
       (encounter as unknown as { dropDebris: () => [] }).dropDebris = () => [];
       const engine = new SimulationEngine({
@@ -2324,7 +2448,10 @@ describe('Awakened Leviathan enrage pathfinder', () => {
   }
   /** Enrages it as `enrage` does and runs on to the pathfinder's spawn, returning the spawn tick. */
   function spawnPathfinder(engine: SimulationEngine, target: Target = START_TILE): number {
-    const roarTick = enrage(engine, target);
+    return spawnPathfinderFrom(engine, enrage(engine, target), target);
+  }
+  /** Runs on from the enrage roar on `roarTick` to the pathfinder's spawn, returning the spawn tick. */
+  function spawnPathfinderFrom(engine: SimulationEngine, roarTick: number, target: Target = START_TILE): number {
     while (engine.currentTick < roarTick + 10) {
       if (pathfinders(engine).length > 0) return engine.currentTick;
       advance(engine, target);
@@ -2376,7 +2503,7 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     for (const [tick, expected] of recorded) expect(byTick.get(tick), `tick ${tick}`).toEqual(expected);
   });
 
-  it('spawns at the north-west corner, or the next corner clockwise whose centre is free of debris', () => {
+  it('spawns at the north-west corner, or the next corner clockwise with no debris within 2 tiles of it', () => {
     expect(PATHFINDER_CORNERS).toEqual([
       [27, 42],
       [39, 42],
@@ -2385,12 +2512,61 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     ]);
     expect(LEVIATHAN_PATHFINDER.spawn).toEqual(PATHFINDER_CORNERS[0]);
     expect(pathfinderSpawnCentre(new Set())).toEqual([27, 42]);
-    // Debris beside the centre does not block it.
-    expect(pathfinderSpawnCentre(new Set(['28,42', '26,41']))).toEqual([27, 42]);
+    // Debris 2 tiles from the centre blocks it, 3 tiles out does not.
+    expect(pathfinderSpawnCentre(new Set(['25,40']))).toEqual([39, 42]);
+    expect(pathfinderSpawnCentre(new Set(['29,44']))).toEqual([39, 42]);
+    expect(pathfinderSpawnCentre(new Set(['24,42', '30,39', '27,45']))).toEqual([27, 42]);
     expect(pathfinderSpawnCentre(new Set(['27,42']))).toEqual([39, 42]);
-    expect(pathfinderSpawnCentre(new Set(['27,42', '39,42']))).toEqual([39, 30]);
-    expect(pathfinderSpawnCentre(new Set(['27,42', '39,42', '39,30']))).toEqual([27, 30]);
+    expect(pathfinderSpawnCentre(new Set(['27,42', '38,41']))).toEqual([39, 30]);
+    expect(pathfinderSpawnCentre(new Set(['27,42', '39,42', '41,32']))).toEqual([27, 30]);
+    // All four blocked: the north-west (Policy).
     expect(pathfinderSpawnCentre(new Set(['27,42', '39,42', '39,30', '27,30']))).toEqual([27, 42]);
+  });
+
+  it('picks the corner of every fully recorded Awakened enrage from the rubble standing then', () => {
+    const { awakened } = LEVIATHAN_PATHFINDER_SPAWNS;
+    expect(awakened).toHaveLength(6);
+    for (const { source, corner, rubble } of awakened) {
+      expect(pathfinderSpawnCentre(new Set(rubble.map(([x, y]) => `${x},${y}`))), source).toEqual(corner);
+    }
+    // Five came up north-east with the north-west's centre free: rubble on (25, 40)-(25, 43), 2 tiles west of it.
+    const northEast = awakened.filter(({ corner }) => corner[0] === 39);
+    expect(northEast).toHaveLength(5);
+    for (const { rubble } of northEast) {
+      expect(rubble).not.toContainEqual([27, 42]);
+      expect(rubble).toEqual(
+        expect.arrayContaining([
+          [25, 40],
+          [25, 41],
+          [25, 42],
+          [25, 43],
+        ]),
+      );
+    }
+  });
+
+  it('spawns on the corner clear at the enrage roar, with its arrival there, whatever lands after', () => {
+    const encounter = new LeviathanEncounter(7);
+    const engine = new SimulationEngine({
+      encounter,
+      mechanics: { [LEVIATHAN_START_PHASE_KEY]: 'opening', infiniteHealth: true },
+      combatSeed: 42,
+    });
+    // The first recorded Awakened layout: rubble on (25, 40)-(25, 43), 2 tiles west of the north-west corner.
+    const internals = encounter as unknown as { blockers: Set<string> };
+    internals.blockers = new Set(LEVIATHAN_PATHFINDER_SPAWNS.awakened[0].rubble.map(([x, y]) => `${x},${y}`));
+    const roarTick = enrage(engine);
+    const arrival = visuals(engine)
+      .flatMap(({ graphics }) => graphics)
+      .filter(({ spotAnimId }) => spotAnimId === LEVIATHAN_SPOTANIMS.pathfinderArrival);
+    expect(new Set(arrival.map(({ target }) => (target.kind === 'tile' ? target.position.join(',') : '')))).toEqual(
+      new Set(['39,42', '39,43', '39,41', '40,42', '38,42']),
+    );
+    // Rubble near the north-east corner after the roar does not move it.
+    internals.blockers.add('38,41');
+    const spawnTick = spawnPathfinderFrom(engine, roarTick);
+    expect(spawnTick).toBe(roarTick + PATHFINDER_SPAWN_DELAY_TICKS);
+    expect(centre(engine)).toEqual([39, 42]);
   });
 
   it('covers the 7×7 square around its centre, the edge included', () => {
@@ -2402,12 +2578,14 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     expect(isInsidePathfinderArea([27, 42], [27, 38])).toBe(false);
   });
 
-  it('spawns 4 ticks after the enrage roar at (27, 42), as R1 recorded, a size-3 NPC nothing targets', () => {
+  it('spawns 3 ticks after the enrage roar and its debris at (27, 42), as recorded, a size-3 NPC nothing targets', () => {
     const engine = createRun();
     const roarTick = enrage(engine);
     expect(roarTick).toBe(7);
-    const { spawnTick: recordedSpawn, enrageRoar } = LEVIATHAN_PATHFINDER;
-    expect(PATHFINDER_SPAWN_DELAY_TICKS).toBe(recordedSpawn - enrageRoar);
+    // Recorded in all 77 enrages (`LEVIATHAN_PATHFINDER_SPAWNS`); R1's debris came a tick after its wound on 132.
+    expect(PATHFINDER_SPAWN_DELAY_TICKS).toBe(LEVIATHAN_PATHFINDER_SPAWNS.debrisToSpawnTicks);
+    expect(LEVIATHAN_PATHFINDER.spawnTick - (LEVIATHAN_PATHFINDER.enrageRoar + 1)).toBe(PATHFINDER_SPAWN_DELAY_TICKS);
+    expect(snapshot(engine).visuals.debris.some(({ thrownTick }) => thrownTick === roarTick)).toBe(true);
     for (let tick = roarTick; tick < roarTick + PATHFINDER_SPAWN_DELAY_TICKS; tick++) {
       expect(pathfinders(engine), `tick ${tick}`).toEqual([]);
       advance(engine);
@@ -2556,12 +2734,13 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     expect(orb).toBeDefined();
     const style = orb.spotAnimId === LEVIATHAN_SPOTANIMS.magicOrb ? PrayerType.ProtectMagic : PrayerType.ProtectRange;
     engine.queueProtectionPrayer(style);
-    // It lands between the enrage roar and the spawn, which the 16 August 2023 change keeps unpierced.
+    // Launched before the pathfinder spawned, which the 16 August 2023 change keeps unpierced, even though it is up
+    // by the landing on 10.
     const roarTick = enrage(engine);
     expect(roarTick).toBeLessThan(10);
-    expect(roarTick + PATHFINDER_SPAWN_DELAY_TICKS).toBeGreaterThan(10);
+    expect(roarTick + PATHFINDER_SPAWN_DELAY_TICKS).toBe(10);
     runTo(engine, 10);
-    expect(pathfinders(engine)).toEqual([]);
+    expect(pathfinders(engine)).toHaveLength(1);
     const [hit] = engine
       .getState()
       .damageHistory.filter(({ source, tick }) => source === 'Leviathan orb' && tick === 10);
@@ -2814,7 +2993,9 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     expect([270, 280, 284].some((tick) => isEnrageDebrisTick(tick - 268))).toBe(false);
     // The "+" on the player comes with each set.
     const last = snapshot(engine).visuals.debris.filter(({ thrownTick }) => thrownTick === roarTick + 28);
-    expect(last.filter(({ permanent }) => !permanent).length).toBeGreaterThanOrEqual(LEVIATHAN_RANDOM_DEBRIS_MIN);
+    expect(last.filter(({ permanent }) => !permanent).length).toBeGreaterThanOrEqual(
+      LEVIATHAN_RANDOM_ROCKS.patterns.close.fewest,
+    );
     expect(last.filter(({ permanent }) => permanent).map(({ tile }) => tile)).toContainEqual(away);
     expect(chipTicks(engine).filter((tick) => tick > roarTick)).toEqual([roarTick + 1]);
   });
@@ -2855,7 +3036,7 @@ describe('Awakened Leviathan enrage during a special', () => {
     engine.getState().npcs.filter(({ npcTypeId }) => npcTypeId === PATHFINDER_NPC_ID);
   const smoke = (tick: number) => tick - LEVIATHAN_SMOKE.wound;
   const lightning = (tick: number) => tick - LEVIATHAN_LIGHTNING.wound;
-  /** R1 (`LEVIATHAN_PATHFINDER`): the pathfinder's spawn and the first enraged orb, from the enrage roar. */
+  /** R1 (`LEVIATHAN_PATHFINDER`): the pathfinder's spawn and the first enraged orb, from its wound. */
   const SPAWN_AFTER_ROAR = LEVIATHAN_PATHFINDER.spawnTick - LEVIATHAN_PATHFINDER.enrageRoar;
   const ORB_AFTER_ROAR = LEVIATHAN_PATHFINDER.firstEnragedOrb - LEVIATHAN_PATHFINDER.enrageRoar;
   const SPECIAL_CLIPS = ['spinStart', 'spinLoop', 'spinEnd', 'spitStart', 'spitLoop', 'explosionStart'];
@@ -2953,7 +3134,8 @@ describe('Awakened Leviathan enrage during a special', () => {
     expect(w + smoke(LEVIATHAN_SMOKE.blast.tick)).toBeLessThan(w + 20);
     // The spits already landed or in flight stop with it: the one launched on w + 5 lands no later than the roar.
     expect(damageTicks(run.engine, 'Smoke Blast debris').every((tick) => tick <= enrage)).toBe(true);
-    expect(pathfinders(run.engine)[0]).toMatchObject({ spawnTick: enrage + SPAWN_AFTER_ROAR });
+    // Its debris on the enrage tick, so the pathfinder 3 ticks later (`LEVIATHAN_PATHFINDER_SPAWNS`).
+    expect(pathfinders(run.engine)[0]).toMatchObject({ spawnTick: enrage + PATHFINDER_SPAWN_DELAY_TICKS });
     expect(ticksWhere(ticks, launched)[0]).toBe(enrage + ORB_AFTER_ROAR);
   });
 
@@ -2966,8 +3148,9 @@ describe('Awakened Leviathan enrage during a special', () => {
     expect(roar).toBe(7);
     const orbs = ticksWhere(ticks, launched);
     expect(orbs.filter((tick) => tick > roar)[0]).toBe(roar + ORB_AFTER_ROAR);
+    // The roar's debris on its tick, the pathfinder 3 ticks later (`LEVIATHAN_PATHFINDER_SPAWNS`).
     expect(ticksWhere(ticks, ({ chat }) => chat.includes('The Leviathan focuses on you intensely...'))).toEqual([
-      roar + SPAWN_AFTER_ROAR,
+      roar + PATHFINDER_SPAWN_DELAY_TICKS,
     ]);
     expect([...ticks.values()].flatMap(({ chat }) => chat)).not.toContain('The Leviathan becomes enraged!');
   });

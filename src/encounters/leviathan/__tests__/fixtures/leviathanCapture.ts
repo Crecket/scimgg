@@ -90,7 +90,7 @@ export const LEVIATHAN_STUNS = {
   specials: ['Lightning', 'Smoke', 'Lightning', 'Smoke', 'Lightning', 'Smoke', 'Lightning', 'Smoke', 'Lightning'],
 } as const;
 
-// R2 Lightning Barrage after the wound on 18. `clips` maps the boss clip (10285 start, 10286 loop, 10287 end) to its tick. `beamEnds` is the far end of the 2503 lightning graphics per tick (the graphic with the largest delay), ticks 25-59 (absolute 1264-1298). `player` is the player's server tile on ticks 23-59, the tiles the beam turned towards. `bursts` are the 2506 orb launches, each with the 2504 landing graphics matched to them by tile (4-6 ticks later). No landing is on the ring around the pool (x 29-37, y 32-40). Every 2506 flies from (33, 36) with slope 3, start offset 200 and heights 800 to 0; `orbFlights` gives, per flight length in ticks, its start and end cycles and the delay of the 1446 graphic put on the target tile on the launch tick. On the burst ticks the beam's graphics lack its two innermost tiles and stop a ring short of the other ticks' reach. The boss shows spotanim 2493 on every beam tick, 25-59. `orbTiles` are the only 28 tiles the 234 orbs of R2's five Lightning Barrages (wounds 18, 112, 209, 302 and 398) landed on.
+// R2 Lightning Barrage after the wound on 18. `clips` maps the boss clip (10285 start, 10286 loop, 10287 end) to its tick. `beamEnds` is the far end of the 2503 lightning graphics per tick (the graphic with the largest delay), ticks 25-59 (absolute 1264-1298). `player` is the player's server tile on ticks 23-59, the tiles the beam turned towards. `bursts` are the 2506 orb launches, each with the 2504 landing graphics matched to them by tile (4-6 ticks later). No landing is on the ring around the pool (x 29-37, y 32-40). Every 2506 flies from (33, 36) with slope 3, start offset 200 and heights 800 to 0; `orbFlights` gives, per flight length in ticks, its start and end cycles and the delay of the 1446 graphic put on the target tile on the launch tick. On its burst ticks, all turning onto 9°, the beam's graphics lack the two innermost tiles: that is 9°'s own shape (`LEVIATHAN_BEAM_SHAPES`), the same on every 9° tick with or without a burst. The boss shows spotanim 2493 on every beam tick, 25-59. `orbTiles` are the only 28 tiles the 234 orbs of R2's five Lightning Barrages (wounds 18, 112, 209, 302 and 398) landed on.
 export const LEVIATHAN_LIGHTNING: {
   wound: number;
   clips: Record<number, number>;
@@ -312,6 +312,80 @@ export const LEVIATHAN_LIGHTNING: {
   ],
 };
 
+// Lightning Barrage beam shapes, from every beam tick (graphic 2503 on tiles) in the Awakened packet logs (leviathan-awakened-packet-data-1.txt, 210 ticks; leviathan-awakened-packet-data-(incomplete-death)-2.txt, 35) and 46 third-party recordings (2026-11-25 to 2026-12-01, 2,631): 2,876 ticks, 709 of them with an orb burst. Each of the 20 directions lit exactly one set of tiles every time; per direction, the ticks seen, its tile count (pool tiles included) and its reach in rings (Chebyshev from (33, 36)). `lit` and `dark` are platform tiles seen lit, or never lit, on every tick of that direction.
+export const LEVIATHAN_BEAM_SHAPES: {
+  beamTicks: number;
+  directions: readonly { bearing: number; beamTicks: number; tiles: number; reach: number }[];
+  checks: readonly { bearing: number; lit: readonly Coordinate[]; dark: readonly Coordinate[] }[];
+} = {
+  beamTicks: 2876,
+  directions: [
+    { bearing: 9, beamTicks: 75, tiles: 18, reach: 10 },
+    { bearing: 27, beamTicks: 80, tiles: 28, reach: 11 },
+    { bearing: 45, beamTicks: 91, tiles: 26, reach: 9 },
+    { bearing: 63, beamTicks: 108, tiles: 22, reach: 10 },
+    { bearing: 81, beamTicks: 114, tiles: 22, reach: 11 },
+    { bearing: 99, beamTicks: 120, tiles: 24, reach: 11 },
+    { bearing: 117, beamTicks: 124, tiles: 21, reach: 11 },
+    { bearing: 135, beamTicks: 91, tiles: 26, reach: 9 },
+    { bearing: 153, beamTicks: 59, tiles: 20, reach: 9 },
+    { bearing: 171, beamTicks: 60, tiles: 19, reach: 9 },
+    { bearing: 189, beamTicks: 63, tiles: 22, reach: 10 },
+    { bearing: 207, beamTicks: 69, tiles: 23, reach: 10 },
+    { bearing: 225, beamTicks: 212, tiles: 26, reach: 9 },
+    { bearing: 243, beamTicks: 353, tiles: 22, reach: 10 },
+    { bearing: 261, beamTicks: 361, tiles: 24, reach: 11 },
+    { bearing: 279, beamTicks: 387, tiles: 23, reach: 11 },
+    { bearing: 297, beamTicks: 257, tiles: 23, reach: 10 },
+    { bearing: 315, beamTicks: 116, tiles: 26, reach: 9 },
+    { bearing: 333, beamTicks: 64, tiles: 23, reach: 10 },
+    { bearing: 351, beamTicks: 72, tiles: 19, reach: 9 },
+  ],
+  checks: [
+    {
+      bearing: 81,
+      lit: [[42, 36]],
+      dark: [
+        [39, 38],
+        [43, 39],
+      ],
+    },
+    {
+      bearing: 99,
+      lit: [
+        [42, 36],
+        [43, 36],
+        [44, 36],
+      ],
+      dark: [
+        [39, 34],
+        [43, 33],
+      ],
+    },
+    { bearing: 261, lit: [[24, 36]], dark: [[27, 34]] },
+    {
+      bearing: 279,
+      lit: [
+        [22, 36],
+        [23, 36],
+        [24, 36],
+      ],
+      dark: [
+        [27, 38],
+        [23, 39],
+      ],
+    },
+    {
+      bearing: 9,
+      lit: [[33, 45]],
+      dark: [
+        [35, 42],
+        [36, 46],
+      ],
+    },
+  ],
+};
+
 // R2 Smoke Blast after the wound on 78. The 2472 spits fly 60 cycles (2 ticks) from the boss's (35, 34) to the player's server tile of the previous tick. The 2473 landing graphic and the rubble (LOC 47590) are recorded only for the first spit at each tile, 2 ticks after it, so five rubble for ten spits. The blast on 94 (the 10287 clip) did no damage to the player at (42, 31) behind the rubble; no hitsplat is recorded on the player from 80 to 100. After the 10287 clip of the wound on 364 (380) the next orb comes 8 ticks later, on 388.
 export const LEVIATHAN_SMOKE: {
   wound: number;
@@ -345,6 +419,23 @@ export const LEVIATHAN_SMOKE: {
   blast: { tick: 94, player: [42, 31], damage: 0 },
   nextOrb: { wound: 364, clip10287: 380, orb: 388 },
 };
+
+// Every recorded tornado (NPC 12222) spawn: its tile on its first tick and the player's tile the tick before. R2 is relative tick 281 (`LEVIATHAN_TORNADO`), R7 the 2026-12-01 recording `TORNADO_SPAWN_TILES` cites, and the rest the packet log by its tick and third-party recordings by date and time, ticks relative to their start. leviathan-awakened-packet-data-(incomplete-death)-2.txt starts at 2754 with the tornado already up at (38, 29), so its spawn is not known.
+export const LEVIATHAN_TORNADO_SPAWNS: readonly {
+  source: string;
+  tick: number;
+  tile: Coordinate;
+  player: Coordinate;
+}[] = [
+  { source: 'R2', tick: 281, tile: [34, 41], player: [25, 40] },
+  { source: 'R7', tick: 389, tile: [42, 35], player: [42, 41] },
+  { source: 'leviathan-awakened-packet-data-1.txt', tick: 6897, tile: [36, 42], player: [29, 41] },
+  { source: '2026-11-25 13:07', tick: 396, tile: [28, 30], player: [30, 31] },
+  { source: '2026-11-25 15:21', tick: 383, tile: [30, 44], player: [37, 46] },
+  { source: '2026-11-25 16:32', tick: 390, tile: [36, 46], player: [38, 46] },
+  { source: '2026-11-26 15:16', tick: 344, tile: [25, 35], player: [28, 37] },
+  { source: '2026-11-26 15:46', tick: 425, tile: [34, 44], player: [28, 40] },
+];
 
 // R2 tornado (NPC 12222). `path` is its server tile on each tick from `spawnTick` (281, with the boss at 70/140) to the last snapshot before `despawnTick`, so it holds despawnTick - spawnTick tiles. It changes tile by 1 (Chebyshev) on 212 of its 219 steps and stands still on 7. On 371 it is on the player's tile; the 44 damage lands on 372 and it stays put until 378.
 export const LEVIATHAN_TORNADO: {
@@ -833,6 +924,506 @@ export const LEVIATHAN_PATHFINDER: {
     { tick: 146, tile: [34, 42] },
   ],
   despawnTick: 147,
+};
+
+// Pathfinder spawns, 77 enrages: 75 in third-party RuneLite recordings (2026-11-25 to 2026-12-01; 70 normal-mode roars at or below 540 HP, 5 Awakened enrages brought by a wound) and the two Awakened packet logs (leviathan-awakened-packet-data-1.txt 7130, leviathan-awakened-packet-data-(incomplete-death)-2.txt 2853, both wounds). The pathfinder (NPC 12220) appeared 3 ticks after the enrage roar's debris set every time, and the 20 arrival graphics (2298) on the enrage debris tick fell on the corner it appeared on and the four tiles beside it every time. Every normal-mode one spawned on (27, 42) with no rubble within 2 tiles of it. `awakened` lists the Awakened enrages whose rubble is fully recorded (the second packet log starts mid-fight, so it is left out): recording ticks are relative to each recording's start, packet-log ticks as logged; `rubble` is the rubble (LOC 47590) standing on the debris tick, local tiles.
+export const LEVIATHAN_PATHFINDER_SPAWNS: {
+  debrisToSpawnTicks: number;
+  enrages: number;
+  normalModeEnrages: number;
+  awakened: readonly {
+    source: string;
+    debrisTick: number;
+    spawnTick: number;
+    corner: Coordinate;
+    rubble: readonly Coordinate[];
+  }[];
+} = {
+  debrisToSpawnTicks: 3,
+  enrages: 77,
+  normalModeEnrages: 70,
+  awakened: [
+    {
+      source: '2026-11-25 13:07',
+      debrisTick: 644,
+      spawnTick: 647,
+      corner: [39, 42],
+      rubble: [
+        [23, 31],
+        [23, 32],
+        [23, 33],
+        [23, 34],
+        [23, 35],
+        [23, 36],
+        [23, 37],
+        [23, 38],
+        [23, 39],
+        [24, 28],
+        [25, 40],
+        [25, 41],
+        [25, 42],
+        [25, 43],
+        [25, 45],
+        [26, 28],
+        [26, 44],
+        [27, 28],
+        [27, 45],
+        [28, 28],
+        [28, 45],
+        [29, 28],
+        [29, 45],
+        [30, 45],
+        [31, 45],
+        [32, 45],
+        [33, 45],
+        [34, 45],
+        [35, 45],
+        [36, 45],
+        [37, 45],
+        [38, 45],
+        [39, 45],
+        [41, 27],
+        [41, 29],
+        [41, 30],
+        [41, 31],
+        [41, 32],
+        [41, 45],
+      ],
+    },
+    {
+      source: '2026-11-25 15:21',
+      debrisTick: 659,
+      spawnTick: 662,
+      corner: [39, 42],
+      rubble: [
+        [24, 28],
+        [25, 39],
+        [25, 40],
+        [25, 41],
+        [25, 42],
+        [25, 43],
+        [25, 45],
+        [26, 28],
+        [26, 45],
+        [27, 28],
+        [27, 45],
+        [28, 28],
+        [28, 45],
+        [29, 28],
+        [29, 45],
+        [30, 28],
+        [30, 45],
+        [31, 28],
+        [31, 45],
+        [32, 28],
+        [32, 31],
+        [32, 45],
+        [33, 28],
+        [33, 45],
+        [34, 28],
+        [34, 31],
+        [34, 45],
+        [35, 28],
+        [35, 45],
+        [36, 30],
+        [36, 31],
+        [36, 45],
+        [37, 45],
+        [38, 45],
+        [39, 45],
+        [41, 27],
+        [41, 29],
+        [41, 30],
+        [41, 31],
+        [41, 32],
+        [41, 45],
+      ],
+    },
+    {
+      source: '2026-11-25 16:32',
+      debrisTick: 659,
+      spawnTick: 662,
+      corner: [39, 42],
+      rubble: [
+        [24, 28],
+        [25, 40],
+        [25, 41],
+        [25, 42],
+        [25, 43],
+        [25, 45],
+        [26, 28],
+        [27, 28],
+        [27, 45],
+        [28, 28],
+        [28, 45],
+        [29, 28],
+        [29, 45],
+        [30, 45],
+        [31, 45],
+        [32, 45],
+        [33, 45],
+        [34, 45],
+        [35, 45],
+        [36, 45],
+        [37, 45],
+        [38, 45],
+        [39, 45],
+        [41, 27],
+        [41, 29],
+        [41, 30],
+        [41, 31],
+        [41, 32],
+        [41, 45],
+        [42, 28],
+        [42, 29],
+        [42, 30],
+        [42, 31],
+        [42, 32],
+        [42, 33],
+        [42, 34],
+        [42, 35],
+        [42, 36],
+      ],
+    },
+    {
+      source: '2026-11-26 15:16',
+      debrisTick: 708,
+      spawnTick: 711,
+      corner: [39, 42],
+      rubble: [
+        [23, 31],
+        [23, 32],
+        [23, 33],
+        [23, 34],
+        [23, 35],
+        [23, 36],
+        [23, 37],
+        [23, 38],
+        [23, 39],
+        [24, 28],
+        [25, 40],
+        [25, 41],
+        [25, 42],
+        [25, 43],
+        [25, 45],
+        [26, 28],
+        [27, 28],
+        [27, 45],
+        [28, 28],
+        [28, 45],
+        [29, 28],
+        [29, 45],
+        [30, 45],
+        [31, 45],
+        [32, 45],
+        [33, 45],
+        [34, 45],
+        [35, 45],
+        [36, 45],
+        [37, 45],
+        [38, 45],
+        [39, 45],
+        [41, 27],
+        [41, 29],
+        [41, 30],
+        [41, 31],
+        [41, 32],
+        [41, 45],
+        [42, 36],
+        [42, 37],
+        [42, 38],
+        [42, 39],
+        [42, 40],
+        [42, 41],
+        [42, 42],
+        [42, 43],
+        [42, 44],
+      ],
+    },
+    {
+      source: '2026-11-26 15:46',
+      debrisTick: 724,
+      spawnTick: 727,
+      corner: [39, 42],
+      rubble: [
+        [23, 33],
+        [23, 34],
+        [23, 35],
+        [23, 36],
+        [23, 37],
+        [23, 38],
+        [23, 39],
+        [23, 40],
+        [23, 41],
+        [24, 28],
+        [25, 40],
+        [25, 41],
+        [25, 42],
+        [25, 43],
+        [25, 45],
+        [26, 28],
+        [27, 28],
+        [27, 45],
+        [28, 28],
+        [28, 45],
+        [29, 28],
+        [29, 45],
+        [30, 45],
+        [31, 45],
+        [32, 45],
+        [33, 45],
+        [34, 45],
+        [35, 45],
+        [36, 45],
+        [37, 45],
+        [38, 45],
+        [39, 45],
+        [41, 27],
+        [41, 29],
+        [41, 30],
+        [41, 31],
+        [41, 32],
+        [41, 45],
+        [42, 36],
+        [42, 37],
+        [42, 38],
+        [42, 39],
+        [42, 40],
+        [42, 41],
+        [42, 42],
+        [42, 43],
+        [42, 44],
+      ],
+    },
+    {
+      source: 'leviathan-awakened-packet-data-1.txt',
+      debrisTick: 7130,
+      spawnTick: 7133,
+      corner: [27, 42],
+      rubble: [
+        [24, 28],
+        [24, 30],
+        [24, 32],
+        [24, 34],
+        [24, 36],
+        [24, 37],
+        [24, 38],
+        [24, 39],
+        [26, 28],
+        [27, 28],
+        [29, 28],
+        [29, 45],
+        [30, 28],
+        [30, 45],
+        [31, 28],
+        [31, 45],
+        [32, 45],
+        [33, 28],
+        [33, 45],
+        [34, 28],
+        [35, 28],
+        [36, 28],
+        [37, 45],
+        [38, 28],
+        [38, 45],
+        [39, 45],
+        [40, 28],
+        [40, 45],
+        [41, 45],
+        [42, 28],
+        [42, 30],
+      ],
+    },
+  ],
+};
+
+// Telegraph blockers: the two stays that fall away from the player's "+" (or single stay in normal mode) and show the next special, in third-party recordings (2026-11-25 to 2026-12-01) and the two Awakened packet logs (leviathan-awakened-packet-data-1.txt 7130, leviathan-awakened-packet-data-(incomplete-death)-2.txt 2853). The fight's first roar left a pair every time (77 of 77: 70 normal-mode first roars, 5 Awakened and the 2 packet logs' enrage roars, the first roar of those fights), and no later roar did: none of the 518 normal-mode roars with no special since the last, nor the 71 first roars after a special, nor the 15 later Awakened enrage sets. `tiles` counts the 154 telegraph blockers per tile, zone by zone; every pair matched the special due next.
+export const LEVIATHAN_TELEGRAPHS: {
+  firstRoars: number;
+  firstRoarsWithPair: number;
+  firstRoarsAfterSpecial: number;
+  firstRoarsAfterSpecialWithPair: number;
+  zones: Readonly<Record<'north' | 'south' | 'east' | 'west', readonly { tile: Coordinate; count: number }[]>>;
+} = {
+  firstRoars: 77,
+  firstRoarsWithPair: 77,
+  firstRoarsAfterSpecial: 71,
+  firstRoarsAfterSpecialWithPair: 0,
+  zones: {
+    north: [
+      { tile: [32, 42], count: 4 },
+      { tile: [33, 42], count: 3 },
+      { tile: [34, 42], count: 7 },
+      { tile: [32, 43], count: 5 },
+      { tile: [33, 43], count: 1 },
+      { tile: [34, 43], count: 1 },
+      { tile: [32, 44], count: 3 },
+      { tile: [33, 44], count: 6 },
+      { tile: [34, 44], count: 2 },
+    ],
+    south: [
+      { tile: [33, 28], count: 5 },
+      { tile: [34, 28], count: 2 },
+      { tile: [35, 28], count: 2 },
+      { tile: [33, 29], count: 5 },
+      { tile: [34, 29], count: 6 },
+      { tile: [35, 29], count: 1 },
+      { tile: [33, 30], count: 3 },
+      { tile: [34, 30], count: 4 },
+      { tile: [35, 30], count: 4 },
+    ],
+    east: [
+      { tile: [40, 35], count: 5 },
+      { tile: [41, 35], count: 6 },
+      { tile: [42, 35], count: 5 },
+      { tile: [40, 36], count: 5 },
+      { tile: [41, 36], count: 5 },
+      { tile: [42, 36], count: 3 },
+      { tile: [40, 37], count: 2 },
+      { tile: [41, 37], count: 7 },
+      { tile: [42, 37], count: 7 },
+    ],
+    west: [
+      { tile: [24, 35], count: 5 },
+      { tile: [25, 35], count: 6 },
+      { tile: [26, 35], count: 3 },
+      { tile: [24, 36], count: 0 },
+      { tile: [25, 36], count: 6 },
+      { tile: [26, 36], count: 7 },
+      { tile: [24, 37], count: 2 },
+      { tile: [25, 37], count: 9 },
+      { tile: [26, 37], count: 7 },
+    ],
+  },
+};
+
+// Random rocks (the ones that shatter) of 683 debris sets, 661 normal mode and 22 Awakened, in third-party recordings (2026-11-25 to 2026-12-01) and both Awakened packet logs. Ring is Chebyshev distance from the boss's centre (33, 36). Sets fall into two patterns: `close` ones reached no further than ring 8 (farthest ring 6 to 8), `spread` ones had at least 2 rocks at ring 9 or 10 (farthest ring 9 or 10); no set had exactly 1 there. `ringMeans` is each pattern's mean rocks a set per ring; the open tiles a set could hit averaged about the whole platform's (ring 4 to 10: 3.9, 39.6, 47.1, 55.0, 62.4, 62.5, 30.9 of 4, 40, 48, 56, 64, 65, 33).
+export const LEVIATHAN_RANDOM_ROCKS: {
+  sets: number;
+  setsWithOneRockPastRing8: number;
+  patterns: Readonly<
+    Record<
+      'close' | 'spread',
+      { sets: number; fewest: number; most: number; ringMeans: Readonly<Record<number, number>> }
+    >
+  >;
+} = {
+  sets: 683,
+  setsWithOneRockPastRing8: 0,
+  patterns: {
+    close: { sets: 356, fewest: 9, most: 27, ringMeans: { 4: 1.49, 5: 5.46, 6: 4.54, 7: 3.5, 8: 0.97 } },
+    spread: {
+      sets: 327,
+      fewest: 15,
+      most: 36,
+      ringMeans: { 4: 0.22, 5: 1.76, 6: 3.84, 7: 5.41, 8: 7.55, 9: 5.16, 10: 1.17 },
+    },
+  },
+};
+
+// Rocks never fall where an earlier set's rock is still falling. In third-party recordings (2026-11-25 to 2026-12-01) and both Awakened packet logs, 99 debris sets were thrown while rocks of an earlier set were still to land (on 925 tiles in all, those landing on the new set's tick included), and none of their 2,026 rocks fell on such a tile. `skips` lists every "+" tile (Awakened) or player's tile (normal mode) on the platform and free of rubble that got no stay rock: each had a rock still falling on it, thrown on `fallingThrown` and landing on `fallingLands`. Recording ticks are relative to each recording's start.
+export const LEVIATHAN_FALLING_SKIPS: {
+  setsWithRocksFalling: number;
+  fallingTiles: number;
+  rocks: number;
+  rocksOnFallingTiles: number;
+  skips: readonly {
+    source: string;
+    mode: 'awakened' | 'normal';
+    setTick: number;
+    centre: Coordinate;
+    skipped: Coordinate;
+    fallingThrown: number;
+    fallingLands: number;
+  }[];
+} = {
+  setsWithRocksFalling: 99,
+  fallingTiles: 925,
+  rocks: 2026,
+  rocksOnFallingTiles: 0,
+  skips: [
+    {
+      source: '2026-11-25 15:21',
+      mode: 'awakened',
+      setTick: 667,
+      centre: [39, 41],
+      skipped: [38, 41],
+      fallingThrown: 659,
+      fallingLands: 667,
+    },
+    {
+      source: 'leviathan-awakened-packet-data-1.txt',
+      mode: 'awakened',
+      setTick: 7138,
+      centre: [29, 43],
+      skipped: [29, 42],
+      fallingThrown: 7130,
+      fallingLands: 7138,
+    },
+    {
+      source: '2026-11-26 20:50',
+      mode: 'normal',
+      setTick: 174,
+      centre: [24, 38],
+      skipped: [24, 38],
+      fallingThrown: 173,
+      fallingLands: 180,
+    },
+    {
+      source: '2026-11-26 20:53',
+      mode: 'normal',
+      setTick: 207,
+      centre: [27, 45],
+      skipped: [27, 45],
+      fallingThrown: 203,
+      fallingLands: 210,
+    },
+    {
+      source: '2026-11-30 00:55',
+      mode: 'normal',
+      setTick: 194,
+      centre: [23, 40],
+      skipped: [23, 40],
+      fallingThrown: 189,
+      fallingLands: 196,
+    },
+    {
+      source: '2026-12-01 20:08',
+      mode: 'normal',
+      setTick: 198,
+      centre: [24, 39],
+      skipped: [24, 39],
+      fallingThrown: 193,
+      fallingLands: 200,
+    },
+    {
+      source: '2026-12-01 20:13',
+      mode: 'normal',
+      setTick: 210,
+      centre: [28, 45],
+      skipped: [28, 45],
+      fallingThrown: 209,
+      fallingLands: 216,
+    },
+    {
+      source: '2026-12-01 20:40',
+      mode: 'normal',
+      setTick: 206,
+      centre: [24, 38],
+      skipped: [24, 38],
+      fallingThrown: 205,
+      fallingLands: 212,
+    },
+    {
+      source: '2026-12-01 22:27',
+      mode: 'normal',
+      setTick: 188,
+      centre: [28, 45],
+      skipped: [28, 45],
+      fallingThrown: 187,
+      fallingLands: 194,
+    },
+  ],
 };
 
 // R2 plus-of-five roars (boss clip 10282 on 470, then the 10280 clip on 500). `player` is the player's server tile on the roar tick, which is the plus's centre. The rubble (LOC 47590) of the first roar appears on 477, 7 ticks later, on the centre, north, east, west and south tiles; two more rubble from the roar's debris appear on the same tick, at (35, 30) and (32, 42). The second roar has no recorded rubble: the player's death message is on 507, exactly 7 ticks after it, and no rubble spawn is recorded then.

@@ -17,16 +17,22 @@ export const TORNADO_SEQ = 8100;
 /** At 50%, "a tornado will spawn in the arena and move towards the player" (Strategies, Awakened mode). */
 export const TORNADO_SPAWN_HP = LEVIATHAN_MAX_HP / 2;
 /**
- * Recorded: the three spawn tiles seen, R2's (34, 41) with the player at (25, 40) (`LEVIATHAN_TORNADO`), R7's (42, 35)
- * with the player at (42, 41) (2026-12-01, tick 389) and the Awakened packet log's (36, 42) with the player at (29, 41)
- * (leviathan-awakened-packet-data-1.txt, tick 6897). The last was not the nearest of them to the player.
+ * Recorded (`LEVIATHAN_TORNADO_SPAWNS`): the eight spawn tiles seen, one a fight. R2's (34, 41) with the player at
+ * (25, 40) (`LEVIATHAN_TORNADO`), R7's (42, 35) with the player at (42, 41) (2026-12-01, tick 389), the Awakened
+ * packet log's (36, 42) with the player at (29, 41) (leviathan-awakened-packet-data-1.txt, tick 6897), and five in
+ * third-party recordings: 2026-11-25 13:07 (28, 30), 15:21 (30, 44), 16:32 (36, 46), 2026-11-26 15:16 (25, 35) and
+ * 15:46 (34, 44). No two match, and the player stood 2 to 9 tiles (Chebyshev) away the tick before.
  */
 export const TORNADO_SPAWN_TILES: readonly Coordinate[] = [
   [34, 41],
   [42, 35],
   [36, 42],
+  [28, 30],
+  [30, 44],
+  [36, 46],
+  [25, 35],
+  [34, 44],
 ];
-
 const SPAWN_TILE_SALT = 0x544f_524e;
 
 /** Policy (a guess, open question 12): one of the recorded spawn tiles, drawn evenly from the run's seed. */
