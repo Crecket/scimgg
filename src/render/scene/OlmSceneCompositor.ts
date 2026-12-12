@@ -18,6 +18,8 @@ import {
   OLM_LEFT_CLAW_ACTOR_ID,
   OLM_RIGHT_CLAW_ACTOR_ID,
   OLM_SIZE,
+  OLM_SPOT_ANIM_IDS,
+  OLM_SPOTANIMS,
 } from '../../npcs/olm/constants';
 import type {
   AnimatedLocPartPoseFrame,
@@ -32,6 +34,7 @@ import { CLIENT_TICK_MS, GAME_TICK_MS } from '../core/animation';
 import type { Projection2D, Viewport } from '../core/camera';
 import type { RenderQueue } from '../core/commands';
 import { rgbaFromHex } from '../core/types';
+import type { EncounterEffectFilter } from '../effects/NpcProjectileFlights';
 import { FLOOR_EFFECT_DEPTH_BIAS } from '../effects/spotAnimRenderPolicy';
 import type { SpotAnimStyle } from '../effects/spotAnimTypes';
 import {
@@ -48,6 +51,16 @@ const CLIENT_TICKS_PER_GAME_TICK = GAME_TICK_MS / CLIENT_TICK_MS;
 /** Sub-model 0 of LOC 29881 is Olm's animated head (sub-model 1 is the static cave wall). */
 const OLM_BODY_SUBMODEL_INDEX = 0;
 const FLOOR_STYLE: SpotAnimStyle = { depthBias: FLOOR_EFFECT_DEPTH_BIAS };
+/** The head's autos (and a missed one's splash), which still land after its death. */
+const OLM_AUTO_SPOT_ANIM_IDS: ReadonlySet<number> = new Set([
+  OLM_SPOTANIMS.magicAuto,
+  OLM_SPOTANIMS.rangeAuto,
+  OLM_SPOTANIMS.magicSplash,
+]);
+/** Olm's cues an `OlmCueCut` can drop: all but the exit's and a landed Life Siphon's on the player. */
+const OLM_STALE_CUE_SPOT_ANIM_IDS: ReadonlySet<number> = new Set(
+  OLM_SPOT_ANIM_IDS.filter((id) => id !== OLM_SPOTANIMS.exitCrystalShatter && id !== OLM_SPOTANIMS.lifeSiphonHit),
+);
 
 /** Full 5×5 tile half-extent (`2.5 * 128 = 320` OSRS units) for Olm claw clickboxes. */
 const OLM_CLAW_CLICKBOX_HALF_EXTENT = (OLM_SIZE * 128) / 2;
@@ -106,6 +119,10 @@ function overlayColor(hex: string, alpha: number) {
 }
 
 const OVERLAY_COLORS = {
+  crystal: overlayColor('#38BDF8', 0.28),
+  lightning: overlayColor('#FACC15', 0.36),
+  portal: overlayColor('#C084FC', 0.34),
+  siphon: overlayColor('#2DD4BF', 0.34),
   fov: overlayColor('#38BDF8', 0.11),
 };
 const FOV_BORDER = {
@@ -116,8 +133,8 @@ const FOV_BORDER = {
 
 /**
  * Great Olm's scene compositor: combines animated wall-pocket LOCs (via `OlmSceneObjectController`),
- * invisible 5×5 clickbox NPCs (`7553`/`7554`/`7555`), shared one-shot cues (`encounter_visual`),
- * and the Head FOV overlay.
+ * invisible 5×5 clickbox NPCs (`7553`/`7554`/`7555`), shared one-shot cues (`encounter_visual`, which
+ * carry every hazard graphic as the game re-sends it), 2D hazard tiles, and the Head FOV overlay.
  */
 export class OlmSceneCompositor extends SceneCompositor {
   private currentOlmState: GreatOlmPublicState | null = null;
@@ -153,18 +170,24 @@ export class OlmSceneCompositor extends SceneCompositor {
     return super.build(ctx, projection, viewport);
   }
 
+  /**
+   * Drops the cues of a fight a phase jump replaced, and of the hazards the head's death cleared,
+   * which the cue player was already handed (`OlmCueCut`). The exit's and a landed siphon's stay.
+   */
+  protected override encounterEffectFilter(state: SimulationState): EncounterEffectFilter | undefined {
+    if (!isGreatOlmSnapshot(state.encounter)) return undefined;
+    const cut = state.encounter.state.cueCut;
+    if (cut === null) return undefined;
+    return (spotAnimId, tick) =>
+      tick >= cut.beforeTick ||
+      !OLM_STALE_CUE_SPOT_ANIM_IDS.has(spotAnimId) ||
+      (!cut.includesAutos && OLM_AUTO_SPOT_ANIM_IDS.has(spotAnimId));
+  }
+
   protected override encounterGraphicStyle(cue: EncounterGraphicCue): SpotAnimStyle | undefined {
     return cue.target.kind === 'tile' ? FLOOR_STYLE : undefined;
   }
 
-  /**
-   * Replaces Great Olm's invisible 5×5 clickbox dummy (`model 32709`, an 8-vertex 3.77×4.03-tile cube):
-   * - Head (`7554`) binds to its posed animated LOC body sub-model (`32523` of LOC `29881`) with
-   *   underground vertices excluded so its tall cube does not steal clicks from the hands.
-   * - Left and Right Claws (`7555` / `7553`) bind to full 5×5-tile boxes at their cache-scaled
-   *   heights (`155` / `96` OSRS units) with `useBoundingBox: true` so the entire 5×5 square above
-   *   each hand is clickable without diagonal-triangle spillover onto walkable tiles or Head.
-   */
   protected override getNpcHitTestEntries(): Array<{ actorId: string; hitTestData: NpcHitTestData }> {
     const entries = super.getNpcHitTestEntries();
     const state = this.currentOlmState;
@@ -334,6 +357,20 @@ export class OlmSceneCompositor extends SceneCompositor {
     if (!isGreatOlmSnapshot(simulationState.encounter)) return;
     if (!is2D && !this.terrainHeights) return;
     const { state, visuals } = simulationState.encounter;
+
+    if (is2D) {
+      const toCoord = (p: { readonly x: number; readonly y: number }): Coordinate => [p.x, p.y];
+      const hazardLayers = [
+        [state.crystalBursts.map(toCoord), OVERLAY_COLORS.crystal, 'olm-cburst', 0.008],
+        [state.lightningBolts.map(toCoord), OVERLAY_COLORS.lightning, 'olm-lightning', 0.01],
+        [state.portals.map(toCoord), OVERLAY_COLORS.portal, 'olm-portal', 0.011],
+        [state.fallingCrystals.map(toCoord), OVERLAY_COLORS.crystal, 'olm-fcrystal', 0.01],
+        [state.lifeSiphons.map(toCoord), OVERLAY_COLORS.siphon, 'olm-siphon', 0.011],
+      ] as const;
+      for (const [tiles, color, meshKey, lift] of hazardLayers) {
+        this.paintOverlayTiles(queue, projection, is2D, tiles, color.fill, color.hsl, meshKey, lift);
+      }
+    }
 
     if (visuals.showFovOverlay && state.head.state === 'active') {
       const walkable = buildOlmArenaConfig(state.side).walkableTiles;

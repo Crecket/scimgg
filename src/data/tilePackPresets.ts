@@ -227,30 +227,7 @@ const YAMA_MAGE_CONTRACT: TilePackPreset = {
   ],
 };
 
-/**
- * "Wave Dodge Lane" — beginner practice markers for the Shadow Waves tutorial.
- * The shadow wave sweeps north up the lane; each time it reaches the tile four
- * ahead of you, you run one tile to the next marker and let the wave pass beneath
- * you. Alternating colors show the step pattern: you shuttle from one color to the
- * next.
- */
-const YAMA_WAVE_CROSS: TilePackPreset = {
-  id: 'yama_p3_wave_cross',
-  name: 'Wave Dodge Lane',
-  description: 'Beginner shadow-wave dodge. Run between the marked tiles as each wave sweeps past',
-  encounterKind: 'yama_p3',
-  hidden: true,
-  markers: [rl(30, 40, C.SAFE), rl(30, 38, C.WAVE), rl(30, 36, C.SAFE), rl(30, 34, C.WAVE)],
-};
-
-const YAMA_P3_PRESETS: TilePackPreset[] = [
-  YAMA_GNOMONOFLY,
-  YAMA_DONOFLY,
-  YAMA_NO_FLY,
-  YAMA_GODFLY,
-  YAMA_MAGE_CONTRACT,
-  YAMA_WAVE_CROSS,
-];
+const YAMA_P3_PRESETS: TilePackPreset[] = [YAMA_GNOMONOFLY, YAMA_DONOFLY, YAMA_NO_FLY, YAMA_GODFLY, YAMA_MAGE_CONTRACT];
 
 /**
  * Inferno tiles as published by RuneMarkers (MIT; it and its tile credits are attributed in
@@ -814,11 +791,11 @@ const OLM_RUNELITE_5_1_HEAD: TilePackPreset = {
 };
 
 /**
- * Great Olm solo cycle markers authored for this simulator, one wall each (`+X` east, `+Y` north;
- * center row `y = 44`), following the solo 3:0 mage, 4:1 melee and 12:0/8:1 Tumeken's shadow
- * methods of https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Strategies#Great_Olm. The
- * standard packs are the RuneLite Standard pack's tiles for one wall, labeled; the shadow packs are
- * tiles of its 5 Tick Mage pack.
+ * Great Olm solo cycle markers authored for this simulator (`+X` east, `+Y` north; center row
+ * `y = 44`), following the solo 3:0 mage, 4:1 melee and 12:0/8:1 Tumeken's shadow methods of
+ * https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Strategies#Great_Olm. The standard packs are
+ * the RuneLite Standard pack's tiles for one wall each, labeled; the shadow pack is tiles of its 5 Tick
+ * Mage pack, covering both walls.
  */
 const OLM_STANDARD_EAST: TilePackPreset = {
   id: 'great_olm_standard_east',
@@ -850,35 +827,31 @@ const OLM_STANDARD_WEST: TilePackPreset = {
   ],
 };
 
-const OLM_SHADOW_12_0_EAST: TilePackPreset = {
-  id: 'great_olm_shadow_12_0_east',
-  name: '12:0 Shadow (East)',
-  description: "Tumeken's shadow 12:0 Mage-hand cycle using the West alcove (27, 40)",
+/**
+ * Both Tumeken's shadow cycles in one pack, so it stays useful whichever wall Olm takes: 12:0 with Olm
+ * East (using the West alcove) and 8:1 with Olm West (using the East alcove). The two sets share no
+ * tile; labels carry the cycle so the off-wall set is recognisable.
+ */
+const OLM_SHADOW: TilePackPreset = {
+  id: 'great_olm_shadow',
+  name: 'Shadow',
+  description:
+    "Tumeken's shadow Mage-hand cycles for both walls: 12:0 with Olm East (West alcove 27, 40) and 8:1 with Olm West (East alcove 38, 48)",
   encounterKind: 'great_olm',
   link: 'https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Strategies#Great_Olm',
   markers: [
-    rl(37, 50, C.WAVE, 'Mage Far'),
-    rl(37, 45, C.WAVE, 'Mage Mid'),
-    rl(27, 40, C.SAFE, 'LR-PULL'),
-    rl(30, 39, C.WAVE, '1'),
-    rl(31, 38, C.SAFE, 'LR'),
-  ],
-};
-
-const OLM_SHADOW_8_1_WEST: TilePackPreset = {
-  id: 'great_olm_shadow_8_1_west',
-  name: '8:1 Shadow (West)',
-  description: "Tumeken's shadow 8:1 Mage-hand cycle using the East alcove (38, 48)",
-  encounterKind: 'great_olm',
-  link: 'https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Strategies#Great_Olm',
-  markers: [
-    rl(28, 38, C.WAVE, 'Mage Far'),
-    rl(28, 43, C.WAVE, 'Mage Mid'),
-    rl(38, 48, C.SAFE, 'LR-TANK'),
-    rl(33, 50, C.CYCLE, 'Turn'),
-    rl(35, 49, C.WAVE, '1'),
-    rl(35, 47, C.WAVE, '2'),
-    rl(35, 45, C.WAVE, '3'),
+    rl(37, 50, C.WAVE, '12:0 Mage Far'),
+    rl(37, 45, C.WAVE, '12:0 Mage Mid'),
+    rl(27, 40, C.SAFE, '12:0 LR-PULL'),
+    rl(30, 39, C.WAVE, '12:0 1'),
+    rl(31, 38, C.SAFE, '12:0 LR'),
+    rl(28, 38, C.WAVE, '8:1 Mage Far'),
+    rl(28, 43, C.WAVE, '8:1 Mage Mid'),
+    rl(38, 48, C.SAFE, '8:1 LR-TANK'),
+    rl(33, 50, C.CYCLE, '8:1 Turn'),
+    rl(35, 49, C.WAVE, '8:1 1'),
+    rl(35, 47, C.WAVE, '8:1 2'),
+    rl(35, 45, C.WAVE, '8:1 3'),
   ],
 };
 
@@ -891,8 +864,7 @@ const OLM_PRESETS: TilePackPreset[] = [
   OLM_RUNELITE_5_1_HEAD,
   OLM_STANDARD_EAST,
   OLM_STANDARD_WEST,
-  OLM_SHADOW_12_0_EAST,
-  OLM_SHADOW_8_1_WEST,
+  OLM_SHADOW,
 ];
 const PRESETS_BY_ENCOUNTER = new Map<string, TilePackPreset[]>();
 
@@ -919,16 +891,6 @@ registerPresets(OLM_PRESETS);
  */
 export function getPresetsForEncounter(encounterKind: string): TilePackPreset[] {
   return PRESETS_BY_ENCOUNTER.get(baseEncounterKind(encounterKind)) ?? [];
-}
-
-/**
- * The packs a player may pick from. Use this for anything that renders the pack
- * list; every other caller — resolving active ids into markers, clearing every
- * pack, exporting one — wants `getPresetsForEncounter`, because a hidden pack a
- * tutorial switched on still has to render and still has to be clearable.
- */
-export function getListedPresetsForEncounter(encounterKind: string): TilePackPreset[] {
-  return getPresetsForEncounter(encounterKind).filter((preset) => !preset.hidden);
 }
 
 export function getPresetById(presetId: string): TilePackPreset | undefined {

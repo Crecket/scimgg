@@ -1,5 +1,5 @@
 import { getSpecialAttackDef } from '../../core/combat/player/specialAttacks/registry';
-import { type AttackKind, isCoreEvent, type WeaponMotion } from '../../core/events/types';
+import { type AttackKind, type GameEvent, isCoreEvent, type WeaponMotion } from '../../core/events/types';
 import { getSpellVisuals } from '../../data/spellVisuals';
 import {
   getPlayerBlockAnimations,
@@ -8,11 +8,12 @@ import {
   PLAYER_EAT_SEQ_ID,
 } from '../../data/weaponAnimations';
 import { getWeaponCombatVisuals } from '../../data/weaponCombatVisuals';
+import type { PlayerEquipment } from '../../rs/model/PlayerModelLoader';
 import type { AnimationSequence } from './animation';
 import type { ReplayEffectSourceFrame } from './replayEffectContext';
 import type { PrimarySpec } from './replayPrimaryIndex';
 
-export type PlayerPrimaryKind = 'attack' | 'consume' | 'block' | 'intro';
+export type PlayerPrimaryKind = 'attack' | 'consume' | 'block' | 'intro' | 'forced_move' | 'stumble';
 export type PlayerPrimaryClip = { readonly sequence: AnimationSequence; readonly kind: PlayerPrimaryKind };
 export type PlayerPrimaryCue = {
   readonly tick: number;
@@ -56,16 +57,30 @@ export function playerPrimarySpec(
     priority: sequence.forcedPriority,
     duration: sequence.frameLengths.reduce((total, length) => total + length, 0),
     delay: 0,
-    replaces: kind !== 'block',
+    replaces: kind !== 'block' && kind !== 'stumble',
   };
 }
 
 export function describePlayerPrimaries(frame: ReplayEffectSourceFrame): readonly PlayerPrimaryCue[] {
+  return describePlayerPrimaryEvents(frame.events, frame.state.playerEquipment);
+}
+
+/** The player's primary animation cues among one tick's `events`, `equipment` being what they wear after it. */
+export function describePlayerPrimaryEvents(
+  events: readonly GameEvent[],
+  equipment: PlayerEquipment,
+): readonly PlayerPrimaryCue[] {
   const cues: PlayerPrimaryCue[] = [];
   let attack: PlayerPrimaryCue | undefined;
   let intro: PlayerPrimaryCue | undefined;
-  const equipment = frame.state.playerEquipment;
-  for (const event of frame.events) {
+  let forcedMove: PlayerPrimaryCue | undefined;
+  for (const event of events) {
+    if (isCoreEvent(event, 'player_forced_move') && event.sequenceId !== undefined)
+      forcedMove = {
+        tick: event.tick,
+        kind: event.stumble ? 'stumble' : 'forced_move',
+        sequenceIds: [event.sequenceId],
+      };
     if (event.type === 'item_consumed')
       cues.push({ tick: event.tick, kind: 'consume', sequenceIds: [PLAYER_EAT_SEQ_ID] });
     if (isCoreEvent(event, 'hit_applied') && event.targetId === 'player')
@@ -103,6 +118,8 @@ export function describePlayerPrimaries(frame: ReplayEffectSourceFrame): readonl
     attack = { tick: event.tick, kind: 'attack', sequenceIds: playerAttackSequenceIds(intent) };
   }
   if (intro) cues.push(intro);
+  // After the flinch: the shove's own hit must not cut its knockback short.
+  if (forcedMove) cues.push(forcedMove);
   if (attack) cues.push(attack);
   return cues;
 }

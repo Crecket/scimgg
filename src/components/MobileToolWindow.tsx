@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EncounterCommand } from '../core/encounters/commands';
-import type { DebugActionInfo, MechanicsToggleInfo } from '../core/encounters/types';
+import type { ApplyBossHpPreset, DebugActionInfo, MechanicsToggleInfo } from '../core/encounters/types';
 import type { SimulationEngine } from '../core/SimulationEngine';
 import { useDevicePixelRatio } from '../hooks/useDevicePixelRatio';
 import { ESC_PRIORITY, useEscapeLayer } from '../hooks/useEscapeLayer';
@@ -40,6 +40,8 @@ export interface MobileToolWindowReplay extends Omit<ReplayControlsProps, 'compa
 
 export interface MobileToolWindowProps {
   readonly onRestart?: () => void;
+  /** Opens App's encounter configurer on the running fight (Practice's Loadout row). */
+  readonly onOpenLoadout?: () => void;
   readonly replayPractice?: ReplayPracticeControls;
   readonly frame: OsmFrame;
   readonly viewport: Size;
@@ -65,7 +67,7 @@ export interface MobileToolWindowProps {
   /** The encounter tool opening and closing, to hold the fight under it (`useEncounterTool`). */
   readonly onEncounterToolOpenChange?: (open: boolean) => void;
   readonly onSetBossHp: (hp: number) => void;
-  readonly onApplyBossHpPreset?: (hp: number) => void;
+  readonly onApplyBossHpPreset?: ApplyBossHpPreset;
   /** The encounter's own session controls (Inferno's wave restarts); see MobilePracticeControls. */
   readonly encounterSession?: PracticeSessionState | null;
   readonly replay?: MobileToolWindowReplay;
@@ -185,6 +187,7 @@ export const MobileToolWindow: React.FC<MobileToolWindowProps> = (props) => {
       onSetBossHp={props.onSetBossHp}
       onApplyBossHpPreset={props.onApplyBossHpPreset}
       onRestart={props.onRestart}
+      onOpenLoadout={props.onOpenLoadout}
       replayPractice={props.replayPractice}
       encounterSession={props.encounterSession}
     />
@@ -201,7 +204,7 @@ export const MobileToolWindow: React.FC<MobileToolWindowProps> = (props) => {
         />
       </div>
     ) : (
-      <p className="osm-tools__note">{hasRecording ? 'Opening replay…' : 'No fight recorded yet.'}</p>
+      <p className="osm-tools__note">{hasRecording ? 'Opening replay' : 'No fight recorded yet.'}</p>
     );
   const menuPane = (
     <div className={`osm-tools__menu${showBrowse ? ' osm-tools__menu--browse' : ''}`}>

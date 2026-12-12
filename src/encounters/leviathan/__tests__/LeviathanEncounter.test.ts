@@ -689,13 +689,18 @@ describe('Awakened Leviathan', () => {
     const engine = createRun();
     runTo(engine, 21 + LEVIATHAN_DEBRIS_FALL_TICKS - 2);
     engine.advanceTick(START_TILE);
-    expect(engine.getLastTickEvents().some(({ type }) => type === 'player_pushed')).toBe(false);
+    expect(engine.getLastTickEvents().some(({ type }) => type === 'player_forced_move')).toBe(false);
     engine.advanceTick(START_TILE);
     expect(engine.getLastTickEvents()).toContainEqual(
-      expect.objectContaining({ type: 'player_pushed', animationId: LEVIATHAN_PLAYER_PUSH_SEQ }),
+      expect.objectContaining({
+        type: 'player_forced_move',
+        sequenceId: LEVIATHAN_PLAYER_PUSH_SEQ,
+        stumble: true,
+      }),
     );
-    expect(engine.getState().playerPreviousPosition).toEqual(START_TILE);
-    expect(engine.getState().playerPosition).not.toEqual(START_TILE);
+    const { playerForcedMove, playerPosition } = engine.getState();
+    expect(playerForcedMove).toEqual({ from: START_TILE, to: playerPosition, stumble: true });
+    expect(playerPosition).not.toEqual(START_TILE);
   });
 
   it('leaves a pushed player free to walk on', () => {

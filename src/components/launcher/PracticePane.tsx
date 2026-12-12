@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EncounterCommand } from '../../core/encounters/commands';
-import type { DebugActionInfo, EncounterSnapshot } from '../../core/encounters/types';
+import type { ApplyBossHpPreset, DebugActionInfo, EncounterSnapshot } from '../../core/encounters/types';
 import type { SimulationEngine } from '../../core/SimulationEngine';
 import {
   encounterSetupControlsForKind,
@@ -13,18 +13,12 @@ import type { MechanicsConfig, SimulationState } from '../../types/simulation';
 import { type PracticeControls, useHudReadouts } from '../hudModel';
 import { MechanicsSettings, type PracticeGroupId } from '../MechanicsSettings';
 import { type ResetToDefaults, ResetToDefaultsControl, useResetToDefaults } from '../ResetToDefaults';
+import { CloseButton } from '../ui/CloseButton';
 import { useHoverCard } from '../ui/HoverCard';
 import { OsrsButton } from '../ui/OsrsButton';
 import '../PracticePanel.css';
 
 export type PracticeTab = 'setup' | 'stats';
-
-/** The pane's close mark, drawn rather than a glyph, so it needs no fallback font. */
-export const CloseGlyph = () => (
-  <svg viewBox="0 0 10 10" aria-hidden="true" focusable="false">
-    <path d="M1 1 L9 9 M1 9 L9 1" />
-  </svg>
-);
 
 const SECTION_LABELS: Partial<Record<PracticeGroupId, string>> = {
   fightSetup: 'Fight',
@@ -56,7 +50,7 @@ export interface PracticePaneProps {
   /** Whether these options can be reset to their defaults, and the reset (`SetupContextControls`). */
   readonly setupContext?: SetupContextControls;
   readonly onSetBossHp: (hp: number) => void;
-  readonly onApplyBossHpPreset?: (hp: number) => void;
+  readonly onApplyBossHpPreset?: ApplyBossHpPreset;
   /**
    * The encounter's own command route. Setup uses it for the controls an encounter draws itself,
    * which can apply a choice to the run instead of only saving it for the next one.
@@ -138,11 +132,7 @@ export const PracticePane: React.FC<PracticePaneProps> = ({
             Stats
           </button>
         </div>
-        {onClose && (
-          <button type="button" className="launcher-pane__close" aria-label="Close Practice" onClick={onClose}>
-            <CloseGlyph />
-          </button>
-        )}
+        {onClose && <CloseButton className="launcher-pane__close" aria-label="Close Practice" onClick={onClose} />}
       </div>
       {shown === 'stats' ? (
         <div className="launcher-pane__body">

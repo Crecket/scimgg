@@ -121,6 +121,11 @@ export type CoreGameEvent =
       actorId: ActorId;
       from: PrayerType | null;
       to: PrayerType | null;
+      /**
+       * Taken down by the game, not by a click (a boss's prayer sap or lockout, an expiry, a
+       * restriction), so without the click's prayer-off sound (`coreAudioRules`).
+       */
+      forced?: true;
     } & BaseGameEvent)
   | ({
       type: 'prayer_depleted';
@@ -169,6 +174,18 @@ export type CoreGameEvent =
       to: Coordinate;
     } & BaseGameEvent)
   | ({
+      /**
+       * The player shoved from `from` onto `to` by a forced move (`EncounterContext.forceMovePlayer`),
+       * playing `sequenceId` when the move has one. Not a `movement`: no step was walked.
+       * A `stumble` gives way to an attack playing, as a flinch does.
+       */
+      type: 'player_forced_move';
+      from: Coordinate;
+      to: Coordinate;
+      sequenceId?: number;
+      stumble?: true;
+    } & BaseGameEvent)
+  | ({
       type: 'item_consumed';
       track: 'food' | 'potion' | 'combo_food';
       /** The item as it was before this use consumed it. */
@@ -211,14 +228,6 @@ export type CoreGameEvent =
       height: number;
       /** The packet's start delay in client cycles (30 per tick); absent plays it on the event's tick. */
       delayCycles?: number;
-    } & BaseGameEvent)
-  | ({
-      /**
-       * An encounter pushed the player a tile ({@link EncounterContext.pushPlayer}): the renderer slides them from
-       * their previous tile over the tick and plays `animationId` on them.
-       */
-      type: 'player_pushed';
-      animationId: number;
     } & BaseGameEvent)
   | ({
       type: 'spell_self_cast';

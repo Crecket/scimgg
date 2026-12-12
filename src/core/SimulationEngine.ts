@@ -422,7 +422,8 @@ export type EngineAction =
   | { type: 'attackStyleChange'; index: number }
   | { type: 'selectedSpellChange'; spellName: string }
   | { type: 'setBossHp'; hp: number }
-  | { type: 'applyBossHpPreset'; hp: number }
+  /** `phase` only for a preset that has one (`BossHpPreset.phase`); absent otherwise. */
+  | { type: 'applyBossHpPreset'; hp: number; phase?: string }
   | { type: 'dropItem'; inventoryIndex: number }
   | { type: 'pickupGroundItem'; groundItemId: string }
   /**
@@ -657,7 +658,7 @@ export class SimulationEngine {
       setProtectionPrayer,
       disableProtectionPrayersUntil: (untilTick: number): void => this.disableProtectionPrayersUntil(untilTick),
       teleportPlayer: (position: Coordinate, facing: number): void => this.teleportPlayer(position, facing),
-      pushPlayer: (position: Coordinate, animationId?: number): void => this.pushPlayer(position, animationId),
+      forceMovePlayer: (position, options): void => this.forceMovePlayer(position, options),
       lockPlayerActionsUntil: (unlockTick: number): void => this.lockPlayerActionsUntil(unlockTick),
       bindPlayerMovementUntil: (unbindTick: number): void => this.bindPlayerMovementUntil(unbindTick),
       releasePlayerMovementBind: (): void => this.releasePlayerMovementBind(),
@@ -700,20 +701,42 @@ export class SimulationEngine {
     player.isMoving = false;
     player.isRunning = false;
     player.facing = facing;
+    // A snap: an earlier forced move this tick is no longer what the renderer should glide.
+    delete player.forcedMove;
     // The player's turn reconciles collision flags before it steps; until then NPCs see the new tile.
     this.worldState.occupancy.reconcile(this.worldState.actors.values());
   }
 
-  /** The tile a push this tick moved the player from, until their turn draws it as a step. */
-  private pushedFrom: Coordinate | null = null;
-
-  /** See {@link EncounterContext.pushPlayer}. */
-  private pushPlayer(position: Coordinate, animationId?: number): void {
+  /** See {@link EncounterContext.forceMovePlayer}. */
+  private forceMovePlayer(
+    position: Coordinate,
+    { sequenceId, stumble }: { readonly sequenceId?: number; readonly stumble?: true } = {},
+  ): void {
     const player = this.player();
-    this.pushedFrom = [...player.position] as Coordinate;
-    this.teleportPlayer(position, player.facing);
-    player.forcedMoveTick = this.worldState.tick;
-    if (animationId !== undefined) this.tickEvents.emit({ type: 'player_pushed', animationId });
+    const from = [...player.position] as Coordinate;
+    player.position = [...position] as Coordinate;
+    player.previousPosition = player.position;
+    player.movementPath = [];
+    player.isMoving = false;
+    player.isRunning = false;
+    player.forcedMove = {
+      tick: this.worldState.tick,
+      from,
+      to: [...position] as Coordinate,
+      ...(stumble ? { stumble } : {}),
+    };
+    // A pickup is walked to along the walk target, which ends here. The attack target and an NPC
+    // interaction are walked to on their own, so they survive, idle for this tick only.
+    player.pendingItemPickup = null;
+    this.walkTargetDiscarded = true;
+    this.worldState.occupancy.reconcile(this.worldState.actors.values());
+    this.tickEvents.emit({
+      type: 'player_forced_move',
+      from: [...from] as Coordinate,
+      to: [...position] as Coordinate,
+      ...(sequenceId === undefined ? {} : { sequenceId }),
+      ...(stumble ? { stumble } : {}),
+    });
   }
 
   /** See {@link EncounterContext.lockPlayerActionsUntil}. */
@@ -756,7 +779,8 @@ export class SimulationEngine {
    * Whether the tick just advanced discarded the walk target it was given: the player's actions were
    * locked ({@link EncounterContext.lockPlayerActionsUntil}), as the game drops clicks made while the
    * player is delayed, the player's movement was bound ({@link EncounterContext.bindPlayerMovementUntil}),
-   * or the player was teleported ({@link EncounterContext.teleportPlayer}), which ends the queued walk.
+   * or the player was teleported or force-moved ({@link EncounterContext.teleportPlayer},
+   * {@link EncounterContext.forceMovePlayer}), which ends the queued walk.
    * Every caller that carries a walk target into the next tick (the live loop,
    * a manual step, the tutorial fast-forward, a replay takeover's resume target) clears it when this
    * is true, so any further state that drops the walk belongs here. A reconstructed engine answers for its last
@@ -769,6 +793,19 @@ export class SimulationEngine {
   /** Whether the last advanced tick had the player stunned (`EncounterEngineRules.playerStunned`). */
   public wasLastTickStunned(): boolean {
     return this.lastTickStunned;
+  }
+
+  /**
+   * Whether a ground click made now is already known not to move the player on the next tick: their
+   * actions are locked or their movement bound through it, or the encounter's `playerStunned` holds
+   * for it as things stand (asked of the next tick, as its start will ask). Read-only; what the next
+   * tick itself starts (a new stun, lock or bind) is not foreseen.
+   */
+  public isWalkHeldNextTick(): boolean {
+    const nextTick = this.worldState.tick + 1;
+    if (nextTick < this.playerActionsUnlockTick || nextTick < this.playerMovementUnbindTick) return true;
+    const stunned = this.getEncounterRules()?.playerStunned;
+    return resolveDynamic(stunned, { ...this.buildEngineContext(), tick: nextTick }) === true;
   }
 
   private buildNpcDefinitionContext(): NpcDefinitionContext {
@@ -1493,7 +1530,6 @@ export class SimulationEngine {
     const specEnergyAtTickStart = player.specialAttack.energy;
     // Before anything that can return early or set it, so it only ever answers for this tick.
     this.walkTargetDiscarded = false;
-    this.pushedFrom = null;
 
     this.worldState.tick = nextTick;
     this.tickEvents.setTick(nextTick);
@@ -1659,25 +1695,29 @@ export class SimulationEngine {
       });
     }
 
-    // BAND 4 — PLAYER post-move interaction.
-    processPlayerAutoAttack(player, {
-      random: this.rollCombat,
-      world: this.worldState,
-      tickEvents: this.tickEvents,
-      combatSystem: this.combatSystem,
-      infiniteHealth: this.mechanicsConfig.infiniteHealth,
-      encounterRules: this.getEncounterRules(),
-      resolveTargetHitDamage: this.targetHitResolver(),
-      combatSupplies: player.combatSupplies,
-      lookupItemStats: (itemId): EquipmentStats | null => this.lookupItemStats(itemId),
-      onPlayerAttackStarted: (info): void => {
-        this.thrallSystem.onPlayerAttackStarted(info.targetId, info.tick);
-        this.notifyPlayerAttackStarted(info);
-      },
-      onDamageApplied: (info: DamageAppliedInfo): void => {
-        this.onCombatDamageApplied(info);
-      },
-    });
+    // BAND 4 — PLAYER post-move interaction. A forced move holds it for the tick, target kept, so an
+    // attack due now fires next tick (Great Olm Crystal Burst recordings: 0 of 16 fired on the shove).
+    // Its discarded walk target already held the step and the NPC interaction.
+    if (player.forcedMove?.tick !== nextTick) {
+      processPlayerAutoAttack(player, {
+        random: this.rollCombat,
+        world: this.worldState,
+        tickEvents: this.tickEvents,
+        combatSystem: this.combatSystem,
+        infiniteHealth: this.mechanicsConfig.infiniteHealth,
+        encounterRules: this.getEncounterRules(),
+        resolveTargetHitDamage: this.targetHitResolver(),
+        combatSupplies: player.combatSupplies,
+        lookupItemStats: (itemId): EquipmentStats | null => this.lookupItemStats(itemId),
+        onPlayerAttackStarted: (info): void => {
+          this.thrallSystem.onPlayerAttackStarted(info.targetId, info.tick);
+          this.notifyPlayerAttackStarted(info);
+        },
+        onDamageApplied: (info: DamageAppliedInfo): void => {
+          this.onCombatDamageApplied(info);
+        },
+      });
+    }
     // After the attack band, so an axe attack on the decay tick re-arms the clock (and rolls with
     // every stack) before any stack can decay.
     player.soulreaper = tickSoulreaperDecay(player.soulreaper, nextTick);
@@ -1737,14 +1777,6 @@ export class SimulationEngine {
   private applyPlayerMovement(player: PlayerActor, movementResult: MovementResult): boolean {
     const prevPlayerPos = player.position;
     const newPlayerPos = movementResult.position;
-    const pushedFrom = this.pushedFrom;
-    this.pushedFrom = null;
-    if (pushedFrom && newPlayerPos[0] === prevPlayerPos[0] && newPlayerPos[1] === prevPlayerPos[1]) {
-      // A push this tick (`pushPlayer`) is drawn as one step from the tile it left, as the client slides it.
-      player.previousPosition = pushedFrom;
-      player.movementPath = [[prevPlayerPos[0], prevPlayerPos[1]]];
-      return false;
-    }
 
     if (!isValidArenaCoordinate(newPlayerPos)) {
       player.position = prevPlayerPos;
@@ -2774,7 +2806,7 @@ export class SimulationEngine {
         this.setBossHp(action.hp);
         break;
       case 'applyBossHpPreset':
-        this.applyBossHpPreset(action.hp);
+        this.applyBossHpPreset(action.hp, action.phase);
         break;
       case 'dropItem':
         this.queueDropItem(action.inventoryIndex);
@@ -3319,7 +3351,7 @@ export class SimulationEngine {
     this.rebuildActivePrayers();
     this.logEvent({ tick, type: EventType.PRAYER_CHANGE, from: previousPrayer, to: null });
     this.tickEvents.setTick(tick);
-    this.tickEvents.emit({ type: 'prayer_changed', actorId: player.id, from: previousPrayer, to: null });
+    this.tickEvents.emit({ type: 'prayer_changed', actorId: player.id, from: previousPrayer, to: null, forced: true });
   }
 
   /** Force off any prayer the encounter blocks outright, before this tick's ops run. */
@@ -3341,7 +3373,7 @@ export class SimulationEngine {
     this.tickEvents.setTick(tick);
     for (const prayer of removed) {
       this.logEvent({ tick, type: EventType.PRAYER_CHANGE, from: prayer, to: null });
-      this.tickEvents.emit({ type: 'prayer_changed', actorId: player.id, from: prayer, to: null });
+      this.tickEvents.emit({ type: 'prayer_changed', actorId: player.id, from: prayer, to: null, forced: true });
     }
   }
 
@@ -4360,10 +4392,11 @@ export class SimulationEngine {
     this.playerMovementUnbindTick = Number.NEGATIVE_INFINITY;
     this.walkTargetDiscarded = false;
     this.lastTickStunned = false;
-    this.pushedFrom = null;
     this.pendingNpcDefeats = [];
-    // A command queued against the old run must not land in the new one.
+    // A command or click queued against the old run must not land in the new one.
     this.pendingEncounterCommands = [];
+    this.pendingEquipmentSlotClicks = [];
+    this.pendingInterfaceClicks = [];
     if (runConfig) {
       this.completionOwnership = runConfig.completionOwnership;
     }
@@ -4613,17 +4646,22 @@ export class SimulationEngine {
    * Practice tool: apply one of the encounter's named HP presets. Unlike the raw
    * health slider this is a PHASE jump — an encounter whose phases own actors (Zuk's
    * Jad and Jal-MejJak) rebuilds that phase, so the same chip always lands on the same
-   * fight state. Encounters without `enterBossHpPhase` just get the HP set.
+   * fight state. Encounters without `enterBossHpPhase` just get the HP set. `phase` names the
+   * phase when the HP cannot (`BossHpPreset.phase`).
    */
-  public applyBossHpPreset(hp: number): void {
+  public applyBossHpPreset(hp: number, phase?: string): void {
     const applied = this.setBossHp(hp);
     if (applied <= 0) return;
-    this.encounter.enterBossHpPhase?.(applied, {
-      tick: this.worldState.tick,
-      world: this.worldState,
-      spawnNpc: (actor) => this.spawnEncounterNpc(actor),
-      despawnNpc: (npcId) => this.despawnEncounterNpc(npcId),
-    });
+    this.encounter.enterBossHpPhase?.(
+      applied,
+      {
+        tick: this.worldState.tick,
+        world: this.worldState,
+        spawnNpc: (actor) => this.spawnEncounterNpc(actor),
+        despawnNpc: (npcId) => this.despawnEncounterNpc(npcId),
+      },
+      phase,
+    );
   }
 
   public getEncounterKind(): string {
@@ -4971,5 +5009,14 @@ export class SimulationEngine {
 
   public getLastTickEvents(): GameEvent[] {
     return this.lastTickEvents;
+  }
+
+  /**
+   * Drops the last tick's events from what the renderer and audio read, for a run reached by a quiet
+   * seek that must never be shown or heard. Presentation only: the simulation never reads them, and
+   * the event-id sequence goes on, so the next tick's events are still newer than any shown before.
+   */
+  public discardLastTickEvents(): void {
+    this.lastTickEvents = [];
   }
 }

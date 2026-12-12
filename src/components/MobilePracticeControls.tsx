@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { EncounterCommand } from '../core/encounters/commands';
-import type { DebugActionInfo, MechanicsToggleInfo } from '../core/encounters/types';
+import type { ApplyBossHpPreset, DebugActionInfo, MechanicsToggleInfo } from '../core/encounters/types';
 import type { SimulationEngine } from '../core/SimulationEngine';
 import {
   type EncounterSetupRun,
@@ -46,8 +46,13 @@ export interface MobilePracticeControlsProps {
   /** The encounter tool opening and closing, to hold the fight under it (`useEncounterTool`). */
   readonly onEncounterToolOpenChange?: (open: boolean) => void;
   readonly onSetBossHp: (hp: number) => void;
-  readonly onApplyBossHpPreset?: (hp: number) => void;
+  readonly onApplyBossHpPreset?: ApplyBossHpPreset;
   readonly onRestart?: () => void;
+  /**
+   * Opens App's encounter configurer on the running fight, for its gear and the options Practice
+   * does not carry: the desktop row's Loadout launcher, as an overview row. Absent offers none.
+   */
+  readonly onOpenLoadout?: () => void;
   readonly replayPractice?: ReplayPracticeControls;
   /** The encounter's own session (Inferno's wave restarts), shown while replay practice is not. */
   readonly encounterSession?: PracticeSessionState | null;
@@ -202,6 +207,16 @@ export function MobilePracticeControls(props: MobilePracticeControlsProps) {
       <div className={contentClass} key={picking ? 'picker' : current.id}>
         {picking ? (
           <div className="osm-tools__groups">
+            {/* Surfaces of their own, ahead of the groups, in the desktop row's order: Loadout
+                (the configurer, a sheet over the fight), then the encounter's workbench. */}
+            {props.onOpenLoadout && (
+              <button type="button" tabIndex={-1} onClick={props.onOpenLoadout}>
+                <span>Loadout</span>
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="m5 2 4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                </svg>
+              </button>
+            )}
             {encounterTool.definition && (
               <button
                 type="button"

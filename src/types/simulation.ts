@@ -22,6 +22,14 @@ export interface MechanicsConfig {
   fireballs?: boolean;
   yamaMageRange?: boolean;
   yamaMelee?: boolean;
+  /**
+   * A practice option, not game behavior, and not a Practice control: with Shadow Crash off
+   * (`fireballs`), Yama also uses his standard magic or ranged attack on the beats he would spend
+   * on a Shadow Crash, so a player out of melee range is attacked on every beat with no gaps. Unset,
+   * those beats bring nothing when Shadow Crash is off, as they always have. The melee training
+   * lesson sets it (maintainer ruling; `docs/encounters/yama-facts-spec.md`, Melee swings).
+   */
+  yamaAttackOnShadowCrashBeats?: boolean;
   voidFlares?: boolean;
   /** Presentation only: the renderer reads it, the engine never does. */
   yamaStartGlyphs?: boolean;
@@ -56,6 +64,7 @@ export interface MechanicsConfig {
   /** Great Olm: opening wall ('east' | 'west' | 'random'). */
   olmSide?: string;
   olmAttacks?: boolean;
+  olmSpecials?: boolean;
   olmMageHandDead?: boolean;
   olmShowFov?: boolean;
   /**
@@ -84,6 +93,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'fireballs',
   'yamaMageRange',
   'yamaMelee',
+  'yamaAttackOnShadowCrashBeats',
   'voidFlares',
   'infiniteStamina',
   'infiniteHealth',
@@ -114,6 +124,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   DUKE_ALWAYS_BILE_KEY,
   VARDORVIS_AXE_TRUE_TILES_KEY,
   'olmAttacks',
+  'olmSpecials',
   'olmMageHandDead',
   'olmShowFov',
 ] as const;
@@ -324,13 +335,29 @@ export interface NpcState extends NpcSnapshot {
   history: Map<TickNumber, Coordinate>;
 }
 
+/**
+ * The player shoved from `from` onto `to` this tick by a forced move (the game's `exactmove`,
+ * `EncounterContext.forceMovePlayer`): the true tile is already `to`, and the renderer glides the
+ * player there over the following tick, on the standing pose rather than a walk.
+ */
+export interface PlayerForcedMove {
+  readonly from: Readonly<Coordinate>;
+  readonly to: Readonly<Coordinate>;
+  /**
+   * Slides in the walk pose for its direction against the kept facing, and its sequence gives way to an
+   * attack playing (forced priority 6 over 5). Recorded at the Leviathan's rubble: a push away from the
+   * boss walks backwards (823) throughout, and a push mid-shot shows no stumble (1114).
+   */
+  readonly stumble?: true;
+}
+
 export interface SimulationState {
   currentTick: TickNumber;
   playerPosition: Coordinate;
   playerPreviousPosition: Coordinate;
   playerMovementPath: Coordinate[];
-  /** This tick's step is a forced move (a push): drawn as a slide, not a walk. */
-  playerForcedMove?: boolean;
+  /** Present only on the tick the player was force-moved; see {@link PlayerForcedMove}. */
+  playerForcedMove?: PlayerForcedMove;
   playerFacingAngle: number;
   playerIsMoving: boolean;
   playerIsRunning: boolean;

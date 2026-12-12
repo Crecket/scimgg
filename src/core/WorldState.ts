@@ -17,6 +17,7 @@ import { isOwnedNpc, type NpcActor } from './actors/NpcActor';
 import type { PlayerActor } from './actors/PlayerActor';
 import type { ActorId, DamageType } from './actors/types';
 import type { PrayerCheckTiming, PrayerReduction, SourceDeathPolicy } from './combat/CombatSystem';
+import { initializeNpcHitpointRegen } from './combat/npcRegeneration';
 import type { EquipmentHitEffectsSnapshot } from './combat/player/equipmentHitEffects';
 import type { OnKillEffect, SpecialAttackEffect } from './combat/player/specialAttacks/types';
 import type { EncounterOutcome } from './encounters/outcome';
@@ -90,6 +91,8 @@ export interface PendingHit {
   damageBonusPercent?: number;
   /** See {@link PendingHitDamageMultipliers}. Absent means identity. */
   launchDamageMultipliers?: PendingHitDamageMultipliers;
+  /** Presentation only: a failed roll on the player shows no splat (`AttackResolution.splashesOnMiss`). */
+  readonly splashesOnMiss?: true;
   /**
    * A recoil ring's reflection of a hit the player took, queued by `CombatSystem.queueRecoil`, not
    * an attack: it lands on a living attacker only, never as a 0 on a dead one.
@@ -175,6 +178,7 @@ export class WorldState {
    * object is a new registration and takes a fresh order.
    */
   registerNpc(npc: NpcActor): void {
+    initializeNpcHitpointRegen(npc, npc.hitpointRegenAddedTick ?? this.tick);
     // The single writer of the otherwise read-only field.
     (npc as { processingOrder?: number }).processingOrder = this.nextNpcProcessingOrder;
     this.nextNpcProcessingOrder += 1;
@@ -387,7 +391,15 @@ export function toSimulationState(world: WorldState, engineSnapshot: EngineSnaps
     playerPosition: player.position,
     playerPreviousPosition: player.previousPosition,
     playerMovementPath: player.movementPath,
-    ...(player.forcedMoveTick === world.tick ? { playerForcedMove: true } : {}),
+    ...(player.forcedMove?.tick === world.tick
+      ? {
+          playerForcedMove: {
+            from: player.forcedMove.from,
+            to: player.forcedMove.to,
+            ...(player.forcedMove.stumble ? { stumble: true as const } : {}),
+          },
+        }
+      : {}),
     playerFacingAngle: player.facing,
     playerIsMoving: player.isMoving,
     playerIsRunning: player.isRunning,

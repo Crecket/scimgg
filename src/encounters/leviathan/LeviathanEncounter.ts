@@ -1228,7 +1228,7 @@ export class LeviathanEncounter implements Encounter {
           ? southWest
           : nearestOpenTile(ctx.playerPos, arena.walkableTiles);
         // The stumble starts with the push (R3: animation 1114, the hit and the push all on 205).
-        if (free) ctx.pushPlayer(free, LEVIATHAN_PLAYER_PUSH_SEQ);
+        if (free) ctx.forceMovePlayer(free, { sequenceId: LEVIATHAN_PLAYER_PUSH_SEQ, stumble: true });
       }
     }
     const special = this.special;

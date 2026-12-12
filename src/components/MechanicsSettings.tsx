@@ -2,6 +2,7 @@ import type React from 'react';
 import { Fragment, useRef } from 'react';
 import type { EncounterCommand } from '../core/encounters/commands';
 import type {
+  ApplyBossHpPreset,
   BossHpPreset,
   DebugActionInfo,
   EncounterSnapshot,
@@ -117,7 +118,7 @@ interface MechanicsSettingsProps {
   targetNpc?: NpcSnapshot;
   onSetBossHp?: (hp: number) => void;
   /** Applies a boss-HP preset as a phase jump (rebuilds phase actors). The slider stays on `onSetBossHp`. */
-  onApplyBossHpPreset?: (hp: number) => void;
+  onApplyBossHpPreset?: ApplyBossHpPreset;
   bossHpPresets?: readonly BossHpPreset[];
   /** Configurer variant only: a field leading the picker zone, sharing its seam and row inset. */
   setupField?: React.ReactNode;
@@ -183,6 +184,12 @@ export function partitionPracticeToggles(toggles: readonly MechanicsToggleInfo[]
     mechanics: orderDependentsUnderParents(toggles.filter((toggle) => groupOf(toggle) === 'mechanics')),
     assists: orderDependentsUnderParents(toggles.filter((toggle) => groupOf(toggle) === 'aid')),
   };
+}
+
+/** "Mechanics & aids", "TzKal-Zuk, mechanics & aids": the parts as one phrase, capitalized. */
+function summarizeParts(parts: readonly string[]): string {
+  const phrase = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} & ${parts[parts.length - 1]}` : (parts[0] ?? '');
+  return phrase.charAt(0).toUpperCase() + phrase.slice(1);
 }
 
 const MAX_CHOICE_COLUMNS = 10;
@@ -528,15 +535,18 @@ export const MechanicsSettings: React.FC<MechanicsSettingsProps> = ({
         content: renderActions([...practiceActions, ...inspectionActions], onExecuteEncounterCommand),
       });
     }
-    // What Options holds, named by its parts: a section is a part of the fight with a name of its
-    // own, so it leads, ahead of the boss's unnamed mechanics.
+    // What Options holds, named by its parts and never by a part it lacks: a section is a part of
+    // the fight with a name of its own, so it leads, ahead of the boss's unnamed mechanics. Aids
+    // alone take their heading's own name.
+    const optionParts = [
+      ...sections.map((section) => section.title),
+      ...(mechanics.length > 0 ? ['mechanics'] : []),
+      ...(assists.length > 0 ? ['aids'] : []),
+      ...(groups.some((group) => group.id === 'actions') ? ['actions'] : []),
+    ];
     const optionsSummary =
       setupControls?.optionsSummary?.({ config, onChange: onConfigChange, surface: 'practice', run: setupRun }) ??
-      `${
-        sections.length > 0
-          ? [...sections.map((section) => section.title), ...(mechanics.length > 0 ? ['mechanics'] : [])].join(', ')
-          : 'Mechanics'
-      } & aids`;
+      (optionParts.length === 1 && assists.length > 0 ? 'Practice aids' : summarizeParts(optionParts));
     return (
       <div className="mechanics-settings mechanics-settings--practice">
         <div className="mechanics-practice-groups">

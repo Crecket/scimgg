@@ -1,7 +1,45 @@
 import type { ReplayFramePreview, ReplayFrameSnapshot } from '../../core/replayFrameStore';
 import { frameIndexAtMs, frameStartMs } from '../../core/replayTimeline';
-import { OSRS_TICK_MS } from '../../types/simulation';
-import { calculateVisualPlayerPosition, forcedMoveLocomotion, type PlayerVisualState } from './interpolation';
+import { type Coordinate, OSRS_TICK_MS, type PlayerForcedMove } from '../../types/simulation';
+import { calculateVisualPlayerPosition, type PlayerVisualState } from './interpolation';
+
+/** The player facts of one recorded tick that its pose is sampled from. */
+export interface RecordedPlayerMotion {
+  readonly previousTile: Readonly<Coordinate>;
+  readonly path: readonly Readonly<Coordinate>[];
+  readonly tile: Readonly<Coordinate>;
+  /** A forced move this tick, glided rather than walked (`SimulationState.playerForcedMove`). */
+  readonly forcedMove?: PlayerForcedMove;
+  readonly facing: number;
+  /** Holding an attack target: the recorded facing wins over the step direction. */
+  readonly attacking: boolean;
+  readonly running: boolean;
+}
+
+/**
+ * The player's pose `progress` (0..1) through the tick a recorded frame closes, sampled without
+ * history: the rule replay review and the training ghost both draw a recorded player by.
+ */
+export function recordedPlayerVisual(motion: RecordedPlayerMotion, progress: number): PlayerVisualState {
+  const visual = calculateVisualPlayerPosition(
+    motion.previousTile,
+    motion.path,
+    motion.tile,
+    progress,
+    motion.facing,
+    motion.forcedMove,
+  );
+  const facingAngle = motion.attacking ? motion.facing : visual.facingAngle;
+  return {
+    ...visual,
+    facingAngle,
+    targetAngle: facingAngle,
+    simIsMoving: visual.isVisuallyMoving,
+    isRunning: visual.isVisuallyMoving && motion.running,
+    isTurning: false,
+    locomotionState: visual.locomotionState ?? null,
+  };
+}
 
 export function getReplayPresentation(snapshot: ReplayFrameSnapshot | undefined, fallback: ReplayFramePreview) {
   const completedSnapshot = snapshot?.preview?.completedBoundary === true;
@@ -23,25 +61,18 @@ export function getReplayPresentation(snapshot: ReplayFrameSnapshot | undefined,
   const renderElapsedMs = completedSnapshot ? OSRS_TICK_MS : lastFrame ? elapsedMs : Math.min(elapsedMs, OSRS_TICK_MS);
   const tickProgress = completedSnapshot ? 1 : Math.min(elapsedMs / OSRS_TICK_MS, 1);
   const state = frame.state;
-  const visual = calculateVisualPlayerPosition(
-    state.playerPreviousPosition,
-    state.playerMovementPath,
-    state.playerPosition,
+  const playerVisual = recordedPlayerVisual(
+    {
+      previousTile: state.playerPreviousPosition,
+      path: state.playerMovementPath,
+      tile: state.playerPosition,
+      forcedMove: state.playerForcedMove,
+      facing: state.playerFacingAngle,
+      attacking: Boolean(state.attackTarget),
+      running: state.playerIsRunning,
+    },
     tickProgress,
-    state.playerFacingAngle,
   );
-  const facingAngle = state.attackTarget || state.playerForcedMove ? state.playerFacingAngle : visual.facingAngle;
-  // A forced move (a push) slides in the walk pose for its direction against the kept facing, never running.
-  const pushedFrom = state.playerForcedMove && visual.isVisuallyMoving ? state.playerPreviousPosition : undefined;
-  const playerVisual: PlayerVisualState = {
-    ...visual,
-    facingAngle,
-    targetAngle: facingAngle,
-    simIsMoving: visual.isVisuallyMoving,
-    isRunning: visual.isVisuallyMoving && !pushedFrom && state.playerIsRunning,
-    isTurning: false,
-    locomotionState: pushedFrom ? forcedMoveLocomotion(pushedFrom, state.playerPosition, facingAngle) : null,
-  };
   return {
     state,
     events: frame.events,

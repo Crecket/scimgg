@@ -11,7 +11,7 @@ import type {
   RunEnergyState,
   SpecialAttackState,
 } from '../../types/playerState';
-import type { Coordinate, PrayerState, PrayerType, TickNumber } from '../../types/simulation';
+import type { Coordinate, PlayerForcedMove, PrayerState, PrayerType, TickNumber } from '../../types/simulation';
 import type { AscensionCrossbowSide } from '../combat/player/ascensionCrossbows';
 import type { PendingConflictionAttack } from '../combat/player/confliction';
 import type { SoulreaperState } from '../combat/player/soulreaper';
@@ -28,10 +28,10 @@ export interface PlayerAutoAttackPause {
 export interface PlayerActor extends ActorBase {
   kind: 'player';
   movementPath: Coordinate[];
-  /** The tick an encounter last pushed the player (`EncounterContext.pushPlayer`): that tick's step is a forced move. */
-  forcedMoveTick?: TickNumber;
   isMoving: boolean;
   isRunning: boolean;
+  /** The last forced move and the tick it happened on (`EncounterContext.forceMovePlayer`). */
+  forcedMove?: PlayerForcedMove & { readonly tick: TickNumber };
   history: Map<TickNumber, Coordinate>;
   activePrayer: PrayerType | null;
   /**

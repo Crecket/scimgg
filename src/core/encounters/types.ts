@@ -348,11 +348,19 @@ export interface EncounterContext {
    */
   teleportPlayer: (position: Coordinate, facing: number) => void;
   /**
-   * Push the player to `position` as a forced move: like {@link teleportPlayer} it ends the queued walk and the
-   * interaction and places them at once, but it keeps their tile as the previous position, so the renderer slides
-   * them across over the tick rather than snapping, and plays `animationId`, if given, on them (`player_pushed`).
+   * Shove the player onto `position` as a forced move (the game's `exactmove`): the true tile and
+   * collision flags change at once, the facing does not, and the renderer glides the player there
+   * over the next tick on the standing pose, playing `sequenceId` if given. Unlike
+   * {@link teleportPlayer} the interaction survives: the attack target and an NPC interaction stay,
+   * so an attack due this tick fires on the next one without a new click (a melee attacker walks
+   * back into range first). Instead the player's own turn this tick is held: no step, no attack.
+   * The queued walk ends as a teleport's does (`didLastTickDiscardWalkTarget`), taking a pending
+   * item pickup with it; inputs already processed this tick, timers, prayers and pending hits are
+   * untouched, and the next tick the player acts as usual. Call it before the player band (a hazard
+   * or an NPC-band hook): after it, this tick's turn has already been taken. `stumble` slides them in
+   * the walk pose instead and lets an attack playing keep its animation ({@link PlayerForcedMove}).
    */
-  pushPlayer: (position: Coordinate, animationId?: number) => void;
+  forceMovePlayer: (position: Coordinate, options?: { readonly sequenceId?: number; readonly stumble?: true }) => void;
   /**
    * The encounter's run state has changed its `getEngineRules()` (a modifier took effect): the engine
    * re-reads them, applying a changed `playerMaxHpReduction` from base max HP without healing.
@@ -515,6 +523,8 @@ export interface NpcAttackRequest {
   readonly creditedToId?: ActorId;
   /** The mean damage of a credited hit, for the HUD's expected rate (`DamageHistoryEntry.expectedHit`). */
   readonly expectedHit?: number;
+  /** See {@link AttackResolution.splashesOnMiss}. */
+  readonly splashesOnMiss?: true;
 }
 
 export interface EnvironmentalDamage {
@@ -678,7 +688,17 @@ export interface BossHpPreset {
   hp: number;
   /** Optional tooltip spelling out what choosing this preset does (e.g. what it spawns). */
   hint?: string;
+  /**
+   * The encounter's own id for the phase this preset enters, for encounters whose phases share a
+   * boss HP (Great Olm's head is full in every phase before its last), so HP alone cannot name the
+   * phase. Passed to {@link Encounter.enterBossHpPhase} and recorded with the preset; leave it out
+   * when the HP identifies the phase, as it then never appears in a recorded input.
+   */
+  phase?: string;
 }
+
+/** Applies a {@link BossHpPreset}: its HP, and its `phase` when it has one. */
+export type ApplyBossHpPreset = (hp: number, phase?: string) => void;
 
 export interface DebugFlagInfo {
   key: string;
@@ -962,8 +982,13 @@ export interface Encounter {
    * preset from the manifest's {@link EncounterControls.bossHpPresets}. A preset is a
    * FIXED phase: the encounter rebuilds that phase's actors from scratch, so picking
    * the same chip twice always lands on the same fight state regardless of what was on
-   * the floor beforehand. Omit it and a preset behaves like any other HP set.
+   * the floor beforehand. Omit it and a preset behaves like any other HP set. `phase` is the
+   * preset's {@link BossHpPreset.phase}, when it has one.
    */
-  enterBossHpPhase?(hp: number, ctx: Pick<EncounterContext, 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'>): void;
+  enterBossHpPhase?(
+    hp: number,
+    ctx: Pick<EncounterContext, 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'>,
+    phase?: string,
+  ): void;
   getEngineRules?(): EncounterEngineRules | undefined;
 }
