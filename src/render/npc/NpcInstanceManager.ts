@@ -38,7 +38,7 @@ import {
 } from '../core/splitMeshByAlpha';
 import type { NpcDeathClipRenderConfig, NpcRenderConfig } from '../scene/encounterRenderConfig';
 import type { ModelBounds, NpcHitTestData } from '../scene/types';
-import { getTerrainHeightInterpolated } from '../shared/renderUtils';
+import { npcGroundZ } from '../shared/renderUtils';
 import {
   type AnimClipRef,
   type AnimPlayMode,
@@ -1719,11 +1719,9 @@ export class NpcInstanceManager {
     const SCALE = 1 / 128;
     const tx = position[0] + size / 2;
     const ty = position[1] + size / 2;
-    // An NPC stands on the ground height at its centre, as the client does (`Perspective.getTileHeight` at its local
-    // point), not on its footprint's corner average as a LOC does: for the Leviathan, whose corners lie on its pool's rim,
-    // the two differ by 56 units (burst capture, 2026-12-01: ground -88 at its centre against -144 at the corners).
+    // The ground under its centre (burst capture, 2026-12-01: the Leviathan's is -88 against -144 at its corners).
     const tz =
-      -getTerrainHeightInterpolated(this.terrainHeights, tx, ty) / 128 + (modelLift + heightOffset) * MODEL_SCALE;
+      npcGroundZ(this.terrainHeights, position[0], position[1], size) + (modelLift + heightOffset) * MODEL_SCALE;
     const theta = (facingAngle / 2048) * 2 * Math.PI;
     const cos = Math.cos(theta);
     const sin = Math.sin(theta);
