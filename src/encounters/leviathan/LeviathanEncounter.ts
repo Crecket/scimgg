@@ -285,13 +285,6 @@ function flash(spotAnimId: number, height = 0, delayCycles = 0) {
 }
 
 /**
- * Awakened Leviathan, an early version: the volley sequence and its speed-up, the roar and falling
- * boulders (one permanent, as a "+" in Awakened mode), the bite next to the pool, the shadow-spell stun,
- * the wound on its back, the specials it starts (the Lightning Barrage and the Smoke Blast), the tornado at
- * half HP, and the enrage with its pathfinder and continual debris.
- * See docs/encounters/leviathan-facts-spec.md and leviathan-policy.md.
- */
-/**
  * Where the fight's first roar drops its two telegraph blockers, one drawn evenly in each 3×3 zone: north and south of
  * the pool before a Smoke Blast, east and west before a Lightning Barrage (S: the first debris "to the east and west"
  * means a Lightning Barrage first, "to the north and south" a Smoke Blast). Recorded (`LEVIATHAN_TELEGRAPHS`): all 154
@@ -330,6 +323,13 @@ function osrsAngle(bearing: number): number {
   return Math.round(1024 + (bearing * 2048) / 360) % 2048;
 }
 
+/**
+ * Awakened Leviathan, an early version: the volley sequence and its speed-up, the roar and falling
+ * boulders (one permanent, as a "+" in Awakened mode), the bite next to the pool, the shadow-spell stun,
+ * the wound on its back, the specials it starts (the Lightning Barrage and the Smoke Blast), the tornado at
+ * half HP, and the enrage with its pathfinder and continual debris.
+ * See docs/encounters/leviathan-facts-spec.md and leviathan-policy.md.
+ */
 export class LeviathanEncounter implements Encounter {
   readonly kind = LEVIATHAN_KIND;
   readonly runStartMechanicsKeys = [LEVIATHAN_START_PHASE_KEY];
@@ -544,7 +544,7 @@ export class LeviathanEncounter implements Encounter {
       validateAttack: (attackKind, targetId) =>
         targetId === LEVIATHAN_ID && attackKind.startsWith('melee_') ? false : null,
       // Ranged started inside the pathfinder's area or at the wound never misses, and its roll starts at the larger
-      // minimum: uniform from it to the max, not lifted to it (`playerMinimumRoll`; Recorded, constants.ts).
+      // minimum: uniform from it to the max, not lifted to it (`playerMinimumRoll`; Policy, constants.ts).
       playerAttackAlwaysAccurate: (attack, ctx) => this.rangedMinimumPercent(attack, ctx) > 0,
       playerMinimumRoll: (maxHit, ctx, attack) =>
         attack === undefined ? 0 : Math.floor((maxHit * this.rangedMinimumPercent(attack, ctx)) / 100),
@@ -576,6 +576,8 @@ export class LeviathanEncounter implements Encounter {
       // one does neither, nor does a bite (P1, P2 and N: 10 of 10 hurting orbs, 3 bites; recordings: 81 impacts).
       onPlayerDamageTaken: (info) => {
         if (info.sourceKind !== 'combat' || info.sourceNpcTypeId !== LEVIATHAN_NPC_ID) return null;
+        // A bite is matched by its landing tick alone: the damage info names no launch tick, so a melee orb landing on
+        // a bite's tick may take the bite's part (no impact) and the bite the orb's (open question 8).
         this.biteHitTicks = this.biteHitTicks.filter((tick) => tick >= info.tick);
         const bite = info.attackType === 'melee' ? this.biteHitTicks.indexOf(info.tick) : -1;
         if (bite >= 0) {
@@ -1114,15 +1116,15 @@ export class LeviathanEncounter implements Encounter {
     return { environmentalDamages: [], npcAttacks: [attack] };
   }
 
-  /**
-   * The roar after a volley, or the enrage roar: chip damage and a round of boulders centred on `playerTile`, one
-   * set landing as blockers, and the next volley `nextVolleyDelayTicks` later.
-   */
   /** The special the next wound starts: the run's first, then the other one in turn. */
   private upcomingSpecial(): LeviathanSpecial {
     return nextSpecial(this.lastSpecial, firstSpecial(mulberry32(this.seed ^ FIRST_SPECIAL_SALT)));
   }
 
+  /**
+   * The roar after a volley, or the enrage roar: chip damage and a round of boulders centred on `playerTile`, one
+   * set landing as blockers, and the next volley `nextVolleyDelayTicks` later.
+   */
   private roar(
     actor: NpcActor,
     ctx: EncounterContext,
