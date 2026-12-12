@@ -1280,6 +1280,111 @@ export const LEVIATHAN_TELEGRAPHS: {
   },
 };
 
+// Rocks never fall where an earlier set's rock is still falling. In third-party recordings (2026-11-25 to 2026-12-01) and both Awakened packet logs, 99 debris sets were thrown while rocks of an earlier set were still to land (on 925 tiles in all, those landing on the new set's tick included), and none of their 2,026 rocks fell on such a tile. `skips` lists every "+" tile (Awakened) or player's tile (normal mode) on the platform and free of rubble that got no stay rock: each had a rock still falling on it, thrown on `fallingThrown` and landing on `fallingLands`. Recording ticks are relative to each recording's start.
+export const LEVIATHAN_FALLING_SKIPS: {
+  setsWithRocksFalling: number;
+  fallingTiles: number;
+  rocks: number;
+  rocksOnFallingTiles: number;
+  skips: readonly {
+    source: string;
+    mode: 'awakened' | 'normal';
+    setTick: number;
+    centre: Coordinate;
+    skipped: Coordinate;
+    fallingThrown: number;
+    fallingLands: number;
+  }[];
+} = {
+  setsWithRocksFalling: 99,
+  fallingTiles: 925,
+  rocks: 2026,
+  rocksOnFallingTiles: 0,
+  skips: [
+    {
+      source: '2026-11-25 15:21',
+      mode: 'awakened',
+      setTick: 667,
+      centre: [39, 41],
+      skipped: [38, 41],
+      fallingThrown: 659,
+      fallingLands: 667,
+    },
+    {
+      source: 'leviathan-awakened-packet-data-1.txt',
+      mode: 'awakened',
+      setTick: 7138,
+      centre: [29, 43],
+      skipped: [29, 42],
+      fallingThrown: 7130,
+      fallingLands: 7138,
+    },
+    {
+      source: '2026-11-26 20:50',
+      mode: 'normal',
+      setTick: 174,
+      centre: [24, 38],
+      skipped: [24, 38],
+      fallingThrown: 173,
+      fallingLands: 180,
+    },
+    {
+      source: '2026-11-26 20:53',
+      mode: 'normal',
+      setTick: 207,
+      centre: [27, 45],
+      skipped: [27, 45],
+      fallingThrown: 203,
+      fallingLands: 210,
+    },
+    {
+      source: '2026-11-30 00:55',
+      mode: 'normal',
+      setTick: 194,
+      centre: [23, 40],
+      skipped: [23, 40],
+      fallingThrown: 189,
+      fallingLands: 196,
+    },
+    {
+      source: '2026-12-01 20:08',
+      mode: 'normal',
+      setTick: 198,
+      centre: [24, 39],
+      skipped: [24, 39],
+      fallingThrown: 193,
+      fallingLands: 200,
+    },
+    {
+      source: '2026-12-01 20:13',
+      mode: 'normal',
+      setTick: 210,
+      centre: [28, 45],
+      skipped: [28, 45],
+      fallingThrown: 209,
+      fallingLands: 216,
+    },
+    {
+      source: '2026-12-01 20:40',
+      mode: 'normal',
+      setTick: 206,
+      centre: [24, 38],
+      skipped: [24, 38],
+      fallingThrown: 205,
+      fallingLands: 212,
+    },
+    {
+      source: '2026-12-01 22:27',
+      mode: 'normal',
+      setTick: 188,
+      centre: [28, 45],
+      skipped: [28, 45],
+      fallingThrown: 187,
+      fallingLands: 194,
+    },
+  ],
+};
+
 // R2 plus-of-five roars (boss clip 10282 on 470, then the 10280 clip on 500). `player` is the player's server tile on the roar tick, which is the plus's centre. The rubble (LOC 47590) of the first roar appears on 477, 7 ticks later, on the centre, north, east, west and south tiles; two more rubble from the roar's debris appear on the same tick, at (35, 30) and (32, 42). The second roar has no recorded rubble: the player's death message is on 507, exactly 7 ticks after it, and no rubble spawn is recorded then.
 export const LEVIATHAN_PLUS: readonly {
   roar: number;

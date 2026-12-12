@@ -82,6 +82,7 @@ import {
   pathfinderStep,
 } from '../pathfinder';
 import { blastIsBlocked, SMOKE_WAVE_GRAPHICS, smokeWaveGraphics, supercoverLine } from '../smokeBlast';
+import type { LeviathanDebris } from '../snapshot';
 import { LEVIATHAN_SPECIAL_DAMAGE_MULTIPLIER, type LeviathanSpecial, SPECIAL_MESSAGES } from '../specials';
 import {
   TORNADO_CONTACT_DAMAGE,
@@ -95,6 +96,7 @@ import {
 } from '../tornado';
 import {
   LEVIATHAN_BEAM_SHAPES,
+  LEVIATHAN_FALLING_SKIPS,
   LEVIATHAN_LIGHTNING,
   LEVIATHAN_PATHFINDER,
   LEVIATHAN_PATHFINDER_SPAWNS,
@@ -515,6 +517,39 @@ describe('Awakened Leviathan', () => {
     );
     expect(blockers).toHaveLength(7);
     expect(getArenaConfig().walkableTiles?.has(`${x},${y}`)).toBe(false);
+  });
+
+  it('drops no rock on a tile where an earlier rock is still falling or lands that tick, as recorded', () => {
+    const { skips, rocksOnFallingTiles } = LEVIATHAN_FALLING_SKIPS;
+    expect(rocksOnFallingTiles).toBe(0);
+    // Every recorded skip had a rock falling on it as the set was thrown, landing that tick or later.
+    for (const { setTick, fallingThrown, fallingLands } of skips) {
+      expect(fallingThrown).toBeLessThan(setTick);
+      expect(fallingLands).toBeGreaterThanOrEqual(setTick);
+    }
+    const encounter = new LeviathanEncounter(7);
+    const engine = new SimulationEngine({
+      encounter,
+      mechanics: { [LEVIATHAN_START_PHASE_KEY]: 'opening', infiniteHealth: true },
+      combatSeed: 42,
+    });
+    const roarTick = 21;
+    runTo(engine, roarTick - 1);
+    const [x, y] = START_TILE;
+    // An earlier rock landing on the roar's tick east of the player, and one landing later north of them.
+    const internals = encounter as unknown as { debris: LeviathanDebris[] };
+    internals.debris.push(
+      { tile: [x + 1, y], thrownTick: roarTick - 8, landTick: roarTick, permanent: false },
+      { tile: [x, y + 1], thrownTick: roarTick - 4, landTick: roarTick + 3, permanent: false },
+    );
+    runTo(engine, roarTick);
+    const thrown = snapshot(engine).visuals.debris.filter(({ thrownTick }) => thrownTick === roarTick);
+    const tiles = thrown.map(({ tile }) => tile.join(','));
+    expect(tiles).not.toContain(`${x + 1},${y}`);
+    expect(tiles).not.toContain(`${x},${y + 1}`);
+    // The rest of the "+" still falls.
+    const stays = thrown.filter(({ permanent }) => permanent).map(({ tile }) => tile.join(','));
+    expect(stays).toEqual(expect.arrayContaining([`${x},${y}`, `${x - 1},${y}`, `${x},${y - 1}`]));
   });
 
   it('rises from the pool, and drops a falling rock on each debris tile as it roars', () => {

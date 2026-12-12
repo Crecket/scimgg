@@ -1119,18 +1119,23 @@ export class LeviathanEncounter implements Encounter {
       [px, py - 1],
     ];
     const platform = platformTiles();
-    const permanent = plus.filter((tile) => platform.has(key(tile)) && !this.blockers.has(key(tile)));
+    // No rock falls on rubble, nor on a tile where an earlier set's rock is still falling or lands this tick. Recorded
+    // (`LEVIATHAN_FALLING_SKIPS`): none of the 2,026 rocks of the 99 recorded sets thrown while an earlier set's were
+    // still falling (on 925 tiles) fell on such a tile, and each of the 9 "+" or player's tiles under one got none.
+    const falling = new Set(this.debris.filter(({ landTick }) => landTick >= ctx.tick).map(({ tile }) => key(tile)));
+    const taken = (tile: string) => this.blockers.has(tile) || falling.has(tile);
+    const permanent = plus.filter((tile) => platform.has(key(tile)) && !taken(key(tile)));
     if (telegraph) {
       for (const side of TELEGRAPH_SIDES[telegraph]) {
         const open = [...platform]
-          .filter((tile) => !this.blockers.has(tile) && !permanent.some((p) => key(p) === tile))
+          .filter((tile) => !taken(tile) && !permanent.some((p) => key(p) === tile))
           .map((tile) => tile.split(',').map(Number) as unknown as Coordinate)
           .filter(side);
         if (open.length === 0) continue;
         permanent.push(open[Math.floor(this.debrisRandom() * open.length)]);
       }
     }
-    const open = [...platform].filter((tile) => !this.blockers.has(tile) && !permanent.some((p) => key(p) === tile));
+    const open = [...platform].filter((tile) => !taken(tile) && !permanent.some((p) => key(p) === tile));
     const scattered = scatterRocks(
       open.map((tile) => tile.split(',').map(Number) as unknown as Coordinate),
       this.debrisRandom,
@@ -1175,9 +1180,10 @@ export class LeviathanEncounter implements Encounter {
         : [];
     const player = key(ctx.playerPos);
     let blockersChanged = false;
+    // Rocks landing this tick stay listed through it, so a set thrown later this tick keeps off their tiles.
+    this.debris = this.debris.filter(({ landTick }) => landTick >= ctx.tick);
     const landing = this.debris.filter(({ landTick }) => landTick === ctx.tick);
     if (landing.length > 0) {
-      this.debris = this.debris.filter(({ landTick }) => landTick > ctx.tick);
       for (const { tile, permanent } of landing) {
         // Recorded (P1): every rock sounds on its tile as it lands (106 of 106 before the kill).
         emitLeviathanAudio(ctx.tickEvents, 'rockLanding', tile);
