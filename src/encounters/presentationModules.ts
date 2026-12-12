@@ -177,6 +177,8 @@ export interface EncounterPresentationModule {
    * NPC highlights the encounter's own display options call for, from the saved setup. The scene draws them beside the player's NPC Highlights entries without storing them, so the player's tags are never added to or removed (`sceneNpcHighlights`).
    */
   readonly npcHighlights?: (mechanics: Readonly<Partial<MechanicsConfig>>) => readonly NpcHighlightEntry[];
+  /** Leave the encounter's NPCs untagged at first sight instead of giving each a true tile outline (`useSeedBossHighlights`), where the outline tells the player nothing. */
+  readonly noDefaultNpcHighlights?: boolean;
 }
 
 /**
@@ -369,6 +371,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     // The common scene plus the pathfinder's area outline: orbs, the roar and the stun are `encounter_visual`
     // cues, and the render config brings the clips and the rubble locs.
     kind: LEVIATHAN_KIND,
+    noDefaultNpcHighlights: true,
     audioRules: leviathanAudioRules,
     sceneBuilder: createLeviathanSceneBuilder,
     // Facing north from the platform's south side, toward the pool. Simulator policy.
