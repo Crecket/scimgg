@@ -788,11 +788,11 @@ describe('Awakened Leviathan', () => {
         resetPlayerAttackDelay: () => {},
       } as unknown as EncounterPlayerAttackContext,
     );
-    // It takes hold as the spell lands; up to the tick before it acts again, the four-tick idle plays and replays once,
-    // and no orb starts.
+    // It takes hold as the spell lands; the four-tick idle shows from the next tick (as recorded) and replays once up to
+    // the tick before it acts again, and no orb starts.
     const landTick = stunTick + stunFlightTicks(START_TILE);
-    const played = runTo(engine, landTick + LEVIATHAN_STUN_TICKS - 1);
-    expect(played.get('stunIdle')).toEqual([landTick, landTick + 4]);
+    const played = runTo(engine, landTick + LEVIATHAN_STUN_TICKS);
+    expect(played.get('stunIdle')).toEqual([landTick + 1, landTick + 5]);
     // The volley carries on while the spell flies, and stops once it lands.
     expect((played.get('projectileStart') ?? []).filter((tick) => tick >= landTick)).toEqual([]);
   });
@@ -1526,7 +1526,9 @@ describe('Awakened Leviathan specials', () => {
         }
         for (const { spotAnimId, target } of event.graphics) {
           // The flash on it during the special, not the next volley's launch.
-          if (target.kind === 'attached' && tick < resume) graphics.push({ tick, spotAnimId });
+          if (target.kind === 'attached' && target.actorId === LEVIATHAN_ID && tick < resume) {
+            graphics.push({ tick, spotAnimId });
+          }
         }
       }
     }
@@ -3022,23 +3024,62 @@ describe('Awakened Leviathan sounds', () => {
     run.engine.setBossHp(ENRAGE_HP);
     const heard = listen(run.engine, w + 5);
     expect(ticksOf(heard, 'stunCry')).toEqual([w, w, w + 2]);
-    expect(ticksOf(heard, 'enrageArrival')).toEqual([w + 1]);
+    expect(ticksOf(heard, 'roarRumble')).toEqual([w + 1]);
     expect(ticksOf(heard, 'lightningStart')).toEqual([]);
   });
 
-  it('sounds a magic or ranged orb that hurts the player, and none it blocks', () => {
+  it('shows and sounds each orb that hurts the player by its style, on them at height 100, and none it blocks', () => {
     const engine = createRun();
-    const heard = listen(engine, 20);
+    const heard: Heard[] = [];
+    const shown: string[] = [];
+    while (engine.currentTick < 60) {
+      heard.push(...listen(engine, engine.currentTick + 1));
+      for (const { spotAnimId, target, delayCycles, height } of visuals(engine).flatMap(({ graphics }) => graphics)) {
+        if (target.kind !== 'attached' || target.actorId !== 'player') continue;
+        expect({ delayCycles, height }).toEqual({ delayCycles: 0, height: 100 });
+        shown.push(`${engine.currentTick} ${spotAnimId}`);
+      }
+    }
     const hurt = engine
       .getState()
       .damageHistory.filter(
-        ({ sourceNpcTypeId, effectiveDamage, attackType }) =>
-          sourceNpcTypeId === LEVIATHAN_NPC_ID && effectiveDamage > 0 && attackType !== 'melee',
+        ({ sourceNpcTypeId, effectiveDamage }) => sourceNpcTypeId === LEVIATHAN_NPC_ID && effectiveDamage > 0,
       );
-    expect(hurt.length).toBeGreaterThan(0);
+    const style = { magic: 'magic', range: 'ranged', melee: 'melee' } as const;
+    expect(new Set(hurt.map(({ attackType }) => attackType))).toEqual(new Set(['magic', 'range', 'melee']));
     expect(heard.filter(({ cue }) => cue.endsWith('Impact')).map(({ tick, cue }) => `${tick} ${cue}`)).toEqual(
-      hurt.map(({ tick, attackType }) => `${tick} ${attackType === 'magic' ? 'magicImpact' : 'rangedImpact'}`),
+      hurt.map(({ tick, attackType }) => `${tick} ${style[attackType as keyof typeof style]}Impact`),
     );
+    const graphic = { magic: 2492, range: 2490, melee: 2491 } as const;
+    expect(shown).toEqual(hurt.map(({ tick, attackType }) => `${tick} ${graphic[attackType as keyof typeof graphic]}`));
+  });
+
+  it('shows and sounds no impact for a bite (N: 3 bites)', () => {
+    const engine = createRun();
+    // Beside the pool, where it bites now and then.
+    const BITE_TILE: Coordinate = [33, 31];
+    const bites: number[] = [];
+    const heard: Heard[] = [];
+    const shown: number[] = [];
+    while (engine.currentTick < 120) {
+      heard.push(...listen(engine, engine.currentTick + 1, BITE_TILE));
+      if (clips(engine).includes('bite')) bites.push(engine.currentTick);
+      for (const { target } of visuals(engine).flatMap(({ graphics }) => graphics)) {
+        if (target.kind === 'attached' && target.actorId === 'player') shown.push(engine.currentTick);
+      }
+    }
+    const biteHits = bites.map((tick) => tick + LEVIATHAN_BITE_HIT_DELAY_TICKS);
+    const hurtByBite = engine
+      .getState()
+      .damageHistory.filter(
+        ({ tick, effectiveDamage, attackType }) =>
+          biteHits.includes(tick) && attackType === 'melee' && effectiveDamage > 0,
+      );
+    expect(hurtByBite.length).toBeGreaterThan(0);
+    for (const { tick } of hurtByBite) {
+      expect(shown, `bite hit ${tick}`).not.toContain(tick);
+      expect(ticksOf(heard, 'meleeImpact'), `bite hit ${tick}`).not.toContain(tick);
+    }
   });
 
   it('sounds its hit on its centre once a tick, zeros included, and its death', () => {
@@ -3073,4 +3114,143 @@ describe('Awakened Leviathan sounds', () => {
     encounter.onNpcDefeated({ npcId: LEVIATHAN_ID, tick: 7 }, ctx as never, 'external-owned');
     expect(emitted).toEqual([{ type: LEVIATHAN_AUDIO_EVENT, cue: 'death', position: LEVIATHAN_CENTER }]);
   });
+});
+
+describe('Awakened Leviathan presentation', () => {
+  interface Heard {
+    readonly tick: number;
+    readonly cue: LeviathanAudioCue;
+  }
+  function cues(engine: SimulationEngine): LeviathanAudioCue[] {
+    return engine
+      .getLastTickEvents()
+      .filter((event) => event.type === LEVIATHAN_AUDIO_EVENT)
+      .map((event) => (event as unknown as { cue: LeviathanAudioCue }).cue);
+  }
+  const ROCK_GRAPHICS = new Set<number>([
+    LEVIATHAN_SPOTANIMS.rockBreak,
+    LEVIATHAN_SPOTANIMS.rockBreakAlt,
+    LEVIATHAN_SPOTANIMS.rockStay,
+    LEVIATHAN_SPOTANIMS.rockStay2,
+    LEVIATHAN_SPOTANIMS.rockStay3,
+    LEVIATHAN_SPOTANIMS.rockStay4,
+  ]);
+  /** The ticks debris was thrown on, each roar clip played on, and the sounds heard, up to `endTick`. */
+  function watchRoars(engine: SimulationEngine, endTick: number) {
+    const debris: number[] = [];
+    const roars: number[] = [];
+    const heard: Heard[] = [];
+    while (engine.currentTick < endTick) {
+      advance(engine);
+      const tick = engine.currentTick;
+      if (visuals(engine).some(({ graphics }) => graphics.some(({ spotAnimId }) => ROCK_GRAPHICS.has(spotAnimId)))) {
+        debris.push(tick);
+      }
+      if (clips(engine).includes('roar')) roars.push(tick);
+      heard.push(...cues(engine).map((cue) => ({ tick, cue })));
+    }
+    const ticksOf = (cue: LeviathanAudioCue) => heard.filter((entry) => entry.cue === cue).map(({ tick }) => tick);
+    return { debris, roars, ticksOf };
+  }
+
+  it("rumbles on every volley roar's debris tick and cries with its roar clip, there or a tick later (N, recordings)", () => {
+    const { debris, roars, ticksOf } = watchRoars(createRun(), 62);
+    // A 2-tick volley's roar comes with its debris; a 1-tick volley's ends its loop with the debris and roars next tick.
+    expect(roars.filter((tick) => debris.includes(tick)).length).toBeGreaterThan(0);
+    expect(roars.filter((tick) => debris.includes(tick - 1)).length).toBeGreaterThan(0);
+    expect(ticksOf('roarRumble')).toEqual(debris);
+    expect(ticksOf('stunCry')).toEqual(roars);
+  });
+
+  it("neither rumbles nor cries on the enrage's continuing debris (P1 7138, 7148 and 7158)", () => {
+    const { debris, roars, ticksOf } = watchRoars(createRun('enrage'), 30);
+    expect(debris.length).toBeGreaterThan(1);
+    expect(roars).toEqual([]);
+    expect(ticksOf('roarRumble')).toEqual([]);
+    expect(ticksOf('stunCry')).toEqual([]);
+  });
+
+  it("shows the stun's pose and graphic 2379 (30 cycles on) the tick after its chat, the throw's clip due first (P1, P2, N)", () => {
+    const encounter = new LeviathanEncounter(7);
+    let boss: NpcActor | undefined;
+    const processNpcTick = encounter.processNpcTick.bind(encounter);
+    encounter.processNpcTick = (actor, ctx) => {
+      if (actor.id === LEVIATHAN_ID) boss = actor;
+      return processNpcTick(actor, ctx);
+    };
+    const engine = new SimulationEngine({ encounter, mechanics: { infiniteHealth: true }, combatSeed: 42 });
+    // An orb on 7 plays its single clip on 8, the tick the stun takes hold.
+    runTo(engine, 6);
+    encounter.onPlayerAttackStarted(
+      {
+        tick: 6,
+        sourceId: 'player',
+        targetId: LEVIATHAN_ID,
+        attackType: 'magic',
+        attackKind: 'magic_shadow',
+        accurate: true,
+        rolledDamage: 10,
+        spellId: 'Shadow Barrage',
+      },
+      {
+        world: {
+          getNpc: (id: string) => (id === LEVIATHAN_ID ? boss : undefined),
+          getPlayer: () => ({ position: START_TILE }),
+        },
+        tickEvents: { emit: () => {} },
+        resetPlayerAttackDelay: () => {},
+      } as unknown as EncounterPlayerAttackContext,
+    );
+    const landTick = 6 + LEVIATHAN_STUN_DELAY_TICKS;
+    const stunGraphics = () =>
+      visuals(engine)
+        .flatMap(({ graphics }) => graphics)
+        .filter(({ spotAnimId }) => spotAnimId === LEVIATHAN_SPOTANIMS.stunImpact);
+    runTo(engine, landTick);
+    const chat = engine
+      .getLastTickEvents()
+      .filter((event): event is Extract<CoreGameEvent, { type: 'game_message' }> => event.type === 'game_message')
+      .flatMap(({ segments }) => segments.map(({ text }) => text));
+    expect(chat).toContain('Your spell stuns the Leviathan!');
+    expect(clips(engine)).toEqual(['projectileSingle']);
+    expect(stunGraphics()).toEqual([]);
+    // The stun itself holds from the landing tick, as before.
+    expect(snapshot(engine).state.stunnedUntilTick).toBe(landTick + 1 + LEVIATHAN_STUN_TICKS);
+    advance(engine);
+    expect(clips(engine)).toEqual(['stunIdle']);
+    expect(stunGraphics()).toEqual([
+      {
+        spotAnimId: LEVIATHAN_SPOTANIMS.stunImpact,
+        target: { kind: 'attached', actorId: LEVIATHAN_ID },
+        delayCycles: 30,
+        height: 0,
+      },
+    ]);
+  });
+
+  it('starts the Lightning Barrage spin 30 cycles into its tick (P1 6 of 6, P2 1 of 1)', () => {
+    const run = stunnableRun();
+    const w = wound(run, 9);
+    runTo(run.engine, w + 3);
+    const spin = visuals(run.engine)
+      .flatMap(({ animations }) => animations)
+      .filter(({ actorId, clipId }) => actorId === LEVIATHAN_ID && clipId === 'spinStart');
+    expect(spin.map(({ delayCycles }) => delayCycles)).toEqual([30]);
+  });
+
+  it("raises the pathfinder's arrival 124 above the ground (P1 7130, P2 2853)", () => {
+    const engine = createRun();
+    runTo(engine, 5);
+    engine.setBossHp(ENRAGE_HP);
+    const arrival: number[] = [];
+    while (engine.currentTick < 12) {
+      advance(engine);
+      for (const { spotAnimId, height } of visuals(engine).flatMap(({ graphics }) => graphics)) {
+        if (spotAnimId === LEVIATHAN_SPOTANIMS.pathfinderArrival) arrival.push(height);
+      }
+    }
+    expect(arrival).toHaveLength(20);
+    expect(new Set(arrival)).toEqual(new Set([124]));
+  });
+
 });

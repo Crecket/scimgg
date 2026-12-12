@@ -46,6 +46,8 @@ export interface SpecialClip {
   readonly clipId: string;
   readonly spotAnimId?: number;
   readonly untilOffset?: number;
+  /** Client cycles the clip waits before it starts. */
+  readonly delayCycles?: number;
 }
 
 export interface SpecialTimeline {
@@ -58,11 +60,12 @@ export interface SpecialTimeline {
 
 /**
  * Recorded (`LEVIATHAN_LIGHTNING`): 10285 three ticks after the wound, the 10286 loop from 7, 10287 on 42,
- * the next orb 6 ticks after it. The beam and its orbs are in `lightningBarrage.ts`.
+ * the next orb 6 ticks after it. 10285 starts 30 cycles on (P1 6 of 6, P2 1 of 1), 11 before its sound 7051. The
+ * beam and its orbs are in `lightningBarrage.ts`.
  */
 const LIGHTNING_TIMELINE: SpecialTimeline = {
   clips: [
-    { offset: 3, clipId: 'spinStart' },
+    { offset: 3, clipId: 'spinStart', delayCycles: 30 },
     { offset: 7, clipId: 'spinLoop', untilOffset: 42 },
     { offset: 42, clipId: 'spinEnd' },
   ],

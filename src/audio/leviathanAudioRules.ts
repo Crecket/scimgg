@@ -3,7 +3,7 @@ import { LEVIATHAN_AUDIO_EVENT } from '../types/leviathan';
 import { coordinateFrom, play, type SoundRule, silent, type TimedSound } from './EventAudioPlayer';
 
 /**
- * The Awakened Leviathan's server-played sounds. Each cue's ids, delays and ranges are read off two Awakened packet logs (P1, a full kill, and P2; derivation in docs/architecture/audio-sound-ids.md, Leviathan, and the facts in the `leviathanSoundCapture.ts` fixture). Names are RuneLite's gameval `SoundEffectID` (BSD-2-Clause, commit 5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4).
+ * The Awakened Leviathan's server-played sounds. Each cue's ids, delays and ranges are read off two Awakened packet logs (P1, a full kill, and P2), a normal-mode one (N) and community recordings (derivation in docs/architecture/audio-sound-ids.md, Leviathan, and the facts in the `leviathanSoundCapture.ts` fixture). Names are RuneLite's gameval `SoundEffectID` (BSD-2-Clause, commit 5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4).
  *
  * The sounds on its clips are frame sounds that `FrameSoundTracker` plays from the cache, so none of them is here: adding one would play it twice.
  */
@@ -14,14 +14,15 @@ const CUE_SOUNDS: Record<LeviathanAudioCue, readonly TimedSound[]> = {
   magicLaunch: [{ id: 7030 }],
   rangedLaunch: [{ id: 7041 }],
   meleeLaunch: [{ id: 7040 }],
-  // DT2_LEVBOSS_MAGIC_IMPACT_SOUND_01 and _RANGED_, on an orb that hurts the player.
+  // DT2_LEVBOSS_MAGIC_IMPACT_SOUND_01, _RANGED_ and _MELEE_, on an orb that hurts the player.
   magicImpact: [{ id: 7023 }],
   rangedImpact: [{ id: 7026 }],
+  meleeImpact: [{ id: 7025 }],
   // DT2_LEVBOSS_HIT_IMPACT_01, once on any tick it takes a hit, on its centre.
-  bossHit: [{ id: 7031, range: 15 }],
+  bossHit: [{ id: 7031, range: 10 }],
   // DT2_LEVBOSS_DEATH_02, on its centre as it dies.
   death: [{ id: 7034, delayCycles: 9, range: 15 }],
-  // DT2_LEVBOSS_STUN_CRY_01, with its roar clip (10282) on a wound and the enrage roar.
+  // DT2_LEVBOSS_STUN_CRY_01, with every roar clip (10282): a volley's roar, a wound's and the enrage roar.
   stunCry: [{ id: 7043, delayCycles: 5 }],
   // DT2_LEVBOSS_LIGHTNING_START_01 on the wound that starts a Lightning Barrage, DT2_LEVBOSS_360_START_01 with its spin.
   lightningStart: [{ id: 7486, delayCycles: 10 }],
@@ -40,8 +41,8 @@ const CUE_SOUNDS: Record<LeviathanAudioCue, readonly TimedSound[]> = {
     { id: 3308, range: 5 },
     { id: 7035, range: 5 },
   ],
-  // RUMBLING with the pathfinder's arrival. The game loops it 5 times; it plays once here.
-  enrageArrival: [{ id: 1678 }],
+  // RUMBLING on every roar's debris tick, the enrage roar's included. The game loops it 5 times; it plays once here.
+  roarRumble: [{ id: 1678 }],
 };
 
 function isCue(value: unknown): value is LeviathanAudioCue {

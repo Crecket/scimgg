@@ -19,6 +19,7 @@ const CUE_IDS: Record<LeviathanAudioCue, readonly LeviathanServerSoundId[]> = {
   meleeLaunch: [7040],
   magicImpact: [7023],
   rangedImpact: [7026],
+  meleeImpact: [7025],
   bossHit: [7031],
   death: [7034],
   stunCry: [7043],
@@ -31,7 +32,7 @@ const CUE_IDS: Record<LeviathanAudioCue, readonly LeviathanServerSoundId[]> = {
   explosionStart: [7044],
   explosion: [7045],
   rockLanding: [3308, 7035],
-  enrageArrival: [1678],
+  roarRumble: [1678],
 };
 
 const PLAYER: [number, number] = [33, 30];
