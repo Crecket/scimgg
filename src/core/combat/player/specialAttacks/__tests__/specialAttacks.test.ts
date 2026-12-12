@@ -727,8 +727,9 @@ describe('Webweaver bow (27655) — Swarm', () => {
 
 describe("Swarm under an encounter that guarantees ranged accuracy and a minimum (the Leviathan's pathfinder area)", () => {
   // Recorded in both Awakened packet logs (P1 7134 and 7138, P2 2856 and 2859): all four hits of every Swarm fired
-  // inside the pathfinder's area landed, none below 11.
-  it('lands all four hits, each at least the minimum of the full max hit', () => {
+  // inside the pathfinder's area landed, none below 11. The area starts each roll at the minimum, as the Leviathan's
+  // `playerMinimumRoll` does.
+  it('lands all four hits, each rolled from the minimum of the full max hit to it', () => {
     const input = {
       player: {
         stats: {
@@ -768,7 +769,7 @@ describe("Swarm under an encounter that guarantees ranged accuracy and a minimum
       standardAccuracyMode: 'single_roll',
       encounterRules: {
         playerAttackAlwaysAccurate: (attack) => attack.style === 'range',
-        playerMinimumHit: (maxHit) => Math.floor((maxHit * 20) / 100),
+        playerMinimumRoll: (maxHit) => Math.floor((maxHit * 20) / 100),
       },
       encounterContext: {} as EncounterEngineContext,
     } as Parameters<typeof planFirstPartyPlayerAttack>[0];
@@ -779,13 +780,29 @@ describe("Swarm under an encounter that guarantees ranged accuracy and a minimum
     // Each hit rolls up to the full max hit, not 40% of it.
     const highest = resolveFirstPartyPlayerAttack(plan, () => 0.999999);
     expect(highest.hits.map((hit) => hit.damage)).toEqual([maxHit, maxHit, maxHit, maxHit]);
+    const minimum = Math.floor((maxHit * 20) / 100);
     for (const random of [() => 0, () => 0.999999]) {
       const { hits } = resolveFirstPartyPlayerAttack(plan, random);
       expect(hits.map((hit) => hit.impactDelayTicks)).toEqual([2, 3, 3, 3]);
       for (const hit of hits) {
         expect(hit.accurate).toBe(true);
-        expect(hit.damage).toBeGreaterThanOrEqual(Math.floor((maxHit * 20) / 100));
+        expect(hit.damage).toBeGreaterThanOrEqual(minimum);
       }
     }
+    // The lowest roll lands on the minimum; a roll halfway up lands halfway from it to the max, not lifted to it.
+    expect(resolveFirstPartyPlayerAttack(plan, () => 0).hits.map((hit) => hit.damage)).toEqual([
+      minimum,
+      minimum,
+      minimum,
+      minimum,
+    ]);
+    const halfway = minimum + Math.floor(0.5 * (maxHit - minimum + 1));
+    expect(halfway).toBeGreaterThan(Math.floor(0.5 * (maxHit + 1)));
+    expect(resolveFirstPartyPlayerAttack(plan, () => 0.5).hits.map((hit) => hit.damage)).toEqual([
+      halfway,
+      halfway,
+      halfway,
+      halfway,
+    ]);
   });
 });
