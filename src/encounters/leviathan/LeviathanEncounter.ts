@@ -157,7 +157,7 @@ export const ENRAGE_STEP: LeviathanVolleyStep = {
 };
 /**
  * From the enrage roar's debris to the first enraged orb. Recorded (P1 7130 → 7136, P2 2853 → 2859, both Awakened);
- * R1 (normal mode) has 5, 133 → 138. The pathfinder spawns `PATHFINDER_SPAWN_DELAY_TICKS` after the wound.
+ * R1 (normal mode) has 5, 133 → 138. The pathfinder spawns `PATHFINDER_SPAWN_DELAY_TICKS` after the debris.
  */
 export const ENRAGE_FIRST_ORB_DELAY_TICKS = 6;
 /** Recorded: R1's and R2's chat on each wound tick, before the special's own line (`SPECIAL_MESSAGES`). */
@@ -520,7 +520,7 @@ export class LeviathanEncounter implements Encounter {
     this.enrageRoarTick = null;
     if (this.enraged) {
       this.startEnrage(ctx, 0);
-      this.pathfinder.spawnIfDue(this.blockers, ctx);
+      this.pathfinder.spawnIfDue(ctx);
     }
     leviathan.combat.nextActionTick = ctx.tick + 1;
   }
@@ -788,8 +788,9 @@ export class LeviathanEncounter implements Encounter {
   }
 
   /**
-   * The enrage begins: the continual debris counts from here, and the pathfinder is due `spawnDelayTicks` later,
-   * `PATHFINDER_SPAWN_DELAY_TICKS` after the enrage roar (Recorded, R1). The caller spawns it once due.
+   * The enrage begins: the continual debris counts from its roar, and the pathfinder is due `spawnDelayTicks` after
+   * the roar's debris (`PATHFINDER_SPAWN_DELAY_TICKS`, Recorded), on the corner clear as the enrage begins. The caller
+   * spawns it once due.
    */
   private startEnrage(
     ctx: Pick<EncounterContext, 'tick'> & Partial<Pick<EncounterContext, 'tickEvents'>>,
@@ -800,7 +801,7 @@ export class LeviathanEncounter implements Encounter {
     // A shadow spell still in flight lands on an enraged boss: no stun.
     this.pendingStun = null;
     this.enrageTick = roarTick;
-    this.pathfinder.schedule(ctx.tick + spawnDelayTicks);
+    this.pathfinder.schedule(roarTick + spawnDelayTicks, this.blockers);
     // An enraged start or phase change spawns it at once, with no arrival.
     if (spawnDelayTicks === 0 || !ctx.tickEvents || roarTick !== ctx.tick) return;
     this.emitArrival(ctx.tickEvents);
@@ -809,7 +810,7 @@ export class LeviathanEncounter implements Encounter {
   /** The pathfinder's arrival graphics, with the enrage roar's debris. */
   private emitArrival(tickEvents: EncounterContext['tickEvents']): void {
     // Its arrival on the corner it is due on, as the blockers stand now (`pathfinderArrivalTiles`).
-    const centre = pathfinderSpawnCentre(this.blockers);
+    const centre = this.pathfinder.dueCentre() ?? pathfinderSpawnCentre(this.blockers);
     // Recorded (P1 7130, P2): the rumble with the arrival.
     emitLeviathanAudio(tickEvents, 'enrageArrival');
     emitEncounterVisual(tickEvents, {
@@ -888,7 +889,7 @@ export class LeviathanEncounter implements Encounter {
     // A run started enraged has no enrage roar: the enrage begins on its first turn, with the pathfinder at once
     // (Policy, open question 11).
     if (this.enraged && this.enrageTick === null) this.startEnrage(ctx, 0);
-    if (this.pathfinder.spawnIfDue(this.blockers, ctx)) message(ctx, PATHFINDER_MESSAGE);
+    if (this.pathfinder.spawnIfDue(ctx)) message(ctx, PATHFINDER_MESSAGE);
     if (!player?.alive) return { environmentalDamages: [] };
     this.endStunAtEnrageHp(actor, ctx.tick);
     if (this.pendingStun && ctx.tick >= this.pendingStun.landTick) this.applyStun(actor, ctx);
