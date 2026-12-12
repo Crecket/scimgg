@@ -211,6 +211,27 @@ export function isBehind(facing: Coordinate, from: Coordinate): boolean {
   return Math.min(apart, 8 - apart) >= LEVIATHAN_WOUND_MIN_SECTIONS;
 }
 
+/**
+ * The 8-way direction (each axis -1, 0 or 1) from `from` towards `to`: diagonal when the shorter axis is over half the
+ * longer, straight along the longer one when under half, and on an exact half it breaks the tie one way round, diagonal
+ * for a north-east or south-west target when the y axis is the longer, for a north-west or south-east one when the x
+ * axis is. The tornado steps by it (`tornadoStep`) and the boss's orbs and Smoke Blast spits launch along it
+ * (`launchTile`). Recorded: every tornado move (`tornadoStep`), and all 5,931 orb and spit launches in the three packet
+ * logs (leviathan-awakened-packet-data-1.txt, leviathan-awakened-packet-data-(incomplete-death)-2.txt and
+ * leviathan-normal-packet-data-1.txt) and the third-party recordings (2026-11-25 to 2026-12-01), the 348 on an exact
+ * half included.
+ */
+export function directionTowards([x, y]: Coordinate, [tx, ty]: Coordinate): Coordinate {
+  const dx = tx - x;
+  const dy = ty - y;
+  const [ax, ay] = [Math.abs(dx), Math.abs(dy)];
+  const diagonal =
+    ax === ay ||
+    (ax > ay ? 2 * ay > ax || (2 * ay === ax && dx * dy < 0) : 2 * ax > ay || (2 * ax === ay && dx * dy > 0));
+  if (diagonal) return [Math.sign(dx), Math.sign(dy)];
+  return ax > ay ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+}
+
 /** The platform with each blocked tile removed. */
 export function buildArena(blocked: ReadonlySet<string> = new Set()): ArenaConfig {
   const walkableTiles = platformTiles();

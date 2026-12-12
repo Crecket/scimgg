@@ -26,7 +26,16 @@ import { createLeviathan, LEVIATHAN_ID, LEVIATHAN_NPC_ID, leviathanDefinitions }
 import { actorVisualTarget } from '../../npcs/projectileCue';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { LEVIATHAN_KIND } from '../catalog';
-import { buildArena, isBehind, isBiteTile, LEVIATHAN_CENTER, LEVIATHAN_TILE, platformTiles, START_TILE } from './arena';
+import {
+  buildArena,
+  directionTowards,
+  isBehind,
+  isBiteTile,
+  LEVIATHAN_CENTER,
+  LEVIATHAN_TILE,
+  platformTiles,
+  START_TILE,
+} from './arena';
 import { emitLeviathanAudio, type LeviathanAudioCue } from './audioCues';
 import {
   debrisFallTicks,
@@ -990,7 +999,7 @@ export class LeviathanEncounter implements Encounter {
       projectiles: [
         {
           spotAnimId: ORB_SPOT_ANIM[style],
-          sourcePosition: tileCentre(launchTile(LEVIATHAN_CENTER, player.position, 'straight')),
+          sourcePosition: tileCentre(launchTile(LEVIATHAN_CENTER, player.position)),
           target: actorVisualTarget(player),
           startDelayCycles: LEVIATHAN_ORB_LAUNCH_DELAY_CYCLES,
           endDelayCycles: LEVIATHAN_ORB_LAUNCH_DELAY_CYCLES + step.flightCycles,
@@ -1044,7 +1053,7 @@ export class LeviathanEncounter implements Encounter {
         ? [
             {
               spotAnimId: LEVIATHAN_SPOTANIMS.smokeSpit,
-              sourcePosition: tileCentre(launchTile(LEVIATHAN_CENTER, tile, 'diagonal')),
+              sourcePosition: tileCentre(launchTile(LEVIATHAN_CENTER, tile)),
               target: { kind: 'tile', position: tile },
               startDelayCycles: 0,
               endDelayCycles: SMOKE_SPIT_FLIGHT_CYCLES,
@@ -1513,16 +1522,10 @@ const tileCentre = ([x, y]: Coordinate): Coordinate => [x + 0.5, y + 0.5];
 
 /**
  * The tile an orb (the boss's boulder) or a Smoke Blast spit launches from: two tiles out from its centre, towards the
- * mouth of its 7×7 body, in the 8-way direction of the target, where an axis counts only while its distance is more
- * than half the other's. On a 2:1 line (`ties`) an orb mostly launches straight (12 of 15) and a spit diagonally (6 of
- * 6). Recorded: 235 of 238 orbs, and all 110 spits whose boss centre is known (20261201-145249's 10 are unchecked).
+ * mouth of its 7×7 body, in the 8-way direction of the target, tie included, as the tornado steps (`directionTowards`,
+ * which gives the record).
  */
-export function launchTile(centre: Coordinate, target: Coordinate, ties: 'straight' | 'diagonal'): Coordinate {
-  const dx = target[0] - centre[0];
-  const dy = target[1] - centre[1];
-  const counts = (axis: number, other: number) =>
-    ties === 'diagonal' ? Math.abs(axis) * 2 >= Math.abs(other) : Math.abs(axis) * 2 > Math.abs(other);
-  const stepX = counts(dx, dy) ? Math.sign(dx) : 0;
-  const stepY = counts(dy, dx) ? Math.sign(dy) : 0;
-  return [centre[0] + stepX * 2, centre[1] + stepY * 2];
+export function launchTile(centre: Coordinate, target: Coordinate): Coordinate {
+  const [sx, sy] = directionTowards(centre, target);
+  return [centre[0] + sx * 2, centre[1] + sy * 2];
 }

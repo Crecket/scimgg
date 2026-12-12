@@ -3,6 +3,7 @@ import type { EncounterContext, EnvironmentalDamage, NpcMovementRequest } from '
 import { mulberry32 } from '../../core/rng';
 import { LEVIATHAN_MAX_HP } from '../../npcs/leviathan/leviathan';
 import type { Coordinate } from '../../types/simulation';
+import { directionTowards } from './arena';
 
 /**
  * The Awakened tornado: it spawns once at half HP, walks at the player a tile a tick and hits on contact.
@@ -46,21 +47,13 @@ export const TORNADO_PAUSE_TICKS = 7;
 export const TORNADO_DAMAGE_SOURCE = 'Tornado';
 
 /**
- * One step from `from` towards `to`, ignoring every blocker (Recorded: it crossed the pool's edge and rubble). It steps
- * diagonally when the shorter axis is over half the longer, straight along the longer one when under half, and on an
- * exact half it breaks the tie one way round: diagonal for a north-east or south-west target when the y axis is the
- * longer, for a north-west or south-east one when the x axis is. Recorded: all 238 of its moves in R2 (2026-11-30) and
- * R7 (2026-12-01) and all 263 in the Awakened packet log (2026-12-02), each towards the player's tile as the tick began (`LEVIATHAN_TORNADO`).
+ * One step from `from` towards `to` (`directionTowards`), ignoring every blocker (Recorded: it crossed the pool's edge
+ * and rubble). Recorded: all 238 of its moves in R2 (2026-11-30) and R7 (2026-12-01) and all 263 in the Awakened packet
+ * log (2026-12-02), each towards the player's tile as the tick began (`LEVIATHAN_TORNADO`).
  */
-export function tornadoStep([x, y]: Coordinate, [tx, ty]: Coordinate): Coordinate {
-  const dx = tx - x;
-  const dy = ty - y;
-  const [ax, ay] = [Math.abs(dx), Math.abs(dy)];
-  const diagonal =
-    ax === ay ||
-    (ax > ay ? 2 * ay > ax || (2 * ay === ax && dx * dy < 0) : 2 * ax > ay || (2 * ax === ay && dx * dy > 0));
-  if (diagonal) return [x + Math.sign(dx), y + Math.sign(dy)];
-  return ax > ay ? [x + Math.sign(dx), y] : [x, y + Math.sign(dy)];
+export function tornadoStep(from: Coordinate, to: Coordinate): Coordinate {
+  const [sx, sy] = directionTowards(from, to);
+  return [from[0] + sx, from[1] + sy];
 }
 
 function createTornado(spawnTick: number, tile: Coordinate): NpcActor {

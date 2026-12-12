@@ -1590,7 +1590,7 @@ describe('Awakened Leviathan launch tile and beam reach', () => {
     expect(beamTiles(225).some(at(-8, -9))).toBe(true);
   });
 
-  it('launches from two tiles out towards the player, an axis counting past half the other (recorded)', () => {
+  it('launches from two tiles out towards the player, a 2:1 line breaking as the tornado steps (recorded)', () => {
     const centre: Coordinate = [32, 35];
     // Player offsets from the centre and the recorded launch offsets (2026-12-01 R3, 2026-12-02).
     const cases: [Coordinate, Coordinate][] = [
@@ -1628,10 +1628,26 @@ describe('Awakened Leviathan launch tile and beam reach', () => {
       ],
     ];
     // R2's spits all came from one tile, the rule's for their targets.
-    for (const { from, target } of LEVIATHAN_SMOKE.spits)
-      expect(launchTile(LEVIATHAN_CENTER, target, 'diagonal')).toEqual(from);
+    for (const { from, target } of LEVIATHAN_SMOKE.spits) expect(launchTile(LEVIATHAN_CENTER, target)).toEqual(from);
+    // A spit and an orb on a 2:1 line break the tie the same way, as the tornado's step does: the spit at (37, 28) in
+    // leviathan-awakened-packet-data-(incomplete-death)-2.txt tick 2754 came from (33, 34), straight south, and the
+    // orbs at (28, 26) from (31, 34), diagonally (2026-11-26 21:05 recording).
+    expect(launchTile(LEVIATHAN_CENTER, [37, 28])).toEqual([33, 34]);
+    expect(launchTile(LEVIATHAN_CENTER, [28, 26])).toEqual([31, 34]);
+    for (const target of [
+      [37, 28],
+      [28, 26],
+      [29, 44],
+      [41, 32],
+    ] as Coordinate[]) {
+      const [sx, sy] = tornadoStep(LEVIATHAN_CENTER, target);
+      expect(launchTile(LEVIATHAN_CENTER, target)).toEqual([
+        LEVIATHAN_CENTER[0] + (sx - LEVIATHAN_CENTER[0]) * 2,
+        LEVIATHAN_CENTER[1] + (sy - LEVIATHAN_CENTER[1]) * 2,
+      ]);
+    }
     for (const [[dx, dy], [ox, oy]] of cases) {
-      expect(launchTile(centre, [centre[0] + dx, centre[1] + dy], 'straight'), `${dx},${dy}`).toEqual([
+      expect(launchTile(centre, [centre[0] + dx, centre[1] + dy]), `${dx},${dy}`).toEqual([
         centre[0] + ox,
         centre[1] + oy,
       ]);
@@ -1789,7 +1805,7 @@ describe('Awakened Leviathan specials', () => {
     }
     expect(spits.map(({ tick }) => tick)).toEqual(LEVIATHAN_SMOKE.spits.map(({ tick }) => w + smoke(tick)));
     for (const spit of spits) {
-      expect(spit).toMatchObject({ from: launchTile(LEVIATHAN_CENTER, spit.target, 'diagonal'), start: 0, end: 60 });
+      expect(spit).toMatchObject({ from: launchTile(LEVIATHAN_CENTER, spit.target), start: 0, end: 60 });
       // The player's tile as the tick began: the server tile of the tick before.
       expect(spit.target).toEqual(before.get(spit.tick));
     }
