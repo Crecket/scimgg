@@ -468,15 +468,15 @@ describe('Awakened Leviathan', () => {
     expect(chipTicks(engine)).toContain(end + 1);
   });
 
-  it('bites now and then beside the pool, a tick before the hit lands, and pauses 4 ticks after', () => {
+  it('bites rarely beside the pool, a tick before the hit lands, and pauses 4 ticks after', () => {
     const engine = createRun();
     const beside: Coordinate = [33, 31];
-    const { played, hits } = runRecorded(engine, 200, beside);
+    const { played, hits } = runRecorded(engine, 1500, beside);
     const bites = played.get('bite') ?? [];
     const orbs = played.get('projectileStart') ?? [];
-    // Rarely, not on every attack (R2 and R3: 5 bites in 43 attacks beside the pool).
+    // Rarely (R2 bit once; none of the 76 attacks beside the pool in LEVIATHAN_AWAKENED_BITE_EXPOSURES was a bite).
     expect(bites.length).toBeGreaterThan(0);
-    expect(bites.length).toBeLessThan(orbs.length / 2);
+    expect(bites.length).toBeLessThan(orbs.length / 20);
     for (const bite of bites) {
       expect(hits).toContain(bite + LEVIATHAN_BITE_HIT_DELAY_TICKS);
       // Nothing more until 4 ticks after it (R3: 140 → 144, 204 → 208, 217 → 221, 312 → 316).

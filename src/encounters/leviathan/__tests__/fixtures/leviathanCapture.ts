@@ -1108,3 +1108,30 @@ export const LEVIATHAN_AREA_RANGED_HITS: {
     { source: '2026-11-26 15:46', launchTick: 732, hits: [10, 35, 31, 29] },
   ],
 };
+
+/**
+ * Every orb the Leviathan launched while the player's server tile, as the launch tick began, was a bite tile (within two
+ * tiles of its footprint, x 30-36, y 33-39), in both Awakened packet logs and six Awakened recordings (2026-11-25 and
+ * 2026-11-26). None of them, nor any other attack in those sources, was a bite (boss sequence 10283).
+ */
+export const LEVIATHAN_AWAKENED_BITE_EXPOSURES: readonly { source: string; attackTicks: readonly number[] }[] = [
+  { source: 'P1', attackTicks: [6852] },
+  { source: 'P2', attackTicks: [2772, 2837, 2839] },
+  { source: '2026-11-25 12:57', attackTicks: [111] },
+  { source: '2026-11-25 13:07', attackTicks: [385, 444, 533, 628, 671] },
+  { source: '2026-11-25 15:21', attackTicks: [167, 169, 171, 173, 175, 355, 448, 539, 541, 543, 545, 581, 583, 585] },
+  { source: '2026-11-25 16:32', attackTicks: [183, 453, 455, 457, 459, 642] },
+  {
+    source: '2026-11-26 15:16',
+    attackTicks: [
+      285, 376, 410, 469, 471, 509, 511, 570, 572, 574, 576, 578, 580, 582, 618, 620, 626, 628, 688, 690, 692, 694,
+    ],
+  },
+  {
+    source: '2026-11-26 15:46',
+    attackTicks: [
+      61, 63, 65, 67, 220, 222, 224, 226, 228, 318, 409, 411, 413, 508, 603, 605, 607, 609, 643, 701, 703, 705, 707,
+      709,
+    ],
+  },
+];

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   LEVIATHAN_AREA_RANGED_HITS,
+  LEVIATHAN_AWAKENED_BITE_EXPOSURES,
   LEVIATHAN_LIGHTNING,
   LEVIATHAN_PATHFINDER,
   LEVIATHAN_PLUS,
@@ -62,6 +63,13 @@ describe('Leviathan recorded facts', () => {
     for (const { wound, others } of LEVIATHAN_WOUND_LAUNCHES) {
       if (wound !== null) for (const other of others) expect(other).toBeGreaterThan(wound);
     }
+  });
+
+  it('records 76 Awakened attacks with the player beside the pool, none of them a bite', () => {
+    const attacks = LEVIATHAN_AWAKENED_BITE_EXPOSURES.flatMap(({ attackTicks }) => attackTicks);
+    expect(attacks).toHaveLength(76);
+    // One in eight (the old fit) would leave none in 76 about once in 26,000 runs.
+    expect((7 / 8) ** attacks.length).toBeLessThan(1e-4);
   });
 
   it('puts almost no wound hit near 65% of the max hit, and none of the ranged hits in the area on 20%', () => {
