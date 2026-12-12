@@ -219,6 +219,13 @@ export const LEVIATHAN_ROAR_MAX_HIT = 7;
  */
 export const LEVIATHAN_STUN_TICKS = 8;
 /**
+ * How many ticks past the stun's end an attack from behind still hits the wound. Recorded (`LEVIATHAN_WOUND_LAUNCHES`):
+ * of 77 wound attacks in six Awakened recordings (2026-11-25 and 2026-11-26), 7 launched on the 9th tick after the stun
+ * message, the tick after the stun's 8 (`LEVIATHAN_STUN_TICKS`), and none later. The volley's resume is unchanged
+ * (R2's unbroken stuns, above).
+ */
+export const LEVIATHAN_WOUND_LATE_TICKS = 1;
+/**
  * Ticks from a stunning shadow spell's cast to the stun taking hold, at any distance. Recorded: 2 for all 21 stuns checked
  * in six recordings (R2, the Awakened attempt, among them; 2026-11-30 to 2026-12-01; not every stun in R2 was checked), cast from 3 to 6 tiles off its body, where the standard
  * magic hit delay would give 3 from 5 tiles out. Beyond 6 tiles is Policy.

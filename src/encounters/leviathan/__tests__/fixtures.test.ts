@@ -7,6 +7,7 @@ import {
   LEVIATHAN_STUNS,
   LEVIATHAN_TORNADO,
   LEVIATHAN_VOLLEYS,
+  LEVIATHAN_WOUND_LAUNCHES,
 } from './fixtures/leviathanCapture';
 
 const chebyshev = (a: readonly number[], b: readonly number[]) =>
@@ -44,6 +45,21 @@ describe('Leviathan recorded facts', () => {
       expect(delay).toBeLessThanOrEqual(11);
       expect(specials[i]).toBe(i % 2 === 0 ? 'Lightning' : 'Smoke');
     });
+  });
+
+  it('launches every wound attack 4 to 9 ticks after its stun message, 7 of them on the 9th', () => {
+    const wounds = LEVIATHAN_WOUND_LAUNCHES.flatMap(({ wound }) => (wound === null ? [] : [wound]));
+    expect(wounds).toHaveLength(91);
+    expect(Math.min(...wounds)).toBe(4);
+    expect(Math.max(...wounds)).toBe(9);
+    expect(wounds.filter((offset) => offset === 9)).toHaveLength(7);
+    // Every later attack came after a wound had broken the stun, but one unexplained stun with no wound.
+    expect(LEVIATHAN_WOUND_LAUNCHES.filter(({ wound }) => wound === null)).toEqual([
+      { source: '2026-11-26 15:46', stunTick: 51, wound: null, others: [7] },
+    ]);
+    for (const { wound, others } of LEVIATHAN_WOUND_LAUNCHES) {
+      if (wound !== null) for (const other of others) expect(other).toBeGreaterThan(wound);
+    }
   });
 
   it('runs the first Lightning clips 3, 7 and 42 ticks after the wound, and fires the next orb 6 later', () => {

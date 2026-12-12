@@ -53,6 +53,7 @@ import {
   LEVIATHAN_STUN_TICKS,
   LEVIATHAN_STUNNED_HIT_CAP,
   LEVIATHAN_VOLLEY_STEPS,
+  LEVIATHAN_WOUND_LATE_TICKS,
   LEVIATHAN_WOUND_RANGED_MINIMUM_PERCENT,
 } from '../constants';
 import { ENRAGE_HP, LEVIATHAN_START_PHASE_KEY } from '../controls';
@@ -97,6 +98,7 @@ import {
   LEVIATHAN_SMOKE,
   LEVIATHAN_STUNS,
   LEVIATHAN_TORNADO,
+  LEVIATHAN_WOUND_LAUNCHES,
   LEVIATHAN_WOUND_SHOTS,
 } from './fixtures/leviathanCapture';
 
@@ -939,12 +941,15 @@ describe('Awakened Leviathan', () => {
     expect(run.boss()?.facing).toBe(Math.round(1024 + (bearing(WOUND_TILE) * 2048) / 360) % 2048);
   });
 
-  it('stuns as the spell lands, and takes a wound attack up to 8 ticks after, as R2 recorded', () => {
-    // R2: cast on 1529 from (26, 34), stunned on 1531, the wound attack on 1539.
+  it('stuns as the spell lands, and takes a wound attack up to 9 ticks after, a tick past the stun', () => {
+    // R2: cast on 1529 from (26, 34), stunned on 1531, the wound attack on 1539. Seven recorded wound attacks launched
+    // 9 ticks after the stun (LEVIATHAN_WOUND_LAUNCHES), none later.
     expect(stunFlightTicks(STUN_TILE)).toBe(2);
+    expect(LEVIATHAN_WOUND_LATE_TICKS).toBe(1);
     for (const [after, wounds] of [
       [LEVIATHAN_STUN_TICKS, true],
-      [LEVIATHAN_STUN_TICKS + 1, false],
+      [LEVIATHAN_STUN_TICKS + 1, true],
+      [LEVIATHAN_STUN_TICKS + 2, false],
     ] as const) {
       const run = stunnableRun();
       runTo(run.engine, 9);
@@ -955,6 +960,32 @@ describe('Awakened Leviathan', () => {
       run.attack(landTick + after, WOUND_TILE, 'magic');
       // A magic hit on the wound is doubled.
       expect(run.hit(landTick + after + 1, 30, 'magic', landTick + after), `${after} after`).toBe(wounds ? 60 : 30);
+    }
+  });
+
+  it('takes every recorded wound attack for the wound, and no attack after the wound broke the stun', () => {
+    const cases = new Map<string, { wound: number; others: readonly number[] }>();
+    for (const { wound, others } of LEVIATHAN_WOUND_LAUNCHES) {
+      // The one stun with no wound (2026-11-26 15:46, tick 51) is open question 6.
+      if (wound !== null) cases.set(`${wound}:${others.join(',')}`, { wound, others });
+    }
+    expect(cases.size).toBeGreaterThan(5);
+    for (const { wound, others } of cases.values()) {
+      const run = stunnableRun();
+      runTo(run.engine, 9);
+      const landTick = 11;
+      run.attack(landTick, STUN_TILE);
+      runTo(run.engine, landTick + wound);
+      run.attack(landTick + wound, WOUND_TILE, 'magic');
+      expect(run.hit(landTick + wound + 1, 30, 'magic', landTick + wound), `wound at ${wound}`).toBe(60);
+      for (const other of others) {
+        runTo(run.engine, landTick + other);
+        run.attack(landTick + other, WOUND_TILE, 'magic');
+        expect(
+          run.hit(landTick + other + 1, 30, 'magic', landTick + other),
+          `${other} after a wound at ${wound}`,
+        ).not.toBe(60);
+      }
     }
   });
 
@@ -1343,9 +1374,11 @@ describe('Awakened Leviathan', () => {
     expect(rules.playerMinimumHit?.(40, ctx(STUN_TILE), ranged)).toBe(0);
     expect(rules.playerAttackAlwaysAccurate?.(magic, ctx(WOUND_TILE))).toBe(false);
     expect(rules.playerMinimumHit?.(40, ctx(WOUND_TILE), magic)).toBe(0);
+    // The wound takes an attack a tick past the stun's end (LEVIATHAN_WOUND_LATE_TICKS), and none after that.
     const stunEnd = 9 + 1 + LEVIATHAN_STUN_TICKS;
-    expect(rules.playerAttackAlwaysAccurate?.(ranged, ctx(WOUND_TILE, stunEnd))).toBe(false);
-    expect(rules.playerMinimumHit?.(40, ctx(WOUND_TILE, stunEnd), ranged)).toBe(0);
+    expect(rules.playerAttackAlwaysAccurate?.(ranged, ctx(WOUND_TILE, stunEnd))).toBe(true);
+    expect(rules.playerAttackAlwaysAccurate?.(ranged, ctx(WOUND_TILE, stunEnd + 1))).toBe(false);
+    expect(rules.playerMinimumHit?.(40, ctx(WOUND_TILE, stunEnd + 1), ranged)).toBe(0);
     // Only the first attack from behind hits the wound.
     run.attack(10, WOUND_TILE, 'range');
     expect(rules.playerAttackAlwaysAccurate?.(ranged, ctx(WOUND_TILE, 11))).toBe(false);

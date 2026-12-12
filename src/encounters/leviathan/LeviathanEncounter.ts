@@ -66,6 +66,7 @@ import {
   LEVIATHAN_STUNNED_HIT_CAP,
   LEVIATHAN_VOLLEY_STEPS,
   LEVIATHAN_WOUND_HOLD_MAX_TICKS,
+  LEVIATHAN_WOUND_LATE_TICKS,
   LEVIATHAN_WOUND_RANGED_MINIMUM_PERCENT,
   type LeviathanOrbStyle,
   type LeviathanVolleyStep,
@@ -341,6 +342,8 @@ export class LeviathanEncounter implements Encounter {
   /** Damage dealt to it since the last reset (or the start), for the 25% rule. */
   private damageSinceReset = 0;
   private stunnedUntilTick = 0;
+  /** The tick the wound stops taking an attack: `LEVIATHAN_WOUND_LATE_TICKS` past the stun, or the stun's break. */
+  private woundUntilTick = 0;
   /** A vector from its centre towards the player at the stun, the direction it faces. */
   private stunFacing: Coordinate | null = null;
   /** The launch tick of the pending wound hit: an attack started from behind during the stun, matched to its hit by `TargetHitParams.launchTick`, so an earlier shadow hit still in flight is not mistaken for it. */
@@ -436,6 +439,7 @@ export class LeviathanEncounter implements Encounter {
     this.nextStep = LEVIATHAN_AWAKENED_OPENING_STEP;
     this.damageSinceReset = 0;
     this.stunnedUntilTick = 0;
+    this.woundUntilTick = 0;
     this.stunFacing = null;
     this.woundLaunchTick = null;
     this.areaMagicLaunches.clear();
@@ -503,6 +507,7 @@ export class LeviathanEncounter implements Encounter {
     // A phase jump ends a stun with its pending wound and 25% reset, and drops a special under way with what it
     // has in flight, so the volleys resume at once. The special order carries on (Policy, open question 13).
     this.stunnedUntilTick = 0;
+    this.woundUntilTick = 0;
     this.pendingStun = null;
     this.stunFacing = null;
     this.woundLaunchTick = null;
@@ -589,11 +594,13 @@ export class LeviathanEncounter implements Encounter {
     // A stun whose spell has landed holds from its landing, though its turn has not come round yet.
     if (this.pendingStun && info.tick >= this.pendingStun.landTick) this.applyStun(leviathan, ctx);
     if (info.attackType === 'magic') this.recordAreaMagic(info.tick, player.position, ctx);
-    if (info.tick < this.stunnedUntilTick) {
-      // During the stun, a second shadow spell does nothing more; an attack from behind hits the wound.
-      if (this.hitsWound(info.tick, player.position)) this.woundLaunchTick = info.tick;
+    // During the stun, and a tick past it (`LEVIATHAN_WOUND_LATE_TICKS`), an attack from behind hits the wound.
+    if (this.hitsWound(info.tick, player.position)) {
+      this.woundLaunchTick = info.tick;
       return;
     }
+    // During the stun, a second shadow spell does nothing more.
+    if (info.tick < this.stunnedUntilTick) return;
     // Policy: a shadow spell during a special, through its end clip, does nothing.
     if (this.special && info.tick <= this.special.endTick) return;
     // At or below 540 HP it cannot be stunned, enrage roar or not (Crecket, in game).
@@ -640,6 +647,7 @@ export class LeviathanEncounter implements Encounter {
     this.pendingStun = null;
     this.woundLaunchTick = null;
     this.resetOnStunEnd = false;
+    this.woundUntilTick = Math.min(this.woundUntilTick, tick);
     if (tick >= this.stunnedUntilTick) return;
     this.stunnedUntilTick = tick;
     this.stunFacing = null;
@@ -654,6 +662,7 @@ export class LeviathanEncounter implements Encounter {
     const tick = stun.landTick;
     this.stunStartTick = tick;
     this.stunnedUntilTick = tick + 1 + LEVIATHAN_STUN_TICKS;
+    this.woundUntilTick = this.stunnedUntilTick + LEVIATHAN_WOUND_LATE_TICKS;
     leviathan.combat.nextActionTick = Math.max(leviathan.combat.nextActionTick, tick + 1) + LEVIATHAN_STUN_TICKS;
     leviathan.combat.attackSpeed = LEVIATHAN_STUN_TICKS;
     this.stunFacing = stun.facing;
@@ -678,19 +687,23 @@ export class LeviathanEncounter implements Encounter {
     if (isInLivePathfinderArea(ctx.world, from)) this.areaMagicLaunches.add(tick);
   }
 
-  /** Whether an attack started on `tick` from `from` hits the wound: the first one from behind during the stun. */
+  /**
+   * Whether an attack started on `tick` from `from` hits the wound: the first one from behind during the stun or the
+   * tick after it.
+   */
   private hitsWound(tick: number, from: Coordinate): boolean {
-    const { until, facing } = this.stunAt(tick);
-    return tick < until && this.woundLaunchTick === null && facing !== null && isBehind(facing, from);
+    const { woundUntil, facing } = this.stunAt(tick);
+    return tick < woundUntil && this.woundLaunchTick === null && facing !== null && isBehind(facing, from);
   }
 
   /** The stun as it stands on `tick`, counting a spell that has landed before its turn has taken it up. */
-  private stunAt(tick: number): { until: number; facing: Coordinate | null } {
+  private stunAt(tick: number): { until: number; woundUntil: number; facing: Coordinate | null } {
     const pending = this.pendingStun;
     if (pending && tick >= pending.landTick) {
-      return { until: pending.landTick + 1 + LEVIATHAN_STUN_TICKS, facing: pending.facing };
+      const until = pending.landTick + 1 + LEVIATHAN_STUN_TICKS;
+      return { until, woundUntil: until + LEVIATHAN_WOUND_LATE_TICKS, facing: pending.facing };
     }
-    return { until: this.stunnedUntilTick, facing: this.stunFacing };
+    return { until: this.stunnedUntilTick, woundUntil: this.woundUntilTick, facing: this.stunFacing };
   }
 
   /**
@@ -715,6 +728,7 @@ export class LeviathanEncounter implements Encounter {
    */
   private breakStun(leviathan: NpcActor, tick: number): void {
     this.stunnedUntilTick = Math.min(this.stunnedUntilTick, tick);
+    this.woundUntilTick = Math.min(this.woundUntilTick, tick);
     this.breakTick = tick;
     this.followUp = null;
     const kind = this.upcomingSpecial();
