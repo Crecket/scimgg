@@ -122,7 +122,7 @@ import {
   startSpecial,
 } from './specials';
 import { createTails, TAIL_ACTOR_IDS } from './tails';
-import { LeviathanTornado, TORNADO_ID, tornadoSpawnTile } from './tornado';
+import { enrageTornadoTile, LeviathanTornado, TORNADO_ID, tornadoSpawnTile } from './tornado';
 
 const seedsSchema = z.object({ leviathanSeed: z.number().int().min(0).max(0xffffffff) }).strict();
 const DEBRIS_STREAM_SALT = 0x4445_4252;
@@ -490,11 +490,14 @@ export class LeviathanEncounter implements Encounter {
     const hp = leviathanStartHp(mechanics[LEVIATHAN_START_PHASE_KEY]);
     if (hp === this.startHp) return;
     this.startHp = hp;
+    // A tick-zero edit of the run's setup (the boss is up only then; the first call comes before `createNpcs`) also
+    // moves the player to the new phase's start, as a fresh run would open; a run's own start stays put.
     if (ctx.world.getNpc(LEVIATHAN_ID)) {
       this.tornado.despawn(ctx);
       this.pathfinder.despawn(ctx);
       ctx.despawnNpc(LEVIATHAN_ID);
       ctx.spawnNpc(this.createStartLeviathan());
+      ctx.placePlayer(this.getDefaultPlayerStart(mechanics));
     }
   }
 
@@ -524,10 +527,14 @@ export class LeviathanEncounter implements Encounter {
     this.resetOnStunEnd = false;
     this.breakTick = Number.NEGATIVE_INFINITY;
     this.clearSpecial();
-    // And rebuilds the tornado: none above half HP, a fresh one at its spawn tile at or below it.
-    this.tornado.despawn(ctx);
-    this.tornado.clear();
-    this.tornado.spawnIfDue(hp, ctx, tornadoSpawnTile(this.seed));
+    // And the tornado: none above half HP. At the enrage, one already up carries on as in a fight, and with none up a
+    // fresh one rises on the enraged start's tile (`enrageTornadoTile`); between, a fresh one at its spawn tile.
+    if (!this.enraged || !ctx.world.getNpc(TORNADO_ID)) {
+      this.tornado.despawn(ctx);
+      this.tornado.clear();
+      const player = ctx.world.getPlayer()?.position ?? START_TILE;
+      this.tornado.spawnIfDue(hp, ctx, this.enraged ? enrageTornadoTile(player) : tornadoSpawnTile(this.seed));
+    }
     // And the pathfinder, with its debris count: a fresh one at the enrage, as for an enraged start.
     this.pathfinder.despawn(ctx);
     this.pathfinder.clear();
@@ -945,9 +952,13 @@ export class LeviathanEncounter implements Encounter {
     const player = ctx.world.getPlayer();
     if (actor.id !== LEVIATHAN_ID || !actor.alive) return { environmentalDamages: [] };
     // Before the enrage below, so one hit from above half HP to under 540 brings both, the tornado first.
-    // An enraged start opens with it at the entrance, trailing the player as they would have it by then (Policy).
+    // An enraged start opens with it where the recorded enrages had it (`enrageTornadoTile`, Policy).
     const enragedStart = this.enraged && this.startHp <= ENRAGE_HP;
-    this.tornado.spawnIfDue(actor.vitals.hp, ctx, enragedStart ? START_TILE : tornadoSpawnTile(this.seed));
+    this.tornado.spawnIfDue(
+      actor.vitals.hp,
+      ctx,
+      enragedStart ? enrageTornadoTile(ctx.playerPos) : tornadoSpawnTile(this.seed),
+    );
     // A run started enraged has no enrage roar: the enrage begins on its first turn, with the pathfinder at once
     // (Policy, open question 11).
     if (this.enraged && this.enrageTick === null) this.startEnrage(ctx, 0);

@@ -3,7 +3,7 @@ import type { EncounterContext, EnvironmentalDamage, NpcMovementRequest } from '
 import { mulberry32 } from '../../core/rng';
 import { LEVIATHAN_MAX_HP, LEVIATHAN_SIZE } from '../../npcs/leviathan/leviathan';
 import type { Coordinate } from '../../types/simulation';
-import { directionTowards, LEVIATHAN_TILE, platformTiles } from './arena';
+import { directionTowards, LEVIATHAN_CENTER, LEVIATHAN_TILE, platformTiles } from './arena';
 
 /**
  * The Awakened tornado: it spawns once at half HP, walks at the player a tile a tick and hits on contact.
@@ -40,6 +40,22 @@ const SPAWN_TILE_SALT = 0x544f_524e;
 export function tornadoSpawnTile(seed: number): Coordinate {
   return TORNADO_SPAWN_TILES[Math.floor(mulberry32(seed ^ SPAWN_TILE_SALT)() * TORNADO_SPAWN_TILES.length)];
 }
+/**
+ * Where the tornado stands when a run starts at the enrage, or an "Enrage" pick mid-fight finds none up. Policy (open
+ * question 12), from the recorded enrages: at the enrage roar it stood 3 to 7 tiles from the player in all seven
+ * Awakened ones, and with the pathfinder spawning on the north-west corner, where an enraged start opens, it stood on
+ * (29, 36) (leviathan-awakened-packet-data-1.txt tick 7133) and (29, 35)
+ * (leviathan-awakened-packet-data-(incomplete-death)-2.txt tick 2856). On or beside the player's tile, it takes the
+ * tile across the pool, (37, 36), instead.
+ */
+export const ENRAGE_TORNADO_TILE: Coordinate = [29, 36];
+
+export function enrageTornadoTile([px, py]: Coordinate): Coordinate {
+  const [x, y] = ENRAGE_TORNADO_TILE;
+  if (Math.max(Math.abs(px - x), Math.abs(py - y)) > 1) return [x, y];
+  return [2 * LEVIATHAN_CENTER[0] - x, y];
+}
+
 /** Policy: S's "40+ damage" on contact, R2's one contact hit 44 (open question 12). */
 export const TORNADO_CONTACT_DAMAGE: readonly [number, number] = [40, 50];
 /** Recorded (`LEVIATHAN_TORNADO`): contact on 371, the hit on 372, on the same tile through 378. */

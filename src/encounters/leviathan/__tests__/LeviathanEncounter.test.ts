@@ -84,6 +84,7 @@ import { blastIsBlocked, SMOKE_WAVE_GRAPHICS, smokeWaveGraphics, supercoverLine 
 import type { LeviathanDebris } from '../snapshot';
 import { LEVIATHAN_SPECIAL_DAMAGE_MULTIPLIER, type LeviathanSpecial, SPECIAL_MESSAGES } from '../specials';
 import {
+  ENRAGE_TORNADO_TILE,
   TORNADO_CONTACT_DAMAGE,
   TORNADO_DAMAGE_SOURCE,
   TORNADO_ID,
@@ -2616,7 +2617,7 @@ describe('Awakened Leviathan tornado', () => {
     expect(tornadoes(again)).toEqual([]);
   });
 
-  it('rebuilds with a start phase picked mid-fight: none at the opening, a fresh one at the enrage', () => {
+  it('follows a start phase picked mid-fight: none at the opening, the enraged start’s at the enrage (Policy)', () => {
     const engine = createRun();
     runTo(engine, 2);
     engine.setBossHp(TORNADO_SPAWN_HP);
@@ -2626,8 +2627,27 @@ describe('Awakened Leviathan tornado', () => {
     expect(tornadoes(engine)).toEqual([]);
     runTo(engine, 10);
     expect(tornadoes(engine)).toEqual([]);
+    // With none up, a fresh one on the tile an enraged start opens with, not its seeded spawn tile.
     engine.applyBossHpPreset(ENRAGE_HP);
-    expect(tornadoTile(engine)).toEqual(SPAWN);
+    expect(SPAWN).not.toEqual(ENRAGE_TORNADO_TILE);
+    expect(tornadoTile(engine)).toEqual(ENRAGE_TORNADO_TILE);
+
+    // One already up carries on from where it stands.
+    const carried = createRun();
+    runTo(carried, 2);
+    carried.setBossHp(TORNADO_SPAWN_HP);
+    runToSpawn(carried, 4);
+    runTo(carried, 6);
+    const before = tornadoTile(carried);
+    carried.applyBossHpPreset(ENRAGE_HP);
+    expect(tornadoTile(carried)).toEqual(before);
+    expect(tornadoes(carried)).toHaveLength(1);
+
+    // Never on or beside the player: across the pool instead.
+    const beside = createRun('opening', 7, [28, 37]);
+    runTo(beside, 2, [28, 37]);
+    beside.applyBossHpPreset(ENRAGE_HP);
+    expect(tornadoTile(beside)).toEqual([37, 36]);
   });
 });
 
@@ -3178,17 +3198,48 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     expect(pathfinder()?.position).toEqual([PATHFINDER_CORNERS[0][0] - 1, PATHFINDER_CORNERS[0][1] - 1]);
   });
 
-  it('opens an enraged start with the tornado at the entrance, trailing a player who follows the pathfinder', () => {
+  it('opens an enraged start with the tornado where the recorded enrages had it, trailing a player who follows the pathfinder', () => {
     const engine = createRun('enrage', 7, PATHFINDER_CORNERS[0]);
     const at = (id: string) => engine.getState().npcs.find((npc) => npc.id === id)?.position;
     engine.advanceTick(PATHFINDER_CORNERS[0]);
-    expect(at(TORNADO_ID)).toEqual(ENTRANCE_TILE);
+    // Policy: P1's tornado stood on (29, 36) as the pathfinder spawned on this corner, P2's on (29, 35).
+    expect(at(TORNADO_ID)).toEqual(ENRAGE_TORNADO_TILE);
+    const [tx, ty] = ENRAGE_TORNADO_TILE;
+    expect(Math.max(Math.abs(tx - PATHFINDER_CORNERS[0][0]), Math.abs(ty - PATHFINDER_CORNERS[0][1]))).toBeGreaterThan(
+      2,
+    );
     // Round to the south-west corner: never on the player's tile.
     for (let i = 0; i < 38; i++) {
       const [x, y] = at(PATHFINDER_ID) as Coordinate;
       engine.advanceTick([x + 1, y + 1]);
       expect(at(TORNADO_ID), `tick ${engine.currentTick}`).not.toEqual(engine.getState().playerPosition);
     }
+  });
+
+  it('moves the player to the enraged start when "Start at" is set to Enrage before the fight, clear of the tornado', () => {
+    const edited = new SimulationEngine({
+      encounter: new LeviathanEncounter(7),
+      mechanics: { [LEVIATHAN_START_PHASE_KEY]: 'opening' },
+      combatSeed: 42,
+    });
+    expect(edited.getState().playerPosition).toEqual(ENTRANCE_TILE);
+    edited.setMechanicsConfig({ [LEVIATHAN_START_PHASE_KEY]: 'enrage' });
+    // As a fresh enraged run opens.
+    expect(edited.getState().playerPosition).toEqual(PATHFINDER_CORNERS[0]);
+    expect(edited.getRunConfig().bootstrap.startPosition).toEqual(PATHFINDER_CORNERS[0]);
+    const start = edited.getState().playerPosition;
+    edited.advanceTick(start);
+    expect(edited.getState().npcs.find(({ id }) => id === TORNADO_ID)?.position).toEqual(ENRAGE_TORNADO_TILE);
+    for (let i = 0; i < 5; i++) edited.advanceTick(start);
+    expect(damageTicks(edited, TORNADO_DAMAGE_SOURCE)).toEqual([]);
+    // And back to the entrance.
+    const back = new SimulationEngine({
+      encounter: new LeviathanEncounter(7),
+      mechanics: { [LEVIATHAN_START_PHASE_KEY]: 'enrage' },
+      combatSeed: 42,
+    });
+    back.setMechanicsConfig({ [LEVIATHAN_START_PHASE_KEY]: 'opening' });
+    expect(back.getState().playerPosition).toEqual(ENTRANCE_TILE);
   });
 
   it('drops its arrival "+" on its spawn corner with the enrage roar, in four waves, as recorded', () => {
