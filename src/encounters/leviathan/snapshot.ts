@@ -21,4 +21,6 @@ export interface LeviathanVisuals {
   readonly debris: readonly LeviathanDebris[];
   /** Tiles a landed boulder now blocks. */
   readonly blockers: readonly Coordinate[];
+  /** The `blockers` a Smoke Blast spit left; the rest are a roar's. Visual only: they are drawn unturned. */
+  readonly spitBlockers: readonly Coordinate[];
 }
