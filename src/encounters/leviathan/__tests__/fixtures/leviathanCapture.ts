@@ -919,3 +919,219 @@ export const LEVIATHAN_WOUND_SHOTS: readonly {
   { source: '20261201-153558', stunTick: 323, kind: 'wound', cast: [27, 42], from: [38, 35] },
   { source: '20261201-153558', stunTick: 381, kind: 'wound', cast: [29, 30], from: [38, 37] },
 ];
+
+/**
+ * Every stun in both Awakened packet logs (P1 `leviathan-awakened-packet-data-1.txt`, P2
+ * `leviathan-awakened-packet-data-(incomplete-death)-2.txt`) and six Awakened recordings (2026-11-25 and 2026-11-26, named
+ * by their start time): `wound` is the ticks from the stun's chat ("Your spell stuns the Leviathan!") to the launch of the
+ * attack that hit the wound ("You hit the Leviathan right in its weak spot!" as it landed), or null when none did;
+ * `others` the same for every other attack on it launched up to 10 ticks after the chat (in P1, all after the wound broke
+ * the stun). Every attack is a bow shot; the launch tick is the tick of its arrow projectile. The 2026-11-26 15:46 stun on
+ * 51 came after a Smoke Blast's end clip and before its next volley: its attack from behind on 7 hit no wound (open
+ * question 6).
+ */
+export const LEVIATHAN_WOUND_LAUNCHES: readonly {
+  source: string;
+  stunTick: number;
+  wound: number | null;
+  others: readonly number[];
+}[] = [
+  { source: 'P1', stunTick: 6617, wound: 4, others: [10] },
+  { source: 'P1', stunTick: 6678, wound: 4, others: [9] },
+  { source: 'P1', stunTick: 6710, wound: 4, others: [9] },
+  { source: 'P1', stunTick: 6766, wound: 4, others: [9] },
+  { source: 'P1', stunTick: 6798, wound: 4, others: [9] },
+  { source: 'P1', stunTick: 6859, wound: 4, others: [9] },
+  { source: 'P1', stunTick: 6891, wound: 4, others: [10] },
+  { source: 'P1', stunTick: 6944, wound: 4, others: [9] },
+  { source: 'P1', stunTick: 6977, wound: 4, others: [10] },
+  { source: 'P1', stunTick: 7034, wound: 5, others: [10] },
+  { source: 'P1', stunTick: 7068, wound: 4, others: [10] },
+  { source: 'P1', stunTick: 7123, wound: 4, others: [] },
+  { source: 'P2', stunTick: 2781, wound: 6, others: [] },
+  { source: 'P2', stunTick: 2845, wound: 5, others: [] },
+  { source: '2026-11-25 12:57', stunTick: 77, wound: 7, others: [] },
+  { source: '2026-11-25 12:57', stunTick: 113, wound: 8, others: [] },
+  { source: '2026-11-25 12:57', stunTick: 171, wound: 9, others: [] },
+  { source: '2026-11-25 12:57', stunTick: 204, wound: 8, others: [] },
+  { source: '2026-11-25 12:57', stunTick: 262, wound: 9, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 20, wound: 7, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 78, wound: 7, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 110, wound: 6, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 166, wound: 9, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 200, wound: 7, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 258, wound: 9, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 291, wound: 8, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 350, wound: 8, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 386, wound: 8, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 445, wound: 7, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 476, wound: 7, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 535, wound: 8, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 569, wound: 8, others: [] },
+  { source: '2026-11-25 13:07', stunTick: 633, wound: 7, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 18, wound: 7, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 76, wound: 8, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 110, wound: 6, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 176, wound: 7, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 207, wound: 6, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 264, wound: 9, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 297, wound: 8, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 356, wound: 8, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 389, wound: 8, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 450, wound: 7, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 481, wound: 8, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 547, wound: 8, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 587, wound: 9, others: [] },
+  { source: '2026-11-25 15:21', stunTick: 649, wound: 6, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 37, wound: 6, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 94, wound: 8, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 126, wound: 7, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 184, wound: 8, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 216, wound: 8, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 274, wound: 8, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 306, wound: 8, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 363, wound: 8, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 395, wound: 8, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 460, wound: 7, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 491, wound: 8, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 551, wound: 8, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 583, wound: 8, others: [] },
+  { source: '2026-11-25 16:32', stunTick: 649, wound: 6, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 16, wound: 7, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 48, wound: 8, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 106, wound: 7, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 137, wound: 8, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 195, wound: 8, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 227, wound: 8, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 286, wound: 8, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 318, wound: 8, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 377, wound: 7, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 412, wound: 7, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 472, wound: 8, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 512, wound: 8, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 584, wound: 8, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 630, wound: 8, others: [] },
+  { source: '2026-11-26 15:16', stunTick: 699, wound: 5, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 18, wound: 8, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 51, wound: null, others: [7] },
+  { source: '2026-11-26 15:46', stunTick: 71, wound: 9, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 130, wound: 8, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 162, wound: 8, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 229, wound: 8, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 261, wound: 7, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 319, wound: 8, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 351, wound: 8, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 415, wound: 8, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 450, wound: 8, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 511, wound: 7, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 545, wound: 8, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 610, wound: 7, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 644, wound: 7, others: [] },
+  { source: '2026-11-26 15:46', stunTick: 713, wound: 7, others: [] },
+];
+
+/**
+ * Every wound hit (the hit landing with "You hit the Leviathan right in its weak spot!") in both Awakened packet logs and
+ * six Awakened recordings (2026-11-25 and 2026-11-26), all bow shots by one player, with the max-hit splats (hitsplat
+ * type 43) among them. The recordings' other max-hit splats on it run 77 to 88, so the bow's max hit is about 83.
+ */
+export const LEVIATHAN_WOUND_HITS: readonly {
+  source: string;
+  hits: readonly number[];
+  maxHitSplats: readonly number[];
+}[] = [
+  { source: 'P1', hits: [71, 74, 80, 73, 67, 79, 67, 72, 74, 73, 78, 77], maxHitSplats: [] },
+  { source: 'P2', hits: [67, 72], maxHitSplats: [] },
+  { source: '2026-11-25 12:57', hits: [66, 62, 75, 64, 62], maxHitSplats: [] },
+  {
+    source: '2026-11-25 13:07',
+    hits: [77, 83, 73, 65, 67, 78, 76, 66, 75, 77, 74, 79, 83, 74],
+    maxHitSplats: [83, 83],
+  },
+  { source: '2026-11-25 15:21', hits: [69, 74, 72, 77, 73, 72, 74, 72, 66, 76, 51, 76, 74, 68], maxHitSplats: [77] },
+  { source: '2026-11-25 16:32', hits: [59, 79, 75, 72, 76, 62, 82, 78, 75, 66, 81, 80, 66, 66], maxHitSplats: [] },
+  {
+    source: '2026-11-26 15:16',
+    hits: [58, 82, 83, 53, 76, 77, 80, 82, 63, 71, 70, 75, 76, 62, 67],
+    maxHitSplats: [83],
+  },
+  {
+    source: '2026-11-26 15:46',
+    hits: [82, 66, 66, 73, 59, 72, 59, 80, 75, 88, 79, 62, 87, 65, 62],
+    maxHitSplats: [88],
+  },
+];
+
+/**
+ * Ranged hits on it launched from inside the pathfinder's area (its centre within 3 tiles of the player's server tile on
+ * the launch tick) in the same sources: `bow` the Twisted bow's shots (max about 83, as for the wound), `swarm` each
+ * Webweaver bow Swarm by its source and launch tick with its four hits in landing order. Every Swarm in the recordings
+ * and logs was cast inside the area.
+ */
+export const LEVIATHAN_AREA_RANGED_HITS: {
+  bow: readonly { source: string; launchTick: number; hit: number }[];
+  swarm: readonly { source: string; launchTick: number; hits: readonly number[] }[];
+} = {
+  bow: [
+    { source: '2026-11-25 13:07', launchTick: 652, hit: 77 },
+    { source: '2026-11-25 13:07', launchTick: 657, hit: 43 },
+    { source: '2026-11-25 13:07', launchTick: 664, hit: 45 },
+    { source: '2026-11-25 15:21', launchTick: 671, hit: 81 },
+    { source: '2026-11-25 16:32', launchTick: 669, hit: 65 },
+    { source: '2026-11-25 16:32', launchTick: 674, hit: 68 },
+    { source: '2026-11-26 15:16', launchTick: 716, hit: 57 },
+    { source: '2026-11-26 15:16', launchTick: 721, hit: 58 },
+    { source: '2026-11-26 15:16', launchTick: 726, hit: 26 },
+    { source: '2026-11-26 15:16', launchTick: 733, hit: 32 },
+    { source: '2026-11-26 15:16', launchTick: 738, hit: 40 },
+    { source: '2026-11-26 15:16', launchTick: 743, hit: 78 },
+    { source: '2026-11-26 15:46', launchTick: 737, hit: 53 },
+    { source: '2026-11-26 15:46', launchTick: 742, hit: 78 },
+    { source: '2026-11-26 15:46', launchTick: 748, hit: 65 },
+    { source: '2026-11-26 15:46', launchTick: 753, hit: 62 },
+    { source: 'P1', launchTick: 7142, hit: 79 },
+    { source: 'P1', launchTick: 7147, hit: 50 },
+    { source: 'P1', launchTick: 7154, hit: 83 },
+    { source: 'P1', launchTick: 7159, hit: 70 },
+  ],
+  swarm: [
+    { source: 'P1', launchTick: 7134, hits: [15, 37, 35, 16] },
+    { source: 'P1', launchTick: 7138, hits: [36, 33, 25, 32] },
+    { source: 'P2', launchTick: 2856, hits: [19, 28, 11, 26] },
+    { source: 'P2', launchTick: 2859, hits: [25, 35, 32, 31] },
+    { source: '2026-11-25 13:07', launchTick: 649, hits: [17, 14, 18, 34] },
+    { source: '2026-11-25 15:21', launchTick: 664, hits: [29, 24, 25, 27] },
+    { source: '2026-11-25 15:21', launchTick: 668, hits: [9, 26, 30, 13] },
+    { source: '2026-11-25 16:32', launchTick: 662, hits: [28, 22, 26, 20] },
+    { source: '2026-11-26 15:16', launchTick: 713, hits: [35, 19, 35, 14] },
+    { source: '2026-11-26 15:46', launchTick: 729, hits: [30, 37, 33, 36] },
+    { source: '2026-11-26 15:46', launchTick: 732, hits: [10, 35, 31, 29] },
+  ],
+};
+
+/**
+ * Every orb the Leviathan launched while the player's server tile, as the launch tick began, was a bite tile (within two
+ * tiles of its footprint, x 30-36, y 33-39), in both Awakened packet logs and six Awakened recordings (2026-11-25 and
+ * 2026-11-26). None of them, nor any other attack in those sources, was a bite (boss sequence 10283).
+ */
+export const LEVIATHAN_AWAKENED_BITE_EXPOSURES: readonly { source: string; attackTicks: readonly number[] }[] = [
+  { source: 'P1', attackTicks: [6852] },
+  { source: 'P2', attackTicks: [2772, 2837, 2839] },
+  { source: '2026-11-25 12:57', attackTicks: [111] },
+  { source: '2026-11-25 13:07', attackTicks: [385, 444, 533, 628, 671] },
+  { source: '2026-11-25 15:21', attackTicks: [167, 169, 171, 173, 175, 355, 448, 539, 541, 543, 545, 581, 583, 585] },
+  { source: '2026-11-25 16:32', attackTicks: [183, 453, 455, 457, 459, 642] },
+  {
+    source: '2026-11-26 15:16',
+    attackTicks: [
+      285, 376, 410, 469, 471, 509, 511, 570, 572, 574, 576, 578, 580, 582, 618, 620, 626, 628, 688, 690, 692, 694,
+    ],
+  },
+  {
+    source: '2026-11-26 15:46',
+    attackTicks: [
+      61, 63, 65, 67, 220, 222, 224, 226, 228, 318, 409, 411, 413, 508, 603, 605, 607, 609, 643, 701, 703, 705, 707,
+      709,
+    ],
+  },
+];

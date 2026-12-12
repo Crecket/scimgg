@@ -53,6 +53,7 @@ import {
   LEVIATHAN_STUN_TICKS,
   LEVIATHAN_STUNNED_HIT_CAP,
   LEVIATHAN_VOLLEY_STEPS,
+  LEVIATHAN_WOUND_LATE_TICKS,
   LEVIATHAN_WOUND_RANGED_MINIMUM_PERCENT,
 } from '../constants';
 import { ENRAGE_HP, LEVIATHAN_START_PHASE_KEY } from '../controls';
@@ -75,6 +76,7 @@ import {
   PATHFINDER_ID,
   PATHFINDER_NPC_ID,
   PATHFINDER_OUTSIDE_PRAYER_SHARE,
+  PATHFINDER_RANGED_MINIMUM_PERCENT,
   PATHFINDER_SPAWN_DELAY_TICKS,
   pathfinderSpawnCentre,
   pathfinderStep,
@@ -97,6 +99,7 @@ import {
   LEVIATHAN_SMOKE,
   LEVIATHAN_STUNS,
   LEVIATHAN_TORNADO,
+  LEVIATHAN_WOUND_LAUNCHES,
   LEVIATHAN_WOUND_SHOTS,
 } from './fixtures/leviathanCapture';
 
@@ -465,15 +468,15 @@ describe('Awakened Leviathan', () => {
     expect(chipTicks(engine)).toContain(end + 1);
   });
 
-  it('bites now and then beside the pool, a tick before the hit lands, and pauses 4 ticks after', () => {
+  it('bites rarely beside the pool, a tick before the hit lands, and pauses 4 ticks after', () => {
     const engine = createRun();
     const beside: Coordinate = [33, 31];
-    const { played, hits } = runRecorded(engine, 200, beside);
+    const { played, hits } = runRecorded(engine, 1500, beside);
     const bites = played.get('bite') ?? [];
     const orbs = played.get('projectileStart') ?? [];
-    // Rarely, not on every attack (R2 and R3: 5 bites in 43 attacks beside the pool).
+    // Rarely (R2 bit once; none of the 76 attacks beside the pool in LEVIATHAN_AWAKENED_BITE_EXPOSURES was a bite).
     expect(bites.length).toBeGreaterThan(0);
-    expect(bites.length).toBeLessThan(orbs.length / 2);
+    expect(bites.length).toBeLessThan(orbs.length / 20);
     for (const bite of bites) {
       expect(hits).toContain(bite + LEVIATHAN_BITE_HIT_DELAY_TICKS);
       // Nothing more until 4 ticks after it (R3: 140 → 144, 204 → 208, 217 → 221, 312 → 316).
@@ -939,12 +942,15 @@ describe('Awakened Leviathan', () => {
     expect(run.boss()?.facing).toBe(Math.round(1024 + (bearing(WOUND_TILE) * 2048) / 360) % 2048);
   });
 
-  it('stuns as the spell lands, and takes a wound attack up to 8 ticks after, as R2 recorded', () => {
-    // R2: cast on 1529 from (26, 34), stunned on 1531, the wound attack on 1539.
+  it('stuns as the spell lands, and takes a wound attack up to 9 ticks after, a tick past the stun', () => {
+    // R2: cast on 1529 from (26, 34), stunned on 1531, the wound attack on 1539. Seven recorded wound attacks launched
+    // 9 ticks after the stun (LEVIATHAN_WOUND_LAUNCHES), none later.
     expect(stunFlightTicks(STUN_TILE)).toBe(2);
+    expect(LEVIATHAN_WOUND_LATE_TICKS).toBe(1);
     for (const [after, wounds] of [
       [LEVIATHAN_STUN_TICKS, true],
-      [LEVIATHAN_STUN_TICKS + 1, false],
+      [LEVIATHAN_STUN_TICKS + 1, true],
+      [LEVIATHAN_STUN_TICKS + 2, false],
     ] as const) {
       const run = stunnableRun();
       runTo(run.engine, 9);
@@ -955,6 +961,32 @@ describe('Awakened Leviathan', () => {
       run.attack(landTick + after, WOUND_TILE, 'magic');
       // A magic hit on the wound is doubled.
       expect(run.hit(landTick + after + 1, 30, 'magic', landTick + after), `${after} after`).toBe(wounds ? 60 : 30);
+    }
+  });
+
+  it('takes every recorded wound attack for the wound, and no attack after the wound broke the stun', () => {
+    const cases = new Map<string, { wound: number; others: readonly number[] }>();
+    for (const { wound, others } of LEVIATHAN_WOUND_LAUNCHES) {
+      // The one stun with no wound (2026-11-26 15:46, tick 51) is open question 6.
+      if (wound !== null) cases.set(`${wound}:${others.join(',')}`, { wound, others });
+    }
+    expect(cases.size).toBeGreaterThan(5);
+    for (const { wound, others } of cases.values()) {
+      const run = stunnableRun();
+      runTo(run.engine, 9);
+      const landTick = 11;
+      run.attack(landTick, STUN_TILE);
+      runTo(run.engine, landTick + wound);
+      run.attack(landTick + wound, WOUND_TILE, 'magic');
+      expect(run.hit(landTick + wound + 1, 30, 'magic', landTick + wound), `wound at ${wound}`).toBe(60);
+      for (const other of others) {
+        runTo(run.engine, landTick + other);
+        run.attack(landTick + other, WOUND_TILE, 'magic');
+        expect(
+          run.hit(landTick + other + 1, 30, 'magic', landTick + other),
+          `${other} after a wound at ${wound}`,
+        ).not.toBe(60);
+      }
     }
   });
 
@@ -1289,7 +1321,10 @@ describe('Awakened Leviathan', () => {
     });
   });
 
-  it('floors a real ranged wound hit at 65% of its max, the plan judging the wound before the launch records it', () => {
+  it.each([
+    [0, 'its lowest'],
+    [0.5, 'halfway'],
+  ])('rolls a real ranged wound hit from 65% of its max, at %s (%s), the plan judging the wound before the launch records it', (roll) => {
     const run = stunnableRun(7, new DummyTypeLoader(TEST_CACHE_INFO, ObjType));
     // Walk to the wound tile, then stun it as if from the stun tile.
     runTo(run.engine, 20, WOUND_TILE);
@@ -1307,8 +1342,11 @@ describe('Awakened Leviathan', () => {
     const maxHit = projection?.maxHit ?? 0;
     expect(maxHit).toBeGreaterThan(0);
     const hpBefore = run.engine.getState().npcs.find(({ id }) => id === LEVIATHAN_ID)?.hp ?? 0;
-    // Every combat roll at its lowest: the damage roll is 0, so only the minimum can lift it.
-    const rolls = vi.spyOn(run.engine as unknown as { combatRandom: () => number }, 'combatRandom').mockReturnValue(0);
+    // Every combat roll the same: the damage roll runs from the minimum to the max (Recorded, LEVIATHAN_WOUND_HITS), so
+    // halfway is above the minimum, where lifting a 0-to-max roll to it would leave it on the minimum.
+    const rolls = vi
+      .spyOn(run.engine as unknown as { combatRandom: () => number }, 'combatRandom')
+      .mockReturnValue(roll);
     let played: Map<string, number[]>;
     try {
       // Standing still, whatever tile the debris has left it on.
@@ -1319,7 +1357,9 @@ describe('Awakened Leviathan', () => {
     const [woundHit] = run.engine
       .getDamageHistory()
       .filter(({ targetId, tick }) => targetId === LEVIATHAN_ID && tick > 20);
-    expect(woundHit?.effectiveDamage).toBe(Math.floor((maxHit * LEVIATHAN_WOUND_RANGED_MINIMUM_PERCENT) / 100));
+    const minimum = Math.floor((maxHit * LEVIATHAN_WOUND_RANGED_MINIMUM_PERCENT) / 100);
+    expect(minimum).toBeGreaterThan(Math.floor(0.5 * (maxHit + 1)));
+    expect(woundHit?.effectiveDamage).toBe(minimum + Math.floor(roll * (maxHit - minimum + 1)));
     expect(hpBefore - (run.engine.getState().npcs.find(({ id }) => id === LEVIATHAN_ID)?.hp ?? 0)).toBe(
       woundHit?.effectiveDamage,
     );
@@ -1337,19 +1377,21 @@ describe('Awakened Leviathan', () => {
     const ranged = { style: 'range', targetId: LEVIATHAN_ID } as const;
     const magic = { style: 'magic', targetId: LEVIATHAN_ID } as const;
     expect(rules.playerAttackAlwaysAccurate?.(ranged, ctx(WOUND_TILE))).toBe(true);
-    expect(rules.playerMinimumHit?.(40, ctx(WOUND_TILE), ranged)).toBe(26);
+    expect(rules.playerMinimumRoll?.(40, ctx(WOUND_TILE), ranged)).toBe(26);
     // From the front, magic (doubled instead), and once the stun is over: unchanged.
     expect(rules.playerAttackAlwaysAccurate?.(ranged, ctx(STUN_TILE))).toBe(false);
-    expect(rules.playerMinimumHit?.(40, ctx(STUN_TILE), ranged)).toBe(0);
+    expect(rules.playerMinimumRoll?.(40, ctx(STUN_TILE), ranged)).toBe(0);
     expect(rules.playerAttackAlwaysAccurate?.(magic, ctx(WOUND_TILE))).toBe(false);
-    expect(rules.playerMinimumHit?.(40, ctx(WOUND_TILE), magic)).toBe(0);
+    expect(rules.playerMinimumRoll?.(40, ctx(WOUND_TILE), magic)).toBe(0);
+    // The wound takes an attack a tick past the stun's end (LEVIATHAN_WOUND_LATE_TICKS), and none after that.
     const stunEnd = 9 + 1 + LEVIATHAN_STUN_TICKS;
-    expect(rules.playerAttackAlwaysAccurate?.(ranged, ctx(WOUND_TILE, stunEnd))).toBe(false);
-    expect(rules.playerMinimumHit?.(40, ctx(WOUND_TILE, stunEnd), ranged)).toBe(0);
+    expect(rules.playerAttackAlwaysAccurate?.(ranged, ctx(WOUND_TILE, stunEnd))).toBe(true);
+    expect(rules.playerAttackAlwaysAccurate?.(ranged, ctx(WOUND_TILE, stunEnd + 1))).toBe(false);
+    expect(rules.playerMinimumRoll?.(40, ctx(WOUND_TILE, stunEnd + 1), ranged)).toBe(0);
     // Only the first attack from behind hits the wound.
     run.attack(10, WOUND_TILE, 'range');
     expect(rules.playerAttackAlwaysAccurate?.(ranged, ctx(WOUND_TILE, 11))).toBe(false);
-    expect(rules.playerMinimumHit?.(40, ctx(WOUND_TILE, 11), ranged)).toBe(0);
+    expect(rules.playerMinimumRoll?.(40, ctx(WOUND_TILE, 11), ranged)).toBe(0);
   });
 
   it('resets the volley after 25% damage on the next stun', () => {
@@ -2419,7 +2461,8 @@ describe('Awakened Leviathan enrage pathfinder', () => {
   });
 
   it('lets through enough of a prayed orb for every pierced hit recorded in Awakened (P2)', () => {
-    const recorded = { magic: [17, 15, 27, 24, 16], range: [10, 0] };
+    // P2's ranged 0 on 2868 was inside the area, so it is not among them.
+    const recorded = { magic: [17, 15, 27, 24, 16], range: [10] };
     const most = (max: number) => Math.floor(max * PATHFINDER_OUTSIDE_PRAYER_SHARE);
     // Awakened max hits: 55 magic, 41 ranged. The 27 is the most half of 55 gives; a quarter would give 13.
     expect(Math.max(...recorded.magic)).toBe(most(55));
@@ -2540,7 +2583,7 @@ describe('Awakened Leviathan enrage pathfinder', () => {
       }) as unknown as EncounterEngineContext;
     const attack = (style: 'range' | 'magic' | 'melee', targetId: string = LEVIATHAN_ID) => ({ style, targetId });
     expect(rules.playerAttackAlwaysAccurate?.(attack('range'), ctx(INSIDE))).toBe(true);
-    expect(rules.playerMinimumHit?.(42, ctx(INSIDE), attack('range'))).toBe(8);
+    expect(rules.playerMinimumRoll?.(42, ctx(INSIDE), attack('range'))).toBe(8);
     // Outside it, with none up, for magic (doubled instead), and on another target: unchanged.
     for (const [label, style, from, present, target] of [
       ['outside', 'range', OUTSIDE, true, LEVIATHAN_ID],
@@ -2549,9 +2592,48 @@ describe('Awakened Leviathan enrage pathfinder', () => {
       ['another target', 'range', INSIDE, true, PATHFINDER_ID],
     ] as const) {
       expect(rules.playerAttackAlwaysAccurate?.(attack(style, target), ctx(from, present)), label).toBe(false);
-      expect(rules.playerMinimumHit?.(42, ctx(from, present), attack(style, target)), label).toBe(0);
+      expect(rules.playerMinimumRoll?.(42, ctx(from, present), attack(style, target)), label).toBe(0);
     }
-    expect(rules.playerMinimumHit?.(42, ctx(INSIDE))).toBe(0);
+    expect(rules.playerMinimumRoll?.(42, ctx(INSIDE))).toBe(0);
+  });
+
+  it.each([
+    [0, 'its lowest'],
+    [0.5, 'halfway'],
+  ])('rolls a real ranged hit started inside its area from 20% of its max, at %s (%s)', (roll) => {
+    const run = stunnableRun(7, new DummyTypeLoader(TEST_CACHE_INFO, ObjType), 'enrage');
+    const { engine } = run;
+    // Catch up with the pathfinder's centre, then shoot from there: a tile a tick behind it, it stays inside its area.
+    const follow = () => centre(engine) ?? START_TILE;
+    const beside = () => {
+      const tile = centre(engine);
+      const [x, y] = engine.getState().playerPosition;
+      return tile !== undefined && Math.max(Math.abs(tile[0] - x), Math.abs(tile[1] - y)) <= 1;
+    };
+    while (!beside()) {
+      if (engine.currentTick > 40) throw new Error('Never reached the area');
+      advance(engine, follow);
+    }
+    engine.setEquipment({ weapon: TWISTED_BOW });
+    engine.setCombatSupplies({ ...createEmptyCombatSupplies(), equippedAmmo: { id: DRAGON_ARROW } });
+    const player = (engine as unknown as { worldState: { getPlayer(): PlayerActor } }).worldState.getPlayer();
+    player.equipmentStats = { ...player.equipmentStats, attackRange: 10, attackSpeed: 5 };
+    engine.setAttackTarget(LEVIATHAN_ID);
+    const projection = engine.getAdjustedTheoreticalDps();
+    expect(projection?.accuracy).toBeCloseTo(1, 12);
+    const maxHit = projection?.maxHit ?? 0;
+    const from = engine.currentTick;
+    const rolls = vi.spyOn(engine as unknown as { combatRandom: () => number }, 'combatRandom').mockReturnValue(roll);
+    try {
+      runTo(engine, from + 4, () => engine.getState().playerPosition);
+    } finally {
+      rolls.mockRestore();
+    }
+    const [hit] = engine.getDamageHistory().filter(({ targetId, tick }) => targetId === LEVIATHAN_ID && tick > from);
+    // Recorded (LEVIATHAN_AREA_RANGED_HITS): no hit on the minimum, so the roll runs from it, not lifted to it.
+    const minimum = Math.floor((maxHit * PATHFINDER_RANGED_MINIMUM_PERCENT) / 100);
+    expect(minimum).toBeGreaterThan(0);
+    expect(hit?.effectiveDamage).toBe(minimum + Math.floor(roll * (maxHit - minimum + 1)));
   });
 
   it("takes the larger minimum, the wound's, for a ranged attack at the wound from inside its area", () => {
@@ -2587,7 +2669,7 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     const ctx = { tick: 21, player: { position: behind }, world: world(behind) } as unknown as EncounterEngineContext;
     const ranged = { style: 'range', targetId: LEVIATHAN_ID } as const;
     expect(rules.playerAttackAlwaysAccurate?.(ranged, ctx)).toBe(true);
-    expect(rules.playerMinimumHit?.(42, ctx, ranged)).toBe(27);
+    expect(rules.playerMinimumRoll?.(42, ctx, ranged)).toBe(27);
   });
 
   it('doubles a magic hit started inside its area, a miss staying 0, and not one started outside it', () => {

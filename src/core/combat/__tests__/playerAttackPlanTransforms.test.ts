@@ -145,6 +145,64 @@ describe('transformPlayerAttackPlan with a branch selection', () => {
 });
 
 describe('transformPlayerAttackPlan', () => {
+  it('starts a plain uniform roll at a minimum roll, where a minimum hit lifts the low rolls to it', () => {
+    const attack = plan([
+      hit({ accuracy: { kind: 'guaranteed' }, damage: { kind: 'uniform', minimumInclusive: 0, maximumInclusive: 40 } }),
+      // Magic's floor of 1 stays around the raised roll.
+      hit({
+        accuracy: { kind: 'guaranteed' },
+        damage: {
+          kind: 'minimum',
+          base: { kind: 'uniform', minimumInclusive: 0, maximumInclusive: 40 },
+          minimumDamage: 1,
+        },
+      }),
+    ]);
+    const minimum = (maximum: number) => Math.floor((maximum * 65) / 100);
+    const rolled = transformPlayerAttackPlan(attack, {
+      guaranteedAccuracy: false,
+      guaranteedMaximum: false,
+      minimumRoll: minimum,
+    });
+    const lifted = transformPlayerAttackPlan(attack, {
+      guaranteedAccuracy: false,
+      guaranteedMaximum: false,
+      minimumDamage: minimum,
+    });
+
+    expect(rolled.hits[0].damage).toEqual({ kind: 'uniform', minimumInclusive: 26, maximumInclusive: 40 });
+    expect(rolled.hits[1].damage).toEqual({
+      kind: 'minimum',
+      base: { kind: 'uniform', minimumInclusive: 26, maximumInclusive: 40 },
+      minimumDamage: 1,
+    });
+    // Halfway up the roll: 26 + 7 from the minimum, where the lifted roll gives max(26, 20).
+    expect(resolvePlayerAttack(rolled, () => 0.5).hits[0].rolledDamage).toBe(33);
+    expect(resolvePlayerAttack(lifted, () => 0.5).hits[0].rolledDamage).toBe(26);
+    expect(projectPlayerAttack(rolled).hits[0].expectedRolledDamage).toBeCloseTo(33, 10);
+    expect(projectPlayerAttack(lifted).hits[0].expectedRolledDamage).toBeCloseTo((26 * 27 + (27 + 40) * 7) / 41, 10);
+  });
+
+  it('takes a minimum roll as a minimum hit on any roll it cannot start', () => {
+    const attack = plan([
+      hit({
+        accuracy: { kind: 'guaranteed' },
+        damage: {
+          kind: 'floorScale',
+          ratio: { numerator: 7, denominator: 6 },
+          base: { kind: 'uniform', minimumInclusive: 0, maximumInclusive: 41 },
+        },
+      }),
+    ]);
+    const transformed = transformPlayerAttackPlan(attack, {
+      guaranteedAccuracy: false,
+      guaranteedMaximum: false,
+      minimumRoll: (maximum) => maximum - 2,
+    });
+
+    expect(resolvePlayerAttack(transformed, () => 0).hits[0].rolledDamage).toBe(45);
+  });
+
   it('applies each per-hit minimum outside the existing floored damage stages for resolve and project', () => {
     const attack = plan([
       hit({

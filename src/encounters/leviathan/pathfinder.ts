@@ -92,7 +92,11 @@ export function pathfinderArrivalTiles([x, y]: Coordinate): Coordinate[] {
 
 /**
  * Inside its area, ranged has "perfect accuracy and an increased minimum hit" (S), 20% of the max hit (W, from Mod
- * Ash), and magic "doubled damage instead of perfect accuracy" (S). Judged at launch: Policy (open question 11).
+ * Ash), and magic "doubled damage instead of perfect accuracy" (S). Judged at launch: Policy (open question 11). The
+ * roll runs uniformly from the minimum to the max hit, as at the wound (`playerMinimumRoll`). Recorded
+ * (`LEVIATHAN_AREA_RANGED_HITS`): none of 20 Twisted bow hits and 44 Swarm hits launched inside the area sat on the
+ * minimum, where lifting a 0-to-max roll to it would put about a fifth of them there; the bow hits still ran higher
+ * (mean 0.73 of 83) than a roll from 20% gives (open question 14).
  */
 export const PATHFINDER_RANGED_MINIMUM_PERCENT = 20;
 
@@ -110,9 +114,9 @@ export function isInLivePathfinderArea(world: Pick<WorldState, 'getNpc'>, positi
 
 /**
  * The share of a pierced orb that gets through the correct protection prayer: half its roll, floored. Fitted to P2
- * (Awakened): prayed orbs outside the area dealt magic 17, 15, 27, 24 and 16 of a 55 max and ranged 10 and 0 of 41, and
- * testing in game put it at about 50% (Crecket, 2026-12-02). One normal-mode enrage fits nearer a quarter (13 hits of
- * 1–7, of 24 ranged and 32 magic); the Wiki gives no amount (open question 11).
+ * (Awakened): prayed orbs outside the area dealt magic 17, 15, 27, 24 and 16 of a 55 max and ranged 10 of 41 (its ranged
+ * 0 on 2868 was inside the area, below), and testing in game put it at about 50% (Crecket, 2026-12-02). One normal-mode
+ * enrage fits nearer a quarter (13 hits of 1–7, of 24 ranged and 32 magic); the Wiki gives no amount (open question 11).
  */
 export const PATHFINDER_OUTSIDE_PRAYER_SHARE = 0.5;
 

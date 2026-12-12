@@ -31,6 +31,7 @@ commitment (e.g. Yama ranged/magic commit at release, melee at its cue).
 | Seam | Side | Effect |
 |---|---|---|
 | `EncounterEngineRules.playerMinimumHit` | player | floors an accurate roll; maximum unchanged. Its optional third argument names the attack's style and target |
+| `EncounterEngineRules.playerMinimumRoll` | player | starts a plain uniform roll at the minimum (uniform from it to the maximum) instead of lifting lower rolls to it; any other roll takes it as `playerMinimumHit`. Same arguments |
 | `EncounterEngineRules.playerAttackAlwaysAccurate` | player | per attack (style and target), ORed with the target's `alwaysAccuratePlayerHit`; a forced miss or an immunity still wins |
 | `NpcAttackRequest.damageBonusPercent` | NPC | `roll + floor(roll × pct / 100)` on an accurate roll, before prayer |
 
