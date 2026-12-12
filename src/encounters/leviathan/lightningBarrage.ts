@@ -50,8 +50,13 @@ const BEAM_TILES: Readonly<Record<number, string>> = {
 };
 /** Recorded: each beam graphic starts 2 cycles later per ring out from its centre. */
 const BEAM_DELAY_CYCLES_PER_RING = 2;
-/** Policy: R2's highest beam hit was 22 (18, 22, 22, 19 and 18); its one orb hit was 11 (open question 13). */
-export const LIGHTNING_BEAM_MAX_HIT = 22;
+/**
+ * A beam hit. Recorded (`LEVIATHAN_BEAM_HITS`): all 19 beam hits, 18 in the third-party recordings (2026-11-25 to
+ * 2026-12-01, both modes) and one in leviathan-awakened-packet-data-1.txt (tick 6632), were 18 to 22; S gives "~15-20".
+ * Drawing it evenly from that range is Fitted.
+ */
+export const LIGHTNING_BEAM_DAMAGE: readonly [number, number] = [18, 22];
+/** Policy: R2's one orb hit was 11; S gives the orbs "a similar amount of damage" to the beam (open question 13). */
 export const LIGHTNING_ORB_MAX_HIT = 22;
 /**
  * How many orbs a burst has: entry i is how often i + 1 were recorded. Recorded: the 709 bursts in the Awakened packet

@@ -94,12 +94,14 @@ import {
   tornadoStep,
 } from '../tornado';
 import {
+  LEVIATHAN_BEAM_HITS,
   LEVIATHAN_BEAM_SHAPES,
   LEVIATHAN_FALLING_SKIPS,
   LEVIATHAN_LIGHTNING,
   LEVIATHAN_PATHFINDER,
   LEVIATHAN_PATHFINDER_SPAWNS,
   LEVIATHAN_RANDOM_ROCKS,
+  LEVIATHAN_ROAR_CHIPS,
   LEVIATHAN_SMOKE,
   LEVIATHAN_SPECIAL_END_HITS,
   LEVIATHAN_STUN_EDGE_HITS,
@@ -445,6 +447,26 @@ describe('Awakened Leviathan', () => {
     // The roar's chip lands the tick after the roar, whatever it rolls.
     expect(chipTicks(engine)).toEqual([22]);
     expect(LEVIATHAN_NEXT_VOLLEY_DELAY_TICKS).toBe(5);
+  });
+
+  it('chips 4 to 7 with every roar, as all 449 recorded chips did', () => {
+    expect(Object.keys(LEVIATHAN_ROAR_CHIPS).map(Number)).toEqual([4, 5, 6, 7]);
+    expect(Object.values(LEVIATHAN_ROAR_CHIPS).reduce((sum, count) => sum + count, 0)).toBe(449);
+    const chips = new Set<number>();
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const engine = new SimulationEngine({
+        encounter: new LeviathanEncounter(seed),
+        mechanics: { [LEVIATHAN_START_PHASE_KEY]: 'opening', infiniteHealth: true },
+        combatSeed: seed,
+      });
+      runTo(engine, 23, (tick) => (tick >= 20 ? [33, 26] : START_TILE));
+      for (const { source, baseDamage } of engine.getState().damageHistory) {
+        if (source === 'Leviathan roar') chips.add(baseDamage);
+      }
+    }
+    expect(Math.min(...chips)).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...chips)).toBeLessThanOrEqual(7);
+    expect(chips.size).toBeGreaterThan(1);
   });
 
   it('after a 1-tick volley, roars on the tick after the loop ends and starts the next volley 6 ticks after the debris', () => {
@@ -2174,6 +2196,16 @@ describe('Awakened Leviathan Lightning Barrage', () => {
     // A player standing still is hit on every tick until they run.
     expect(results.slice(0, 13).every(Boolean)).toBe(true);
     expect(results).toContain(false);
+    // Each hit 18 to 22, as every recorded beam hit was (LEVIATHAN_BEAM_HITS).
+    expect(Math.min(...LEVIATHAN_BEAM_HITS)).toBe(18);
+    expect(Math.max(...LEVIATHAN_BEAM_HITS)).toBe(22);
+    const beamHits = run.engine
+      .getState()
+      .damageHistory.filter(({ source }) => source === 'Lightning Barrage')
+      .map(({ baseDamage }) => baseDamage);
+    expect(beamHits.length).toBeGreaterThan(10);
+    for (const damage of beamHits) expect(damage).toBeGreaterThanOrEqual(18);
+    for (const damage of beamHits) expect(damage).toBeLessThanOrEqual(22);
   });
 
   it('hits a player on the tile an orb lands on, 4 to 6 ticks after it launched', () => {

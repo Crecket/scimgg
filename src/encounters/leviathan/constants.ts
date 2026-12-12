@@ -233,8 +233,11 @@ export const LEVIATHAN_FIRST_VOLLEY_DELAY_TICKS = 5;
  */
 export const LEVIATHAN_MAX_HIT = { melee: 86, range: 41, magic: 55 } as const;
 export const LEVIATHAN_BOULDER_MAX_HIT = 25;
-/** "up to 7 chip damage" from the roar (Strategies, Fight overview). */
-export const LEVIATHAN_ROAR_MAX_HIT = 7;
+/**
+ * The roar's chip: "up to 7 chip damage" (Strategies, Fight overview), from 4. Recorded (`LEVIATHAN_ROAR_CHIPS`): all 449
+ * chips in the third-party recordings (2026-11-25 to 2026-12-01, both modes) were 4 to 7, about as often each.
+ */
+export const LEVIATHAN_ROAR_DAMAGE: readonly [number, number] = [4, 7];
 
 /**
  * Stun: 15 ticks, "reduced by 50%" in Awakened mode (Strategies, Fight overview and Awakened mode). R2's

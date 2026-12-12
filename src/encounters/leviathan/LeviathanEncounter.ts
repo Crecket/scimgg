@@ -45,7 +45,7 @@ import {
   LEVIATHAN_RESET_DAMAGE,
   LEVIATHAN_RESET_STEP,
   LEVIATHAN_ROAR_CHIP_DELAY_TICKS,
-  LEVIATHAN_ROAR_MAX_HIT,
+  LEVIATHAN_ROAR_DAMAGE,
   LEVIATHAN_ROCK_DELAY_CYCLES,
   LEVIATHAN_SMOKE_RING_HEIGHT,
   LEVIATHAN_SPOTANIMS,
@@ -68,7 +68,7 @@ import {
   drawOrbBurst,
   firstBeamBearing,
   isBeamSpoke,
-  LIGHTNING_BEAM_MAX_HIT,
+  LIGHTNING_BEAM_DAMAGE,
   LIGHTNING_FIRST_BEAM_OFFSET,
   LIGHTNING_LAST_BEAM_OFFSET,
   LIGHTNING_ORB_MAX_HIT,
@@ -1221,7 +1221,7 @@ export class LeviathanEncounter implements Encounter {
   resolveHazards(ctx: EncounterContext): EnvironmentalDamage[] {
     const damages: EnvironmentalDamage[] =
       ctx.tick === this.chipTick
-        ? [{ source: 'Leviathan roar', attackType: 'typeless', baseDamage: [0, LEVIATHAN_ROAR_MAX_HIT] }]
+        ? [{ source: 'Leviathan roar', attackType: 'typeless', baseDamage: [...LEVIATHAN_ROAR_DAMAGE] }]
         : [];
     const player = key(ctx.playerPos);
     let blockersChanged = false;
@@ -1388,7 +1388,7 @@ export class LeviathanEncounter implements Encounter {
     });
     const player = key(ctx.playerPos);
     if (!tiles.some((tile) => key(tile) === player)) return [];
-    return [{ source: 'Lightning Barrage', attackType: 'typeless', baseDamage: [0, LIGHTNING_BEAM_MAX_HIT] }];
+    return [{ source: 'Lightning Barrage', attackType: 'typeless', baseDamage: [...LIGHTNING_BEAM_DAMAGE] }];
   }
 
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {

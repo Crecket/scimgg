@@ -1780,3 +1780,18 @@ export const LEVIATHAN_STUN_EDGE_HITS: {
     23, 24, 24, 24, 26, 26, 28, 28, 28, 30, 31, 32, 32, 33, 33, 34, 36, 37, 38, 38, 39, 40, 42, 43, 44,
   ],
 };
+
+/**
+ * The roar's chip on the player, the tick after each roar's debris: how many of each value, in all 449 roars of the
+ * third-party recordings (2026-11-25 to 2026-12-01, both modes). No other value came.
+ */
+export const LEVIATHAN_ROAR_CHIPS: Readonly<Record<number, number>> = { 4: 119, 5: 122, 6: 96, 7: 112 };
+
+/**
+ * Every Lightning Barrage beam hit on a player who stood on a lit tile as the tick began: 18 in the third-party
+ * recordings (2026-11-25 to 2026-12-01, both modes) and the Awakened packet log's leviathan-awakened-packet-data-1.txt
+ * tick 6632.
+ */
+export const LEVIATHAN_BEAM_HITS: readonly number[] = [
+  18, 18, 19, 20, 21, 19, 19, 20, 20, 20, 20, 21, 21, 21, 21, 21, 22, 22, 20,
+];
