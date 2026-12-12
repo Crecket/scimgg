@@ -53,8 +53,14 @@ const BEAM_DELAY_CYCLES_PER_RING = 2;
 /** Policy: R2's highest beam hit was 22 (18, 22, 22, 19 and 18); its one orb hit was 11 (open question 13). */
 export const LIGHTNING_BEAM_MAX_HIT = 22;
 export const LIGHTNING_ORB_MAX_HIT = 22;
-/** Fitted: R2's 45 bursts had 1 to 9 orbs, besides one of 12 and one of 13 (open question 13). */
-const MAX_ORBS = 9;
+/**
+ * How many orbs a burst has: entry i is how often i + 1 were recorded. Recorded: the 709 bursts in the Awakened packet
+ * logs (leviathan-awakened-packet-data-1.txt 53, leviathan-awakened-packet-data-(incomplete-death)-2.txt 7) and 46
+ * third-party recordings (2026-11-25 to 2026-12-01, 649), each orb of a burst on a different tile; drawing from these
+ * weights is Fitted (open question 13).
+ */
+export const ORB_BURST_SIZE_WEIGHTS: readonly number[] = [26, 49, 87, 98, 106, 89, 62, 52, 57, 37, 22, 13, 6, 5];
+const ORB_BURST_WEIGHT_TOTAL = ORB_BURST_SIZE_WEIGHTS.reduce((sum, weight) => sum + weight, 0);
 /** Recorded: every orb lands 4, 5 or 6 ticks after it launches, about as often each. */
 const ORB_FLIGHT_TICKS = [4, 5, 6] as const;
 /** The orb projectile as recorded in R2: packet slope, start offset and heights, from its centre. */
@@ -153,12 +159,17 @@ export interface LightningOrb {
 }
 
 /**
- * A burst: 1 to `MAX_ORBS` orbs on distinct orb tiles, each with its own flight (Fitted counts, Recorded tiles).
- * Drawing each tile uniformly from the 28 recorded orb tiles is Policy (open question 13).
+ * A burst: 1 to 14 orbs (`ORB_BURST_SIZE_WEIGHTS`) on distinct orb tiles, each with its own flight. Each tile is drawn
+ * evenly from the 28 recorded orb tiles: Fitted, the 4,120 recorded landings fell 131 to 161 times on each.
  */
 export function drawOrbBurst(random: () => number): LightningOrb[] {
   const open = [...LIGHTNING_ORB_TILES];
-  const count = 1 + Math.floor(random() * MAX_ORBS);
+  let roll = random() * ORB_BURST_WEIGHT_TOTAL;
+  let count = 1;
+  while (count < ORB_BURST_SIZE_WEIGHTS.length && roll >= ORB_BURST_SIZE_WEIGHTS[count - 1]) {
+    roll -= ORB_BURST_SIZE_WEIGHTS[count - 1];
+    count += 1;
+  }
   const orbs: LightningOrb[] = [];
   for (let i = 0; i < count; i++) {
     const [tile] = open.splice(Math.floor(random() * open.length), 1);

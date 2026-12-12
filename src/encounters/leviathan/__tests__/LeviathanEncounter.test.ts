@@ -60,11 +60,13 @@ import { ENRAGE_STEP, LeviathanEncounter, launchTile, scatterRocks, TELEGRAPH_SI
 import {
   beamTiles,
   bearingTo,
+  drawOrbBurst,
   firstBeamBearing,
   isBeamSpoke,
   LIGHTNING_BEAM_STEP_DEGREES,
   LIGHTNING_LAST_BEAM_OFFSET,
   LIGHTNING_ORB_TILES,
+  ORB_BURST_SIZE_WEIGHTS,
   turnBeam,
 } from '../lightningBarrage';
 import {
@@ -1799,6 +1801,23 @@ describe('Awakened Leviathan Lightning Barrage', () => {
     }
   });
 
+  it('throws 1 to 14 orbs a burst, as often as the 709 recorded bursts did, each on a different tile', () => {
+    // Recorded sizes 1-14 (`ORB_BURST_SIZE_WEIGHTS`): 26, 49, 87, 98, 106, 89, 62, 52, 57, 37, 22, 13, 6, 5.
+    expect(ORB_BURST_SIZE_WEIGHTS.reduce((sum, weight) => sum + weight, 0)).toBe(709);
+    const random = mulberry32(3);
+    const draws = 20000;
+    const sizes = new Array<number>(ORB_BURST_SIZE_WEIGHTS.length).fill(0);
+    for (let i = 0; i < draws; i++) {
+      const burst = drawOrbBurst(random);
+      expect(new Set(burst.map(({ tile }) => tile.join(','))).size).toBe(burst.length);
+      sizes[burst.length - 1] += 1;
+    }
+    // Seeded, so exact; within a percentage point of the recorded share for every size.
+    ORB_BURST_SIZE_WEIGHTS.forEach((weight, i) => {
+      expect(Math.abs(sizes[i] / draws - weight / 709), `${i + 1} orbs`).toBeLessThan(0.01);
+    });
+  });
+
   it("follows R2's first barrage: the far end on every tick, and an orb burst on each turn onto a spoke", () => {
     const bearings = recordedBearings();
     let previous: number | null = null;
@@ -1928,7 +1947,7 @@ describe('Awakened Leviathan Lightning Barrage', () => {
     for (const burst of burstTicks) {
       const fired = orbs.filter(({ tick }) => rel(tick) === burst);
       expect(fired.length).toBeGreaterThanOrEqual(1);
-      expect(fired.length).toBeLessThanOrEqual(9);
+      expect(fired.length).toBeLessThanOrEqual(ORB_BURST_SIZE_WEIGHTS.length);
       expect(new Set(fired.map(({ tile }) => tile.join(','))).size).toBe(fired.length);
     }
     for (const orb of orbs) {
