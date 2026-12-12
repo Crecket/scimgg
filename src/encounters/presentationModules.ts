@@ -54,7 +54,10 @@ import { DUKE_SEQS } from './duke/constants';
 import { OLM_SIDE_KEY } from './greatOlm/controls';
 import { FIRST_INFERNO_WAVE, INFERNO_PRACTICE_START_TILE, WAVE_67_JAD_TILE, ZUK_WAVE } from './inferno/constants';
 import { INFERNO_START_WAVE_KEY } from './inferno/controls';
+import { LEVIATHAN_CENTER, START_TILE as LEVIATHAN_START_TILE } from './leviathan/arena';
 import { LEVIATHAN_SEQS } from './leviathan/constants';
+import { LEVIATHAN_START_PHASE_KEY } from './leviathan/controls';
+import { PATHFINDER_CORNERS } from './leviathan/pathfinder';
 import { ENCOUNTER_CORE_MODULES, encounterKindsOf } from './modules';
 import { COLOSSEUM_START_WAVE_KEY } from './solHeredit/controls';
 import { vardorvisNpcHighlights } from './vardorvis/axeTrueTiles';
@@ -374,8 +377,15 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     noDefaultNpcHighlights: true,
     audioRules: leviathanAudioRules,
     sceneBuilder: createLeviathanSceneBuilder,
-    // Facing north from the platform's south side, toward the pool. Simulator policy.
-    defaultCamera: { yaw: 0, pitch: -45, zoom: 260 },
+    // Facing the pool, east-north-east, from the start by the west handholds. Simulator policy.
+    defaultCamera: { yaw: orbitYawToward(LEVIATHAN_START_TILE, LEVIATHAN_CENTER), pitch: -45, zoom: 260 },
+    // An enraged start puts the player on the pathfinder's north-west corner, so it faces the pool south-east from there.
+    setupCameras: [
+      {
+        mechanics: { [LEVIATHAN_START_PHASE_KEY]: 'enrage' },
+        camera: { yaw: orbitYawToward(PATHFINDER_CORNERS[0], LEVIATHAN_CENTER), pitch: -45, zoom: 260 },
+      },
+    ],
     presentation: {
       title: 'The Leviathan',
       tagline: 'The Leviathan · Awakened',

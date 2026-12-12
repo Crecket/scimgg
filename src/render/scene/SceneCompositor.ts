@@ -2486,10 +2486,6 @@ export class SceneCompositor {
     if (ctx.options.showNpcHighlights && ctx.npcHighlights && ctx.npcHighlights.length > 0) {
       this.buildNpcHighlights(queue, projection, ctx.npcHighlights, markableNpcs, is2D);
     }
-    const pluginHighlights = options.displayEdits?.npcHighlights;
-    if (pluginHighlights && pluginHighlights.length > 0) {
-      this.buildNpcHighlights(queue, projection, pluginHighlights, markableNpcs, is2D);
-    }
     if (hidingPlugins.tzhaarHpTracker && hidingPlugins.tzhaarHpTracker.highlightStyle !== 'none') {
       this.buildTzhaarHighlights(queue, projection, hidingPlugins.tzhaarHpTracker, markableNpcs, is2D);
     }
@@ -4462,9 +4458,9 @@ export class SceneCompositor {
 
     const draws: NpcHighlightDraw[] = [];
     for (const npc of npcs) {
-      // A hidden NPC has no model to mark: the Leviathan's tornado while it rides on the player.
-      if (!npc.alive || npc.hidden) continue;
+      if (!npc.alive) continue;
       for (const highlight of highlightsByNpcType.get(npc.npcTypeId) ?? []) {
+        if (npc.hidden && highlight.drawWhileHidden === false) continue;
         draws.push({ npc, mode: highlight.mode, color: highlight.color, margin: highlight.margin });
       }
     }

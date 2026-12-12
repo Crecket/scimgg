@@ -27,6 +27,11 @@ export interface NpcHighlightEntry {
   color: string;
   /** Tiles a `trueTile` or `tile` outline reaches past the footprint on every side, for an area around the NPC. */
   margin?: number;
+  /**
+   * False to leave the NPC unmarked while it is hidden (`NpcSnapshot.hidden`). Unset, a hidden NPC keeps its outline, as
+   * it does for every one of the player's own tags.
+   */
+  drawWhileHidden?: false;
 }
 
 export const DEFAULT_NPC_HIGHLIGHT_COLOR = '#6fb0ae';
@@ -95,7 +100,7 @@ export function tileRectEdges(minX: number, minY: number, maxX: number, maxY: nu
 }
 
 /**
- * The entries the scene draws: the player's own while their NPC Highlights plugin is on, then the highlights the displayed encounter declares from its settings, for every NPC type and mode the player has not tagged themselves. Declared entries are never stored, so the plugin panel and the Tag/Untag menu read only the player's list, and an encounter option turned off removes exactly what it added. They draw whether or not the player's plugin is on, since their own option already switches them.
+ * The entries the scene draws: the player's own while their NPC Highlights plugin is on, then the highlights the displayed encounter declares from its settings, for every NPC type and mode the player has not tagged themselves (an area around the NPC, with a `margin`, is never the same as a tag). Declared entries are never stored, so the plugin panel and the Tag/Untag menu read only the player's list, and an encounter option turned off removes exactly what it added. They draw whether or not the player's plugin is on, since their own option already switches them.
  */
 export function sceneNpcHighlights(
   user: NpcHighlightEntry[],
@@ -104,6 +109,7 @@ export function sceneNpcHighlights(
 ): NpcHighlightEntry[] {
   const own = showUser ? user : [];
   if (declared.length === 0) return own;
-  const taken = new Set(own.map((entry) => npcHighlightKey(entry.npcTypeId, entry.mode)));
-  return [...own, ...declared.filter((entry) => !taken.has(npcHighlightKey(entry.npcTypeId, entry.mode)))];
+  const keyOf = (entry: NpcHighlightEntry) => `${npcHighlightKey(entry.npcTypeId, entry.mode)}:${entry.margin ?? 0}`;
+  const taken = new Set(own.map(keyOf));
+  return [...own, ...declared.filter((entry) => !taken.has(keyOf(entry)))];
 }
