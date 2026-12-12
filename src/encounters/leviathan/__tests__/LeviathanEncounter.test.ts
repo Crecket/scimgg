@@ -111,6 +111,7 @@ import {
   LEVIATHAN_STUNS,
   LEVIATHAN_TELEGRAPHS,
   LEVIATHAN_TORNADO,
+  LEVIATHAN_TORNADO_EDGE_HOLD,
   LEVIATHAN_TORNADO_SPAWNS,
   LEVIATHAN_WOUND_LAUNCHES,
   LEVIATHAN_WOUND_SHOTS,
@@ -2402,6 +2403,27 @@ describe('Awakened Leviathan tornado', () => {
       // It holds its tile through the pause after the contact.
       if (tick > contact.tick && tick <= contact.stationaryUntil) continue;
       expect(tornadoStep(path[i - 1], player[i]), `tick ${tick}`).toEqual(path[i]);
+    }
+  });
+
+  it('holds its tile where its step would leave the platform and pool for the lake, as recorded', () => {
+    const { tornado, player } = LEVIATHAN_TORNADO_EDGE_HOLD;
+    // P1 6967: the step's diagonal (22, 37) is lake; it held on (23, 38) rather than step straight to (23, 37).
+    expect(tornadoStep(tornado, player)).toEqual(tornado);
+    // It still crosses the pool, its rim and the boss.
+    expect(tornadoStep([28, 36], [38, 36])).toEqual([29, 36]);
+    expect(tornadoStep([29, 36], [38, 36])).toEqual([30, 36]);
+    // Through the engine: a tornado on (23, 38) holds there while the player stands on (22, 36).
+    const engine = createRun('opening', 7, [22, 36]);
+    engine.applyBossHpPreset(TORNADO_SPAWN_HP);
+    advance(engine, [22, 36]);
+    const actor = (engine as unknown as { worldState: { getNpc(id: string): NpcActor | undefined } }).worldState.getNpc(
+      TORNADO_ID,
+    )!;
+    actor.position = [...tornado];
+    for (let i = 0; i < 3; i++) {
+      advance(engine, [22, 36]);
+      expect(tornadoTile(engine)).toEqual(tornado);
     }
   });
 

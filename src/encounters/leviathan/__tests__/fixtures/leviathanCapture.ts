@@ -1826,3 +1826,17 @@ export const LEVIATHAN_CLIMBS: readonly { source: string; tick: number; from: Co
   { source: '2026-12-01 20:16', tick: 8, from: [21, 32], to: [23, 32] },
   { source: '2026-12-01 22:07', tick: 722, from: [21, 32], to: [23, 32] },
 ];
+
+/**
+ * The one recorded tick on which the tornado's step towards the player's tile as the tick began would have left the
+ * platform and pool for the lake: leviathan-awakened-packet-data-1.txt tick 6967, the step (23, 38) → (22, 37). It held
+ * its tile. In the 1,875 tornado moves of both Awakened packet logs (263 and 114) and five Awakened recordings
+ * (2026-11-25 and 2026-11-26, 1,498), every move matched the step rule and none entered the lake, though 1,101 went onto
+ * the pool or its rim.
+ */
+export const LEVIATHAN_TORNADO_EDGE_HOLD: { source: string; tick: number; tornado: Coordinate; player: Coordinate } = {
+  source: 'P1',
+  tick: 6967,
+  tornado: [23, 38],
+  player: [22, 36],
+};

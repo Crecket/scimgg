@@ -1,9 +1,9 @@
 import type { NpcActor } from '../../core/actors/NpcActor';
 import type { EncounterContext, EnvironmentalDamage, NpcMovementRequest } from '../../core/encounters/types';
 import { mulberry32 } from '../../core/rng';
-import { LEVIATHAN_MAX_HP } from '../../npcs/leviathan/leviathan';
+import { LEVIATHAN_MAX_HP, LEVIATHAN_SIZE } from '../../npcs/leviathan/leviathan';
 import type { Coordinate } from '../../types/simulation';
-import { directionTowards } from './arena';
+import { directionTowards, LEVIATHAN_TILE, platformTiles } from './arena';
 
 /**
  * The Awakened tornado: it spawns once at half HP, walks at the player a tile a tick and hits on contact.
@@ -46,14 +46,30 @@ export const TORNADO_CONTACT_DAMAGE: readonly [number, number] = [40, 50];
 export const TORNADO_PAUSE_TICKS = 7;
 export const TORNADO_DAMAGE_SOURCE = 'Tornado';
 
+/** The platform with the pool and its slabless rim (x 29–37, y 32–40): the tornado never leaves it for the lake. */
+const TORNADO_AREA: ReadonlySet<string> = (() => {
+  const tiles = platformTiles();
+  const [minX, minY] = LEVIATHAN_TILE;
+  for (let x = minX - 1; x <= minX + LEVIATHAN_SIZE; x++) {
+    for (let y = minY - 1; y <= minY + LEVIATHAN_SIZE; y++) tiles.add(`${x},${y}`);
+  }
+  return tiles;
+})();
+
 /**
- * One step from `from` towards `to` (`directionTowards`), ignoring every blocker (Recorded: it crossed the pool's edge
- * and rubble). Recorded: all 238 of its moves in R2 (2026-11-30) and R7 (2026-12-01) and all 263 in the Awakened packet
- * log (2026-12-02), each towards the player's tile as the tick began (`LEVIATHAN_TORNADO`).
+ * One step from `from` towards `to` (`directionTowards`), ignoring every blocker (Recorded: it crossed the pool, its rim
+ * and rubble), or none when that step would leave the platform and pool for the lake. Recorded: all 238 of its moves in
+ * R2 (2026-11-30) and R7 (2026-12-01), all 263 in leviathan-awakened-packet-data-1.txt, all 114 in
+ * leviathan-awakened-packet-data-(incomplete-death)-2.txt and all 1,498 in five Awakened recordings (2026-11-25 and
+ * 2026-11-26), each towards the player's tile as the tick began (`LEVIATHAN_TORNADO`), and none onto the lake. The one
+ * step the rule aimed at the lake, P1 tick 6967 from (23, 38) to (22, 37), it held instead (`LEVIATHAN_TORNADO_EDGE_HOLD`).
+ * That only the step's own tile counts, not the two tiles beside a diagonal step (both off the platform at 6967), is
+ * Policy (open question 12).
  */
 export function tornadoStep(from: Coordinate, to: Coordinate): Coordinate {
   const [sx, sy] = directionTowards(from, to);
-  return [from[0] + sx, from[1] + sy];
+  const next: Coordinate = [from[0] + sx, from[1] + sy];
+  return TORNADO_AREA.has(`${next[0]},${next[1]}`) ? next : [from[0], from[1]];
 }
 
 function createTornado(spawnTick: number, tile: Coordinate): NpcActor {
