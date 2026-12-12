@@ -1496,6 +1496,27 @@ describe('Awakened Leviathan', () => {
     const resume = stunnedUntilTick + LEVIATHAN_NEXT_VOLLEY_DELAY_TICKS;
     expect(orbTicks(played)).toEqual([resume, resume + 2]);
   });
+
+  it.each([1, 2])('keeps a wound attack started %i tick(s) before the stun ends through a 25%% reset there', (early) => {
+    const run = stunnableRun();
+    runTo(run.engine, 6);
+    run.hit(6, LEVIATHAN_RESET_DAMAGE);
+    runTo(run.engine, 9);
+    run.attack(9, STUN_TILE);
+    runTo(run.engine, 10);
+    const { stunnedUntilTick } = snapshot(run.engine).state;
+    const launch = stunnedUntilTick - early;
+    runTo(run.engine, launch);
+    run.attack(launch, WOUND_TILE, 'range');
+    // The 25% reset comes on the stun's last tick, with the wound attack in flight.
+    runTo(run.engine, stunnedUntilTick);
+    expect(snapshot(run.engine).state.volleyStep).toBe(LEVIATHAN_RESET_STEP);
+    // Its hit lands on the tick after the reset.
+    const land = stunnedUntilTick + 1;
+    // Uncapped and breaking the stun: the wound's roar on its tick, and the special starts.
+    expect(run.hit(land, 40, 'range', launch)).toBe(40);
+    expect(runTo(run.engine, land).get('roar')).toEqual([land]);
+  });
 });
 
 describe('Awakened Leviathan launch tile and beam reach', () => {

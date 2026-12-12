@@ -752,19 +752,20 @@ export class LeviathanEncounter implements Encounter {
     this.lastSpecial = kind;
     this.clearSpecial();
     this.special = startSpecial(kind, tick);
+    this.woundLaunchTick = null;
     this.resetVolleys(leviathan, tick, this.special.nextVolleyTick - tick);
   }
 
   /**
    * Restarts the volleys at `LEVIATHAN_RESET_STEP` (Fitted from R2), the next volley `delayTicks` later:
-   * after a wound, the special's gap; after the 25% reset, `LEVIATHAN_NEXT_VOLLEY_DELAY_TICKS` (Policy).
+   * after a wound, the special's gap; after the 25% reset, `LEVIATHAN_NEXT_VOLLEY_DELAY_TICKS` (Policy). A wound
+   * attack still in flight at the 25% reset keeps its claim on the wound: its hit breaks the stun as it lands.
    */
   private resetVolleys(leviathan: NpcActor, tick: number, delayTicks = LEVIATHAN_NEXT_VOLLEY_DELAY_TICKS): void {
     this.nextStep = LEVIATHAN_RESET_STEP;
     this.phase = { kind: 'waiting' };
     this.damageSinceReset = 0;
     this.resetOnStunEnd = false;
-    this.woundLaunchTick = null;
     this.schedule(leviathan, tick, delayTicks);
   }
 
