@@ -177,18 +177,41 @@ export const LEVIATHAN_WOUND_HOLD_MAX_TICKS = 6;
  * damage lands on the same tick is an inference (open question 4).
  */
 export const LEVIATHAN_DEBRIS_FALL_TICKS = 7;
+/** One of the two ways a set's random rocks fall (`LEVIATHAN_RANDOM_DEBRIS_PATTERNS`). */
+export interface LeviathanRockPattern {
+  /** Recorded sets that fell this way, the chance of this pattern. */
+  sets: number;
+  /** The fewest rocks recorded in one of those sets. */
+  minRocks: number;
+  /** Entry i: how many of those sets had `minRocks + i` rocks. */
+  rockCounts: readonly number[];
+  /** Entry r: how likely an open tile r rings (Chebyshev) from the boss's centre is to get a rock; none past the end. */
+  ringWeights: readonly number[];
+}
 /**
- * Fitted (open question 4): random rocks per set, besides the stays, as this minimum plus two even draws of 0 to
- * `LEVIATHAN_RANDOM_DEBRIS_SPREAD`. 50 recorded sets (2026-11-30 to 2026-12-02, 46 in recordings and 4 in the Awakened
- * packet log) dropped 7 to 35, mean 21.2 and variance 41; this gives 7 to 35, mean 21 and variance 37.
+ * A set's random rocks, besides the stays, fall in one of two patterns: close round the pool, reaching ring 6 to 8, or
+ * spread out to ring 9 or 10. Recorded (open question 4, fixture `LEVIATHAN_RANDOM_ROCKS`): in 683 sets (661 normal
+ * mode, 22 Awakened) of third-party recordings (2026-11-25 to 2026-12-01) and both Awakened packet logs, 356 reached no
+ * further than ring 8 and 327 put at least 2 rocks, never 1, at ring 9 or 10; the close sets had 9 to 27 rocks (mean
+ * 16.0) and 1.49 of the pool corners' 4, the spread ones 15 to 36 (mean 25.1) and 0.22. Each pattern's counts are its
+ * recorded ones, and its ring weights the share of open tiles (platform tiles free of rubble, of the set's stays and
+ * of falling rocks) in that ring that got a rock (Fitted: drawing tiles by them gives each ring's recorded mean rocks
+ * within 0.2).
  */
-export const LEVIATHAN_RANDOM_DEBRIS_MIN = 7;
-export const LEVIATHAN_RANDOM_DEBRIS_SPREAD = 14;
-/**
- * Fitted: how likely a random rock is to fall on a tile this far (Chebyshev) from the pool, against one within 4; 0 past
- * these. The 1,058 rocks of those sets fell 4.2 times per tile within 4, then 2.2, 0.9 and 0 at 5, 6 and 7.
- */
-export const LEVIATHAN_RANDOM_DEBRIS_WEIGHTS: readonly number[] = [1, 1, 1, 1, 1, 0.52, 0.22];
+export const LEVIATHAN_RANDOM_DEBRIS_PATTERNS: readonly LeviathanRockPattern[] = [
+  {
+    sets: 356,
+    minRocks: 9,
+    rockCounts: [2, 8, 11, 26, 32, 38, 43, 46, 44, 34, 28, 19, 13, 5, 2, 3, 0, 1, 1],
+    ringWeights: [0, 0, 0, 0, 0.38, 0.138, 0.097, 0.064, 0.016],
+  },
+  {
+    sets: 327,
+    minRocks: 15,
+    rockCounts: [2, 1, 2, 14, 7, 17, 18, 22, 31, 33, 23, 31, 39, 22, 18, 21, 13, 4, 3, 4, 1, 1],
+    ringWeights: [0, 0, 0, 0, 0.055, 0.045, 0.082, 0.098, 0.121, 0.083, 0.038],
+  },
+];
 /** Every recorded stays rock fell 50 cycles after the roar (R1, R2). */
 export const LEVIATHAN_STAY_ROCK_DELAY_CYCLES = 50;
 /**

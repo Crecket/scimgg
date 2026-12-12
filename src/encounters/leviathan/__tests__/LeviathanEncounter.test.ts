@@ -29,7 +29,6 @@ import {
   LEVIATHAN_CENTER,
   LEVIATHAN_TILE,
   platformTiles,
-  poolDistance,
   START_TILE,
   woundSection,
 } from '../arena';
@@ -43,8 +42,6 @@ import {
   LEVIATHAN_NEXT_VOLLEY_DELAY_TICKS,
   LEVIATHAN_ORB_LAUNCH_DELAY_CYCLES,
   LEVIATHAN_PLAYER_PUSH_SEQ,
-  LEVIATHAN_RANDOM_DEBRIS_MIN,
-  LEVIATHAN_RANDOM_DEBRIS_SPREAD,
   LEVIATHAN_RESET_DAMAGE,
   LEVIATHAN_RESET_STEP,
   LEVIATHAN_SPOTANIMS,
@@ -100,6 +97,7 @@ import {
   LEVIATHAN_LIGHTNING,
   LEVIATHAN_PATHFINDER,
   LEVIATHAN_PATHFINDER_SPAWNS,
+  LEVIATHAN_RANDOM_ROCKS,
   LEVIATHAN_SMOKE,
   LEVIATHAN_STUNS,
   LEVIATHAN_TELEGRAPHS,
@@ -569,7 +567,7 @@ describe('Awakened Leviathan', () => {
     expect(new Set(rocks.map(({ spotAnimId }) => spotAnimId))).toEqual(new Set([2475, 2476, 2477, 2478, 2479, 2480]));
   });
 
-  it('drops 7 to 35 random rocks and the plus at each roar', () => {
+  it('drops 9 to 36 random rocks and the plus at each roar', () => {
     const engine = createRun();
     runTo(engine, 20);
     engine.advanceTick(START_TILE);
@@ -580,8 +578,8 @@ describe('Awakened Leviathan', () => {
       .filter(({ target }) => target.kind === 'tile');
     const stays = rocks.filter(({ spotAnimId }) => spotAnimId >= 2477 && spotAnimId <= 2480);
     expect(stays).toHaveLength(7);
-    expect(rocks.length - 7).toBeGreaterThanOrEqual(LEVIATHAN_RANDOM_DEBRIS_MIN);
-    expect(rocks.length - 7).toBeLessThanOrEqual(LEVIATHAN_RANDOM_DEBRIS_MIN + 2 * LEVIATHAN_RANDOM_DEBRIS_SPREAD);
+    expect(rocks.length - 7).toBeGreaterThanOrEqual(LEVIATHAN_RANDOM_ROCKS.patterns.close.fewest);
+    expect(rocks.length - 7).toBeLessThanOrEqual(LEVIATHAN_RANDOM_ROCKS.patterns.spread.most);
     for (const { delayCycles } of stays) expect(delayCycles).toBe(LEVIATHAN_STAY_ROCK_DELAY_CYCLES);
   });
 
@@ -622,24 +620,35 @@ describe('Awakened Leviathan', () => {
     }
   });
 
-  it('scatters as many rocks as recorded, fewer far from the pool and none at 7 tiles', () => {
+  it('scatters rocks close round the pool or spread to ring 10, as many and as far out as recorded', () => {
     const open = [...platformTiles()].map((tile) => tile.split(',').map(Number) as unknown as Coordinate);
+    const ring = ([x, y]: Coordinate) => Math.max(Math.abs(x - LEVIATHAN_CENTER[0]), Math.abs(y - LEVIATHAN_CENTER[1]));
     const random = mulberry32(1);
-    const sets = Array.from({ length: 2000 }, () => scatterRocks(open, random));
-    const counts = sets.map((set) => set.length);
-    expect([Math.min(...counts), Math.max(...counts)]).toEqual([7, 35]);
-    const rocks = sets.flat();
-    // Recorded mean: 21.2 a set.
-    expect(Math.abs(rocks.length / sets.length - 21.2)).toBeLessThan(0.7);
+    const draws = 6000;
+    const sets = Array.from({ length: draws }, () => scatterRocks(open, random));
     for (const set of sets) expect(new Set(set.map(String)).size).toBe(set.length);
-    const perTile = (near: number, far: number) => {
-      const within = (tile: Coordinate) => poolDistance(tile) >= near && poolDistance(tile) <= far;
-      return rocks.filter(within).length / open.filter(within).length;
-    };
-    // Recorded rocks per tile: 4.22 within 4 tiles of the pool, then 2.21, 0.91 and 0.
-    expect(Math.abs(perTile(5, 5) / perTile(1, 4) - 2.21 / 4.22)).toBeLessThan(0.06);
-    expect(Math.abs(perTile(6, 6) / perTile(1, 4) - 0.91 / 4.22)).toBeLessThan(0.06);
-    expect(perTile(7, 7)).toBe(0);
+    const { patterns } = LEVIATHAN_RANDOM_ROCKS;
+    const past8 = (set: Coordinate[]) => set.filter((tile) => ring(tile) >= 9).length;
+    const close = sets.filter((set) => past8(set) === 0);
+    const spread = sets.filter((set) => past8(set) > 0);
+    // Recorded: no set had exactly one rock past ring 8; drawn, very few.
+    expect(LEVIATHAN_RANDOM_ROCKS.setsWithOneRockPastRing8).toBe(0);
+    expect(sets.filter((set) => past8(set) === 1).length / draws).toBeLessThan(0.005);
+    // Seeded, so exact: each pattern within 2 percentage points of its recorded share.
+    expect(Math.abs(close.length / draws - patterns.close.sets / LEVIATHAN_RANDOM_ROCKS.sets)).toBeLessThan(0.02);
+    for (const [drawn, { fewest, most, ringMeans }] of [
+      [close, patterns.close],
+      [spread, patterns.spread],
+    ] as const) {
+      const counts = drawn.map((set) => set.length);
+      expect(Math.min(...counts)).toBeGreaterThanOrEqual(fewest);
+      expect(Math.max(...counts)).toBeLessThanOrEqual(most);
+      // Within a quarter of a rock of the recorded mean, ring by ring, and none past the recorded rings.
+      for (let r = 4; r <= 11; r++) {
+        const mean = drawn.flat().filter((tile) => ring(tile) === r).length / drawn.length;
+        expect(Math.abs(mean - (ringMeans[r] ?? 0)), `ring ${r}`).toBeLessThan(0.25);
+      }
+    }
   });
 
   it("drops the telegraph only at the fight's first roar, as recorded", () => {
@@ -2897,7 +2906,9 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     expect([270, 280, 284].some((tick) => isEnrageDebrisTick(tick - 268))).toBe(false);
     // The "+" on the player comes with each set.
     const last = snapshot(engine).visuals.debris.filter(({ thrownTick }) => thrownTick === roarTick + 28);
-    expect(last.filter(({ permanent }) => !permanent).length).toBeGreaterThanOrEqual(LEVIATHAN_RANDOM_DEBRIS_MIN);
+    expect(last.filter(({ permanent }) => !permanent).length).toBeGreaterThanOrEqual(
+      LEVIATHAN_RANDOM_ROCKS.patterns.close.fewest,
+    );
     expect(last.filter(({ permanent }) => permanent).map(({ tile }) => tile)).toContainEqual(away);
     expect(chipTicks(engine).filter((tick) => tick > roarTick)).toEqual([roarTick + 1]);
   });

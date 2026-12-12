@@ -26,16 +26,7 @@ import { createLeviathan, LEVIATHAN_ID, LEVIATHAN_NPC_ID, leviathanDefinitions }
 import { actorVisualTarget } from '../../npcs/projectileCue';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { LEVIATHAN_KIND } from '../catalog';
-import {
-  buildArena,
-  isBehind,
-  isBiteTile,
-  LEVIATHAN_CENTER,
-  LEVIATHAN_TILE,
-  platformTiles,
-  poolDistance,
-  START_TILE,
-} from './arena';
+import { buildArena, isBehind, isBiteTile, LEVIATHAN_CENTER, LEVIATHAN_TILE, platformTiles, START_TILE } from './arena';
 import { emitLeviathanAudio, type LeviathanAudioCue } from './audioCues';
 import {
   debrisFallTicks,
@@ -50,9 +41,7 @@ import {
   LEVIATHAN_ORB_LAUNCH_DELAY_CYCLES,
   LEVIATHAN_ORB_PROJECTILE,
   LEVIATHAN_PLAYER_PUSH_SEQ,
-  LEVIATHAN_RANDOM_DEBRIS_MIN,
-  LEVIATHAN_RANDOM_DEBRIS_SPREAD,
-  LEVIATHAN_RANDOM_DEBRIS_WEIGHTS,
+  LEVIATHAN_RANDOM_DEBRIS_PATTERNS,
   LEVIATHAN_RESET_DAMAGE,
   LEVIATHAN_RESET_STEP,
   LEVIATHAN_ROAR_CHIP_DELAY_TICKS,
@@ -1412,21 +1401,43 @@ export class LeviathanEncounter implements Encounter {
   }
 }
 
-/** A set's random rocks: a drawn number of different `open` tiles, the far ones less likely (constants.ts). */
+/** The index drawn from `weights`, each as likely as its weight. */
+function drawWeighted(weights: readonly number[], random: () => number): number {
+  let roll = random() * weights.reduce((sum, weight) => sum + weight, 0);
+  let index = 0;
+  while (index < weights.length - 1 && roll >= weights[index]) {
+    roll -= weights[index];
+    index += 1;
+  }
+  return index;
+}
+
+/**
+ * A set's random rocks on different `open` tiles: a pattern, then its number of rocks, then each tile by its ring's
+ * weight (constants.ts).
+ */
 export function scatterRocks(open: readonly Coordinate[], random: () => number): Coordinate[] {
-  const draw = () => Math.floor(random() * (LEVIATHAN_RANDOM_DEBRIS_SPREAD + 1));
-  const count = LEVIATHAN_RANDOM_DEBRIS_MIN + draw() + draw();
+  const pattern =
+    LEVIATHAN_RANDOM_DEBRIS_PATTERNS[
+      drawWeighted(
+        LEVIATHAN_RANDOM_DEBRIS_PATTERNS.map(({ sets }) => sets),
+        random,
+      )
+    ];
+  const count = pattern.minRocks + drawWeighted(pattern.rockCounts, random);
+  const [cx, cy] = LEVIATHAN_CENTER;
   const left = open
-    .map((tile) => ({ tile, weight: LEVIATHAN_RANDOM_DEBRIS_WEIGHTS[poolDistance(tile)] ?? 0 }))
+    .map((tile) => ({
+      tile,
+      weight: pattern.ringWeights[Math.max(Math.abs(tile[0] - cx), Math.abs(tile[1] - cy))] ?? 0,
+    }))
     .filter(({ weight }) => weight > 0);
   const picked: Coordinate[] = [];
   while (picked.length < count && left.length > 0) {
-    let roll = random() * left.reduce((sum, { weight }) => sum + weight, 0);
-    let index = 0;
-    while (index < left.length - 1 && roll >= left[index].weight) {
-      roll -= left[index].weight;
-      index += 1;
-    }
+    const index = drawWeighted(
+      left.map(({ weight }) => weight),
+      random,
+    );
     picked.push(left.splice(index, 1)[0].tile);
   }
   return picked;

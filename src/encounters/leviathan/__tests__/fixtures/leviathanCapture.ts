@@ -1280,6 +1280,30 @@ export const LEVIATHAN_TELEGRAPHS: {
   },
 };
 
+// Random rocks (the ones that shatter) of 683 debris sets, 661 normal mode and 22 Awakened, in third-party recordings (2026-11-25 to 2026-12-01) and both Awakened packet logs. Ring is Chebyshev distance from the boss's centre (33, 36). Sets fall into two patterns: `close` ones reached no further than ring 8 (farthest ring 6 to 8), `spread` ones had at least 2 rocks at ring 9 or 10 (farthest ring 9 or 10); no set had exactly 1 there. `ringMeans` is each pattern's mean rocks a set per ring; the open tiles a set could hit averaged about the whole platform's (ring 4 to 10: 3.9, 39.6, 47.1, 55.0, 62.4, 62.5, 30.9 of 4, 40, 48, 56, 64, 65, 33).
+export const LEVIATHAN_RANDOM_ROCKS: {
+  sets: number;
+  setsWithOneRockPastRing8: number;
+  patterns: Readonly<
+    Record<
+      'close' | 'spread',
+      { sets: number; fewest: number; most: number; ringMeans: Readonly<Record<number, number>> }
+    >
+  >;
+} = {
+  sets: 683,
+  setsWithOneRockPastRing8: 0,
+  patterns: {
+    close: { sets: 356, fewest: 9, most: 27, ringMeans: { 4: 1.49, 5: 5.46, 6: 4.54, 7: 3.5, 8: 0.97 } },
+    spread: {
+      sets: 327,
+      fewest: 15,
+      most: 36,
+      ringMeans: { 4: 0.22, 5: 1.76, 6: 3.84, 7: 5.41, 8: 7.55, 9: 5.16, 10: 1.17 },
+    },
+  },
+};
+
 // Rocks never fall where an earlier set's rock is still falling. In third-party recordings (2026-11-25 to 2026-12-01) and both Awakened packet logs, 99 debris sets were thrown while rocks of an earlier set were still to land (on 925 tiles in all, those landing on the new set's tick included), and none of their 2,026 rocks fell on such a tile. `skips` lists every "+" tile (Awakened) or player's tile (normal mode) on the platform and free of rubble that got no stay rock: each had a rock still falling on it, thrown on `fallingThrown` and landing on `fallingLands`. Recording ticks are relative to each recording's start.
 export const LEVIATHAN_FALLING_SKIPS: {
   setsWithRocksFalling: number;
