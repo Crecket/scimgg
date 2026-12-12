@@ -12,7 +12,14 @@ export function leviathanMarkers(options: LeviathanAdditionsOptions | null): rea
   const { tornadoMarker, tornadoColor, pathfinderArea, pathfinderColor } = options;
   const markers: NpcHighlightEntry[] = [];
   if (tornadoMarker !== 'off') {
-    markers.push({ npcName: 'Tornado', npcTypeId: TORNADO_NPC_ID, color: tornadoColor, mode: tornadoMarker });
+    // Not while it is gone after a hit, its model riding on the player.
+    markers.push({
+      npcName: 'Tornado',
+      npcTypeId: TORNADO_NPC_ID,
+      color: tornadoColor,
+      mode: tornadoMarker,
+      drawWhileHidden: false,
+    });
   }
   if (pathfinderArea !== 'off') {
     markers.push({

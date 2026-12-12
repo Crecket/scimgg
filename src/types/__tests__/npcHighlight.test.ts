@@ -132,6 +132,13 @@ describe('sceneNpcHighlights', () => {
     expect(sceneNpcHighlights([makeEntry(7, 'trueTile', { color: '#ff0000' })], false, declared)).toEqual(declared);
   });
 
+  it("keeps a declared area around an NPC beside the player's tag of the NPC itself", () => {
+    const user = [makeEntry(7, 'trueTile', { color: '#ff0000' })];
+    const area = makeEntry(7, 'trueTile', { margin: 2 });
+    expect(sceneNpcHighlights(user, true, [area])).toEqual([...user, area]);
+    expect(sceneNpcHighlights([area], true, [area])).toEqual([area]);
+  });
+
   it("returns the player's list unchanged when nothing is declared", () => {
     const user = [makeEntry(1, 'trueTile')];
     expect(sceneNpcHighlights(user, true, [])).toBe(user);

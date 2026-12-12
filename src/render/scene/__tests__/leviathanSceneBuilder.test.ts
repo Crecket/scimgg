@@ -17,6 +17,7 @@ import {
   type LeviathanAdditionsOptions,
   parseLeviathanAdditionsOptions,
 } from '../../../types/leviathanAdditions';
+import { type NpcHighlightEntry, sceneNpcHighlights } from '../../../types/npcHighlight';
 import type { Coordinate } from '../../../types/simulation';
 import type { NpcMesh3DCommand, RenderQueue } from '../../core/commands';
 import type { SceneObjectLocData } from '../../graphics/SceneObjectRenderer';
@@ -69,6 +70,25 @@ describe('Leviathan Additions markers', () => {
   it('drops the outline while the tornado is gone after hitting the player', () => {
     expect(drawn({}, { ...tornado, hidden: true })).toEqual([]);
     expect(drawn({ tornadoMarker: 'tile' }, { ...tornado, hidden: true })).toEqual([]);
+  });
+
+  it("gives way to the player's own tag of the tornado, and keeps the area beside a tag of the pathfinder", () => {
+    const markers = leviathanMarkers(DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS);
+    const tag = (npcTypeId: number): NpcHighlightEntry => ({
+      npcName: 'tag',
+      npcTypeId,
+      mode: 'trueTile',
+      color: '#00ffff',
+    });
+    const user = [tag(TORNADO_NPC_ID), tag(PATHFINDER_NPC_ID)];
+    const scene = sceneNpcHighlights(user, true, markers);
+    expect(scene.filter(({ npcTypeId }) => npcTypeId === TORNADO_NPC_ID)).toEqual([user[0]]);
+    expect(scene.filter(({ npcTypeId }) => npcTypeId === PATHFINDER_NPC_ID)).toEqual([
+      user[1],
+      markers.find(({ npcTypeId }) => npcTypeId === PATHFINDER_NPC_ID),
+    ]);
+    // With the player's NPC Highlights off, the plugin's own outlines still draw.
+    expect(sceneNpcHighlights(user, false, markers)).toEqual(markers);
   });
 
   it('draws nothing for markers that are off, or with the plugin off', () => {

@@ -156,7 +156,6 @@ import {
 } from './tutorial/persistence';
 import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/runtime/useTutorialDirector';
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
-import { NO_SCENE_DISPLAY_EDITS } from './types/sceneDisplayEdits';
 import type { SetupContextControls } from './types/setupContext';
 import { type MechanicsConfig, PrayerType } from './types/simulation';
 import type { TileGridStyle } from './types/tileGrid';
@@ -710,19 +709,12 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     leviathanAdditionsEnabled,
     leviathanAdditions,
   );
-  const leviathanDisplayEdits = useMemo(
-    () =>
-      activeLeviathanAdditions && {
-        ...NO_SCENE_DISPLAY_EDITS,
-        npcHighlights: leviathanMarkers(activeLeviathanAdditions),
-      },
-    [activeLeviathanAdditions],
-  );
-  // The same object while the choice holds (vardorvisDisplayEdits). At most one of the two plugins acts at a time.
-  const vardorvisEdits = vardorvisDisplayEdits(
+  // Drawn beside the player's own NPC Highlights by the same rule as an encounter's declared outlines (`sceneNpcHighlights`).
+  const pluginNpcHighlights = useMemo(() => leviathanMarkers(activeLeviathanAdditions), [activeLeviathanAdditions]);
+  // The same object while the choice holds (vardorvisDisplayEdits).
+  const displayEdits = vardorvisDisplayEdits(
     encounterPluginOptions('vardorvisAdditions', settledEncounterKind, vardorvisAdditionsEnabled, vardorvisAdditions),
   );
-  const displayEdits = leviathanDisplayEdits ?? vardorvisEdits;
   // Restarts and the Combat tab's autocast pick read and write the scene's saved loadout.
   const getActiveSetupEquipment = useCallback(
     (kind: string) => getActiveSetupLoadout(kind).equipment,
@@ -3153,6 +3145,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             loaders,
                             mapLocs,
                             npcHighlightState,
+                            pluginNpcHighlights,
                             removeMarker: markerEdits.removeMarker,
                             replay: effectiveReplay,
                             onReplayViewportStateGetterChange: handleReplayViewportStateGetterChange,
