@@ -1337,7 +1337,7 @@ export class LeviathanEncounter implements Encounter {
    * The Lightning Barrage's beam this tick (lightningBarrage.ts): it turns towards the player's tile of the tick
    * before, and hits a player on one of its tiles as the tick begins. Recorded in R2 (wound 398): each beam hit
    * came on the tick the beam lit the tile the player stood on as the tick began. Typeless, so no prayer blocks
-   * it (Policy). Turning onto a spoke launches an orb burst from the debris stream.
+   * it (Policy). A beam tick on a spoke launches an orb burst from the debris stream.
    */
   private playBeam(ctx: EncounterContext): EnvironmentalDamage[] {
     const special = this.special;
@@ -1352,8 +1352,9 @@ export class LeviathanEncounter implements Encounter {
       previous === null ? firstBeamBearing(this.spinFacing ?? bearingTo(target)) : turnBeam(previous, target);
     this.beamBearing = bearing;
     const tiles = beamTiles(bearing);
-    const burst =
-      previous !== null && bearing !== previous && isBeamSpoke(bearing) ? drawOrbBurst(this.debrisRandom) : [];
+    // Every beam tick on a spoke throws a burst: the first beam tick and a hold on one too. Recorded (recordings of
+    // 2026-11-25 to 2026-12-01): 13 of 13 first beam ticks on a spoke, 6 of 6 holds on one, and 690 of 698 turns onto one.
+    const burst = isBeamSpoke(bearing) ? drawOrbBurst(this.debrisRandom) : [];
     for (const { tile, flightTicks } of burst) this.orbs.push({ tile, landTick: ctx.tick + flightTicks });
     // Recorded (P1): the beam's sound on every beam tick (210 of 210).
     emitLeviathanAudio(ctx.tickEvents, 'beam');

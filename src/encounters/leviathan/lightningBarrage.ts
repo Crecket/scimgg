@@ -3,7 +3,7 @@ import { LEVIATHAN_CENTER } from './arena';
 
 /**
  * The Lightning Barrage: a beam from its centre that turns after the player, and orbs that fall on fixed tiles
- * each time the beam turns onto one of five spokes. See docs/encounters/leviathan-policy.md#lightning-barrage.
+ * on each tick the beam points along one of five spokes. See docs/encounters/leviathan-policy.md#lightning-barrage.
  *
  * Directions are bearings in degrees at its centre, clockwise from north: north (+y) is 0, east (+x) 90.
  */
@@ -16,7 +16,10 @@ export const LIGHTNING_LAST_BEAM_OFFSET = 41;
  * move one step a tick or hold.
  */
 export const LIGHTNING_BEAM_STEP_DEGREES = 18;
-/** Recorded: an orb burst comes as the beam turns onto every fourth direction, 9°, 81°, 153°, 225° or 297°. */
+/**
+ * Recorded: an orb burst comes on each tick the beam points along every fourth direction, 9°, 81°, 153°, 225° or 297°:
+ * as it turns onto one, on the first beam tick and while it holds on one.
+ */
 const SPOKE_STEPS = 4;
 /**
  * The tiles the beam lights in each of its 20 directions, nearest ring first (local tiles; the pool's and its centre's

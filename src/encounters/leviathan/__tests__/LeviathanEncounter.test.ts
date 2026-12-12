@@ -2022,14 +2022,14 @@ describe('Awakened Leviathan Lightning Barrage', () => {
     });
   });
 
-  it("follows R2's first barrage: the far end on every tick, and an orb burst on each turn onto a spoke", () => {
+  it("follows R2's first barrage: the far end on every tick, and an orb burst on every beam tick on a spoke", () => {
     const bearings = recordedBearings();
     let previous: number | null = null;
     const bursts: number[] = [];
     for (const { tick, tile } of LEVIATHAN_LIGHTNING.beamEnds) {
       const bearing = bearings.get(tick) as number;
       if (previous !== null) expect(angle(previous, bearing)).toBeLessThanOrEqual(LIGHTNING_BEAM_STEP_DEGREES);
-      if (previous !== null && previous !== bearing && isBeamSpoke(bearing)) bursts.push(tick);
+      if (isBeamSpoke(bearing)) bursts.push(tick);
       previous = bearing;
       const tiles = beamTiles(bearing);
       // The recorded far end is one of its tiles.
@@ -2208,8 +2208,39 @@ describe('Awakened Leviathan Lightning Barrage', () => {
     for (const damage of beamHits) expect(damage).toBeLessThanOrEqual(22);
   });
 
+  it('throws an orb burst on every beam tick on a spoke, a hold on one included, and on no other', () => {
+    // South-east, where the beam turns onto the 153° spoke and holds there.
+    const tile: Coordinate = [37, 30];
+    const run = stunnableRun();
+    const w = wound(run, FIRST_WOUND_STUN, tile);
+    const bearingOf = (tiles: string[]) =>
+      Array.from({ length: 20 }, (_, step) => 9 + step * LIGHTNING_BEAM_STEP_DEGREES).find(
+        (bearing) =>
+          beamTiles(bearing).length === tiles.length && beamTiles(bearing).every((t) => tiles.includes(t.join(','))),
+      );
+    const ticks: { bearing: number | undefined; burst: boolean }[] = [];
+    while (run.engine.currentTick < w + 41) {
+      run.engine.advanceTick(tile);
+      const events = visuals(run.engine);
+      const tiles = events.flatMap(({ graphics }) =>
+        graphics.flatMap(({ spotAnimId, target }) =>
+          spotAnimId === 2503 && target.kind === 'tile' ? [target.position.join(',')] : [],
+        ),
+      );
+      if (tiles.length === 0) continue;
+      const burst = events.some(({ projectiles }) => projectiles.some(({ spotAnimId }) => spotAnimId === 2506));
+      ticks.push({ bearing: bearingOf(tiles), burst });
+    }
+    expect(ticks).toHaveLength(35);
+    for (const { bearing, burst } of ticks) expect(burst).toBe(isBeamSpoke(bearing as number));
+    const holds = ticks.filter(
+      ({ bearing }, i) => i > 0 && bearing === ticks[i - 1].bearing && isBeamSpoke(bearing as number),
+    );
+    expect(holds.length).toBeGreaterThan(0);
+  });
+
   it('hits a player on the tile an orb lands on, 4 to 6 ticks after it launched', () => {
-    // South-east, where the beam turns onto a spoke and holds: one burst, on W + 8.
+    // South-east, where the beam turns onto a spoke on W + 8 and holds there, a burst on each of those ticks.
     const tile: Coordinate = [37, 30];
     let checked = 0;
     for (let seed = 1; seed <= 60 && checked === 0; seed++) {
@@ -2230,12 +2261,14 @@ describe('Awakened Leviathan Lightning Barrage', () => {
           }
         }
       }
-      const lands = launches.map(({ tick, end }) => tick + end / 30);
+      const lands = [...new Set(launches.map(({ tick, end }) => tick + end / 30))]
+        .filter((land) => land <= run.engine.currentTick)
+        .sort((a, b) => a - b);
       expect(damageTicks(run.engine, 'Lightning Barrage orb')).toEqual(lands);
-      for (const { tick } of launches) expect(tick).toBe(w + 8);
+      for (const { tick } of launches) expect(tick).toBeGreaterThanOrEqual(w + 8);
       checked = lands.length;
     }
-    expect(checked).toBe(1);
+    expect(checked).toBeGreaterThan(0);
   });
 
   it('stops the beam and drops the orbs in flight once it dies', () => {
