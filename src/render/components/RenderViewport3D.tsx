@@ -2365,7 +2365,9 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         } else {
           const tile = projection3DRef.current.screenToTile({ x, y });
           if (tile) {
-            const clickType = leftClickTypeRef.current;
+            // `onVoidClick` picked afresh and found nothing to act on, so this click walks. The hover's colour can be a
+            // frame old: a fast flick past a boss would otherwise mark the walk as an attack.
+            const clickType = onVoidClickProp ? 'yellow' : leftClickTypeRef.current;
             onReplayCursorClickRef.current?.(e.clientX, e.clientY, clickType, e.timeStamp);
             onTileClick([tile.x, tile.y], e.ctrlKey);
             triggerClickAnim(e.clientX, e.clientY, clickType);
