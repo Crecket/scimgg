@@ -364,6 +364,8 @@ export class LeviathanEncounter implements Encounter {
   private enraged = false;
   private debris: LeviathanDebris[] = [];
   private blockers = new Set<string>();
+  /** Visual only: the blockers a Smoke Blast spit left, drawn unturned where a roar's rubble is turned at random. */
+  private spitBlockers = new Set<string>();
   /** Visual only: the clip that follows on the next tick unless a new action replaces it. */
   private followUp: { readonly tick: number; readonly clipId: string } | null = null;
   /** The tick the roar's chip hit lands on. */
@@ -451,6 +453,7 @@ export class LeviathanEncounter implements Encounter {
     this.enraged = this.startHp <= ENRAGE_HP;
     this.debris = [];
     this.blockers = new Set();
+    this.spitBlockers = new Set();
     this.followUp = null;
     this.chipTick = Number.NEGATIVE_INFINITY;
     this.crumbleTick = Number.NEGATIVE_INFINITY;
@@ -805,6 +808,7 @@ export class LeviathanEncounter implements Encounter {
       })),
     });
     this.blockers = new Set();
+    this.spitBlockers = new Set();
     setArenaConfig(buildArena(this.blockers), getArenaAllowUnboundedFallback());
   }
 
@@ -1229,7 +1233,10 @@ export class LeviathanEncounter implements Encounter {
         // Recorded (P1): the first spit at a tile sounds as it lands (31 of 31), a later one there does not (0 of 19).
         if (first) emitLeviathanAudio(ctx.tickEvents, 'rockLanding', tile);
         // Recorded: each spit leaves rubble where none is (`LEVIATHAN_SMOKE`).
-        if (!this.blockers.has(key(tile))) blockersChanged = true;
+        if (!this.blockers.has(key(tile))) {
+          blockersChanged = true;
+          this.spitBlockers.add(key(tile));
+        }
         this.blockers.add(key(tile));
       }
       // Policy: a spit hits as a falling boulder does; the Wiki gives no spit damage.
@@ -1438,6 +1445,7 @@ export class LeviathanEncounter implements Encounter {
           const [x, y] = tile.split(',').map(Number);
           return [x, y] as Coordinate;
         }),
+        spitBlockers: [...this.spitBlockers].map((tile) => tile.split(',').map(Number) as unknown as Coordinate),
       },
     };
   }

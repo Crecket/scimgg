@@ -3253,4 +3253,22 @@ describe('Awakened Leviathan presentation', () => {
     expect(new Set(arrival)).toEqual(new Set([124]));
   });
 
+  it("marks the blockers a spit left in the snapshot, apart from a roar's rubble", () => {
+    const roared = createRun();
+    runTo(roared, 30);
+    expect(snapshot(roared).visuals.blockers.length).toBeGreaterThan(0);
+    expect(snapshot(roared).visuals.spitBlockers).toEqual([]);
+
+    const run = stunnableRun();
+    wound(run, 9);
+    const resume = 11 + (LEVIATHAN_LIGHTNING.nextOrb - LEVIATHAN_LIGHTNING.wound);
+    runTo(run.engine, resume);
+    const before = new Set(snapshot(run.engine).visuals.blockers.map((tile) => tile.join(',')));
+    const w = wound(run, resume + 1);
+    runTo(run.engine, w + 20);
+    const { blockers, spitBlockers } = snapshot(run.engine).visuals;
+    const left = blockers.map((tile) => tile.join(',')).filter((tile) => !before.has(tile));
+    expect(left.length).toBeGreaterThan(0);
+    expect(spitBlockers.map((tile) => tile.join(',')).sort()).toEqual(left.sort());
+  });
 });

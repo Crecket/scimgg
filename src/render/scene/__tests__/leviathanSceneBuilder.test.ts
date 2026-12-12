@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { LEVIATHAN_KIND } from '../../../encounters/catalog';
+import { LEVIATHAN_RUBBLE_LOC_ID } from '../../../encounters/leviathan/constants';
 import { isInsidePathfinderArea, PATHFINDER_ID } from '../../../encounters/leviathan/pathfinder';
+import { LEVIATHAN_RENDER_CONFIG, rubbleRotation } from '../../../encounters/leviathan/renderConfig';
 import { MAX_LEVELS, type MapSquareData } from '../../../rs/map/MapLoader';
 import { createTerrainContext } from '../../../rs/map/mapSquareBlock';
 import type { Coordinate } from '../../../types/simulation';
 import type { NpcMesh3DCommand, RenderQueue } from '../../core/commands';
+import type { SceneObjectLocData } from '../../graphics/SceneObjectRenderer';
 import {
   LeviathanSceneCompositor,
   PATHFINDER_GLOW,
@@ -190,5 +194,35 @@ describe('tile overlays on a floor LOC', () => {
       22: [229],
       23: [248],
     });
+  });
+});
+
+describe('Leviathan rubble', () => {
+  const rubble = (blockers: Coordinate[], spitBlockers: Coordinate[]) =>
+    LEVIATHAN_RENDER_CONFIG.createSceneObjectController?.()
+      .update({
+        state: {
+          encounter: { kind: LEVIATHAN_KIND, state: {}, visuals: { debris: [], blockers, spitBlockers } },
+        },
+      } as never)
+      .map(({ data }) => data as SceneObjectLocData) ?? [];
+
+  it("turns a roar's rubble by its tile, any of the four ways, and leaves a spit's unturned (P1, P2, N)", () => {
+    const roar: Coordinate[] = [];
+    for (let x = 24; x <= 42; x++) roar.push([x, 28]);
+    const spit: Coordinate[] = [
+      [40, 45],
+      [39, 45],
+    ];
+    const placed = rubble([...roar, ...spit], spit);
+    expect(placed.map(({ locId, modelType }) => `${locId}:${modelType}`)).toEqual(
+      placed.map(() => `${LEVIATHAN_RUBBLE_LOC_ID}:10`),
+    );
+    const turned = placed.slice(0, roar.length).map(({ rotation }) => rotation);
+    expect(turned).toEqual(roar.map((tile) => rubbleRotation(tile, false)));
+    expect(new Set(turned)).toEqual(new Set([0, 1, 2, 3]));
+    expect(placed.slice(roar.length).map(({ rotation }) => rotation)).toEqual([0, 0]);
+    // The same tile is drawn the same way every frame, and in a replay or seek.
+    expect(rubble([...roar, ...spit], spit)).toEqual(placed);
   });
 });
