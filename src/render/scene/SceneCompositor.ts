@@ -3683,7 +3683,23 @@ export class SceneCompositor {
   ): NpcMesh3DCommand {
     const heightOffset = 0.01;
     const hw = lineWidth / 2;
-    const h = (gx: number, gy: number) => -getTerrainHeight(this.terrainHeights, gx, gy) / 128 + heightOffset;
+    const cornerHeight = (x: number, y: number) => -getTerrainHeight(this.terrainHeights, x, y) / 128;
+    let corners: [southwest: number, southeast: number, northwest: number, northeast: number] | null = null;
+    // Straight from corner to corner, not over the ground between them, as RuneLite draws an area
+    // (`Perspective.getCanvasTileAreaPoly`, commit 133ef297847e01144bf3e8223a9c7c2b5fb1d4c8).
+    const h = (gx: number, gy: number) => {
+      corners ??= [
+        cornerHeight(minTileX, minTileY),
+        cornerHeight(maxTileX + 1, minTileY),
+        cornerHeight(minTileX, maxTileY + 1),
+        cornerHeight(maxTileX + 1, maxTileY + 1),
+      ];
+      const [southwest, southeast, northwest, northeast] = corners;
+      const east = (gx - minTileX) / (maxTileX + 1 - minTileX);
+      const north = (gy - minTileY) / (maxTileY + 1 - minTileY);
+      const south = southwest + (southeast - southwest) * east;
+      return south + (northwest + (northeast - northwest) * east - south) * north + heightOffset;
+    };
 
     const positions: number[] = [];
     const normals: number[] = [];
