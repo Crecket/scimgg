@@ -3671,6 +3671,22 @@ export class SceneCompositor {
     return this.terrainBounds ?? { minX: 0, maxX: GRID_SIZE - 1, minY: 0, maxY: GRID_SIZE - 1 };
   }
 
+  /**
+   * World heights of the corners of an overlay on the tiles `minX, minY` to `maxX, maxY`. On an arena with floor LOCs
+   * they come from the map level of its middle tile, as in the client: the lifted height grid shares the platform's
+   * edge corners with the ground beside it, which would pull an outline there down the side.
+   */
+  private overlayCornerHeight(minX: number, minY: number, maxX = minX, maxY = minY): (x: number, y: number) => number {
+    const onLevel =
+      this.floorHeights.size > 0
+        ? this.surfaceHeightResolver.cornerHeightsOnLevelOf(
+            Math.floor((minX + maxX + 1) / 2),
+            Math.floor((minY + maxY + 1) / 2),
+          )
+        : undefined;
+    return (x, y) => -(onLevel?.(x, y) ?? getTerrainHeight(this.terrainHeights, x, y)) / 128;
+  }
+
   protected createOutlineMesh3D(
     minTileX: number,
     minTileY: number,
@@ -3683,7 +3699,7 @@ export class SceneCompositor {
   ): NpcMesh3DCommand {
     const heightOffset = 0.01;
     const hw = lineWidth / 2;
-    const cornerHeight = (x: number, y: number) => -getTerrainHeight(this.terrainHeights, x, y) / 128;
+    const cornerHeight = this.overlayCornerHeight(minTileX, minTileY, maxTileX, maxTileY);
     let corners: [southwest: number, southeast: number, northwest: number, northeast: number] | null = null;
     // Straight from corner to corner, not over the ground between them, as RuneLite draws an area
     // (`Perspective.getCanvasTileAreaPoly`, commit 133ef297847e01144bf3e8223a9c7c2b5fb1d4c8).
@@ -3810,11 +3826,12 @@ export class SceneCompositor {
     opacity: number = 1,
   ): NpcMesh3DCommand {
     const heightOffset = 0.01;
+    const cornerHeight = this.overlayCornerHeight(tileX, tileY);
 
-    const hSW = -getTerrainHeight(this.terrainHeights, tileX, tileY) / 128 + heightOffset;
-    const hSE = -getTerrainHeight(this.terrainHeights, tileX + 1, tileY) / 128 + heightOffset;
-    const hNE = -getTerrainHeight(this.terrainHeights, tileX + 1, tileY + 1) / 128 + heightOffset;
-    const hNW = -getTerrainHeight(this.terrainHeights, tileX, tileY + 1) / 128 + heightOffset;
+    const hSW = cornerHeight(tileX, tileY) + heightOffset;
+    const hSE = cornerHeight(tileX + 1, tileY) + heightOffset;
+    const hNE = cornerHeight(tileX + 1, tileY + 1) + heightOffset;
+    const hNW = cornerHeight(tileX, tileY + 1) + heightOffset;
 
     const x0 = tileX;
     const x1 = tileX + 1;
@@ -4949,10 +4966,11 @@ export class SceneCompositor {
   ): void {
     if (!this.terrainHeights) return;
 
-    const h00 = -getTerrainHeight(this.terrainHeights, x, y) / 128 + heightOffset;
-    const h10 = -getTerrainHeight(this.terrainHeights, x + 1, y) / 128 + heightOffset;
-    const h01 = -getTerrainHeight(this.terrainHeights, x, y + 1) / 128 + heightOffset;
-    const h11 = -getTerrainHeight(this.terrainHeights, x + 1, y + 1) / 128 + heightOffset;
+    const cornerHeight = this.overlayCornerHeight(x, y);
+    const h00 = cornerHeight(x, y) + heightOffset;
+    const h10 = cornerHeight(x + 1, y) + heightOffset;
+    const h01 = cornerHeight(x, y + 1) + heightOffset;
+    const h11 = cornerHeight(x + 1, y + 1) + heightOffset;
 
     const positions = new Float32Array([
       x,

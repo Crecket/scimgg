@@ -48,6 +48,25 @@ export class SceneSurfaceHeightResolver {
     this.floors = heights;
   }
 
+  /**
+   * Heights of tile corners on the map level the client draws `tileX, tileY` from: one level up when that tile is a
+   * bridge, for every corner read, whichever tiles the corners border. That is how RuneLite places a tile outline
+   * (`Perspective.getCanvasTileAreaPoly`, commit 133ef297847e01144bf3e8223a9c7c2b5fb1d4c8). Undefined off the loaded terrain.
+   */
+  cornerHeightsOnLevelOf(
+    tileX: number,
+    tileY: number,
+  ): ((cornerX: number, cornerY: number) => number | undefined) | undefined {
+    const square = this.squareAt(tileX, tileY);
+    if (!square) return undefined;
+    const { terrain } = square;
+    const offsetX = terrain.coreOriginX - square.tileOffsetX;
+    const offsetY = terrain.coreOriginY - square.tileOffsetY;
+    const bridge = ((terrain.tileRenderFlags[1]?.[tileX + offsetX]?.[tileY + offsetY] ?? 0) & 2) !== 0;
+    const heights = terrain.tileHeights[bridge ? 1 : 0];
+    return (cornerX, cornerY) => heights[cornerX + offsetX]?.[cornerY + offsetY];
+  }
+
   setGroundDecorations(decorations: readonly SceneSurfaceGroundDecoration[]): void {
     this.raises.clear();
     for (const { x, y, plane, raise } of decorations) this.raises.set(`${plane},${x},${y}`, raise);
@@ -62,13 +81,7 @@ export class SceneSurfaceHeightResolver {
       const floor = this.floors.get(`${tileX},${tileY}`);
       if (floor !== undefined) return floor;
     }
-    const square = this.squares.find(
-      ({ tileOffsetX, tileOffsetY }) =>
-        tileX >= tileOffsetX &&
-        tileX < tileOffsetX + MAP_SQUARE_SIZE &&
-        tileY >= tileOffsetY &&
-        tileY < tileOffsetY + MAP_SQUARE_SIZE,
-    );
+    const square = this.squareAt(tileX, tileY);
     if (!square) return 0;
     const { terrain, tileOffsetX, tileOffsetY } = square;
     const coreX = tileX - tileOffsetX;
@@ -109,6 +122,16 @@ export class SceneSurfaceHeightResolver {
       height = (south * (TILE_SIZE - fractionY) + north * fractionY) >> 7;
     }
     return height - (hasSceneSlot ? (this.raises.get(`${rawPlane},${tileX},${tileY}`) ?? 0) : 0);
+  }
+
+  private squareAt(tileX: number, tileY: number): CachedSquare | undefined {
+    return this.squares.find(
+      ({ tileOffsetX, tileOffsetY }) =>
+        tileX >= tileOffsetX &&
+        tileX < tileOffsetX + MAP_SQUARE_SIZE &&
+        tileY >= tileOffsetY &&
+        tileY < tileOffsetY + MAP_SQUARE_SIZE,
+    );
   }
 
   clear(): void {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isInsidePathfinderArea, PATHFINDER_ID } from '../../../encounters/leviathan/pathfinder';
+import { MAX_LEVELS, type MapSquareData } from '../../../rs/map/MapLoader';
+import { createTerrainContext } from '../../../rs/map/mapSquareBlock';
 import type { Coordinate } from '../../../types/simulation';
 import type { NpcMesh3DCommand, RenderQueue } from '../../core/commands';
 import {
@@ -122,5 +124,71 @@ describe('tile overlays on a floor LOC', () => {
     });
     // Still cached from frame to frame.
     expect(draw().map(({ meshId }) => meshId)).toEqual(after.map(({ meshId }) => meshId));
+  });
+
+  /** Corner heights by distance along x: the platform's rim as the cache has it at y 36, pool floor from x 30 on. */
+  function platformRim() {
+    const level = <T>(make: () => T) => Array.from({ length: MAX_LEVELS }, () => Array.from({ length: 64 }, make));
+    const heights = (column: (x: number) => number) =>
+      Array.from({ length: 65 }, (_, x) => new Int32Array(65).fill(column(x)));
+    const platform = (x: number) => x >= 22 && x <= 29;
+    const map: MapSquareData = {
+      mapX: 32,
+      mapY: 99,
+      tileHeights: Array.from({ length: MAX_LEVELS }, (_, l) =>
+        heights((x) => (platform(x) ? -144 : -88) - (l === 1 ? 104 : 0)),
+      ),
+      tileUnderlays: level(() => new Uint16Array(64)),
+      tileOverlays: level(() => new Int16Array(64)),
+      tileShapes: level(() => new Uint8Array(64)),
+      tileRotations: level(() => new Uint8Array(64)),
+      tileRenderFlags: level(() => new Uint8Array(64)),
+      tileLightOcclusions: Array.from({ length: MAX_LEVELS }, () =>
+        Array.from({ length: 65 }, () => new Uint8Array(65)),
+      ),
+    };
+    const floors = new Map<string, number>();
+    for (let y = 0; y < 64; y++) {
+      for (let x = 21; x <= 29; x++) map.tileRenderFlags[1][x][y] = 2;
+      for (let x = 22; x <= 28; x++) floors.set(`${x},${y}`, -248);
+    }
+    const scene = new LeviathanSceneCompositor();
+    scene['surfaceHeightResolver'].setTerrain([
+      {
+        terrain: createTerrainContext(map, (x, y) => (x === 32 && y === 99 ? map : undefined)),
+        tileOffsetX: 0,
+        tileOffsetY: 0,
+      },
+    ]);
+    scene['floorHeights'] = floors;
+    scene['prepareCenterTerrain'](map.tileHeights[0], { minX: 0, maxX: 63, minY: 0, maxY: 63, width: 64, height: 64 });
+    return scene;
+  }
+
+  /** Cache height units (up is positive) of an outline's vertices by their x, without the lift off the floor. */
+  const outlineHeights = ({ positions }: NpcMesh3DCommand) => {
+    const heights = new Map<number, Set<number>>();
+    for (let i = 0; i < positions.length; i += 3) {
+      const x = Math.round(positions[i]);
+      heights.set(x, (heights.get(x) ?? new Set()).add(Math.round((positions[i + 2] - 0.01) * 128)));
+    }
+    return Object.fromEntries([...heights].map(([x, values]) => [x, [...values]]));
+  };
+
+  it('keep a rim tile on its bridge level, as the client does, instead of running down to the ground', () => {
+    expect(outlineHeights(platformRim()['createOutlineMesh3D'](21, 36, 21, 36, 100))).toEqual({ 21: [192], 22: [248] });
+  });
+
+  it('keep the ground beside the platform flat, off the floor top its corner shares', () => {
+    expect(outlineHeights(platformRim()['createOutlineMesh3D'](20, 36, 20, 36, 100))).toEqual({ 20: [88], 21: [88] });
+  });
+
+  it('run straight between the corners of a larger area, over whatever lies between', () => {
+    expect(outlineHeights(platformRim()['createOutlineMesh3D'](20, 34, 22, 36, 100))).toEqual({
+      20: [192],
+      21: [211],
+      22: [229],
+      23: [248],
+    });
   });
 });
