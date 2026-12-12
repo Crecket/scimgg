@@ -43,7 +43,10 @@ attack roll doubled.
   | 37      | 10, 35, 31, 29 |
 
   No hit exceeds the computed max, all four max-hit splats (28, 35, 35, 37) equal it, and 23 of the
-  28 are above 40% of it rounded up (12 to 15). The observations contradict the wiki's 40% cap.
+  28 are above 40% of it rounded up (12 to 15). The observations contradict the wiki's 40% cap. All
+  seven were cast at the Awakened Leviathan from inside its pathfinder's area (recordings of 25 and 26
+  November 2026), as were the five below, so every recorded Swarm hit had the area's perfect accuracy
+  and 20% minimum (`LEVIATHAN_AREA_RANGED_HITS`).
 - **At the Awakened Leviathan.** Five more specs by the recording's player, in the pathfinder's area, from the two Awakened packet logs (P1 7134 and 7138, P2 2856 and 2859) and one recording (30 November 2026, tick 495). Gear: Masori (f), Dizana's max cape, Necklace of rupture, Zaryte vambraces, Avernic treads (max), Venator ring, Rigour, Ranged 112, Rapid. This repository's ordinary max hit for that gear is 35.
 
   | Source | Hits |
@@ -55,6 +58,24 @@ attack roll doubled.
   | Recording, 30 November | 19, 33, 32, 18 |
 
   Every hit landed, none below 11 (the area's 20% minimum is 7), and the first hit came 2 ticks after the cast and the other three a tick later, as above. P1's 37, shown as a max hit, and 36 are above 35. The same player's Twisted bow, outside the area, showed max-hit splats of 83 (recording 1 December 2026, twice) where this repository computes 81, so the gap may be in the max-hit inputs rather than the area. Unsettled; the area adds no damage here.
+- **Damage roll (a fit, unsettled).** The hits run high for one uniform roll. Their mean is 0.737 of the computed
+  max for the seven specs above and 0.727 of 37 for the five at the Leviathan, where one roll from 0 lifted to the
+  area's 20% minimum gives about 0.52, and one roll uniform from the minimum 0.60. Fitted to the 28 and 20 hits
+  (each spec at its computed max, the five at 37, every roll lifted to 20%), the log-likelihoods are:
+
+  | Roll per hit | Seven specs | Five at 37 | Total |
+  |---|---:|---:|---:|
+  | One roll | −99.7 | −72.8 | −172.4 |
+  | Best of 2 | −90.8 | −66.4 | −157.2 |
+  | Best of 3 | −90.0 | −65.8 | −155.8 |
+  | Best of 4 | −92.5 | −67.6 | −160.1 |
+  | One roll uniform from the minimum | −94.1 | −68.7 | −162.7 |
+
+  Best of 3 fits best, with best of 2 close behind; at a max of 35 for the five (−219.4, −204.6, −203.0 and −206.8
+  for one roll to best of 4) the order holds, though P1's 36 and 37 cannot occur there. No source describes a
+  best-of roll, and with every hit inside the pathfinder's area the skew cannot be told apart from the area's own
+  roll ([Leviathan open question 18](../encounters/leviathan-open-questions.md)). The simulator keeps one uniform
+  roll. Settled by Swarm hits away from the Leviathan, or a source for its roll.
 - **Poison.** "Each hit also has a chance to inflict poison, starting at four damage." Severity 20
   starts at 4, since poison damage is `floor((severity + 4) / 5)`
   ([/w/Poison](https://oldschool.runescape.wiki/w/Poison), rev 15409179). The page gives no chance;

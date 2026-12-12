@@ -20,10 +20,12 @@ export const PATHFINDER_SPAWN_SEQ = 10296;
 /** "Ranged attack range of 2 for Awakened" around the 3×3: a 7×7 area, Chebyshev 3 from its centre (S). */
 export const PATHFINDER_RADIUS = 3;
 /**
- * Recorded (`LEVIATHAN_PATHFINDER`): R1's enrage roar (STUN_01 and a debris set) on relative tick 132, the
- * pathfinder's spawn with "The Leviathan focuses on you intensely..." on 136.
+ * Ticks from the enrage roar's debris to the pathfinder's spawn with "The Leviathan focuses on you intensely...".
+ * Recorded (`LEVIATHAN_PATHFINDER_SPAWNS`): 3 in all 77 recorded enrages, the 70 roars of normal-mode recordings
+ * (2026-11-26 to 2026-12-01) and the 7 Awakened enrages brought by a wound, whose debris comes a tick after the wound
+ * (P1 7130 → 7133, P2 2853 → 2856; R1's wound on relative 132, debris 133, spawn 136).
  */
-export const PATHFINDER_SPAWN_DELAY_TICKS = 4;
+export const PATHFINDER_SPAWN_DELAY_TICKS = 3;
 /**
  * Recorded (`LEVIATHAN_PATHFINDER`): its server tile stood on R1 relative ticks 136–138 and moved from 139, so it
  * stands for 3 ticks counting its spawn tick and first moves 3 ticks after it.
@@ -62,20 +64,34 @@ export function pathfinderStep([x, y]: Coordinate): Coordinate {
 }
 
 /**
- * Its spawn centre: the north-west corner, or the next one clockwise whose centre holds no blocker. S gives the corner
- * rule; that "blocked" means a blocker on the centre tile is Policy (open question 11).
+ * How far (Chebyshev) from a corner's centre a blocker makes the corner blocked: the 5×5 around it. Recorded
+ * (`LEVIATHAN_PATHFINDER_SPAWNS`): this picks the spawn corner in all 77 recorded enrages, five of the seven Awakened
+ * ones on the north-east (39, 42) with rubble on (25, 40)–(25, 43), two tiles west of the north-west centre and
+ * nothing nearer; a blocker on the centre tile alone picks 72, the 3×3 72 and the 7×7 37. S agrees: boulders north or
+ * south "in the centre" make it spawn north-east.
+ */
+export const PATHFINDER_SPAWN_CLEARANCE = 2;
+
+/**
+ * Its spawn centre: the first corner clockwise from the north-west with no blocker within
+ * `PATHFINDER_SPAWN_CLEARANCE` of it (open question 11).
  */
 export function pathfinderSpawnCentre(blockers: ReadonlySet<string>): Coordinate {
-  const free = PATHFINDER_CORNERS.find(([x, y]) => !blockers.has(`${x},${y}`)) ?? PATHFINDER_CORNERS[0];
-  return [...free];
+  const clear = ([cx, cy]: Coordinate) => {
+    for (let dx = -PATHFINDER_SPAWN_CLEARANCE; dx <= PATHFINDER_SPAWN_CLEARANCE; dx++)
+      for (let dy = -PATHFINDER_SPAWN_CLEARANCE; dy <= PATHFINDER_SPAWN_CLEARANCE; dy++)
+        if (blockers.has(`${cx + dx},${cy + dy}`)) return false;
+    return true;
+  };
+  return [...(PATHFINDER_CORNERS.find(clear) ?? PATHFINDER_CORNERS[0])];
 }
 
 /**
  * Its arrival before it spawns: graphic `LEVIATHAN_SPOTANIMS.pathfinderArrival` on its spawn centre and the four tiles
  * beside it, each in four waves 30 cycles apart from the enrage roar. Recorded in three enrages (2026-11-30 R1,
  * 2026-12-01, 2026-12-02): 20 of graphic 2298 on (27, 42) and its neighbours at 0, 30, 60 and 90 cycles, on the enrage
- * roar's debris set and no other; the pathfinder spawned on (27, 42) each time. Centring it on another corner when
- * (27, 42) is blocked is Policy (open question 11).
+ * roar's debris set and no other; the pathfinder spawned on (27, 42) each time. Its centre is the spawn corner:
+ * Recorded in all 77 recorded enrages (`LEVIATHAN_PATHFINDER_SPAWNS`), the five on (39, 42) included.
  */
 export const PATHFINDER_ARRIVAL_DELAYS_CYCLES = [0, 30, 60, 90] as const;
 
@@ -91,7 +107,11 @@ export function pathfinderArrivalTiles([x, y]: Coordinate): Coordinate[] {
 
 /**
  * Inside its area, ranged has "perfect accuracy and an increased minimum hit" (S), 20% of the max hit (W, from Mod
- * Ash), and magic "doubled damage instead of perfect accuracy" (S). Judged at launch: Policy (open question 11).
+ * Ash), and magic "doubled damage instead of perfect accuracy" (S). Judged at launch: Policy (open question 11). The
+ * roll runs uniformly from the minimum to the max hit, as at the wound (`playerMinimumRoll`). Recorded
+ * (`LEVIATHAN_AREA_RANGED_HITS`): none of 20 Twisted bow hits and 44 Swarm hits launched inside the area sat on the
+ * minimum, where lifting a 0-to-max roll to it would put about a fifth of them there; the bow hits still ran higher
+ * (mean 0.73 of 83) than a roll from 20% gives (open question 14).
  */
 export const PATHFINDER_RANGED_MINIMUM_PERCENT = 20;
 
@@ -109,9 +129,9 @@ export function isInLivePathfinderArea(world: Pick<WorldState, 'getNpc'>, positi
 
 /**
  * The share of a pierced orb that gets through the correct protection prayer: half its roll, floored. Fitted to P2
- * (Awakened): prayed orbs outside the area dealt magic 17, 15, 27, 24 and 16 of a 55 max and ranged 10 and 0 of 41, and
- * testing in game put it at about 50% (Crecket, 2026-12-02). One normal-mode enrage fits nearer a quarter (13 hits of
- * 1–7, of 24 ranged and 32 magic); the Wiki gives no amount (open question 11).
+ * (Awakened): prayed orbs outside the area dealt magic 17, 15, 27, 24 and 16 of a 55 max and ranged 10 of 41 (its ranged
+ * 0 on 2868 was inside the area, below), and testing in game put it at about 50% (Crecket, 2026-12-02). One normal-mode
+ * enrage fits nearer a quarter (13 hits of 1–7, of 24 ranged and 32 magic); the Wiki gives no amount (open question 11).
  */
 export const PATHFINDER_OUTSIDE_PRAYER_SHARE = 0.5;
 
@@ -172,25 +192,39 @@ export class LeviathanPathfinder {
 
   /** The tick it spawns on, once the enrage has begun. */
   private spawnTick: number | null = null;
+  /** The corner it spawns on, chosen as the enrage begins. */
+  private centre: Coordinate | null = null;
 
   /** A new run or phase: none is up or due. The caller removes any actor first. */
   clear(): void {
     this.spawned = false;
     this.spawnTick = null;
+    this.centre = null;
     this.stillUntilTick = Number.NEGATIVE_INFINITY;
   }
 
-  /** Sets the tick it spawns on; `spawnIfDue` spawns it then. */
-  schedule(spawnTick: number): void {
-    if (this.spawnTick === null) this.spawnTick = spawnTick;
+  /**
+   * Sets the tick it spawns on and its corner, the one clear of `blockers` as the enrage begins; `spawnIfDue` spawns
+   * it then. Recorded: the arrival graphics on the enrage roar's tick fell on the corner it spawned on in all 77
+   * recorded enrages, so the corner is settled by then.
+   */
+  schedule(spawnTick: number, blockers: ReadonlySet<string>): void {
+    if (this.spawnTick !== null) return;
+    this.spawnTick = spawnTick;
+    this.centre = pathfinderSpawnCentre(blockers);
   }
 
-  /** Spawns it once its tick has come, at the corner free of blockers then, returning whether it spawned now. */
-  spawnIfDue(blockers: ReadonlySet<string>, ctx: SpawnContext): boolean {
-    if (this.spawned || this.spawnTick === null || ctx.tick < this.spawnTick) return false;
+  /** The corner it is due on, once scheduled. */
+  dueCentre(): Coordinate | null {
+    return this.centre && [...this.centre];
+  }
+
+  /** Spawns it once its tick has come, on its scheduled corner, returning whether it spawned now. */
+  spawnIfDue(ctx: SpawnContext): boolean {
+    if (this.spawned || this.spawnTick === null || this.centre === null || ctx.tick < this.spawnTick) return false;
     this.spawned = true;
     this.stillUntilTick = ctx.tick + PATHFINDER_STILL_TICKS - 1;
-    ctx.spawnNpc(createPathfinder(pathfinderSpawnCentre(blockers), ctx.tick));
+    ctx.spawnNpc(createPathfinder(this.centre, ctx.tick));
     return true;
   }
 

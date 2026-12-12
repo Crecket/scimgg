@@ -3,6 +3,7 @@ import type { EncounterContext, EnvironmentalDamage, NpcMovementRequest } from '
 import { mulberry32 } from '../../core/rng';
 import { LEVIATHAN_MAX_HP } from '../../npcs/leviathan/leviathan';
 import type { Coordinate } from '../../types/simulation';
+import { directionTowards } from './arena';
 
 /**
  * The Awakened tornado: it spawns once at half HP, walks at the player a tile a tick and hits on contact.
@@ -17,16 +18,22 @@ export const TORNADO_SEQ = 8100;
 /** At 50%, "a tornado will spawn in the arena and move towards the player" (Strategies, Awakened mode). */
 export const TORNADO_SPAWN_HP = LEVIATHAN_MAX_HP / 2;
 /**
- * Recorded: the three spawn tiles seen, R2's (34, 41) with the player at (25, 40) (`LEVIATHAN_TORNADO`), R7's (42, 35)
- * with the player at (42, 41) (2026-12-01, tick 389) and the Awakened packet log's (36, 42) with the player at (29, 41)
- * (leviathan-awakened-packet-data-1.txt, tick 6897). The last was not the nearest of them to the player.
+ * Recorded (`LEVIATHAN_TORNADO_SPAWNS`): the eight spawn tiles seen, one a fight. R2's (34, 41) with the player at
+ * (25, 40) (`LEVIATHAN_TORNADO`), R7's (42, 35) with the player at (42, 41) (2026-12-01, tick 389), the Awakened
+ * packet log's (36, 42) with the player at (29, 41) (leviathan-awakened-packet-data-1.txt, tick 6897), and five in
+ * third-party recordings: 2026-11-25 13:07 (28, 30), 15:21 (30, 44), 16:32 (36, 46), 2026-11-26 15:16 (25, 35) and
+ * 15:46 (34, 44). No two match, and the player stood 2 to 9 tiles (Chebyshev) away the tick before.
  */
 export const TORNADO_SPAWN_TILES: readonly Coordinate[] = [
   [34, 41],
   [42, 35],
   [36, 42],
+  [28, 30],
+  [30, 44],
+  [36, 46],
+  [25, 35],
+  [34, 44],
 ];
-
 const SPAWN_TILE_SALT = 0x544f_524e;
 
 /** Policy (a guess, open question 12): one of the recorded spawn tiles, drawn evenly from the run's seed. */
@@ -40,21 +47,13 @@ export const TORNADO_PAUSE_TICKS = 7;
 export const TORNADO_DAMAGE_SOURCE = 'Tornado';
 
 /**
- * One step from `from` towards `to`, ignoring every blocker (Recorded: it crossed the pool's edge and rubble). It steps
- * diagonally when the shorter axis is over half the longer, straight along the longer one when under half, and on an
- * exact half it breaks the tie one way round: diagonal for a north-east or south-west target when the y axis is the
- * longer, for a north-west or south-east one when the x axis is. Recorded: all 238 of its moves in R2 (2026-11-30) and
- * R7 (2026-12-01) and all 263 in the Awakened packet log (2026-12-02), each towards the player's tile as the tick began (`LEVIATHAN_TORNADO`).
+ * One step from `from` towards `to` (`directionTowards`), ignoring every blocker (Recorded: it crossed the pool's edge
+ * and rubble). Recorded: all 238 of its moves in R2 (2026-11-30) and R7 (2026-12-01) and all 263 in the Awakened packet
+ * log (2026-12-02), each towards the player's tile as the tick began (`LEVIATHAN_TORNADO`).
  */
-export function tornadoStep([x, y]: Coordinate, [tx, ty]: Coordinate): Coordinate {
-  const dx = tx - x;
-  const dy = ty - y;
-  const [ax, ay] = [Math.abs(dx), Math.abs(dy)];
-  const diagonal =
-    ax === ay ||
-    (ax > ay ? 2 * ay > ax || (2 * ay === ax && dx * dy < 0) : 2 * ax > ay || (2 * ax === ay && dx * dy > 0));
-  if (diagonal) return [x + Math.sign(dx), y + Math.sign(dy)];
-  return ax > ay ? [x + Math.sign(dx), y] : [x, y + Math.sign(dy)];
+export function tornadoStep(from: Coordinate, to: Coordinate): Coordinate {
+  const [sx, sy] = directionTowards(from, to);
+  return [from[0] + sx, from[1] + sy];
 }
 
 function createTornado(spawnTick: number, tile: Coordinate): NpcActor {

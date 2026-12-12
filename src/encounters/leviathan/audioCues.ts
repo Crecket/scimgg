@@ -12,6 +12,7 @@ export type LeviathanAudioCue =
   | 'meleeLaunch'
   | 'magicImpact'
   | 'rangedImpact'
+  | 'meleeImpact'
   | 'bossHit'
   | 'death'
   | 'stunCry'
@@ -24,7 +25,7 @@ export type LeviathanAudioCue =
   | 'explosionStart'
   | 'explosion'
   | 'rockLanding'
-  | 'enrageArrival';
+  | 'roarRumble';
 
 /** The event that plays `cue`. `position` places the cue's area sounds; the bare sounds ignore it. */
 export function leviathanAudioEvent(cue: LeviathanAudioCue, position?: Readonly<Coordinate>) {

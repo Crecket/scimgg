@@ -157,10 +157,12 @@ export const LEVIATHAN_ROAR_CHIP_DELAY_TICKS = 1;
 /** A bite's hit lands a tick after its animation (R2: bite on tick 1724, a 53 on 1725). */
 export const LEVIATHAN_BITE_HIT_DELAY_TICKS = 1;
 /**
- * The chance that an attack it throws while the player stands beside the pool is a bite. Fitted: 5 bites in 43 such
- * attacks across R2 and R3 (open question 8).
+ * The chance that an attack it throws while the player stands beside the pool is a bite. Policy (open question 8): rare,
+ * as Awakened bites are. Recorded: R2 bit once (1724); none of 76 attacks thrown with the player beside the pool in both
+ * Awakened packet logs and six Awakened recordings was a bite (`LEVIATHAN_AWAKENED_BITE_EXPOSURES`), where one in eight
+ * would leave about 1 run in 26,000 with none.
  */
-export const LEVIATHAN_BITE_CHANCE = 1 / 8;
+export const LEVIATHAN_BITE_CHANCE = 1 / 100;
 /**
  * Ticks from a bite to its next action. Recorded: every bite in R2 (1724) and R3 (140, 204, 217, 312) was followed by
  * the next orb 4 ticks later.
@@ -177,18 +179,41 @@ export const LEVIATHAN_WOUND_HOLD_MAX_TICKS = 6;
  * damage lands on the same tick is an inference (open question 4).
  */
 export const LEVIATHAN_DEBRIS_FALL_TICKS = 7;
+/** One of the two ways a set's random rocks fall (`LEVIATHAN_RANDOM_DEBRIS_PATTERNS`). */
+export interface LeviathanRockPattern {
+  /** Recorded sets that fell this way, the chance of this pattern. */
+  sets: number;
+  /** The fewest rocks recorded in one of those sets. */
+  minRocks: number;
+  /** Entry i: how many of those sets had `minRocks + i` rocks. */
+  rockCounts: readonly number[];
+  /** Entry r: how likely an open tile r rings (Chebyshev) from the boss's centre is to get a rock; none past the end. */
+  ringWeights: readonly number[];
+}
 /**
- * Fitted (open question 4): random rocks per set, besides the stays, as this minimum plus two even draws of 0 to
- * `LEVIATHAN_RANDOM_DEBRIS_SPREAD`. 50 recorded sets (2026-11-30 to 2026-12-02, 46 in recordings and 4 in the Awakened
- * packet log) dropped 7 to 35, mean 21.2 and variance 41; this gives 7 to 35, mean 21 and variance 37.
+ * A set's random rocks, besides the stays, fall in one of two patterns: close round the pool, reaching ring 6 to 8, or
+ * spread out to ring 9 or 10. Recorded (open question 4, fixture `LEVIATHAN_RANDOM_ROCKS`): in 683 sets (661 normal
+ * mode, 22 Awakened) of third-party recordings (2026-11-25 to 2026-12-01) and both Awakened packet logs, 356 reached no
+ * further than ring 8 and 327 put at least 2 rocks, never 1, at ring 9 or 10; the close sets had 9 to 27 rocks (mean
+ * 16.0) and 1.49 of the pool corners' 4, the spread ones 15 to 36 (mean 25.1) and 0.22. Each pattern's counts are its
+ * recorded ones, and its ring weights the share of open tiles (platform tiles free of rubble, of the set's stays and
+ * of falling rocks) in that ring that got a rock (Fitted: drawing tiles by them gives each ring's recorded mean rocks
+ * within 0.2).
  */
-export const LEVIATHAN_RANDOM_DEBRIS_MIN = 7;
-export const LEVIATHAN_RANDOM_DEBRIS_SPREAD = 14;
-/**
- * Fitted: how likely a random rock is to fall on a tile this far (Chebyshev) from the pool, against one within 4; 0 past
- * these. The 1,058 rocks of those sets fell 4.2 times per tile within 4, then 2.2, 0.9 and 0 at 5, 6 and 7.
- */
-export const LEVIATHAN_RANDOM_DEBRIS_WEIGHTS: readonly number[] = [1, 1, 1, 1, 1, 0.52, 0.22];
+export const LEVIATHAN_RANDOM_DEBRIS_PATTERNS: readonly LeviathanRockPattern[] = [
+  {
+    sets: 356,
+    minRocks: 9,
+    rockCounts: [2, 8, 11, 26, 32, 38, 43, 46, 44, 34, 28, 19, 13, 5, 2, 3, 0, 1, 1],
+    ringWeights: [0, 0, 0, 0, 0.38, 0.138, 0.097, 0.064, 0.016],
+  },
+  {
+    sets: 327,
+    minRocks: 15,
+    rockCounts: [2, 1, 2, 14, 7, 17, 18, 22, 31, 33, 23, 31, 39, 22, 18, 21, 13, 4, 3, 4, 1, 1],
+    ringWeights: [0, 0, 0, 0, 0.055, 0.045, 0.082, 0.098, 0.121, 0.083, 0.038],
+  },
+];
 /** Every recorded stays rock fell 50 cycles after the roar (R1, R2). */
 export const LEVIATHAN_STAY_ROCK_DELAY_CYCLES = 50;
 /**
@@ -208,8 +233,11 @@ export const LEVIATHAN_FIRST_VOLLEY_DELAY_TICKS = 5;
  */
 export const LEVIATHAN_MAX_HIT = { melee: 86, range: 41, magic: 55 } as const;
 export const LEVIATHAN_BOULDER_MAX_HIT = 25;
-/** "up to 7 chip damage" from the roar (Strategies, Fight overview). */
-export const LEVIATHAN_ROAR_MAX_HIT = 7;
+/**
+ * The roar's chip: "up to 7 chip damage" (Strategies, Fight overview), from 4. Recorded (`LEVIATHAN_ROAR_CHIPS`): all 449
+ * chips in the third-party recordings (2026-11-25 to 2026-12-01, both modes) were 4 to 7, about as often each.
+ */
+export const LEVIATHAN_ROAR_DAMAGE: readonly [number, number] = [4, 7];
 
 /**
  * Stun: 15 ticks, "reduced by 50%" in Awakened mode (Strategies, Fight overview and Awakened mode). R2's
@@ -218,6 +246,13 @@ export const LEVIATHAN_ROAR_MAX_HIT = 7;
  * (open question 9). Damage while stunned is capped at 10 (Strategies, Fight overview).
  */
 export const LEVIATHAN_STUN_TICKS = 8;
+/**
+ * How many ticks past the stun's end an attack from behind still hits the wound. Recorded (`LEVIATHAN_WOUND_LAUNCHES`):
+ * of 77 wound attacks in six Awakened recordings (2026-11-25 and 2026-11-26), 7 launched on the 9th tick after the stun
+ * message, the tick after the stun's 8 (`LEVIATHAN_STUN_TICKS`), and none later. The volley's resume is unchanged
+ * (R2's unbroken stuns, above).
+ */
+export const LEVIATHAN_WOUND_LATE_TICKS = 1;
 /**
  * Ticks from a stunning shadow spell's cast to the stun taking hold, at any distance. Recorded: 2 for all 21 stuns checked
  * in six recordings (R2, the Awakened attempt, among them; 2026-11-30 to 2026-12-01; not every stun in R2 was checked), cast from 3 to 6 tiles off its body, where the standard
@@ -232,7 +267,10 @@ export const LEVIATHAN_STUNNED_HIT_CAP = 10;
 export const LEVIATHAN_WOUND_MIN_SECTIONS = 3;
 /**
  * A ranged hit on the wound deals at least "~65% of your maximum hit" (Strategies, Fight overview). The exact 65%,
- * and the attack never missing so that the minimum always applies, are Policy (open question 6).
+ * the attack never missing so that the minimum always applies, and its roll running uniformly from the minimum to the
+ * max hit (`playerMinimumRoll`) are Policy (open question 6). The recorded hits (`LEVIATHAN_WOUND_HITS`: 91 in P1, P2
+ * and six Awakened recordings, 51 to 88, max-hit splats 77 to 88) rule out lifting a 0-to-max roll to the minimum, which
+ * would put about 64% of them on 53 where 2 were at or below 54, but they run higher than a roll from 65% gives.
  */
 export const LEVIATHAN_WOUND_RANGED_MINIMUM_PERCENT = 65;
 /** "Stun and have done 25% of The Leviathan's health in damage" resets it (Strategies, Fight overview): 25% of 2,700. */

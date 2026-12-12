@@ -46,6 +46,8 @@ export interface SpecialClip {
   readonly clipId: string;
   readonly spotAnimId?: number;
   readonly untilOffset?: number;
+  /** Client cycles the clip waits before it starts. */
+  readonly delayCycles?: number;
 }
 
 export interface SpecialTimeline {
@@ -58,11 +60,12 @@ export interface SpecialTimeline {
 
 /**
  * Recorded (`LEVIATHAN_LIGHTNING`): 10285 three ticks after the wound, the 10286 loop from 7, 10287 on 42,
- * the next orb 6 ticks after it. The beam and its orbs are in `lightningBarrage.ts`.
+ * the next orb 6 ticks after it. 10285 starts 30 cycles on (P1 6 of 6, P2 1 of 1), 11 before its sound 7051. The
+ * beam and its orbs are in `lightningBarrage.ts`.
  */
 const LIGHTNING_TIMELINE: SpecialTimeline = {
   clips: [
-    { offset: 3, clipId: 'spinStart' },
+    { offset: 3, clipId: 'spinStart', delayCycles: 30 },
     { offset: 7, clipId: 'spinLoop', untilOffset: 42 },
     { offset: 42, clipId: 'spinEnd' },
   ],
@@ -112,10 +115,13 @@ export function specialClipsAt(special: ActiveSpecial, tick: number): readonly S
 }
 
 /**
- * Damage to it on `tick`: x0.67, floored, from the wound tick through the end clip. The boundaries are Policy;
- * the wound hit itself, which starts the special, is not reduced.
+ * Damage to it from an attack started on `launchTick`: x0.67, floored, for an attack started from the wound tick
+ * through the end clip, wherever it lands. The wound hit itself, which starts the special, is not reduced. Recorded
+ * (`LEVIATHAN_SPECIAL_END_HITS`, six Awakened recordings of 2026-11-25 and 2026-11-26): the 43 bow shots started up to
+ * the end clip that landed after it hit at most 54, against an unreduced max hit of about 83, while two shots started
+ * after it hit 68 and 74. Judging the start of the window by the launch too is Policy.
  */
-export function reduceSpecialDamage(special: ActiveSpecial | null, tick: number, damage: number): number {
-  if (!special || tick < special.woundTick || tick > special.endTick) return damage;
+export function reduceSpecialDamage(special: ActiveSpecial | null, launchTick: number, damage: number): number {
+  if (!special || launchTick < special.woundTick || launchTick > special.endTick) return damage;
   return Math.floor(damage * LEVIATHAN_SPECIAL_DAMAGE_MULTIPLIER);
 }

@@ -28,12 +28,12 @@ import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { LEVIATHAN_KIND } from '../catalog';
 import {
   buildArena,
+  directionTowards,
   isBehind,
   isBiteTile,
   LEVIATHAN_CENTER,
   LEVIATHAN_TILE,
   platformTiles,
-  poolDistance,
   START_TILE,
 } from './arena';
 import { emitLeviathanAudio, type LeviathanAudioCue } from './audioCues';
@@ -50,13 +50,11 @@ import {
   LEVIATHAN_ORB_LAUNCH_DELAY_CYCLES,
   LEVIATHAN_ORB_PROJECTILE,
   LEVIATHAN_PLAYER_PUSH_SEQ,
-  LEVIATHAN_RANDOM_DEBRIS_MIN,
-  LEVIATHAN_RANDOM_DEBRIS_SPREAD,
-  LEVIATHAN_RANDOM_DEBRIS_WEIGHTS,
+  LEVIATHAN_RANDOM_DEBRIS_PATTERNS,
   LEVIATHAN_RESET_DAMAGE,
   LEVIATHAN_RESET_STEP,
   LEVIATHAN_ROAR_CHIP_DELAY_TICKS,
-  LEVIATHAN_ROAR_MAX_HIT,
+  LEVIATHAN_ROAR_DAMAGE,
   LEVIATHAN_ROCK_DELAY_CYCLES,
   LEVIATHAN_SMOKE_RING_HEIGHT,
   LEVIATHAN_SPOTANIMS,
@@ -66,6 +64,7 @@ import {
   LEVIATHAN_STUNNED_HIT_CAP,
   LEVIATHAN_VOLLEY_STEPS,
   LEVIATHAN_WOUND_HOLD_MAX_TICKS,
+  LEVIATHAN_WOUND_LATE_TICKS,
   LEVIATHAN_WOUND_RANGED_MINIMUM_PERCENT,
   type LeviathanOrbStyle,
   type LeviathanVolleyStep,
@@ -78,7 +77,7 @@ import {
   drawOrbBurst,
   firstBeamBearing,
   isBeamSpoke,
-  LIGHTNING_BEAM_MAX_HIT,
+  LIGHTNING_BEAM_DAMAGE,
   LIGHTNING_FIRST_BEAM_OFFSET,
   LIGHTNING_LAST_BEAM_OFFSET,
   LIGHTNING_ORB_MAX_HIT,
@@ -158,7 +157,7 @@ export const ENRAGE_STEP: LeviathanVolleyStep = {
 };
 /**
  * From the enrage roar's debris to the first enraged orb. Recorded (P1 7130 → 7136, P2 2853 → 2859, both Awakened);
- * R1 (normal mode) has 5, 133 → 138. The pathfinder spawns `PATHFINDER_SPAWN_DELAY_TICKS` after the wound.
+ * R1 (normal mode) has 5, 133 → 138. The pathfinder spawns `PATHFINDER_SPAWN_DELAY_TICKS` after the debris.
  */
 export const ENRAGE_FIRST_ORB_DELAY_TICKS = 6;
 /** Recorded: R1's and R2's chat on each wound tick, before the special's own line (`SPECIAL_MESSAGES`). */
@@ -220,6 +219,13 @@ const SPECIAL_CLIP_CUES: Readonly<Partial<Record<string, LeviathanAudioCue>>> = 
   explosionStart: 'explosionStart',
 };
 
+/** Each orb style's impact on the player who takes damage from it: graphic (RuneLite gameval names) and sound cue. */
+const ORB_IMPACTS: Readonly<Partial<Record<string, { spotAnimId: number; cue: LeviathanAudioCue }>>> = {
+  range: { spotAnimId: LEVIATHAN_SPOTANIMS.rangedImpact, cue: 'rangedImpact' },
+  magic: { spotAnimId: LEVIATHAN_SPOTANIMS.magicImpact, cue: 'magicImpact' },
+  melee: { spotAnimId: LEVIATHAN_SPOTANIMS.meleeImpact, cue: 'meleeImpact' },
+};
+
 const ORB_SPOT_ANIM: Readonly<Record<LeviathanOrbStyle, number>> = {
   range: LEVIATHAN_SPOTANIMS.rangedOrb,
   magic: LEVIATHAN_SPOTANIMS.magicOrb,
@@ -275,37 +281,26 @@ function flickTails(ctx: Pick<EncounterContext, 'tickEvents'>, clipId: 'bite' | 
   });
 }
 
-function flash(spotAnimId: number, height = 0) {
-  return { spotAnimId, target: { kind: 'attached' as const, actorId: LEVIATHAN_ID }, delayCycles: 0, height };
+function flash(spotAnimId: number, height = 0, delayCycles = 0) {
+  return { spotAnimId, target: { kind: 'attached' as const, actorId: LEVIATHAN_ID }, delayCycles, height };
 }
 
 /**
- * Awakened Leviathan, an early version: the volley sequence and its speed-up, the roar and falling
- * boulders (one permanent, as a "+" in Awakened mode), the bite next to the pool, the shadow-spell stun,
- * the wound on its back, the specials it starts (the Lightning Barrage and the Smoke Blast), the tornado at
- * half HP, and the enrage with its pathfinder and continual debris.
- * See docs/encounters/leviathan-facts-spec.md and leviathan-policy.md.
- */
-/**
- * Where a roar's two telegraph blockers fall, within two tiles of the centre's axis. S: the first roar's debris "to
- * the east and west" means a Lightning Barrage first, "to the north and south" a Smoke Blast. Recorded: R1's first
- * roar left (35, 28) and (34, 42) before its Smoke Blast, R2's 1709 roar (35, 30) and (32, 42) when a Smoke Blast was
- * next, and R4's first roar (2026-12-01, tick 60) (24, 37) and (42, 37), the platform's west and east edges, before a
- * Lightning Barrage. Only the first roar since the last special drops them: R4's next roar (81) left none with a
- * Lightning Barrage still next. The two need not share a row or column:
- * three recorded east-west pairs share their row, (-9, 1)/(9, 1), (-8, -1)/(8, -1) and (-8, 1)/(7, 1) from the centre
- * (2026-12-01 R4 and 15:08, 2026-12-02), but the Awakened packet log's (-7, 0)/(8, 1) does not (2026-12-02, tick 7130),
- * nor do the north-south (0, 8)/(1, -7) in R3 and (-1, 6)/(2, -6) in R2. Policy: the bands and a tile drawn evenly in
- * each (open question 13).
+ * Where the fight's first roar drops its two telegraph blockers, one drawn evenly in each 3×3 zone: north and south of
+ * the pool before a Smoke Blast, east and west before a Lightning Barrage (S: the first debris "to the east and west"
+ * means a Lightning Barrage first, "to the north and south" a Smoke Blast). Recorded (`LEVIATHAN_TELEGRAPHS`): all 154
+ * telegraph blockers of 77 first roars (70 in third-party normal-mode recordings, 2026-11-26 to 2026-12-01, 5 Awakened
+ * enrage roars in recordings of 2026-11-25 and 2026-11-26, and the two Awakened packet logs' enrage roars,
+ * leviathan-awakened-packet-data-1.txt 7130 and leviathan-awakened-packet-data-(incomplete-death)-2.txt 2853) fell in
+ * these zones, the north one x 32–34 and the south one x 33–35, each pair on the special due next. No other roar left
+ * one, the 71 recorded first roars after a special included (all normal mode; S's "a good indicator ... after the
+ * first attack sequence ends"). The even draw is Fitted: every tile but (24, 36) was hit (open question 13).
  */
 export const TELEGRAPH_SIDES: Readonly<Record<LeviathanSpecial, readonly ((tile: Coordinate) => boolean)[]>> = {
-  smoke: [
-    ([x, y]) => y >= 42 && y <= 44 && Math.abs(x - LEVIATHAN_CENTER[0]) <= 2,
-    ([x, y]) => y >= 28 && y <= 30 && Math.abs(x - LEVIATHAN_CENTER[0]) <= 2,
-  ],
+  smoke: [([x, y]) => y >= 42 && y <= 44 && x >= 32 && x <= 34, ([x, y]) => y >= 28 && y <= 30 && x >= 33 && x <= 35],
   lightning: [
-    ([x, y]) => x >= 40 && x <= 42 && Math.abs(y - LEVIATHAN_CENTER[1]) <= 2,
-    ([x, y]) => x >= 24 && x <= 26 && Math.abs(y - LEVIATHAN_CENTER[1]) <= 2,
+    ([x, y]) => x >= 40 && x <= 42 && y >= 35 && y <= 37,
+    ([x, y]) => x >= 24 && x <= 26 && y >= 35 && y <= 37,
   ],
 };
 
@@ -329,6 +324,13 @@ function osrsAngle(bearing: number): number {
   return Math.round(1024 + (bearing * 2048) / 360) % 2048;
 }
 
+/**
+ * Awakened Leviathan, an early version: the volley sequence and its speed-up, the roar and falling
+ * boulders (one permanent, as a "+" in Awakened mode), the bite next to the pool, the shadow-spell stun,
+ * the wound on its back, the specials it starts (the Lightning Barrage and the Smoke Blast), the tornado at
+ * half HP, and the enrage with its pathfinder and continual debris.
+ * See docs/encounters/leviathan-facts-spec.md and leviathan-policy.md.
+ */
 export class LeviathanEncounter implements Encounter {
   readonly kind = LEVIATHAN_KIND;
   readonly runStartMechanicsKeys = [LEVIATHAN_START_PHASE_KEY];
@@ -342,6 +344,8 @@ export class LeviathanEncounter implements Encounter {
   /** Damage dealt to it since the last reset (or the start), for the 25% rule. */
   private damageSinceReset = 0;
   private stunnedUntilTick = 0;
+  /** The tick the wound stops taking an attack: `LEVIATHAN_WOUND_LATE_TICKS` past the stun, or the stun's break. */
+  private woundUntilTick = 0;
   /** A vector from its centre towards the player at the stun, the direction it faces. */
   private stunFacing: Coordinate | null = null;
   /** The launch tick of the pending wound hit: an attack started from behind during the stun, matched to its hit by `TargetHitParams.launchTick`, so an earlier shadow hit still in flight is not mistaken for it. */
@@ -358,6 +362,8 @@ export class LeviathanEncounter implements Encounter {
   private enraged = false;
   private debris: LeviathanDebris[] = [];
   private blockers = new Set<string>();
+  /** Visual only: the blockers a Smoke Blast spit left, drawn unturned where a roar's rubble is turned at random. */
+  private spitBlockers = new Set<string>();
   /** Visual only: the clip that follows on the next tick unless a new action replaces it. */
   private followUp: { readonly tick: number; readonly clipId: string } | null = null;
   /** The tick the roar's chip hit lands on. */
@@ -369,15 +375,15 @@ export class LeviathanEncounter implements Encounter {
   private lastHitSoundTick = Number.NEGATIVE_INFINITY;
   /** Orb hits that hurt the player this tick, sounded in `processPostTick` (the damage hook has no tick events). */
   private orbImpacts: LeviathanAudioCue[] = [];
-  /** The tick its enrage roar clip plays, when that is a tick after the roar. */
-  private enrageCryTick = Number.NEGATIVE_INFINITY;
+  /** The ticks bites in flight land on: a bite shows no impact on the player, as an orb does. */
+  private biteHitTicks: number[] = [];
   private stunStartTick = Number.NEGATIVE_INFINITY;
   /** A stunning shadow spell in flight: the stun takes hold on `landTick`, when it lands. */
   private pendingStun: { readonly landTick: number; readonly facing: Coordinate } | null = null;
   /** The special the last wound started; it runs until its end clip, the volleys until its next volley. */
   private special: ActiveSpecial | null = null;
   private lastSpecial: LeviathanSpecial | null = null;
-  /** Whether a roar has dropped the telegraph since the last special (or the run's start). */
+  /** Whether a roar has dropped the telegraph this fight: only its first does (`TELEGRAPH_SIDES`). */
   private telegraphed = false;
   /** Smoke Blast spits in flight. */
   private spits: { readonly tile: Coordinate; readonly landTick: number; readonly first: boolean }[] = [];
@@ -439,6 +445,7 @@ export class LeviathanEncounter implements Encounter {
     this.nextStep = LEVIATHAN_AWAKENED_OPENING_STEP;
     this.damageSinceReset = 0;
     this.stunnedUntilTick = 0;
+    this.woundUntilTick = 0;
     this.stunFacing = null;
     this.woundLaunchTick = null;
     this.areaMagicLaunches.clear();
@@ -447,13 +454,14 @@ export class LeviathanEncounter implements Encounter {
     this.enraged = this.startHp <= ENRAGE_HP;
     this.debris = [];
     this.blockers = new Set();
+    this.spitBlockers = new Set();
     this.followUp = null;
     this.chipTick = Number.NEGATIVE_INFINITY;
     this.crumbleTick = Number.NEGATIVE_INFINITY;
     this.lastOrbTick = Number.NEGATIVE_INFINITY;
     this.lastHitSoundTick = Number.NEGATIVE_INFINITY;
     this.orbImpacts = [];
-    this.enrageCryTick = Number.NEGATIVE_INFINITY;
+    this.biteHitTicks = [];
     this.stunStartTick = Number.NEGATIVE_INFINITY;
     this.pendingStun = null;
     this.lastSpecial = null;
@@ -506,6 +514,7 @@ export class LeviathanEncounter implements Encounter {
     // A phase jump ends a stun with its pending wound and 25% reset, and drops a special under way with what it
     // has in flight, so the volleys resume at once. The special order carries on (Policy, open question 13).
     this.stunnedUntilTick = 0;
+    this.woundUntilTick = 0;
     this.pendingStun = null;
     this.stunFacing = null;
     this.woundLaunchTick = null;
@@ -523,7 +532,7 @@ export class LeviathanEncounter implements Encounter {
     this.enrageRoarTick = null;
     if (this.enraged) {
       this.startEnrage(ctx, 0);
-      this.pathfinder.spawnIfDue(this.blockers, ctx);
+      this.pathfinder.spawnIfDue(ctx);
     }
     leviathan.combat.nextActionTick = ctx.tick + 1;
   }
@@ -537,9 +546,10 @@ export class LeviathanEncounter implements Encounter {
       // "Your melee attacks can't reach the lure!" (main page, Fight overview).
       validateAttack: (attackKind, targetId) =>
         targetId === LEVIATHAN_ID && attackKind.startsWith('melee_') ? false : null,
-      // Ranged started inside the pathfinder's area or at the wound never misses, and takes the larger minimum.
+      // Ranged started inside the pathfinder's area or at the wound never misses, and its roll starts at the larger
+      // minimum: uniform from it to the max, not lifted to it (`playerMinimumRoll`; Policy, constants.ts).
       playerAttackAlwaysAccurate: (attack, ctx) => this.rangedMinimumPercent(attack, ctx) > 0,
-      playerMinimumHit: (maxHit, ctx, attack) =>
+      playerMinimumRoll: (maxHit, ctx, attack) =>
         attack === undefined ? 0 : Math.floor((maxHit * this.rangedMinimumPercent(attack, ctx)) / 100),
       resolveTargetHitDamage: ({ target, style, damage, launchTick }, ctx) => {
         if (target.id !== LEVIATHAN_ID) return { kind: 'damage', damage, blockStatDrains: false };
@@ -549,27 +559,51 @@ export class LeviathanEncounter implements Encounter {
         // A typeless hit (a recoil) is no attack, though one queued on the wound attack's tick shares its launch tick.
         if (style !== 'typeless' && launchTick !== undefined && this.woundLaunchTick === launchTick) {
           // The wound skips the cap; magic "will deal double damage" after its accuracy roll (Strategies,
-          // Fight overview). Ranged's minimum is `playerMinimumHit`'s, set at launch.
+          // Fight overview). Ranged's minimum is `playerMinimumRoll`'s, set at launch.
           this.breakStun(target, ctx.tick);
           return { kind: 'damage', damage: style === 'magic' ? damage * 2 : damage, blockStatDrains: true };
         }
         const doubled = areaDoubled ? damage * 2 : damage;
-        const dealt =
-          ctx.tick < this.stunAt(ctx.tick).until
-            ? Math.min(doubled, LEVIATHAN_STUNNED_HIT_CAP)
-            : reduceSpecialDamage(this.special, ctx.tick, doubled);
+        // The stun's cap and the special's reduction go by when the attack started, not when it lands (Recorded:
+        // `LEVIATHAN_STUN_EDGE_HITS`, `LEVIATHAN_SPECIAL_END_HITS`).
+        const started = launchTick ?? ctx.tick;
+        const dealt = this.isStunnedAt(started)
+          ? Math.min(doubled, LEVIATHAN_STUNNED_HIT_CAP)
+          : reduceSpecialDamage(this.special, started, doubled);
         this.damageSinceReset += dealt;
         return { kind: 'damage', damage: dealt, blockStatDrains: true };
       },
       // Enraged orbs (never a bite) pierce the protection prayer outside the pathfinder's area (`orbPiercesPrayer`),
       // letting a share of the hit through (`PATHFINDER_OUTSIDE_PRAYER_SHARE`, fitted).
-      // Recorded (P1, P2): a magic or ranged orb that hurts the player sounds its impact; a blocked one does not.
+      // Recorded: an orb that hurts the player shows its style's impact on them at height 100 and sounds it; a blocked
+      // one does neither, nor does a bite (P1, P2 and N: 10 of 10 hurting orbs, 3 bites; recordings: 81 impacts).
       onPlayerDamageTaken: (info) => {
-        if (info.sourceKind === 'combat' && info.sourceNpcTypeId === LEVIATHAN_NPC_ID && info.effectiveDamage > 0) {
-          if (info.attackType === 'magic') this.orbImpacts.push('magicImpact');
-          if (info.attackType === 'range') this.orbImpacts.push('rangedImpact');
+        if (info.sourceKind !== 'combat' || info.sourceNpcTypeId !== LEVIATHAN_NPC_ID) return null;
+        // A bite is matched by its landing tick alone: the damage info names no launch tick, so a melee orb landing on
+        // a bite's tick may take the bite's part (no impact) and the bite the orb's (open question 8).
+        this.biteHitTicks = this.biteHitTicks.filter((tick) => tick >= info.tick);
+        const bite = info.attackType === 'melee' ? this.biteHitTicks.indexOf(info.tick) : -1;
+        if (bite >= 0) {
+          this.biteHitTicks.splice(bite, 1);
+          return null;
         }
-        return null;
+        const impact = info.effectiveDamage > 0 ? ORB_IMPACTS[info.attackType] : undefined;
+        if (!impact) return null;
+        this.orbImpacts.push(impact.cue);
+        return {
+          visual: {
+            animations: [],
+            projectiles: [],
+            graphics: [
+              {
+                spotAnimId: impact.spotAnimId,
+                target: { kind: 'attached', actorId: 'player' },
+                delayCycles: 0,
+                height: 100,
+              },
+            ],
+          },
+        };
       },
       npcHitProtectionOverride: ({ attackerId, style, launchTick }, ctx) =>
         attackerId === LEVIATHAN_ID && style !== 'melee' && orbPiercesPrayer(launchTick, ctx)
@@ -592,11 +626,13 @@ export class LeviathanEncounter implements Encounter {
     // A stun whose spell has landed holds from its landing, though its turn has not come round yet.
     if (this.pendingStun && info.tick >= this.pendingStun.landTick) this.applyStun(leviathan, ctx);
     if (info.attackType === 'magic') this.recordAreaMagic(info.tick, player.position, ctx);
-    if (info.tick < this.stunnedUntilTick) {
-      // During the stun, a second shadow spell does nothing more; an attack from behind hits the wound.
-      if (this.hitsWound(info.tick, player.position)) this.woundLaunchTick = info.tick;
+    // During the stun, and a tick past it (`LEVIATHAN_WOUND_LATE_TICKS`), an attack from behind hits the wound.
+    if (this.hitsWound(info.tick, player.position)) {
+      this.woundLaunchTick = info.tick;
       return;
     }
+    // During the stun, a second shadow spell does nothing more.
+    if (info.tick < this.stunnedUntilTick) return;
     // Policy: a shadow spell during a special, through its end clip, does nothing.
     if (this.special && info.tick <= this.special.endTick) return;
     // At or below 540 HP it cannot be stunned, enrage roar or not (Crecket, in game).
@@ -643,6 +679,7 @@ export class LeviathanEncounter implements Encounter {
     this.pendingStun = null;
     this.woundLaunchTick = null;
     this.resetOnStunEnd = false;
+    this.woundUntilTick = Math.min(this.woundUntilTick, tick);
     if (tick >= this.stunnedUntilTick) return;
     this.stunnedUntilTick = tick;
     this.stunFacing = null;
@@ -657,6 +694,7 @@ export class LeviathanEncounter implements Encounter {
     const tick = stun.landTick;
     this.stunStartTick = tick;
     this.stunnedUntilTick = tick + 1 + LEVIATHAN_STUN_TICKS;
+    this.woundUntilTick = this.stunnedUntilTick + LEVIATHAN_WOUND_LATE_TICKS;
     leviathan.combat.nextActionTick = Math.max(leviathan.combat.nextActionTick, tick + 1) + LEVIATHAN_STUN_TICKS;
     leviathan.combat.attackSpeed = LEVIATHAN_STUN_TICKS;
     this.stunFacing = stun.facing;
@@ -664,8 +702,9 @@ export class LeviathanEncounter implements Encounter {
     // "Stun and have done 25% of The Leviathan's health in damage" (Strategies, Fight overview). Counting
     // from the last reset, and resetting as the stun ends, is Policy (open question 6).
     this.resetOnStunEnd = this.damageSinceReset >= LEVIATHAN_RESET_DAMAGE;
-    this.followUp = null;
-    pose(ctx, 'stunIdle', { graphics: [flash(LEVIATHAN_SPOTANIMS.stunImpact)] });
+    // The clip due now still plays (Recorded: a throw's single or end clip on 9 of 15 stun ticks in P1, P2 and N); the
+    // stun pose replaces it on the next tick (`playFollowUps`).
+    if (this.followUp && this.followUp.tick > tick) this.followUp = null;
     // Recorded: R1 and R2's chat on each stun.
     message(ctx, 'Your spell stuns the Leviathan!');
   }
@@ -681,19 +720,30 @@ export class LeviathanEncounter implements Encounter {
     if (isInLivePathfinderArea(ctx.world, from)) this.areaMagicLaunches.add(tick);
   }
 
-  /** Whether an attack started on `tick` from `from` hits the wound: the first one from behind during the stun. */
+  /**
+   * Whether an attack started on `tick` from `from` hits the wound: the first one from behind during the stun or the
+   * tick after it.
+   */
   private hitsWound(tick: number, from: Coordinate): boolean {
-    const { until, facing } = this.stunAt(tick);
-    return tick < until && this.woundLaunchTick === null && facing !== null && isBehind(facing, from);
+    const { woundUntil, facing } = this.stunAt(tick);
+    return tick < woundUntil && this.woundLaunchTick === null && facing !== null && isBehind(facing, from);
+  }
+
+  /** Whether it was stunned on `tick`: from the stun taking hold (the spell landing) to its end or its break. */
+  private isStunnedAt(tick: number): boolean {
+    const start =
+      this.pendingStun && tick >= this.pendingStun.landTick ? this.pendingStun.landTick : this.stunStartTick;
+    return tick >= start && tick < this.stunAt(tick).until;
   }
 
   /** The stun as it stands on `tick`, counting a spell that has landed before its turn has taken it up. */
-  private stunAt(tick: number): { until: number; facing: Coordinate | null } {
+  private stunAt(tick: number): { until: number; woundUntil: number; facing: Coordinate | null } {
     const pending = this.pendingStun;
     if (pending && tick >= pending.landTick) {
-      return { until: pending.landTick + 1 + LEVIATHAN_STUN_TICKS, facing: pending.facing };
+      const until = pending.landTick + 1 + LEVIATHAN_STUN_TICKS;
+      return { until, woundUntil: until + LEVIATHAN_WOUND_LATE_TICKS, facing: pending.facing };
     }
-    return { until: this.stunnedUntilTick, facing: this.stunFacing };
+    return { until: this.stunnedUntilTick, woundUntil: this.woundUntilTick, facing: this.stunFacing };
   }
 
   /**
@@ -718,26 +768,27 @@ export class LeviathanEncounter implements Encounter {
    */
   private breakStun(leviathan: NpcActor, tick: number): void {
     this.stunnedUntilTick = Math.min(this.stunnedUntilTick, tick);
+    this.woundUntilTick = Math.min(this.woundUntilTick, tick);
     this.breakTick = tick;
     this.followUp = null;
     const kind = this.upcomingSpecial();
     this.lastSpecial = kind;
-    this.telegraphed = false;
     this.clearSpecial();
     this.special = startSpecial(kind, tick);
+    this.woundLaunchTick = null;
     this.resetVolleys(leviathan, tick, this.special.nextVolleyTick - tick);
   }
 
   /**
    * Restarts the volleys at `LEVIATHAN_RESET_STEP` (Fitted from R2), the next volley `delayTicks` later:
-   * after a wound, the special's gap; after the 25% reset, `LEVIATHAN_NEXT_VOLLEY_DELAY_TICKS` (Policy).
+   * after a wound, the special's gap; after the 25% reset, `LEVIATHAN_NEXT_VOLLEY_DELAY_TICKS` (Policy). A wound
+   * attack still in flight at the 25% reset keeps its claim on the wound: its hit breaks the stun as it lands.
    */
   private resetVolleys(leviathan: NpcActor, tick: number, delayTicks = LEVIATHAN_NEXT_VOLLEY_DELAY_TICKS): void {
     this.nextStep = LEVIATHAN_RESET_STEP;
     this.phase = { kind: 'waiting' };
     this.damageSinceReset = 0;
     this.resetOnStunEnd = false;
-    this.woundLaunchTick = null;
     this.schedule(leviathan, tick, delayTicks);
   }
 
@@ -780,6 +831,7 @@ export class LeviathanEncounter implements Encounter {
       })),
     });
     this.blockers = new Set();
+    this.spitBlockers = new Set();
     setArenaConfig(buildArena(this.blockers), getArenaAllowUnboundedFallback());
   }
 
@@ -791,8 +843,9 @@ export class LeviathanEncounter implements Encounter {
   }
 
   /**
-   * The enrage begins: the continual debris counts from here, and the pathfinder is due `spawnDelayTicks` later,
-   * `PATHFINDER_SPAWN_DELAY_TICKS` after the enrage roar (Recorded, R1). The caller spawns it once due.
+   * The enrage begins: the continual debris counts from its roar, and the pathfinder is due `spawnDelayTicks` after
+   * the roar's debris (`PATHFINDER_SPAWN_DELAY_TICKS`, Recorded), on the corner clear as the enrage begins. The caller
+   * spawns it once due.
    */
   private startEnrage(
     ctx: Pick<EncounterContext, 'tick'> & Partial<Pick<EncounterContext, 'tickEvents'>>,
@@ -803,7 +856,7 @@ export class LeviathanEncounter implements Encounter {
     // A shadow spell still in flight lands on an enraged boss: no stun.
     this.pendingStun = null;
     this.enrageTick = roarTick;
-    this.pathfinder.schedule(ctx.tick + spawnDelayTicks);
+    this.pathfinder.schedule(roarTick + spawnDelayTicks, this.blockers);
     // An enraged start or phase change spawns it at once, with no arrival.
     if (spawnDelayTicks === 0 || !ctx.tickEvents || roarTick !== ctx.tick) return;
     this.emitArrival(ctx.tickEvents);
@@ -812,9 +865,7 @@ export class LeviathanEncounter implements Encounter {
   /** The pathfinder's arrival graphics, with the enrage roar's debris. */
   private emitArrival(tickEvents: EncounterContext['tickEvents']): void {
     // Its arrival on the corner it is due on, as the blockers stand now (`pathfinderArrivalTiles`).
-    const centre = pathfinderSpawnCentre(this.blockers);
-    // Recorded (P1 7130, P2): the rumble with the arrival.
-    emitLeviathanAudio(tickEvents, 'enrageArrival');
+    const centre = this.pathfinder.dueCentre() ?? pathfinderSpawnCentre(this.blockers);
     emitEncounterVisual(tickEvents, {
       animations: [],
       projectiles: [],
@@ -823,7 +874,8 @@ export class LeviathanEncounter implements Encounter {
           spotAnimId: LEVIATHAN_SPOTANIMS.pathfinderArrival,
           target: { kind: 'tile' as const, position },
           delayCycles,
-          height: 0,
+          // Recorded: 124 up (P1 7130 and P2 2853, 40 of 40; 124 over the other ground graphics in the recordings).
+          height: 124,
         })),
       ),
     });
@@ -854,14 +906,9 @@ export class LeviathanEncounter implements Encounter {
     this.enrageRoar(leviathan, ctx, tickStartTile);
   }
 
-  /**
-   * The enrage roar, with the cry on its roar clip (Recorded: P1 7131, P2 2854), which comes a tick later when a
-   * throw ends this tick.
-   */
+  /** The enrage roar: a roar whose next volley is the enraged one (Recorded: P1 7130-7131, P2 2853-2854). */
   private enrageRoar(actor: NpcActor, ctx: EncounterContext, playerTile?: Coordinate): EncounterTickResult {
-    const result = this.roar(actor, ctx, ENRAGE_FIRST_ORB_DELAY_TICKS, playerTile);
-    this.enrageCryTick = this.followUp?.clipId === 'roar' ? this.followUp.tick : ctx.tick;
-    return result;
+    return this.roar(actor, ctx, ENRAGE_FIRST_ORB_DELAY_TICKS, playerTile);
   }
 
   /**
@@ -891,7 +938,7 @@ export class LeviathanEncounter implements Encounter {
     // A run started enraged has no enrage roar: the enrage begins on its first turn, with the pathfinder at once
     // (Policy, open question 11).
     if (this.enraged && this.enrageTick === null) this.startEnrage(ctx, 0);
-    if (this.pathfinder.spawnIfDue(this.blockers, ctx)) message(ctx, PATHFINDER_MESSAGE);
+    if (this.pathfinder.spawnIfDue(ctx)) message(ctx, PATHFINDER_MESSAGE);
     if (!player?.alive) return { environmentalDamages: [] };
     this.endStunAtEnrageHp(actor, ctx.tick);
     if (this.pendingStun && ctx.tick >= this.pendingStun.landTick) this.applyStun(actor, ctx);
@@ -957,7 +1004,7 @@ export class LeviathanEncounter implements Encounter {
       projectiles: [
         {
           spotAnimId: ORB_SPOT_ANIM[style],
-          sourcePosition: tileCentre(launchTile(LEVIATHAN_CENTER, player.position, 'straight')),
+          sourcePosition: tileCentre(launchTile(LEVIATHAN_CENTER, player.position)),
           target: actorVisualTarget(player),
           startDelayCycles: LEVIATHAN_ORB_LAUNCH_DELAY_CYCLES,
           endDelayCycles: LEVIATHAN_ORB_LAUNCH_DELAY_CYCLES + step.flightCycles,
@@ -1006,12 +1053,12 @@ export class LeviathanEncounter implements Encounter {
       emitLeviathanAudio(ctx.tickEvents, 'explosion');
     }
     emitEncounterVisual(ctx.tickEvents, {
-      animations: clips.map(({ clipId }) => ({ actorId: LEVIATHAN_ID, clipId, delayCycles: 0 })),
+      animations: clips.map(({ clipId, delayCycles = 0 }) => ({ actorId: LEVIATHAN_ID, clipId, delayCycles })),
       projectiles: spitting
         ? [
             {
               spotAnimId: LEVIATHAN_SPOTANIMS.smokeSpit,
-              sourcePosition: tileCentre(launchTile(LEVIATHAN_CENTER, tile, 'diagonal')),
+              sourcePosition: tileCentre(launchTile(LEVIATHAN_CENTER, tile)),
               target: { kind: 'tile', position: tile },
               startDelayCycles: 0,
               endDelayCycles: SMOKE_SPIT_FLIGHT_CYCLES,
@@ -1065,21 +1112,22 @@ export class LeviathanEncounter implements Encounter {
     actor.combat.attackStyle = 'melee';
     actor.combat.lastAttackTick = ctx.tick;
     this.followUp = null;
+    this.biteHitTicks.push(ctx.tick + LEVIATHAN_BITE_HIT_DELAY_TICKS);
     this.schedule(actor, ctx.tick, LEVIATHAN_BITE_RECOVERY_TICKS);
     pose(ctx, 'bite');
     flickTails(ctx, 'bite');
     return { environmentalDamages: [], npcAttacks: [attack] };
   }
 
-  /**
-   * The roar after a volley, or the enrage roar: chip damage and a round of boulders centred on `playerTile`, one
-   * set landing as blockers, and the next volley `nextVolleyDelayTicks` later.
-   */
   /** The special the next wound starts: the run's first, then the other one in turn. */
   private upcomingSpecial(): LeviathanSpecial {
     return nextSpecial(this.lastSpecial, firstSpecial(mulberry32(this.seed ^ FIRST_SPECIAL_SALT)));
   }
 
+  /**
+   * The roar after a volley, or the enrage roar: chip damage and a round of boulders centred on `playerTile`, one
+   * set landing as blockers, and the next volley `nextVolleyDelayTicks` later.
+   */
   private roar(
     actor: NpcActor,
     ctx: EncounterContext,
@@ -1095,6 +1143,10 @@ export class LeviathanEncounter implements Encounter {
     const telegraph = this.telegraphed ? undefined : this.upcomingSpecial();
     this.telegraphed = true;
     pose(ctx, trailing?.clipId ?? 'roar', { graphics: this.dropDebris(ctx, playerTile, telegraph) });
+    // Recorded: the rumble on every roar's debris tick (N 1428 and 1456, P1 7130, P2 2853; 487 of 487 in the
+    // recordings), and the cry with its roar clip, here or on the follow-up (`playFollowUps`).
+    emitLeviathanAudio(ctx.tickEvents, 'roarRumble');
+    if (!trailing) emitLeviathanAudio(ctx.tickEvents, 'stunCry');
     return { environmentalDamages: [] };
   }
 
@@ -1113,9 +1165,8 @@ export class LeviathanEncounter implements Encounter {
   }
 
   /**
-   * A set of debris: the random rocks (`scatterRocks`) and the "+" of permanent blockers on the player, returning their graphics. A
-   * roar's set also leaves two more blockers that show the next special (`telegraph`): north and south of the pool
-   * for a Smoke Blast, east and west for a Lightning Barrage.
+   * A set of debris: the random rocks (`scatterRocks`) and the "+" of permanent blockers on the player, returning their graphics. The
+   * fight's first roar also leaves two more blockers that show the next special (`telegraph`, `TELEGRAPH_SIDES`).
    */
   private dropDebris(ctx: EncounterContext, [px, py]: Coordinate, telegraph?: LeviathanSpecial) {
     // Awakened: the blocker on the player's tile becomes five, in a "+" (Strategies, Awakened mode).
@@ -1127,18 +1178,23 @@ export class LeviathanEncounter implements Encounter {
       [px, py - 1],
     ];
     const platform = platformTiles();
-    const permanent = plus.filter((tile) => platform.has(key(tile)) && !this.blockers.has(key(tile)));
+    // No rock falls on rubble, nor on a tile where an earlier set's rock is still falling or lands this tick. Recorded
+    // (`LEVIATHAN_FALLING_SKIPS`): none of the 2,026 rocks of the 99 recorded sets thrown while an earlier set's were
+    // still falling (on 925 tiles) fell on such a tile, and each of the 9 "+" or player's tiles under one got none.
+    const falling = new Set(this.debris.filter(({ landTick }) => landTick >= ctx.tick).map(({ tile }) => key(tile)));
+    const taken = (tile: string) => this.blockers.has(tile) || falling.has(tile);
+    const permanent = plus.filter((tile) => platform.has(key(tile)) && !taken(key(tile)));
     if (telegraph) {
       for (const side of TELEGRAPH_SIDES[telegraph]) {
         const open = [...platform]
-          .filter((tile) => !this.blockers.has(tile) && !permanent.some((p) => key(p) === tile))
+          .filter((tile) => !taken(tile) && !permanent.some((p) => key(p) === tile))
           .map((tile) => tile.split(',').map(Number) as unknown as Coordinate)
           .filter(side);
         if (open.length === 0) continue;
         permanent.push(open[Math.floor(this.debrisRandom() * open.length)]);
       }
     }
-    const open = [...platform].filter((tile) => !this.blockers.has(tile) && !permanent.some((p) => key(p) === tile));
+    const open = [...platform].filter((tile) => !taken(tile) && !permanent.some((p) => key(p) === tile));
     const scattered = scatterRocks(
       open.map((tile) => tile.split(',').map(Number) as unknown as Coordinate),
       this.debrisRandom,
@@ -1179,13 +1235,14 @@ export class LeviathanEncounter implements Encounter {
   resolveHazards(ctx: EncounterContext): EnvironmentalDamage[] {
     const damages: EnvironmentalDamage[] =
       ctx.tick === this.chipTick
-        ? [{ source: 'Leviathan roar', attackType: 'typeless', baseDamage: [0, LEVIATHAN_ROAR_MAX_HIT] }]
+        ? [{ source: 'Leviathan roar', attackType: 'typeless', baseDamage: [...LEVIATHAN_ROAR_DAMAGE] }]
         : [];
     const player = key(ctx.playerPos);
     let blockersChanged = false;
+    // Rocks landing this tick stay listed through it, so a set thrown later this tick keeps off their tiles.
+    this.debris = this.debris.filter(({ landTick }) => landTick >= ctx.tick);
     const landing = this.debris.filter(({ landTick }) => landTick === ctx.tick);
     if (landing.length > 0) {
-      this.debris = this.debris.filter(({ landTick }) => landTick > ctx.tick);
       for (const { tile, permanent } of landing) {
         // Recorded (P1): every rock sounds on its tile as it lands (106 of 106 before the kill).
         emitLeviathanAudio(ctx.tickEvents, 'rockLanding', tile);
@@ -1205,7 +1262,10 @@ export class LeviathanEncounter implements Encounter {
         // Recorded (P1): the first spit at a tile sounds as it lands (31 of 31), a later one there does not (0 of 19).
         if (first) emitLeviathanAudio(ctx.tickEvents, 'rockLanding', tile);
         // Recorded: each spit leaves rubble where none is (`LEVIATHAN_SMOKE`).
-        if (!this.blockers.has(key(tile))) blockersChanged = true;
+        if (!this.blockers.has(key(tile))) {
+          blockersChanged = true;
+          this.spitBlockers.add(key(tile));
+        }
         this.blockers.add(key(tile));
       }
       // Policy: a spit hits as a falling boulder does; the Wiki gives no spit damage.
@@ -1291,7 +1351,7 @@ export class LeviathanEncounter implements Encounter {
    * The Lightning Barrage's beam this tick (lightningBarrage.ts): it turns towards the player's tile of the tick
    * before, and hits a player on one of its tiles as the tick begins. Recorded in R2 (wound 398): each beam hit
    * came on the tick the beam lit the tile the player stood on as the tick began. Typeless, so no prayer blocks
-   * it (Policy). Turning onto a spoke launches an orb burst from the debris stream.
+   * it (Policy). A beam tick on a spoke launches an orb burst from the debris stream.
    */
   private playBeam(ctx: EncounterContext): EnvironmentalDamage[] {
     const special = this.special;
@@ -1306,8 +1366,9 @@ export class LeviathanEncounter implements Encounter {
       previous === null ? firstBeamBearing(this.spinFacing ?? bearingTo(target)) : turnBeam(previous, target);
     this.beamBearing = bearing;
     const tiles = beamTiles(bearing);
-    const burst =
-      previous !== null && bearing !== previous && isBeamSpoke(bearing) ? drawOrbBurst(this.debrisRandom) : [];
+    // Every beam tick on a spoke throws a burst: the first beam tick and a hold on one too. Recorded (recordings of
+    // 2026-11-25 to 2026-12-01): 13 of 13 first beam ticks on a spoke, 6 of 6 holds on one, and 690 of 698 turns onto one.
+    const burst = isBeamSpoke(bearing) ? drawOrbBurst(this.debrisRandom) : [];
     for (const { tile, flightTicks } of burst) this.orbs.push({ tile, landTick: ctx.tick + flightTicks });
     // Recorded (P1): the beam's sound on every beam tick (210 of 210).
     emitLeviathanAudio(ctx.tickEvents, 'beam');
@@ -1342,7 +1403,7 @@ export class LeviathanEncounter implements Encounter {
     });
     const player = key(ctx.playerPos);
     if (!tiles.some((tile) => key(tile) === player)) return [];
-    return [{ source: 'Lightning Barrage', attackType: 'typeless', baseDamage: [0, LIGHTNING_BEAM_MAX_HIT] }];
+    return [{ source: 'Lightning Barrage', attackType: 'typeless', baseDamage: [...LIGHTNING_BEAM_DAMAGE] }];
   }
 
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
@@ -1386,13 +1447,18 @@ export class LeviathanEncounter implements Encounter {
       if (this.enrageRoarTick === ctx.tick + 1) emitLeviathanAudio(ctx.tickEvents, 'stunCry');
       if (this.special?.kind === 'lightning') emitLeviathanAudio(ctx.tickEvents, 'lightningStart');
     }
-    if (ctx.tick === this.enrageCryTick) emitLeviathanAudio(ctx.tickEvents, 'stunCry');
     if (this.followUp?.tick === ctx.tick) {
       pose(ctx, this.followUp.clipId);
+      // Recorded: the cry with every roar clip (10282), 628 of 628 in the recordings.
+      if (this.followUp.clipId === 'roar') emitLeviathanAudio(ctx.tickEvents, 'stunCry');
       this.followUp = null;
     }
+    // Recorded: the stun pose and graphic 2379 (30 cycles on) come the tick after the stun's chat, in all 15 stuns of
+    // P1, P2 and N and 151 of 151 in the recordings; the pose is then replayed while the stun lasts.
     const sinceStun = ctx.tick - this.stunStartTick;
-    if (ctx.tick < this.stunnedUntilTick && sinceStun > 0 && sinceStun % STUN_IDLE_TICKS === 0) pose(ctx, 'stunIdle');
+    if (ctx.tick < this.stunnedUntilTick && sinceStun > 0 && (sinceStun - 1) % STUN_IDLE_TICKS === 0) {
+      pose(ctx, 'stunIdle', sinceStun === 1 ? { graphics: [flash(LEVIATHAN_SPOTANIMS.stunImpact, 0, 30)] } : {});
+    }
   }
 
   getSnapshot(ctx: EncounterSnapshotContext): Extract<EncounterSnapshot, { kind: typeof LEVIATHAN_KIND }> {
@@ -1409,26 +1475,49 @@ export class LeviathanEncounter implements Encounter {
           const [x, y] = tile.split(',').map(Number);
           return [x, y] as Coordinate;
         }),
+        spitBlockers: [...this.spitBlockers].map((tile) => tile.split(',').map(Number) as unknown as Coordinate),
       },
     };
   }
 }
 
-/** A set's random rocks: a drawn number of different `open` tiles, the far ones less likely (constants.ts). */
+/** The index drawn from `weights`, each as likely as its weight. */
+function drawWeighted(weights: readonly number[], random: () => number): number {
+  let roll = random() * weights.reduce((sum, weight) => sum + weight, 0);
+  let index = 0;
+  while (index < weights.length - 1 && roll >= weights[index]) {
+    roll -= weights[index];
+    index += 1;
+  }
+  return index;
+}
+
+/**
+ * A set's random rocks on different `open` tiles: a pattern, then its number of rocks, then each tile by its ring's
+ * weight (constants.ts).
+ */
 export function scatterRocks(open: readonly Coordinate[], random: () => number): Coordinate[] {
-  const draw = () => Math.floor(random() * (LEVIATHAN_RANDOM_DEBRIS_SPREAD + 1));
-  const count = LEVIATHAN_RANDOM_DEBRIS_MIN + draw() + draw();
+  const pattern =
+    LEVIATHAN_RANDOM_DEBRIS_PATTERNS[
+      drawWeighted(
+        LEVIATHAN_RANDOM_DEBRIS_PATTERNS.map(({ sets }) => sets),
+        random,
+      )
+    ];
+  const count = pattern.minRocks + drawWeighted(pattern.rockCounts, random);
+  const [cx, cy] = LEVIATHAN_CENTER;
   const left = open
-    .map((tile) => ({ tile, weight: LEVIATHAN_RANDOM_DEBRIS_WEIGHTS[poolDistance(tile)] ?? 0 }))
+    .map((tile) => ({
+      tile,
+      weight: pattern.ringWeights[Math.max(Math.abs(tile[0] - cx), Math.abs(tile[1] - cy))] ?? 0,
+    }))
     .filter(({ weight }) => weight > 0);
   const picked: Coordinate[] = [];
   while (picked.length < count && left.length > 0) {
-    let roll = random() * left.reduce((sum, { weight }) => sum + weight, 0);
-    let index = 0;
-    while (index < left.length - 1 && roll >= left[index].weight) {
-      roll -= left[index].weight;
-      index += 1;
-    }
+    const index = drawWeighted(
+      left.map(({ weight }) => weight),
+      random,
+    );
     picked.push(left.splice(index, 1)[0].tile);
   }
   return picked;
@@ -1438,16 +1527,10 @@ const tileCentre = ([x, y]: Coordinate): Coordinate => [x + 0.5, y + 0.5];
 
 /**
  * The tile an orb (the boss's boulder) or a Smoke Blast spit launches from: two tiles out from its centre, towards the
- * mouth of its 7×7 body, in the 8-way direction of the target, where an axis counts only while its distance is more
- * than half the other's. On a 2:1 line (`ties`) an orb mostly launches straight (12 of 15) and a spit diagonally (6 of
- * 6). Recorded: 235 of 238 orbs, and all 110 spits whose boss centre is known (20261201-145249's 10 are unchecked).
+ * mouth of its 7×7 body, in the 8-way direction of the target, tie included, as the tornado steps (`directionTowards`,
+ * which gives the record).
  */
-export function launchTile(centre: Coordinate, target: Coordinate, ties: 'straight' | 'diagonal'): Coordinate {
-  const dx = target[0] - centre[0];
-  const dy = target[1] - centre[1];
-  const counts = (axis: number, other: number) =>
-    ties === 'diagonal' ? Math.abs(axis) * 2 >= Math.abs(other) : Math.abs(axis) * 2 > Math.abs(other);
-  const stepX = counts(dx, dy) ? Math.sign(dx) : 0;
-  const stepY = counts(dy, dx) ? Math.sign(dy) : 0;
-  return [centre[0] + stepX * 2, centre[1] + stepY * 2];
+export function launchTile(centre: Coordinate, target: Coordinate): Coordinate {
+  const [sx, sy] = directionTowards(centre, target);
+  return [centre[0] + sx * 2, centre[1] + sy * 2];
 }

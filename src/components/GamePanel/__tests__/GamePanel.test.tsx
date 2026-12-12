@@ -1786,8 +1786,7 @@ describe('GamePanel under a replayed panel arrangement', () => {
       prayerReordering: false,
       prayerFiltering: false,
       spellReordering: false,
-      // Spell filtering is on until the viewer turns it off, so the Filters button shows.
-      spellFiltering: true,
+      spellFiltering: false,
       quickPrayerSetupOpen: false,
       autocastPickerStyleIndex: null,
       equipmentView: 'equipment',

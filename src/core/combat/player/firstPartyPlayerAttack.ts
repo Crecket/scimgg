@@ -248,6 +248,7 @@ export function planFirstPartyPlayerAttack(
 
   const encounterContext = input.encounterContext;
   const minimumDamageRule = input.encounterRules?.playerMinimumHit;
+  const minimumRollRule = input.encounterRules?.playerMinimumRoll;
   const targetStats = input.target.formulaStats;
   const deliveryStyle = input.delivery.style;
   const weaponId = input.player.equipment.weapon;
@@ -278,6 +279,11 @@ export function planFirstPartyPlayerAttack(
       : {
           minimumDamage: (maximumRolledDamage: number) =>
             minimumDamageRule(maximumRolledDamage, encounterContext, attack),
+        }),
+    ...(minimumRollRule === undefined || encounterContext === undefined
+      ? {}
+      : {
+          minimumRoll: (maximumRolledDamage: number) => minimumRollRule(maximumRolledDamage, encounterContext, attack),
         }),
   });
 }

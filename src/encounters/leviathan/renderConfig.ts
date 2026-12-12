@@ -1,3 +1,4 @@
+import { fmix32 } from '../../core/rng';
 import { LEVIATHAN_ID, LEVIATHAN_NPC_ID, LEVIATHAN_SIZE } from '../../npcs/leviathan/leviathan';
 import { FLOOR_EFFECT_DEPTH_BIAS } from '../../render/effects/spotAnimRenderPolicy';
 import type { SceneObjectLocData } from '../../render/graphics/SceneObjectRenderer';
@@ -38,6 +39,15 @@ const PLATFORM_FLOOR = [
 ];
 
 const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+
+/**
+ * The rubble's LOC rotation (0-3). Recorded: a roar's rubble lands turned any way (P1 15: 1, 4, 4 and 6 at rotations
+ * 0-3; P2 11; N 2; the recordings about evenly), a spit's never (P1 31 and P2 7 tiles, all 0). Policy: a roar's
+ * is a hash of its tile, so a replay or seek draws the same.
+ */
+export function rubbleRotation([x, y]: readonly [number, number], fromSpit: boolean): number {
+  return fromSpit ? 0 : fmix32(fmix32(fmix32(x) ^ y) ^ LEVIATHAN_RUBBLE_LOC_ID) & 3;
+}
 
 export const LEVIATHAN_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
   // The platform and the lake around it (the slabs sit on level 0; the rim uses bridge tiles on level 1).
@@ -107,6 +117,7 @@ export const LEVIATHAN_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
     consumeEvents() {},
     update({ state }) {
       if (state.encounter.kind !== LEVIATHAN_KIND) return [];
+      const spits = new Set(state.encounter.visuals.spitBlockers.map((tile) => tile.join(',')));
       return state.encounter.visuals.blockers.map(([x, y]): SceneObjectSpec<SceneObjectLocData> => {
         const id = `leviathan-rubble-${x}-${y}`;
         return {
@@ -120,7 +131,7 @@ export const LEVIATHAN_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
             kind: 'loc',
             locId: LEVIATHAN_RUBBLE_LOC_ID,
             modelType: LocModelType.NORMAL,
-            rotation: 0,
+            rotation: rubbleRotation([x, y], spits.has(`${x},${y}`)),
             seqId: -1,
             localX: x,
             localY: y,
