@@ -380,6 +380,8 @@ export class LeviathanEncounter implements Encounter {
   private stunStartTick = Number.NEGATIVE_INFINITY;
   /** A stunning shadow spell in flight: the stun takes hold on `landTick`, when it lands. */
   private pendingStun: { readonly landTick: number; readonly facing: Coordinate } | null = null;
+  /** The launch tick of the last shadow spell that set off a stun, whose own hit deals nothing. */
+  private stunCastTick: number | null = null;
   /** The special the last wound started; it runs until its end clip, the volleys until its next volley. */
   private special: ActiveSpecial | null = null;
   private lastSpecial: LeviathanSpecial | null = null;
@@ -464,6 +466,7 @@ export class LeviathanEncounter implements Encounter {
     this.biteHitTicks = [];
     this.stunStartTick = Number.NEGATIVE_INFINITY;
     this.pendingStun = null;
+    this.stunCastTick = null;
     this.lastSpecial = null;
     this.telegraphed = false;
     this.clearSpecial();
@@ -563,6 +566,13 @@ export class LeviathanEncounter implements Encounter {
           this.breakStun(target, ctx.tick);
           return { kind: 'damage', damage: style === 'magic' ? damage * 2 : damage, blockStatDrains: true };
         }
+        // The shadow spell that sets off a stun deals nothing, and so counts nothing toward the 25% reset. Recorded
+        // (`LEVIATHAN_STUN_CAST_SPLATS`): no hitsplat from any of the 15 stunning casts in the packet logs nor the 151
+        // in the recordings. It still shows a 0: no hit resolution hides a splat. Ignored casts hit as usual (open
+        // question 21).
+        if (style === 'magic' && launchTick !== undefined && launchTick === this.stunCastTick) {
+          return { kind: 'damage', damage: 0, blockStatDrains: true };
+        }
         const doubled = areaDoubled ? damage * 2 : damage;
         // The stun's cap and the special's reduction go by when the attack started, not when it lands (Recorded:
         // `LEVIATHAN_STUN_EDGE_HITS`, `LEVIATHAN_SPECIAL_END_HITS`).
@@ -643,6 +653,7 @@ export class LeviathanEncounter implements Encounter {
     // The stun "will always succeed" (main page), and takes hold `LEVIATHAN_STUN_DELAY_TICKS` after the cast, with
     // its chat. The wound attacks went out 8 ticks after the stun in R2 (1531 → 1539, 1593 → 1601).
     const [px, py] = player.position;
+    this.stunCastTick = info.tick;
     this.pendingStun = {
       landTick: info.tick + LEVIATHAN_STUN_DELAY_TICKS,
       facing: [px - LEVIATHAN_CENTER[0], py - LEVIATHAN_CENTER[1]],

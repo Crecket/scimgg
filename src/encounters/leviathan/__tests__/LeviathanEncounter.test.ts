@@ -105,6 +105,7 @@ import {
   LEVIATHAN_ROAR_CHIPS,
   LEVIATHAN_SMOKE,
   LEVIATHAN_SPECIAL_END_HITS,
+  LEVIATHAN_STUN_CAST_SPLATS,
   LEVIATHAN_STUN_EDGE_HITS,
   LEVIATHAN_STUNS,
   LEVIATHAN_TELEGRAPHS,
@@ -1251,6 +1252,21 @@ describe('Awakened Leviathan', () => {
     expect(run.delayResets).toEqual([9]);
   });
 
+  it('takes no damage from the shadow spell that stuns it, nor counts it toward the 25% reset', () => {
+    // Recorded: no hitsplat from any of the 15 stunning casts in the packet logs nor the 151 in the recordings.
+    expect(LEVIATHAN_STUN_CAST_SPLATS.reduce((sum, { stunningCasts }) => sum + stunningCasts, 0)).toBe(166);
+    expect(LEVIATHAN_STUN_CAST_SPLATS.every(({ splats }) => splats === 0)).toBe(true);
+    const run = stunnableRun();
+    runTo(run.engine, 9);
+    const castTick = 9 - stunFlightTicks(STUN_TILE);
+    run.attack(9, STUN_TILE);
+    // Its hit lands as the stun takes hold, launched before it, so no cap applies: it is the cast's own rule.
+    expect(run.hit(9, 30, 'magic', castTick)).toBe(0);
+    expect(Reflect.get(run.encounter, 'damageSinceReset')).toBe(0);
+    // A ranged hit launched on the cast tick is a separate attack and lands in full.
+    expect(run.hit(9, 30, 'range', castTick)).toBe(30);
+  });
+
   it('lets a ranged attack launch on the tick after a Shadow Rush stun, through the engine', () => {
     const run = stunnableRun(7, new DummyTypeLoader(TEST_CACHE_INFO, ObjType));
     runTo(run.engine, 20, WOUND_TILE);
@@ -1297,8 +1313,10 @@ describe('Awakened Leviathan', () => {
     run.attack(9, STUN_TILE);
     run.attack(10, WOUND_TILE, 'magic');
     runTo(run.engine, 10);
-    // The stun cast's own shadow hit (launched on 9) lands after the wound attack began, and is capped as an ordinary hit.
-    expect(run.hit(11, 30, 'magic', 9)).not.toBe(60);
+    // The stun cast's own shadow hit lands after the wound attack began: it deals nothing and leaves the stun.
+    expect(run.hit(11, 30, 'magic', 9 - stunFlightTicks(STUN_TILE))).toBe(0);
+    // Nor is another magic hit still in flight taken for the wound: it is capped as an ordinary hit.
+    expect(run.hit(11, 30, 'magic', 9)).toBe(LEVIATHAN_STUNNED_HIT_CAP);
     expect(snapshot(run.engine).state.stunnedUntilTick).toBeGreaterThan(11);
     // The real wound hit (launched on 10) is doubled and breaks the stun.
     expect(run.hit(11, 30, 'magic', 10)).toBe(60);

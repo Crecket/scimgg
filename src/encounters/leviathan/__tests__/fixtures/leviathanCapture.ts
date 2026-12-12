@@ -1795,3 +1795,16 @@ export const LEVIATHAN_ROAR_CHIPS: Readonly<Record<number, number>> = { 4: 119, 
 export const LEVIATHAN_BEAM_HITS: readonly number[] = [
   18, 18, 19, 20, 21, 19, 19, 20, 20, 20, 20, 21, 21, 21, 21, 21, 22, 22, 20,
 ];
+
+/**
+ * Hitsplats on it from the shadow spell that set off each stun: the player's hitsplats on it in the 3 ticks from the
+ * spell's impact graphic (2 ticks before "Your spell stuns the Leviathan!"). None, in the three packet logs
+ * (leviathan-awakened-packet-data-1.txt, leviathan-awakened-packet-data-(incomplete-death)-2.txt and
+ * leviathan-normal-packet-data-1.txt) and in every stun of the third-party recordings (2026-11-25 to 2026-12-01).
+ */
+export const LEVIATHAN_STUN_CAST_SPLATS: readonly { source: string; stunningCasts: number; splats: number }[] = [
+  { source: 'P1', stunningCasts: 12, splats: 0 },
+  { source: 'P2', stunningCasts: 2, splats: 0 },
+  { source: 'N', stunningCasts: 1, splats: 0 },
+  { source: 'recordings', stunningCasts: 151, splats: 0 },
+];
