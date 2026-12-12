@@ -5,6 +5,12 @@ export type PlayerAttackPlanTransformOptions = {
   readonly guaranteedAccuracy: boolean;
   readonly guaranteedMaximum: boolean;
   readonly minimumDamage?: (maximumRolledDamage: number) => number;
+  /**
+   * A minimum the damage roll starts from: a plain uniform roll (or magic's, kept at least 1) rolls uniformly from it
+   * to its max instead of lifting every lower roll to it. Any other roll, or a hit with a bolt effect or an
+   * accurate-hit bonus, takes it as `minimumDamage` does.
+   */
+  readonly minimumRoll?: (maximumRolledDamage: number) => number;
 };
 
 export function transformPlayerAttackPlan(
@@ -55,24 +61,57 @@ export function transformPlayerAttackPlan(
     // hit. A hit with an accurate-hit bonus is floored after the bonus is decided, from the
     // unfloored roll, so the bonus carries both minimums.
     const maxima = projectPlayerAttack(mapHits(transformed, withoutProc)).hits;
+    transformed = mapHits(transformed, (hit, index) =>
+      floorHit(hit, maxima[index]?.maximumRolledDamage ?? 0, minimumDamageFor),
+    );
+  }
+
+  const minimumRollFor = options.minimumRoll;
+  if (minimumRollFor !== undefined) {
+    const maxima = projectPlayerAttack(mapHits(transformed, withoutProc)).hits;
     transformed = mapHits(transformed, (hit, index) => {
       const maximum = maxima[index]?.maximumRolledDamage ?? 0;
-      const { proc, accurateHitBonus: bonus } = hit;
-      return {
-        ...hit,
-        ...(proc === undefined ? {} : { proc: { ...proc, minimumDamage: minimumDamageFor(procMaximum(proc)) } }),
-        ...(bonus === undefined
-          ? { damage: minimumDamage(hit.damage, minimumDamageFor(maximum)) }
-          : {
-              accurateHitBonus: {
-                ...bonus,
-                minimumDamage: { plain: minimumDamageFor(maximum), boosted: minimumDamageFor(maximum + bonus.damage) },
-              },
-            }),
-      };
+      const raised =
+        hit.proc === undefined && hit.accurateHitBonus === undefined
+          ? raiseUniformRoll(hit.damage, minimumRollFor(maximum))
+          : null;
+      return raised === null ? floorHit(hit, maximum, minimumRollFor) : { ...hit, damage: raised };
     });
   }
   return transformed;
+}
+
+function floorHit(
+  hit: PlannedHit,
+  maximum: number,
+  minimumDamageFor: (maximumRolledDamage: number) => number,
+): PlannedHit {
+  const { proc, accurateHitBonus: bonus } = hit;
+  return {
+    ...hit,
+    ...(proc === undefined ? {} : { proc: { ...proc, minimumDamage: minimumDamageFor(procMaximum(proc)) } }),
+    ...(bonus === undefined
+      ? { damage: minimumDamage(hit.damage, minimumDamageFor(maximum)) }
+      : {
+          accurateHitBonus: {
+            ...bonus,
+            minimumDamage: { plain: minimumDamageFor(maximum), boosted: minimumDamageFor(maximum + bonus.damage) },
+          },
+        }),
+  };
+}
+
+/** A plain uniform roll (or one wrapped in a fixed floor, magic's 1) started at `minimum`; null for any other roll. */
+function raiseUniformRoll(damage: DamageSpec, minimum: number): DamageSpec | null {
+  if (damage.kind === 'uniform') {
+    const minimumInclusive = Math.min(Math.max(damage.minimumInclusive, minimum), damage.maximumInclusive);
+    return { ...damage, minimumInclusive };
+  }
+  if (damage.kind === 'minimum') {
+    const base = raiseUniformRoll(damage.base, minimum);
+    return base === null ? null : { ...damage, base };
+  }
+  return null;
 }
 
 /**

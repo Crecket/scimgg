@@ -239,7 +239,11 @@ export const LEVIATHAN_STUNNED_HIT_CAP = 10;
 export const LEVIATHAN_WOUND_MIN_SECTIONS = 3;
 /**
  * A ranged hit on the wound deals at least "~65% of your maximum hit" (Strategies, Fight overview). The exact 65%,
- * and the attack never missing so that the minimum always applies, are Policy (open question 6).
+ * and the attack never missing so that the minimum always applies, are Policy (open question 6). Its roll runs
+ * uniformly from the minimum to the max hit, not lifted to it (`playerMinimumRoll`). Recorded
+ * (`LEVIATHAN_WOUND_HITS`): 91 wound hits (P1, P2 and six Awakened recordings) ran 51 to 88, mean 72, with max-hit
+ * splats of 77 to 88; only 2 were at or below 54, where lifting a 0-to-max roll to 65% of a max of 83 (53) would put
+ * about 64% of them on it.
  */
 export const LEVIATHAN_WOUND_RANGED_MINIMUM_PERCENT = 65;
 /** "Stun and have done 25% of The Leviathan's health in damage" resets it (Strategies, Fight overview): 25% of 2,700. */

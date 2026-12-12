@@ -92,7 +92,11 @@ export function pathfinderArrivalTiles([x, y]: Coordinate): Coordinate[] {
 
 /**
  * Inside its area, ranged has "perfect accuracy and an increased minimum hit" (S), 20% of the max hit (W, from Mod
- * Ash), and magic "doubled damage instead of perfect accuracy" (S). Judged at launch: Policy (open question 11).
+ * Ash), and magic "doubled damage instead of perfect accuracy" (S). Judged at launch: Policy (open question 11). The
+ * roll runs uniformly from the minimum to the max hit, as at the wound (`playerMinimumRoll`). Recorded
+ * (`LEVIATHAN_AREA_RANGED_HITS`): none of 20 Twisted bow hits and 20 Swarm hits launched inside the area sat on the
+ * minimum, where lifting a 0-to-max roll to it would put about a fifth of them there; the bow hits still ran higher
+ * (mean 0.74 of 83) than a roll from 20% gives (open question 11).
  */
 export const PATHFINDER_RANGED_MINIMUM_PERCENT = 20;
 

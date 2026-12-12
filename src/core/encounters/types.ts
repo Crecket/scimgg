@@ -137,6 +137,13 @@ export interface EncounterEngineRules {
    */
   playerMinimumHit?(maxHit: number, ctx: EncounterEngineContext, attack?: EncounterPlayerAttackRef): number;
   /**
+   * Start the player's damage ROLL at the returned damage: a plain uniform roll then runs uniformly from it to the max,
+   * where `playerMinimumHit` lifts every lower roll to it. Read like `playerMinimumHit`, with the same arguments; a roll
+   * that is not plain uniform, or a hit with a bolt effect or an accurate-hit bonus, takes it as `playerMinimumHit`
+   * would (`PlayerAttackPlanTransformOptions.minimumRoll`).
+   */
+  playerMinimumRoll?(maxHit: number, ctx: EncounterEngineContext, attack?: EncounterPlayerAttackRef): number;
+  /**
    * Whether the player's attack on `attack.targetId` never misses, ORed with the target's own
    * `alwaysAccuratePlayerHit`. Read when the attack is LAUNCHED (and by the DPS projection), so it
    * must be side-effect free. A forced miss (`validateAttack`) or an immunity

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  LEVIATHAN_AREA_RANGED_HITS,
   LEVIATHAN_LIGHTNING,
   LEVIATHAN_PATHFINDER,
   LEVIATHAN_PLUS,
@@ -7,6 +8,7 @@ import {
   LEVIATHAN_STUNS,
   LEVIATHAN_TORNADO,
   LEVIATHAN_VOLLEYS,
+  LEVIATHAN_WOUND_HITS,
   LEVIATHAN_WOUND_LAUNCHES,
 } from './fixtures/leviathanCapture';
 
@@ -60,6 +62,22 @@ describe('Leviathan recorded facts', () => {
     for (const { wound, others } of LEVIATHAN_WOUND_LAUNCHES) {
       if (wound !== null) for (const other of others) expect(other).toBeGreaterThan(wound);
     }
+  });
+
+  it('puts almost no wound hit near 65% of the max hit, and none of the ranged hits in the area on 20%', () => {
+    const wounds = LEVIATHAN_WOUND_HITS.flatMap(({ hits }) => hits);
+    expect(wounds).toHaveLength(91);
+    expect(Math.min(...wounds)).toBe(51);
+    expect(Math.max(...wounds)).toBe(88);
+    // floor(83 * 0.65) = 53: lifting a 0-to-83 roll to it would put about 64% of the hits there.
+    expect(wounds.filter((hit) => hit <= 54)).toHaveLength(2);
+    const { bow, swarm } = LEVIATHAN_AREA_RANGED_HITS;
+    expect(bow).toHaveLength(20);
+    // floor(83 * 0.2) = 16, and 7 for the Swarm's max of 35 to 37.
+    expect(Math.min(...bow.map(({ hit }) => hit))).toBe(26);
+    const swarmHits = swarm.flatMap(({ hits }) => hits);
+    expect(swarmHits).toHaveLength(44);
+    expect(Math.min(...swarmHits)).toBe(9);
   });
 
   it('runs the first Lightning clips 3, 7 and 42 ticks after the wound, and fires the next orb 6 later', () => {

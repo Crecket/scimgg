@@ -539,9 +539,10 @@ export class LeviathanEncounter implements Encounter {
       // "Your melee attacks can't reach the lure!" (main page, Fight overview).
       validateAttack: (attackKind, targetId) =>
         targetId === LEVIATHAN_ID && attackKind.startsWith('melee_') ? false : null,
-      // Ranged started inside the pathfinder's area or at the wound never misses, and takes the larger minimum.
+      // Ranged started inside the pathfinder's area or at the wound never misses, and its roll starts at the larger
+      // minimum: uniform from it to the max, not lifted to it (`playerMinimumRoll`; Recorded, constants.ts).
       playerAttackAlwaysAccurate: (attack, ctx) => this.rangedMinimumPercent(attack, ctx) > 0,
-      playerMinimumHit: (maxHit, ctx, attack) =>
+      playerMinimumRoll: (maxHit, ctx, attack) =>
         attack === undefined ? 0 : Math.floor((maxHit * this.rangedMinimumPercent(attack, ctx)) / 100),
       resolveTargetHitDamage: ({ target, style, damage, launchTick }, ctx) => {
         if (target.id !== LEVIATHAN_ID) return { kind: 'damage', damage, blockStatDrains: false };
@@ -551,7 +552,7 @@ export class LeviathanEncounter implements Encounter {
         // A typeless hit (a recoil) is no attack, though one queued on the wound attack's tick shares its launch tick.
         if (style !== 'typeless' && launchTick !== undefined && this.woundLaunchTick === launchTick) {
           // The wound skips the cap; magic "will deal double damage" after its accuracy roll (Strategies,
-          // Fight overview). Ranged's minimum is `playerMinimumHit`'s, set at launch.
+          // Fight overview). Ranged's minimum is `playerMinimumRoll`'s, set at launch.
           this.breakStun(target, ctx.tick);
           return { kind: 'damage', damage: style === 'magic' ? damage * 2 : damage, blockStatDrains: true };
         }
