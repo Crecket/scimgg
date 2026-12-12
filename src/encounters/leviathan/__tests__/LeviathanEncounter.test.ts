@@ -2461,7 +2461,8 @@ describe('Awakened Leviathan enrage pathfinder', () => {
   });
 
   it('lets through enough of a prayed orb for every pierced hit recorded in Awakened (P2)', () => {
-    const recorded = { magic: [17, 15, 27, 24, 16], range: [10, 0] };
+    // P2's ranged 0 on 2868 was inside the area, so it is not among them.
+    const recorded = { magic: [17, 15, 27, 24, 16], range: [10] };
     const most = (max: number) => Math.floor(max * PATHFINDER_OUTSIDE_PRAYER_SHARE);
     // Awakened max hits: 55 magic, 41 ranged. The 27 is the most half of 55 gives; a quarter would give 13.
     expect(Math.max(...recorded.magic)).toBe(most(55));
