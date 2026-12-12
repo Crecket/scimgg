@@ -86,6 +86,7 @@ import { LEVIATHAN_SPECIAL_DAMAGE_MULTIPLIER, type LeviathanSpecial, SPECIAL_MES
 import {
   TORNADO_CONTACT_DAMAGE,
   TORNADO_DAMAGE_SOURCE,
+  TORNADO_ID,
   TORNADO_NPC_ID,
   TORNADO_PAUSE_TICKS,
   TORNADO_SPAWN_HP,
@@ -126,11 +127,11 @@ afterEach(() => {
   setArenaConfig(arena, allowUnbounded);
 });
 
-function createRun(startPhase = 'opening', seed = 7) {
+function createRun(startPhase = 'opening', seed = 7, startPos: Coordinate = START_TILE) {
   return new SimulationEngine({
     encounter: new LeviathanEncounter(seed),
     mechanics: { [LEVIATHAN_START_PHASE_KEY]: startPhase, infiniteHealth: true },
-    startPos: START_TILE,
+    startPos,
     combatSeed: 42,
   });
 }
@@ -3120,6 +3121,19 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     const pathfinder = () => engine.getState().npcs.find(({ id }) => id === PATHFINDER_ID);
     for (let i = 0; i < 20 && !pathfinder(); i++) engine.advanceTick(PATHFINDER_CORNERS[0]);
     expect(pathfinder()?.position).toEqual([PATHFINDER_CORNERS[0][0] - 1, PATHFINDER_CORNERS[0][1] - 1]);
+  });
+
+  it('opens an enraged start with the tornado at the entrance, trailing a player who follows the pathfinder', () => {
+    const engine = createRun('enrage', 7, PATHFINDER_CORNERS[0]);
+    const at = (id: string) => engine.getState().npcs.find((npc) => npc.id === id)?.position;
+    engine.advanceTick(PATHFINDER_CORNERS[0]);
+    expect(at(TORNADO_ID)).toEqual(ENTRANCE_TILE);
+    // Round to the south-west corner: never on the player's tile.
+    for (let i = 0; i < 38; i++) {
+      const [x, y] = at(PATHFINDER_ID) as Coordinate;
+      engine.advanceTick([x + 1, y + 1]);
+      expect(at(TORNADO_ID), `tick ${engine.currentTick}`).not.toEqual(engine.getState().playerPosition);
+    }
   });
 
   it('drops its arrival "+" on its spawn corner with the enrage roar, in four waves, as recorded', () => {

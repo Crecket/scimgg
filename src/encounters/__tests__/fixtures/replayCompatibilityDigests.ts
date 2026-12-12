@@ -368,6 +368,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // The roar's random rocks scatter in one of two recorded patterns, its telegraph blockers fall in 3x3 zones, and its
     // chip is 4 to 7.
     'engine=27,leviathan=46': 'bd53e1cf',
+    'engine=27,leviathan=47': 'bd53e1cf',
   },
   'leviathan/enrage-start': {
     'engine=18,leviathan=10': 'c987e9d4',
@@ -414,5 +415,6 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // The tornado spawns on one of eight recorded tiles, and the continual debris scatters in the two recorded patterns,
     // never on a tile where a rock is still falling.
     'engine=27,leviathan=46': 'bae9c782',
+    'engine=27,leviathan=47': '690b66f4',
   },
 };

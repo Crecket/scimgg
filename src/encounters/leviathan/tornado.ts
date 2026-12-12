@@ -107,13 +107,13 @@ export class LeviathanTornado {
     this.activeTick = Number.NEGATIVE_INFINITY;
   }
 
-  /** Spawns it, once per run, the first time the boss's HP is at or below `TORNADO_SPAWN_HP`. */
-  spawnIfDue(hp: number, ctx: SpawnContext, seed: number): void {
+  /** Spawns it on `tile`, once per run, the first time the boss's HP is at or below `TORNADO_SPAWN_HP`. */
+  spawnIfDue(hp: number, ctx: SpawnContext, tile: Coordinate): void {
     if (this.spawned || hp > TORNADO_SPAWN_HP) return;
     this.spawned = true;
     // Spawned during the boss's turn, it still takes a turn this tick: it first moves on the next.
     this.stillUntilTick = ctx.tick;
-    ctx.spawnNpc(createTornado(ctx.tick, tornadoSpawnTile(seed)));
+    ctx.spawnNpc(createTornado(ctx.tick, tile));
   }
 
   /** Removes it, dropping its pending hit. It does not spawn again this run unless `clear` runs. */
