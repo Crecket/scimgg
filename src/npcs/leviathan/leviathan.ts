@@ -36,6 +36,9 @@ export function createLeviathan(position: Coordinate, hp: number): NpcActor {
       facing: 0,
       alive: true,
       alwaysShowHealthBar: true,
+      // It never regenerates. Recorded: leviathan-awakened-packet-data-1.txt's 71 HP updates (varbit 6099) from the
+      // spawn on 6605 to the kill on 7162 never rose, each continuing from the last, and P2's 17 neither.
+      hitpointRegenIntervalTicks: false,
       history: new Map(),
       vitals: { hp, maxHp: LEVIATHAN_MAX_HP },
       formulaStats,

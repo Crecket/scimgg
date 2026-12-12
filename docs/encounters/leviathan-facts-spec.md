@@ -39,7 +39,7 @@ These are synced into `src/data/osrs/monsters.json` from the Wiki's `infobox_mon
 | Max hit: melee orb and bite, ranged orb, magic orb, Smoke Blast | 86, 41, 55, 75 | 50, 24, 32, 60 | W `max hit2`, `max hit1` |
 | Ranged defence: light, standard, heavy | 50, 50, 25 (heavy 50 → 25 on 29 May 2024) | same | W infobox and Changes |
 
-Other Awakened modifiers: it is "immune to stat drains" (S, Awakened mode). The boulder max hit, 25, is the normal value (S, Fight overview); no source gives an Awakened one.
+Other Awakened modifiers: it is "immune to stat drains" (S, Awakened mode). The boulder max hit, 25, is the normal value (S, Fight overview); no source gives an Awakened one. It does not regenerate hitpoints: P1's 71 HP updates (varbit 6099) from the spawn on 6605 to the kill on 7162 never rose, each continuing from the last, and P2's 17 neither, so the simulator opts it out of the default NPC regeneration ([NPC regeneration](./npc-regeneration-open-questions.md)).
 
 ## Animations and graphics
 

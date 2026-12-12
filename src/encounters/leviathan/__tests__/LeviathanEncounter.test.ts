@@ -383,6 +383,17 @@ describe('Awakened Leviathan', () => {
     expect(boss).toMatchObject({ hp: LEVIATHAN_MAX_HP, maxHp: LEVIATHAN_MAX_HP });
   });
 
+  it('never regenerates hitpoints', () => {
+    // Recorded: P1's 71 HP updates from the spawn to the kill never rose.
+    const run = stunnableRun();
+    runTo(run.engine, 2);
+    const boss = run.boss()!;
+    boss.vitals.hp = 2000;
+    // The default clock would heal 1 HP on 102 and again on 202.
+    runTo(run.engine, 250);
+    expect(boss.vitals.hp).toBe(2000);
+  });
+
   it('walks on the platform slabs around the pool but not into it', () => {
     const { walkableTiles } = buildArena();
     expect(walkableTiles?.has(START_TILE.join(','))).toBe(true);
