@@ -84,6 +84,7 @@ import { getPresetsForEncounter } from './data/tilePackPresets';
 import { canonicalEncounterKind } from './encounters/catalog';
 import { INFERNO_KIND } from './encounters/inferno/constants';
 import { infernoSetupQuery } from './encounters/inferno/setupLink';
+import { leviathanMarkers } from './encounters/leviathan/markers';
 import { encounterControlsForKind } from './encounters/modules';
 import { EncounterRunPrompt, encounterModifierPresentation } from './encounters/practiceChrome';
 import { encounterRegistry } from './encounters/registry';
@@ -155,6 +156,7 @@ import {
 } from './tutorial/persistence';
 import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/runtime/useTutorialDirector';
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
+import { NO_SCENE_DISPLAY_EDITS } from './types/sceneDisplayEdits';
 import type { SetupContextControls } from './types/setupContext';
 import { type MechanicsConfig, PrayerType } from './types/simulation';
 import type { TileGridStyle } from './types/tileGrid';
@@ -435,6 +437,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     infernoAdditions,
     colosseumAdditionsEnabled,
     colosseumAdditions,
+    leviathanAdditionsEnabled,
+    leviathanAdditions,
     vardorvisAdditionsEnabled,
     vardorvisAdditions,
     touchLongPressMs,
@@ -700,10 +704,25 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
         : null,
     [activeInfernoAdditions, activeColosseumAdditions],
   );
-  // The same object while the choice holds (vardorvisDisplayEdits).
-  const displayEdits = vardorvisDisplayEdits(
+  const activeLeviathanAdditions = encounterPluginOptions(
+    'leviathanAdditions',
+    settledEncounterKind,
+    leviathanAdditionsEnabled,
+    leviathanAdditions,
+  );
+  const leviathanDisplayEdits = useMemo(
+    () =>
+      activeLeviathanAdditions && {
+        ...NO_SCENE_DISPLAY_EDITS,
+        npcHighlights: leviathanMarkers(activeLeviathanAdditions),
+      },
+    [activeLeviathanAdditions],
+  );
+  // The same object while the choice holds (vardorvisDisplayEdits). At most one of the two plugins acts at a time.
+  const vardorvisEdits = vardorvisDisplayEdits(
     encounterPluginOptions('vardorvisAdditions', settledEncounterKind, vardorvisAdditionsEnabled, vardorvisAdditions),
   );
+  const displayEdits = leviathanDisplayEdits ?? vardorvisEdits;
   // Restarts and the Combat tab's autocast pick read and write the scene's saved loadout.
   const getActiveSetupEquipment = useCallback(
     (kind: string) => getActiveSetupLoadout(kind).equipment,
@@ -3689,6 +3708,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onColosseumAdditionsToggle={() => updateSetting('colosseumAdditionsEnabled', !colosseumAdditionsEnabled)}
             colosseumAdditions={colosseumAdditions}
             onColosseumAdditionsChange={(options) => updateSetting('colosseumAdditions', options)}
+            leviathanAdditionsEnabled={leviathanAdditionsEnabled}
+            onLeviathanAdditionsToggle={() => updateSetting('leviathanAdditionsEnabled', !leviathanAdditionsEnabled)}
+            leviathanAdditions={leviathanAdditions}
+            onLeviathanAdditionsChange={(options) => updateSetting('leviathanAdditions', options)}
             vardorvisAdditionsEnabled={vardorvisAdditionsEnabled}
             onVardorvisAdditionsToggle={() => updateSetting('vardorvisAdditionsEnabled', !vardorvisAdditionsEnabled)}
             vardorvisAdditions={vardorvisAdditions}

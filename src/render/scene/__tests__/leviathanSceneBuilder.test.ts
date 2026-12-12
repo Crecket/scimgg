@@ -1,50 +1,103 @@
 import { describe, expect, it } from 'vitest';
-import { isInsidePathfinderArea, PATHFINDER_ID } from '../../../encounters/leviathan/pathfinder';
+import { leviathanMarkers } from '../../../encounters/leviathan/markers';
+import {
+  isInsidePathfinderArea,
+  PATHFINDER_ID,
+  PATHFINDER_NPC_ID,
+  PATHFINDER_SIZE,
+} from '../../../encounters/leviathan/pathfinder';
+import { TORNADO_NPC_ID } from '../../../encounters/leviathan/tornado';
 import { MAX_LEVELS, type MapSquareData } from '../../../rs/map/MapLoader';
 import { createTerrainContext } from '../../../rs/map/mapSquareBlock';
+import {
+  DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS,
+  type LeviathanAdditionsOptions,
+  parseLeviathanAdditionsOptions,
+} from '../../../types/leviathanAdditions';
 import type { Coordinate } from '../../../types/simulation';
 import type { NpcMesh3DCommand, RenderQueue } from '../../core/commands';
-import {
-  LeviathanSceneCompositor,
-  PATHFINDER_GLOW,
-  pathfinderAreaBounds,
-  pathfinderAreaEdges,
-  pathfinderGlow,
-} from '../leviathanSceneBuilder';
+import { LeviathanSceneCompositor, PATHFINDER_GLOW, pathfinderGlow } from '../leviathanSceneBuilder';
 
-describe('pathfinder area outline', () => {
-  it('bounds exactly the tiles the mechanic counts as inside', () => {
-    const position: Coordinate = [26, 41];
-    const centre: Coordinate = [27, 42];
-    const [[minX, minY], [maxX, maxY]] = pathfinderAreaBounds(position);
-    expect([maxX - minX + 1, maxY - minY + 1]).toEqual([7, 7]);
-    for (let x = minX - 2; x <= maxX + 2; x++) {
-      for (let y = minY - 2; y <= maxY + 2; y++) {
-        const outlined = x >= minX && x <= maxX && y >= minY && y <= maxY;
-        expect(outlined, `${x},${y}`).toBe(isInsidePathfinderArea(centre, [x, y]));
+describe('Leviathan Additions markers', () => {
+  const drawn = (
+    options: Partial<LeviathanAdditionsOptions>,
+    npc: { npcTypeId: number; size: number; position: Coordinate; hidden?: true },
+    visualPosition: Coordinate | null = null,
+  ) => {
+    const scene = new LeviathanSceneCompositor();
+    scene['terrainHeights'] = Array.from({ length: 65 }, () => new Int32Array(65));
+    scene['npcInstanceManager'].getVisualPosition = () => visualPosition;
+    const queue = { commands: [] as NpcMesh3DCommand[] };
+    scene['buildNpcHighlights'](
+      queue as unknown as RenderQueue,
+      null as never,
+      leviathanMarkers({ ...DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS, ...options }),
+      [{ id: 'marked', alive: true, ...npc }] as never,
+      false,
+    );
+    return queue.commands;
+  };
+  /** The outline's south-west and north-east corners, without its line width. */
+  const extent = (commands: NpcMesh3DCommand[]) => {
+    const axis = (offset: number) =>
+      commands.flatMap(({ positions }) => [...positions].filter((_, i) => i % 3 === offset));
+    const round = (value: number) => Math.round(value * 4) / 4;
+    const [xs, ys] = [axis(0), axis(1)];
+    return [round(Math.min(...xs)), round(Math.min(...ys)), round(Math.max(...xs)), round(Math.max(...ys))];
+  };
+  const tornado = { npcTypeId: TORNADO_NPC_ID, size: 1, position: [34, 41] as Coordinate };
+  const pathfinder = { npcTypeId: PATHFINDER_NPC_ID, size: PATHFINDER_SIZE, position: [26, 41] as Coordinate };
+
+  it('marks the tornado on its true tile by default, wherever its model is', () => {
+    expect(extent(drawn({}, tornado, [33.5, 40.5]))).toEqual([34, 41, 35, 42]);
+  });
+
+  it('follows the model between tiles as one rewritten mesh for the Tile style', () => {
+    const [first] = drawn({ tornadoMarker: 'tile' }, tornado, [33.5, 40.5]);
+    const [second] = drawn({ tornadoMarker: 'tile' }, tornado, [33.75, 40.75]);
+    expect(extent([first])).toEqual([33.5, 40.5, 34.5, 41.5]);
+    expect(extent([second])).toEqual([33.75, 40.75, 34.75, 41.75]);
+    expect(second.meshId).toBe(first.meshId);
+    expect(first.animated).toBe(true);
+    expect(extent(drawn({ tornadoMarker: 'tile' }, tornado))).toEqual([34, 41, 35, 42]);
+  });
+
+  it('drops the outline while the tornado is gone after hitting the player', () => {
+    expect(drawn({}, { ...tornado, hidden: true })).toEqual([]);
+    expect(drawn({ tornadoMarker: 'tile' }, { ...tornado, hidden: true })).toEqual([]);
+  });
+
+  it('draws nothing for markers that are off, or with the plugin off', () => {
+    expect(drawn({ tornadoMarker: 'off' }, tornado)).toEqual([]);
+    expect(drawn({ pathfinderArea: 'off' }, pathfinder)).toEqual([]);
+    expect(leviathanMarkers(null)).toEqual([]);
+  });
+
+  it('moves the pathfinder area with the model for its Tile style', () => {
+    expect(extent(drawn({ pathfinderArea: 'tile' }, pathfinder, [25.5, 41]))).toEqual([23.5, 39, 30.5, 46]);
+  });
+
+  it('outlines as the area exactly the tiles the mechanic counts as inside', () => {
+    const [minX, minY, maxX, maxY] = extent(drawn({}, pathfinder)).map(Math.round);
+    expect([maxX - minX, maxY - minY]).toEqual([7, 7]);
+    for (let x = minX - 2; x < maxX + 2; x++) {
+      for (let y = minY - 2; y < maxY + 2; y++) {
+        const outlined = x >= minX && x < maxX && y >= minY && y < maxY;
+        expect(outlined, `${x},${y}`).toBe(isInsidePathfinderArea([27, 42], [x, y]));
       }
     }
   });
 
-  it('draws a closed square on the outer tile corners', () => {
-    expect(pathfinderAreaEdges([10, 20])).toEqual([
-      [
-        [8, 18],
-        [15, 18],
-      ],
-      [
-        [15, 18],
-        [15, 25],
-      ],
-      [
-        [15, 25],
-        [8, 25],
-      ],
-      [
-        [8, 25],
-        [8, 18],
-      ],
-    ]);
+  it('takes the picked colors', () => {
+    const colors = (color: string) => drawn({ tornadoColor: color }, tornado)[0].perVertexHslColors?.[0];
+    expect(colors('#ff0000')).not.toBe(colors('#0000ff'));
+  });
+
+  it('reads a broken saved setting as the defaults, part by part', () => {
+    expect(parseLeviathanAdditionsOptions(null)).toEqual(DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS);
+    expect(
+      parseLeviathanAdditionsOptions({ tornadoMarker: 'hull', tornadoColor: '#00FF00', pathfinderArea: 'tile' }),
+    ).toEqual({ ...DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS, tornadoColor: '#00ff00', pathfinderArea: 'tile' });
   });
 });
 

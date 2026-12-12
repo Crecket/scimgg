@@ -24,13 +24,13 @@ import { LEVIATHAN_KIND } from '../../catalog';
 import { SLUG_TO_KIND } from '../../slugs';
 import {
   buildArena,
+  START_TILE as ENTRANCE_TILE,
   isBehind,
   isBiteTile,
   LEVIATHAN_CENTER,
   LEVIATHAN_TILE,
   platformTiles,
   poolDistance,
-  START_TILE,
   woundSection,
 } from '../arena';
 import type { LeviathanAudioCue } from '../audioCues';
@@ -100,6 +100,9 @@ import {
   LEVIATHAN_WOUND_SHOTS,
 } from './fixtures/leviathanCapture';
 
+/** South of the pool, facing it: where these tests stand, on open platform with room on every side. */
+const START_TILE: Coordinate = [33, 28];
+
 let arena = getArenaConfig();
 let allowUnbounded = getArenaAllowUnboundedFallback();
 beforeEach(() => {
@@ -114,6 +117,7 @@ function createRun(startPhase = 'opening', seed = 7) {
   return new SimulationEngine({
     encounter: new LeviathanEncounter(seed),
     mechanics: { [LEVIATHAN_START_PHASE_KEY]: startPhase, infiniteHealth: true },
+    startPos: START_TILE,
     combatSeed: 42,
   });
 }
@@ -198,6 +202,7 @@ function stunnableRun(seed = 7, objTypeLoader?: SimulationEngineOptions['objType
   const engine = new SimulationEngine({
     encounter,
     mechanics: { [LEVIATHAN_START_PHASE_KEY]: startPhase, infiniteHealth: true },
+    startPos: START_TILE,
     combatSeed: 42,
     ...(objTypeLoader === undefined ? {} : { objTypeLoader }),
   });
@@ -738,6 +743,7 @@ describe('Awakened Leviathan', () => {
     const engine = new SimulationEngine({
       encounter,
       mechanics: { [LEVIATHAN_START_PHASE_KEY]: 'opening', infiniteHealth: true },
+      startPos: START_TILE,
       combatSeed: 42,
     });
     runTo(engine, 21 + 1);
@@ -765,7 +771,12 @@ describe('Awakened Leviathan', () => {
       if (actor.id === LEVIATHAN_ID) boss = actor;
       return processNpcTick(actor, ctx);
     };
-    const engine = new SimulationEngine({ encounter, mechanics: { infiniteHealth: true }, combatSeed: 42 });
+    const engine = new SimulationEngine({
+      encounter,
+      mechanics: { infiniteHealth: true },
+      startPos: START_TILE,
+      combatSeed: 42,
+    });
     runTo(engine, 3);
     const stunTick = engine.currentTick;
     encounter.onPlayerAttackStarted(
@@ -2100,6 +2111,7 @@ describe('Awakened Leviathan tornado', () => {
       const engine = new SimulationEngine({
         encounter,
         mechanics: { [LEVIATHAN_START_PHASE_KEY]: 'opening', infiniteHealth: true },
+        startPos: START_TILE,
         combatSeed: 42,
       });
       runTo(engine, 5, loop[0]);
@@ -2689,6 +2701,26 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     // Long after, the old launch is forgotten.
     cast(200, OUTSIDE);
     expect(land(20, 203, 30)).toMatchObject({ damage: 30 });
+  });
+
+  it('starts on the platform by the west handholds, or on the pathfinder corner for an enraged start', () => {
+    const start = (phase: string) => {
+      const engine = new SimulationEngine({
+        encounter: new LeviathanEncounter(7),
+        mechanics: { [LEVIATHAN_START_PHASE_KEY]: phase, infiniteHealth: true },
+        combatSeed: 42,
+      });
+      return { engine, tile: engine.getState().playerPosition };
+    };
+    expect(start('opening').tile).toEqual(ENTRANCE_TILE);
+    expect(platformTiles().has(ENTRANCE_TILE.join(','))).toBe(true);
+
+    // The enrage roar drops its "+" on the player there, which must not send the pathfinder to another corner.
+    const { engine, tile } = start('enrage');
+    expect(tile).toEqual(PATHFINDER_CORNERS[0]);
+    const pathfinder = () => engine.getState().npcs.find(({ id }) => id === PATHFINDER_ID);
+    for (let i = 0; i < 20 && !pathfinder(); i++) engine.advanceTick(PATHFINDER_CORNERS[0]);
+    expect(pathfinder()?.position).toEqual([PATHFINDER_CORNERS[0][0] - 1, PATHFINDER_CORNERS[0][1] - 1]);
   });
 
   it('drops its arrival "+" on its spawn corner with the enrage roar, in four waves, as recorded', () => {

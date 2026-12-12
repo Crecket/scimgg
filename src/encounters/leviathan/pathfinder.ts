@@ -62,9 +62,8 @@ export function pathfinderStep([x, y]: Coordinate): Coordinate {
 }
 
 /**
- * Its spawn centre: the first corner clockwise from the north-west whose centre holds no blocker, or the north-west
- * if all four do. S gives the corner rule; that "blocked" means a blocker on the centre tile is Policy
- * (open question 11).
+ * Its spawn centre: the north-west corner, or the next one clockwise whose centre holds no blocker. S gives the corner
+ * rule; that "blocked" means a blocker on the centre tile is Policy (open question 11).
  */
 export function pathfinderSpawnCentre(blockers: ReadonlySet<string>): Coordinate {
   const free = PATHFINDER_CORNERS.find(([x, y]) => !blockers.has(`${x},${y}`)) ?? PATHFINDER_CORNERS[0];

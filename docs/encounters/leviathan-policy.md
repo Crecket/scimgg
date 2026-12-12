@@ -98,7 +98,7 @@ Values in [`pathfinder.ts`](../../src/encounters/leviathan/pathfinder.ts) and `E
 - At or below 540 HP between volleys, its next action is the enrage roar, which drops a set of debris and chips as any roar does. The pathfinder spawns 4 ticks later, with the chat "The Leviathan focuses on you intensely...", and the first enraged orb launches 6 ticks after the roar (`PATHFINDER_SPAWN_DELAY_TICKS`, `ENRAGE_FIRST_ORB_DELAY_TICKS`). Policy for an enrage not started by a wound: the delays are the wound's, below. No "becomes enraged" message is recorded, so none is shown.
 - At or below 540 HP at a wound hit, or falling to it while a special runs, the special ends at once and the enrage begins on that tick. After a wound its clip plays on the wound's tick, the debris set and the pathfinder's arrival graphics come a tick later with the throw end, the roar clip and the chip on the next, the pathfinder 4 ticks after the wound and the first enraged orb 7 after it. Recorded (P1 7129, P2 2852; R1's normal-mode wound on relative 132 has the debris on 133 and the pathfinder on 136 too, but the first orb on 138, 6 after it). A hit during a special that is not the wound ends it the same way, its roar and debris on that tick, the pathfinder 4 and the first orb 6 ticks later: Policy (open question 11).
 - A run started at the enrage, or a start phase picked at the enrage mid-fight, has no enrage roar: the enrage begins on its first turn, or on the pick, with a fresh pathfinder. Policy (open question 11).
-- It spawns at the ring's north-west corner (27, 42), or, if a blocker lies on that centre tile, the next corner clockwise: (39, 42), (39, 30), (27, 30). If all four are blocked it spawns at the north-west. S gives the clockwise rule and R1 the north-west tile; the ring's corners and "blocked" meaning the centre tile are Policy (open question 11).
+- It spawns at the ring's north-west corner (27, 42), or, if a blocker lies on that centre tile, the next corner clockwise: (39, 42), (39, 30), (27, 30). S gives the clockwise rule and R1 the north-west tile; the ring's corners and "blocked" meaning the centre tile are Policy (open question 11).
 - It is NPC 12220, size 3, with no options: nothing targets it, and it blocks no one. Its stand and walk are both sequence 10295, played as one looping track, and it plays its spawn clip 10296 (pinned cache 2772; R1 recorded the clip on its spawn tick).
 - It stands for 3 ticks, its spawn tick included, then steps one tile a tick clockwise around the ring x 27–39, y 30–42: east along y 42, south along x 39, west along y 30 and north along x 27, passing over debris. Recorded: R1's server tile stood on relative 136–138 and stepped east every tick from 139 (its client tile a tick later, 140–146). The whole ring is Recorded too: two and a half laps from (27, 42) in the normal-mode enrage of 2026-12-02, a tile every tick, never waiting at a corner.
 - Its area is the 7×7 square around its centre (S, Awakened mode: a "Ranged attack range of 2" around the 3×3); a player within 3 tiles, Chebyshev, the edge included, is inside.
@@ -113,6 +113,14 @@ Values in [`pathfinder.ts`](../../src/encounters/leviathan/pathfinder.ts) and `E
 - While enraged, a roar's set of debris (the random rocks and the "+" on the player, no clip and no chip) drops 8 ticks after the enrage roar and then every 10 ticks (`isEnrageDebrisTick`). Recorded in three enrages: 268, 276, then every 10 to 386 (normal mode, 2026-12-02); 270, 278, 288 (2026-12-01); R1's 490 and 498.
 - There are no stuns, and so no wound hits or specials, once enraged; a special already running as the enrage begins ends then, as above. Policy for the special ended by a hit other than the wound (open question 11).
 - It despawns when the boss dies, the run resets or a start phase is picked; the debris and the orbs in flight stop with the boss. Recorded: R1's despawned on the death tick.
+
+## Display options
+
+**Leviathan Additions** is an encounter plugin under "Leviathan" in the Plugins panel while the Leviathan is loaded, on by default. It changes only what is drawn: no rule or replayed state reads it, and a replay shows the viewer's own choice. The game draws none of it. The defaults are Policy.
+
+- **Tornado** (True tile) outlines the tornado on the tile the server has it on this tick (True tile) or under its model as it moves (Tile), or not at all (Off). The outline goes while the tornado is gone after hitting the player.
+- **Pathfinder area** (True tile) outlines, in the same styles, the 7×7 around the pathfinder that the orbs are judged on. The pathfinder's own 3×3 has no outline: no rule reads it.
+- Each has its own colour.
 
 ## Sounds
 

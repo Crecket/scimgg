@@ -1,6 +1,8 @@
+import type { NpcHighlightEntry } from './npcHighlight';
+
 /**
- * What an encounter plugin changes in how the scene is drawn, and nothing else: LOCs left undrawn
- * and projectile spotanims drawn as others. Collision, line of sight, timing and the replayed state
+ * What an encounter plugin changes in how the scene is drawn, and nothing else: LOCs left undrawn,
+ * projectile spotanims drawn as others and NPCs outlined. Collision, line of sight, timing and the replayed state
  * never read it. The plugin builds it (for example `vardorvisDisplayEdits`), so the scene needs no
  * knowledge of which encounter or plugin asked.
  */
@@ -11,6 +13,8 @@ export interface SceneDisplayEdits {
   readonly outlinedLocIds: ReadonlySet<number>;
   /** Projectile spotanim id to the spotanim drawn on its flight instead. */
   readonly projectileSpotAnims: ReadonlyMap<number, number>;
+  /** NPC outlines drawn beside the player's own NPC Highlights, which they never change. */
+  readonly npcHighlights?: readonly NpcHighlightEntry[];
 }
 
 const NO_LOC_IDS: ReadonlySet<number> = new Set();

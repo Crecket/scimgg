@@ -42,7 +42,12 @@ import type { SpotAnimModelLoader } from '../../rs/model/SpotAnimModelLoader';
 import { packHsl } from '../../rs/util/ColorUtil';
 import type { LineMarker } from '../../types/lineMarkers';
 import { clampLineWidth, DEFAULT_LINE_MARKER_WIDTH, lineMarkerEndpoints } from '../../types/lineMarkers';
-import { type NpcHighlightEntry, type NpcHighlightMode, npcTrueTileBounds } from '../../types/npcHighlight';
+import {
+  type NpcHighlightEntry,
+  type NpcHighlightMode,
+  npcTrueTileBounds,
+  tileRectEdges,
+} from '../../types/npcHighlight';
 import {
   DEFAULT_PILLAR_ADDITIONS_OPTIONS,
   enabledPillarAdditions,
@@ -194,6 +199,7 @@ interface NpcHighlightDraw {
   readonly npc: NpcSnapshot;
   readonly mode: NpcHighlightMode;
   readonly color: string;
+  readonly margin?: number;
 }
 /** Simulation actor id of the player; projectile aims resolve it to the visual position. */
 export const PLAYER_ACTOR_ID = 'player';
@@ -2480,6 +2486,10 @@ export class SceneCompositor {
     if (ctx.options.showNpcHighlights && ctx.npcHighlights && ctx.npcHighlights.length > 0) {
       this.buildNpcHighlights(queue, projection, ctx.npcHighlights, markableNpcs, is2D);
     }
+    const pluginHighlights = options.displayEdits?.npcHighlights;
+    if (pluginHighlights && pluginHighlights.length > 0) {
+      this.buildNpcHighlights(queue, projection, pluginHighlights, markableNpcs, is2D);
+    }
     if (hidingPlugins.tzhaarHpTracker && hidingPlugins.tzhaarHpTracker.highlightStyle !== 'none') {
       this.buildTzhaarHighlights(queue, projection, hidingPlugins.tzhaarHpTracker, markableNpcs, is2D);
     }
@@ -3684,7 +3694,15 @@ export class SceneCompositor {
             Math.floor((minY + maxY + 1) / 2),
           )
         : undefined;
-    return (x, y) => -(onLevel?.(x, y) ?? getTerrainHeight(this.terrainHeights, x, y)) / 128;
+    const corner = (x: number, y: number) => onLevel?.(x, y) ?? getTerrainHeight(this.terrainHeights, x, y);
+    return (x, y) => {
+      const [west, south] = [Math.floor(x), Math.floor(y)];
+      const [east, north] = [x - west, y - south];
+      if (east === 0 && north === 0) return -corner(x, y) / 128;
+      // Between tiles, under a moving NPC: interpolated, as the client reads the height of any point.
+      const along = (row: number) => corner(west, row) + (corner(west + 1, row) - corner(west, row)) * east;
+      return -(along(south) + (along(south + 1) - along(south)) * north) / 128;
+    };
   }
 
   protected createOutlineMesh3D(
@@ -4428,7 +4446,7 @@ export class SceneCompositor {
   private buildNpcHighlights(
     queue: RenderQueue,
     projection: Projection2D,
-    highlights: NpcHighlightEntry[],
+    highlights: readonly NpcHighlightEntry[],
     npcs: NpcSnapshot[],
     is2D: boolean,
   ): void {
@@ -4444,9 +4462,10 @@ export class SceneCompositor {
 
     const draws: NpcHighlightDraw[] = [];
     for (const npc of npcs) {
-      if (!npc.alive) continue;
+      // A hidden NPC has no model to mark: the Leviathan's tornado while it rides on the player.
+      if (!npc.alive || npc.hidden) continue;
       for (const highlight of highlightsByNpcType.get(npc.npcTypeId) ?? []) {
-        draws.push({ npc, mode: highlight.mode, color: highlight.color });
+        draws.push({ npc, mode: highlight.mode, color: highlight.color, margin: highlight.margin });
       }
     }
     this.drawNpcHighlights(queue, projection, draws, is2D);
@@ -4486,11 +4505,40 @@ export class SceneCompositor {
     let hitDataByActorId: Map<string, NpcHitTestData> | null = null;
     const bounds = this.getTileOverlayBounds();
 
-    for (const { npc, mode, color } of draws) {
+    for (const { npc, mode, color, margin } of draws) {
       const startX = Math.max(npc.position[0], bounds.minX);
       const endX = Math.min(npc.position[0] + npc.size, bounds.maxX + 1);
       const startY = Math.max(npc.position[1], bounds.minY);
       const endY = Math.min(npc.position[1] + npc.size, bounds.maxY + 1);
+
+      if (mode === 'tile' || (mode === 'trueTile' && margin)) {
+        const shown = mode === 'tile' ? this.npcInstanceManager.getVisualPosition(this.npcRenderIdOf(npc)) : null;
+        const { minX, minY, maxX, maxY } = npcTrueTileBounds(
+          { position: shown ?? npc.position, size: npc.size },
+          margin,
+        );
+        const hslColor = this.hexToPackedHsl(color);
+        const zIndex = Z_LAYERS.TILE_MARKERS + 1;
+        if (is2D) {
+          queue.commands.push(
+            ...this.createJoinedEdgeCommands(tileRectEdges(minX, minY, maxX, maxY), projection, {
+              color: rgbaFromHex(color),
+              widthPx: DEFAULT_TILE_MARKER_WIDTH,
+              hslColor,
+              zIndex,
+            }),
+          );
+        } else {
+          const width = margin ? markerWidthWorld(DEFAULT_TILE_MARKER_WIDTH) : 0.04;
+          queue.commands.push({
+            ...this.createOutlineMesh3D(minX, minY, maxX, maxY, hslColor, width, zIndex),
+            // One mesh rewritten as the NPC moves, not a new one for every place between two tiles.
+            meshId: `npc-highlight-tile-${npc.id}-${margin ?? 0}`,
+            animated: true,
+          } as NpcMesh3DCommand);
+        }
+        continue;
+      }
 
       if (mode === 'trueTile') {
         if (is2D) {

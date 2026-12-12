@@ -1,12 +1,16 @@
+import type { Coordinate } from './simulation';
+
 /**
  * Modeled after RuneLite's Better NPC Highlight plugin. Highlight modes:
  *
  *   - trueTile: Outline around the full NPC footprint at its server-side position
  *   - swTile:   Outline on just the NPC's southwest corner tile
  *   - clickbox: Semi-transparent overlay on the NPC's 3D model (per-face mesh)
+ *   - tile:     Outline around the full NPC footprint under its model, between tiles as it moves. Encounter plugins only:
+ *               the player's own tags do not offer it.
  */
 
-export type NpcHighlightMode = 'trueTile' | 'swTile' | 'clickbox';
+export type NpcHighlightMode = 'trueTile' | 'swTile' | 'clickbox' | 'tile';
 
 export const NPC_HIGHLIGHT_MODES: { value: NpcHighlightMode; label: string }[] = [
   { value: 'trueTile', label: 'True Tile' },
@@ -21,6 +25,8 @@ export interface NpcHighlightEntry {
   mode: NpcHighlightMode;
   /** Hex color string, e.g. '#00ffff'. */
   color: string;
+  /** Tiles a `trueTile` or `tile` outline reaches past the footprint on every side, for an area around the NPC. */
+  margin?: number;
 }
 
 export const DEFAULT_NPC_HIGHLIGHT_COLOR = '#6fb0ae';
@@ -60,15 +66,32 @@ export function getNpcHighlightMenuColor(highlights: NpcHighlightEntry[], npcTyp
   return highlights.find((h) => h.npcTypeId === npcTypeId)?.color;
 }
 
-/** The tiles a `trueTile` outline covers: the NPC's size × size footprint from its SW tile, inclusive. */
-export function npcTrueTileBounds(npc: { readonly position: readonly [number, number]; readonly size: number }): {
+/** The tiles a `trueTile` outline covers: the NPC's size × size footprint from its SW tile and `margin` more on every side, inclusive. */
+export function npcTrueTileBounds(
+  npc: { readonly position: readonly [number, number]; readonly size: number },
+  margin = 0,
+): {
   minX: number;
   minY: number;
   maxX: number;
   maxY: number;
 } {
   const [x, y] = npc.position;
-  return { minX: x, minY: y, maxX: x + npc.size - 1, maxY: y + npc.size - 1 };
+  return { minX: x - margin, minY: y - margin, maxX: x + npc.size - 1 + margin, maxY: y + npc.size - 1 + margin };
+}
+
+/** The four sides around the tiles `minX, minY` to `maxX, maxY`, as tile-corner edges. */
+export function tileRectEdges(minX: number, minY: number, maxX: number, maxY: number): [Coordinate, Coordinate][] {
+  const southWest: Coordinate = [minX, minY];
+  const southEast: Coordinate = [maxX + 1, minY];
+  const northEast: Coordinate = [maxX + 1, maxY + 1];
+  const northWest: Coordinate = [minX, maxY + 1];
+  return [
+    [southWest, southEast],
+    [southEast, northEast],
+    [northEast, northWest],
+    [northWest, southWest],
+  ];
 }
 
 /**

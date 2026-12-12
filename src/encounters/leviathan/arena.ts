@@ -53,8 +53,11 @@ export const LEVIATHAN_CENTER: Coordinate = [
   LEVIATHAN_TILE[0] + (LEVIATHAN_SIZE - 1) / 2,
   LEVIATHAN_TILE[1] + (LEVIATHAN_SIZE - 1) / 2,
 ];
-/** South of the pool, facing it. Policy: the Wiki does not place the climb onto the platform. */
-export const START_TILE: Coordinate = [33, 28];
+/**
+ * Two tiles east of the west handholds (LOC 47593 at (22, 32)), beside the rowboat players arrive in. Policy (open
+ * question 10): where the climb lands is not recorded.
+ */
+export const START_TILE: Coordinate = [24, 32];
 
 export function platformTiles(): Set<string> {
   const tiles = new Set<string>();

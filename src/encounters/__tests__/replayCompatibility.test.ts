@@ -34,7 +34,6 @@ import {
 import { DEFAULT_SPELLBOOK, type SpellbookType } from '../../types/spellbook';
 import { VARDORVIS_AUDIO_EVENT, VARDORVIS_SEED_KEY, VARDORVIS_START_PHASE_KEY } from '../../types/vardorvis';
 import { baseEncounterKind, ENCOUNTER_CATALOG, encounterReplayVersion, REGISTERED_CATALOG_KINDS } from '../catalog';
-import { START_TILE as LEVIATHAN_START } from '../leviathan/arena';
 import { LEVIATHAN_START_PHASE_KEY } from '../leviathan/controls';
 import { PATHFINDER_NPC_ID } from '../leviathan/pathfinder';
 import { TORNADO_DAMAGE_SOURCE, TORNADO_NPC_ID } from '../leviathan/tornado';
@@ -453,6 +452,8 @@ function infernoFloor(): ArenaConfig {
 }
 
 const YAMA_START: Coordinate = [31, 37];
+/** Where the Leviathan scenarios were recorded, not its own start (`arena.ts`). */
+const LEVIATHAN_START: Coordinate = [33, 28];
 
 /** One Yama run per contract: each changes the fight's rules, not only its numbers. */
 function yamaScenario(

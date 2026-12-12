@@ -368,7 +368,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     },
   },
   {
-    // The common scene plus the pathfinder's area outline: orbs, the roar and the stun are `encounter_visual`
+    // The common scene plus the pathfinder's glow on the player: orbs, the roar and the stun are `encounter_visual`
     // cues, and the render config brings the clips and the rubble locs.
     kind: LEVIATHAN_KIND,
     noDefaultNpcHighlights: true,
