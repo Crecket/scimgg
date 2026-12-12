@@ -420,6 +420,23 @@ export const LEVIATHAN_SMOKE: {
   nextOrb: { wound: 364, clip10287: 380, orb: 388 },
 };
 
+// Every recorded tornado (NPC 12222) spawn: its tile on its first tick and the player's tile the tick before. R2 is relative tick 281 (`LEVIATHAN_TORNADO`), R7 the 2026-12-01 recording `TORNADO_SPAWN_TILES` cites, and the rest the packet log by its tick and third-party recordings by date and time, ticks relative to their start. leviathan-awakened-packet-data-(incomplete-death)-2.txt starts at 2754 with the tornado already up at (38, 29), so its spawn is not known.
+export const LEVIATHAN_TORNADO_SPAWNS: readonly {
+  source: string;
+  tick: number;
+  tile: Coordinate;
+  player: Coordinate;
+}[] = [
+  { source: 'R2', tick: 281, tile: [34, 41], player: [25, 40] },
+  { source: 'R7', tick: 389, tile: [42, 35], player: [42, 41] },
+  { source: 'leviathan-awakened-packet-data-1.txt', tick: 6897, tile: [36, 42], player: [29, 41] },
+  { source: '2026-11-25 13:07', tick: 396, tile: [28, 30], player: [30, 31] },
+  { source: '2026-11-25 15:21', tick: 383, tile: [30, 44], player: [37, 46] },
+  { source: '2026-11-25 16:32', tick: 390, tile: [36, 46], player: [38, 46] },
+  { source: '2026-11-26 15:16', tick: 344, tile: [25, 35], player: [28, 37] },
+  { source: '2026-11-26 15:46', tick: 425, tile: [34, 44], player: [28, 40] },
+];
+
 // R2 tornado (NPC 12222). `path` is its server tile on each tick from `spawnTick` (281, with the boss at 70/140) to the last snapshot before `despawnTick`, so it holds despawnTick - spawnTick tiles. It changes tile by 1 (Chebyshev) on 212 of its 219 steps and stands still on 7. On 371 it is on the player's tile; the 44 damage lands on 372 and it stays put until 378.
 export const LEVIATHAN_TORNADO: {
   spawnTick: number;

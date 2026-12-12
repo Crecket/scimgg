@@ -102,6 +102,7 @@ import {
   LEVIATHAN_STUNS,
   LEVIATHAN_TELEGRAPHS,
   LEVIATHAN_TORNADO,
+  LEVIATHAN_TORNADO_SPAWNS,
   LEVIATHAN_WOUND_SHOTS,
 } from './fixtures/leviathanCapture';
 
@@ -2146,8 +2147,12 @@ describe('Awakened Leviathan tornado', () => {
   const REACH = Math.max(Math.abs(SPAWN[0] - START_TILE[0]), Math.abs(SPAWN[1] - START_TILE[1]));
 
   it('rises on each recorded spawn tile for some seed, and on no other', () => {
-    const tiles = new Set(Array.from({ length: 100 }, (_, seed) => tornadoSpawnTile(seed).join(',')));
-    expect([...tiles].sort()).toEqual(['34,41', '36,42', '42,35']);
+    const recorded = LEVIATHAN_TORNADO_SPAWNS.map(({ tile }) => tile.join(',')).sort();
+    // No recorded spawn tile came twice.
+    expect(new Set(recorded).size).toBe(recorded.length);
+    expect(TORNADO_SPAWN_TILES.map((tile) => tile.join(',')).sort()).toEqual(recorded);
+    const tiles = new Set(Array.from({ length: 200 }, (_, seed) => tornadoSpawnTile(seed).join(',')));
+    expect([...tiles].sort()).toEqual(recorded);
   });
 
   const tornadoes = (engine: SimulationEngine) =>
@@ -2208,12 +2213,12 @@ describe('Awakened Leviathan tornado', () => {
       const blocked = (tile: Coordinate) => !platformTiles().has(tile.join(','));
       expect(loop.filter(blocked), 'every loop tile is on the platform').toEqual([]);
       // The roars' rubble would wall the loop off: this checks the chase alone, so no debris falls.
-      // The loop opens with two ticks standing still, so the tornado must not rise beside its first tile.
-      const seed = [7, 8, 9, 10, 11, 12].find((candidate) => {
-        const [x, y] = tornadoSpawnTile(candidate);
-        return Math.max(Math.abs(x - loop[0][0]), Math.abs(y - loop[0][1])) >= 3;
-      });
-      if (seed === undefined) throw new Error('No seed with a distant spawn');
+      // From R2's spawn tile, where R2 ran it. The loop starts as the tornado rises, at a fixed point, so from some other
+      // recorded spawn tiles the tornado meets it on its way in: a player would time their start.
+      const seed = Array.from({ length: 50 }, (_, candidate) => candidate).find(
+        (candidate) => tornadoSpawnTile(candidate).join(',') === LEVIATHAN_TORNADO.path[0].join(','),
+      );
+      if (seed === undefined) throw new Error("No seed with R2's spawn");
       const encounter = new LeviathanEncounter(seed);
       (encounter as unknown as { dropDebris: () => [] }).dropDebris = () => [];
       const engine = new SimulationEngine({
