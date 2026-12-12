@@ -1808,3 +1808,21 @@ export const LEVIATHAN_STUN_CAST_SPLATS: readonly { source: string; stunningCast
   { source: 'N', stunningCasts: 1, splats: 0 },
   { source: 'recordings', stunningCasts: 151, splats: 0 },
 ];
+
+/**
+ * The climb onto the platform up the west handholds: the player's tile on the tick of the climbing animation (828) and on
+ * the next, where the climb lands. In leviathan-awakened-packet-data-1.txt (animation on 6598, the move on 6599) and in
+ * every third-party recording that shows the climb (2026-11-25 to 2026-12-01, both modes).
+ */
+export const LEVIATHAN_CLIMBS: readonly { source: string; tick: number; from: Coordinate; to: Coordinate }[] = [
+  { source: 'P1', tick: 6598, from: [21, 32], to: [23, 32] },
+  { source: '2026-11-25 12:57', tick: 67, from: [21, 32], to: [23, 32] },
+  { source: '2026-11-25 13:07', tick: 9, from: [21, 32], to: [23, 32] },
+  { source: '2026-11-25 15:21', tick: 9, from: [21, 32], to: [23, 32] },
+  { source: '2026-11-25 16:32', tick: 27, from: [21, 32], to: [23, 32] },
+  { source: '2026-11-26 15:16', tick: 7, from: [21, 32], to: [23, 32] },
+  { source: '2026-11-26 15:46', tick: 8, from: [21, 32], to: [23, 32] },
+  { source: '2026-11-26 21:05', tick: 19, from: [21, 32], to: [23, 32] },
+  { source: '2026-12-01 20:16', tick: 8, from: [21, 32], to: [23, 32] },
+  { source: '2026-12-01 22:07', tick: 722, from: [21, 32], to: [23, 32] },
+];

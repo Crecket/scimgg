@@ -97,6 +97,7 @@ import {
 import {
   LEVIATHAN_BEAM_HITS,
   LEVIATHAN_BEAM_SHAPES,
+  LEVIATHAN_CLIMBS,
   LEVIATHAN_FALLING_SKIPS,
   LEVIATHAN_LIGHTNING,
   LEVIATHAN_PATHFINDER,
@@ -3132,7 +3133,10 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     expect(land(20, 203, 30)).toMatchObject({ damage: 30 });
   });
 
-  it('starts on the platform by the west handholds, or on the pathfinder corner for an enraged start', () => {
+  it('starts where the climb up the west handholds lands, or on the pathfinder corner for an enraged start', () => {
+    // Recorded: every recorded climb landed on the same tile.
+    expect(LEVIATHAN_CLIMBS).toHaveLength(10);
+    for (const { source, to } of LEVIATHAN_CLIMBS) expect(to, source).toEqual(ENTRANCE_TILE);
     const start = (phase: string) => {
       const engine = new SimulationEngine({
         encounter: new LeviathanEncounter(7),

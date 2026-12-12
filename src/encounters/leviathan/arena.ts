@@ -54,10 +54,11 @@ export const LEVIATHAN_CENTER: Coordinate = [
   LEVIATHAN_TILE[1] + (LEVIATHAN_SIZE - 1) / 2,
 ];
 /**
- * Two tiles east of the west handholds (LOC 47593 at (22, 32)), beside the rowboat players arrive in. Policy (open
- * question 10): where the climb lands is not recorded.
+ * Where the climb up the west handholds (LOC 47593 at (22, 32)) lands, beside the rowboat players arrive in. Recorded
+ * (`LEVIATHAN_CLIMBS`): every recorded climb, leviathan-awakened-packet-data-1.txt tick 6599 and nine third-party
+ * recordings (2026-11-25 to 2026-12-01), moved the player from (21, 32) to here.
  */
-export const START_TILE: Coordinate = [24, 32];
+export const START_TILE: Coordinate = [23, 32];
 
 export function platformTiles(): Set<string> {
   const tiles = new Set<string>();
