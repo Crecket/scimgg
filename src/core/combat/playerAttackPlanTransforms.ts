@@ -1,3 +1,4 @@
+import { highestOfUniformRolls } from './damageSpec';
 import { projectPlayerAttack } from './playerAttackProjection';
 import type { DamageSpec, FloorRatio, HitProcSpec, PlannedHit, ReadyPlayerAttackPlan } from './playerAttackTypes';
 
@@ -6,12 +7,16 @@ export type PlayerAttackPlanTransformOptions = {
   readonly guaranteedMaximum: boolean;
   readonly minimumDamage?: (maximumRolledDamage: number) => number;
   /**
-   * A minimum the damage roll starts from: a plain uniform roll (or magic's, kept at least 1) rolls uniformly from it
-   * to its max instead of lifting every lower roll to it. Any other roll, or a hit with a bolt effect or an
-   * accurate-hit bonus, takes it as `minimumDamage` does.
+   * A damage roll imposed on every hit (`EncounterEngineRules.playerDamageRoll`): a plain uniform roll (or magic's,
+   * kept at least 1) rolls `rolls` times uniformly from `minimumPercent` of its max, floored, to the max, keeping the
+   * highest, instead of lifting lower rolls to that minimum. Any other roll, or a hit with a bolt effect or an
+   * accurate-hit bonus, takes only the minimum, as `minimumDamage` does.
    */
-  readonly minimumRoll?: (maximumRolledDamage: number) => number;
+  readonly damageRoll?: PlayerDamageRoll;
 };
+
+/** A damage roll an encounter imposes: `rolls` rolls from `minimumPercent` of the max hit, keeping the highest. */
+export type PlayerDamageRoll = { readonly minimumPercent: number; readonly rolls: number };
 
 export function transformPlayerAttackPlan(
   plan: ReadyPlayerAttackPlan,
@@ -66,16 +71,17 @@ export function transformPlayerAttackPlan(
     );
   }
 
-  const minimumRollFor = options.minimumRoll;
-  if (minimumRollFor !== undefined) {
+  const damageRoll = options.damageRoll;
+  if (damageRoll !== undefined) {
+    const minimumFor = (maximum: number) => Math.floor((maximum * damageRoll.minimumPercent) / 100);
     const maxima = projectPlayerAttack(mapHits(transformed, withoutProc)).hits;
     transformed = mapHits(transformed, (hit, index) => {
       const maximum = maxima[index]?.maximumRolledDamage ?? 0;
-      const raised =
+      const rolled =
         hit.proc === undefined && hit.accurateHitBonus === undefined
-          ? raiseUniformRoll(hit.damage, minimumRollFor(maximum))
+          ? rollUniformFrom(hit.damage, minimumFor(maximum), damageRoll.rolls)
           : null;
-      return raised === null ? floorHit(hit, maximum, minimumRollFor) : { ...hit, damage: raised };
+      return rolled === null ? floorHit(hit, maximum, minimumFor) : { ...hit, damage: rolled };
     });
   }
   return transformed;
@@ -101,14 +107,19 @@ function floorHit(
   };
 }
 
-/** A plain uniform roll (or one wrapped in a fixed floor, magic's 1) started at `minimum`; null for any other roll. */
-function raiseUniformRoll(damage: DamageSpec, minimum: number): DamageSpec | null {
+/**
+ * A plain uniform roll (or one wrapped in a fixed floor, magic's 1) started at `minimum` and rolled `rolls` times,
+ * keeping the highest; null for any other roll.
+ */
+function rollUniformFrom(damage: DamageSpec, minimum: number, rolls: number): DamageSpec | null {
   if (damage.kind === 'uniform') {
     const minimumInclusive = Math.min(Math.max(damage.minimumInclusive, minimum), damage.maximumInclusive);
-    return { ...damage, minimumInclusive };
+    return rolls === 1
+      ? { ...damage, minimumInclusive }
+      : highestOfUniformRolls(minimumInclusive, damage.maximumInclusive, rolls);
   }
   if (damage.kind === 'minimum') {
-    const base = raiseUniformRoll(damage.base, minimum);
+    const base = rollUniformFrom(damage.base, minimum, rolls);
     return base === null ? null : { ...damage, base };
   }
   return null;

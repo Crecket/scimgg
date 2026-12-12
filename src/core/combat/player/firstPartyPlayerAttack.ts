@@ -185,7 +185,15 @@ export function planFirstPartyPlayerAttack(
     scytheMaximumFractions,
   }: FirstPartyPlayerAttackOptions = {},
 ): PlayerAttackPlan | null {
+  const encounterContext = input.encounterContext;
+  // The encounter's per-attack rules name the swing by its style and target; a target with no id has none.
+  const attack = input.target.id === undefined ? undefined : { style: input.delivery.style, targetId: input.target.id };
+  const damageRoll =
+    attack === undefined || encounterContext === undefined
+      ? null
+      : (input.encounterRules?.playerDamageRoll?.(attack, encounterContext) ?? null);
   const profile = selectPlayerAttackProfile({
+    encounterDamageRoll: damageRoll !== null,
     weaponId: input.player.equipment.weapon,
     headId: input.player.equipment.head,
     bodyId: input.player.equipment.body,
@@ -246,9 +254,7 @@ export function planFirstPartyPlayerAttack(
   if (runtimePlan === null || runtimePlan.kind === 'unsupported') return runtimePlan;
   const plan = maximumHitScale === undefined ? runtimePlan : scalePlayerAttackMaximum(runtimePlan, maximumHitScale);
 
-  const encounterContext = input.encounterContext;
   const minimumDamageRule = input.encounterRules?.playerMinimumHit;
-  const minimumRollRule = input.encounterRules?.playerMinimumRoll;
   const targetStats = input.target.formulaStats;
   const deliveryStyle = input.delivery.style;
   const weaponId = input.player.equipment.weapon;
@@ -265,8 +271,6 @@ export function planFirstPartyPlayerAttack(
     (consumeGuaranteedMaximum &&
       encounterContext !== undefined &&
       (input.encounterRules?.consumePlayerGuaranteedMaxHit?.(encounterContext) ?? false));
-  // The encounter's per-attack rules name the swing by its style and target; a target with no id has none.
-  const attack = input.target.id === undefined ? undefined : { style: deliveryStyle, targetId: input.target.id };
   const encounterGuaranteesAccuracy =
     attack !== undefined &&
     encounterContext !== undefined &&
@@ -280,11 +284,7 @@ export function planFirstPartyPlayerAttack(
           minimumDamage: (maximumRolledDamage: number) =>
             minimumDamageRule(maximumRolledDamage, encounterContext, attack),
         }),
-    ...(minimumRollRule === undefined || encounterContext === undefined
-      ? {}
-      : {
-          minimumRoll: (maximumRolledDamage: number) => minimumRollRule(maximumRolledDamage, encounterContext, attack),
-        }),
+    ...(damageRoll === null ? {} : { damageRoll }),
   });
 }
 

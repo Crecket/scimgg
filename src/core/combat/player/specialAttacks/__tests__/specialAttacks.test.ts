@@ -4,7 +4,7 @@ import { getEquipmentCombatBaseId } from '../../../../../data/equipmentCombatFam
 import { findWeaponCategoryKey } from '../../../../../types/attackStyles';
 import { createEmptyStats } from '../../../../../types/equipmentStats';
 import { createDefaultTimers } from '../../../../../types/playerState';
-import type { EncounterEngineContext } from '../../../../encounters/types';
+import type { EncounterEngineContext, EncounterEngineRules } from '../../../../encounters/types';
 import { ordinaryPoisonDamage } from '../../../../timers';
 import { BURN_PERIOD_TICKS } from '../../../burnStacks';
 import { hitChance } from '../../../formulas';
@@ -725,12 +725,10 @@ describe('Webweaver bow (27655) — Swarm', () => {
   });
 });
 
-describe("Swarm under an encounter that guarantees ranged accuracy and a minimum (the Leviathan's pathfinder area)", () => {
-  // Recorded in both Awakened packet logs (P1 7134 and 7138, P2 2856 and 2859): all four hits of every Swarm fired
-  // inside the pathfinder's area landed, none below 11. The area starts each roll at the minimum, as the Leviathan's
-  // `playerMinimumRoll` does.
-  it('lands all four hits, each rolled from the minimum of the full max hit to it', () => {
-    const input = {
+describe('Swarm damage', () => {
+  /** A Swarm at a high-defence target, with `encounterRules` in force. */
+  function swarmInput(encounterRules: EncounterEngineRules = {}) {
+    return {
       player: {
         stats: {
           attack: { current: 99, max: 99 },
@@ -767,42 +765,59 @@ describe("Swarm under an encounter that guarantees ranged accuracy and a minimum
       manualCast: false,
       isSpecialAttack: true,
       standardAccuracyMode: 'single_roll',
-      encounterRules: {
-        playerAttackAlwaysAccurate: (attack) => attack.style === 'range',
-        playerMinimumRoll: (maxHit) => Math.floor((maxHit * 20) / 100),
-      },
+      encounterRules,
       encounterContext: {} as EncounterEngineContext,
     } as Parameters<typeof planFirstPartyPlayerAttack>[0];
+  }
+  function swarmPlan(encounterRules?: EncounterEngineRules) {
+    const input = swarmInput(encounterRules);
     const plan = planFirstPartyPlayerAttack(input);
     if (plan === null || plan.kind === 'unsupported') throw new Error('Swarm has no plan');
     const maxHit = projectFirstPartyPlayerAttack(input)?.profileMaxHit ?? 0;
     expect(maxHit).toBeGreaterThan(20);
-    // Each hit rolls up to the full max hit, not 40% of it.
-    const highest = resolveFirstPartyPlayerAttack(plan, () => 0.999999);
-    expect(highest.hits.map((hit) => hit.damage)).toEqual([maxHit, maxHit, maxHit, maxHit]);
+    return { plan, maxHit, damages: (random: () => number) => resolveFirstPartyPlayerAttack(plan, random).hits };
+  }
+  const alwaysAccurate: EncounterEngineRules = { playerAttackAlwaysAccurate: (attack) => attack.style === 'range' };
+
+  it('deals up to 40% of the max hit, rounded up, with each of its four hits', () => {
+    // "each dealing up to 40%, rounded up, of the player's max hit" (/w/Webweaver_bow § Special attack).
+    for (const rules of [undefined, alwaysAccurate]) {
+      const { maxHit } = swarmPlan(rules);
+      const cap = Math.ceil((maxHit * 2) / 5);
+      expect(cap).toBeLessThan(maxHit);
+      const projected = projectFirstPartyPlayerAttack(swarmInput(rules))?.hits.map((hit) => hit.maximumRolledDamage);
+      expect(projected).toEqual([cap, cap, cap, cap]);
+    }
+    // An encounter that only makes it accurate leaves the cap: every hit lands, none above it.
+    const { maxHit, damages } = swarmPlan(alwaysAccurate);
+    const cap = Math.ceil((maxHit * 2) / 5);
+    const highest = damages(() => 0.999_999);
+    expect(highest.map((hit) => hit.damage)).toEqual([cap, cap, cap, cap]);
+    expect(highest.map((hit) => hit.impactDelayTicks)).toEqual([2, 3, 3, 3]);
+    // Rounded up: a max hit of 33 caps at 14 (13.2), not 13.
+    expect(Math.ceil((33 * 2) / 5)).toBe(14);
+  });
+
+  it("rolls each hit to the full max hit by an encounter's own damage roll, which replaces the cap", () => {
+    // The Leviathan's pathfinder area: never misses, two rolls from 20% of the max, keeping the higher.
+    const { maxHit, damages } = swarmPlan({
+      ...alwaysAccurate,
+      playerDamageRoll: (attack) => (attack.style === 'range' ? { minimumPercent: 20, rolls: 2 } : null),
+    });
     const minimum = Math.floor((maxHit * 20) / 100);
-    for (const random of [() => 0, () => 0.999999]) {
-      const { hits } = resolveFirstPartyPlayerAttack(plan, random);
-      expect(hits.map((hit) => hit.impactDelayTicks)).toEqual([2, 3, 3, 3]);
-      for (const hit of hits) {
+    expect(damages(() => 0.999_999).map((hit) => hit.damage)).toEqual([maxHit, maxHit, maxHit, maxHit]);
+    for (const random of [() => 0, () => 0.3, () => 0.999_999]) {
+      for (const hit of damages(random)) {
         expect(hit.accurate).toBe(true);
         expect(hit.damage).toBeGreaterThanOrEqual(minimum);
       }
     }
-    // The lowest roll lands on the minimum; a roll halfway up lands halfway from it to the max, not lifted to it.
-    expect(resolveFirstPartyPlayerAttack(plan, () => 0).hits.map((hit) => hit.damage)).toEqual([
-      minimum,
-      minimum,
-      minimum,
-      minimum,
-    ]);
-    const halfway = minimum + Math.floor(0.5 * (maxHit - minimum + 1));
-    expect(halfway).toBeGreaterThan(Math.floor(0.5 * (maxHit + 1)));
-    expect(resolveFirstPartyPlayerAttack(plan, () => 0.5).hits.map((hit) => hit.damage)).toEqual([
-      halfway,
-      halfway,
-      halfway,
-      halfway,
-    ]);
+    expect(damages(() => 0).map((hit) => hit.damage)).toEqual([minimum, minimum, minimum, minimum]);
+    // Halfway through the draw, the higher of two rolls sits at the √½ point from the minimum, not the ½ one roll gives.
+    const values = maxHit - minimum + 1;
+    const twoRolls = minimum + Math.ceil(Math.sqrt(0.5) * values) - 1;
+    const oneRoll = minimum + Math.floor(0.5 * values);
+    expect(twoRolls).toBeGreaterThan(oneRoll);
+    expect(damages(() => 0.5).map((hit) => hit.damage)).toEqual([twoRolls, twoRolls, twoRolls, twoRolls]);
   });
 });

@@ -51,6 +51,7 @@ import {
   LEVIATHAN_ORB_PROJECTILE,
   LEVIATHAN_PLAYER_PUSH_SEQ,
   LEVIATHAN_RANDOM_DEBRIS_PATTERNS,
+  LEVIATHAN_RANGED_DAMAGE_ROLLS,
   LEVIATHAN_RESET_DAMAGE,
   LEVIATHAN_RESET_STEP,
   LEVIATHAN_ROAR_CHIP_DELAY_TICKS,
@@ -556,11 +557,13 @@ export class LeviathanEncounter implements Encounter {
       // "Your melee attacks can't reach the lure!" (main page, Fight overview).
       validateAttack: (attackKind, targetId) =>
         targetId === LEVIATHAN_ID && attackKind.startsWith('melee_') ? false : null,
-      // Ranged started inside the pathfinder's area or at the wound never misses, and its roll starts at the larger
-      // minimum: uniform from it to the max, not lifted to it (`playerMinimumRoll`; Policy, constants.ts).
+      // Ranged started inside the pathfinder's area or at the wound never misses, and rolls twice from the larger
+      // minimum to the max, keeping the higher (`LEVIATHAN_RANGED_DAMAGE_ROLLS`, Fitted), which replaces Swarm's cap.
       playerAttackAlwaysAccurate: (attack, ctx) => this.rangedMinimumPercent(attack, ctx) > 0,
-      playerMinimumRoll: (maxHit, ctx, attack) =>
-        attack === undefined ? 0 : Math.floor((maxHit * this.rangedMinimumPercent(attack, ctx)) / 100),
+      playerDamageRoll: (attack, ctx) => {
+        const minimumPercent = this.rangedMinimumPercent(attack, ctx);
+        return minimumPercent > 0 ? { minimumPercent, rolls: LEVIATHAN_RANGED_DAMAGE_ROLLS } : null;
+      },
       resolveTargetHitDamage: ({ target, style, damage, launchTick }, ctx) => {
         if (target.id !== LEVIATHAN_ID) return { kind: 'damage', damage, blockStatDrains: false };
         // Magic started inside the pathfinder's area deals "doubled damage" (S, Enrage phase), after its accuracy
@@ -569,7 +572,7 @@ export class LeviathanEncounter implements Encounter {
         // A typeless hit (a recoil) is no attack, though one queued on the wound attack's tick shares its launch tick.
         if (style !== 'typeless' && launchTick !== undefined && this.woundLaunchTick === launchTick) {
           // The wound skips the cap; magic "will deal double damage" after its accuracy roll (Strategies,
-          // Fight overview). Ranged's minimum is `playerMinimumRoll`'s, set at launch.
+          // Fight overview). Ranged's roll is `playerDamageRoll`'s, set at launch.
           this.breakStun(target, ctx.tick);
           return { kind: 'damage', damage: style === 'magic' ? damage * 2 : damage, blockStatDrains: true };
         }
@@ -765,8 +768,8 @@ export class LeviathanEncounter implements Encounter {
   }
 
   /**
-   * The minimum, as a percentage of the max hit, of a ranged attack on it started now: 20% inside the pathfinder's
-   * area, 65% at the wound, the larger when both apply, and 0 otherwise. Either way it never misses.
+   * The floor of the damage rolls, as a percentage of the max hit, of a ranged attack on it started now: 20% inside the
+   * pathfinder's area, 65% at the wound, the larger when both apply, and 0 otherwise. Either way it never misses.
    */
   private rangedMinimumPercent(
     { style, targetId }: EncounterPlayerAttackRef,

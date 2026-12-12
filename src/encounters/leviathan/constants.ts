@@ -266,12 +266,23 @@ export const LEVIATHAN_STUNNED_HIT_CAP = 10;
  */
 export const LEVIATHAN_WOUND_MIN_SECTIONS = 3;
 /**
- * A ranged hit on the wound deals at least "~65% of your maximum hit" (Strategies, Fight overview). The exact 65%,
- * the attack never missing so that the minimum always applies, and its roll running uniformly from the minimum to the
- * max hit (`playerMinimumRoll`) are Policy (open question 6). The recorded hits (`LEVIATHAN_WOUND_HITS`: 91 in P1, P2
- * and six Awakened recordings, 51 to 88, max-hit splats 77 to 88) rule out lifting a 0-to-max roll to the minimum, which
- * would put about 64% of them on 53 where 2 were at or below 54, but they run higher than a roll from 65% gives.
+ * A ranged hit on the wound deals at least "~65% of your maximum hit" (Strategies, Fight overview). The exact 65%, and
+ * the attack never missing so that the minimum always applies, are Policy (open question 6). The recorded hits
+ * (`LEVIATHAN_WOUND_HITS`: 91 in P1, P2 and six Awakened recordings, 51 to 88, max-hit splats 77 to 88) rule out lifting
+ * a 0-to-max roll to the minimum, which would put about 64% of them on 53 where 2 were at or below 54; they roll from it
+ * twice (`LEVIATHAN_RANGED_DAMAGE_ROLLS`).
  */
 export const LEVIATHAN_WOUND_RANGED_MINIMUM_PERCENT = 65;
+/**
+ * A ranged attack on it started inside the pathfinder's area (`PATHFINDER_RANGED_MINIMUM_PERCENT`) or at the wound rolls
+ * its damage twice, each uniformly from that minimum to the max hit, and keeps the higher (`playerDamageRoll`). Fitted
+ * (open question 14; `LEVIATHAN_AREA_RANGED_HITS`, `LEVIATHAN_NORMAL_AREA_RANGED_HITS`, `LEVIATHAN_WOUND_HITS`): no source
+ * gives the roll. The 434 normal-mode blowpipe hits started inside the area (max 27) never missed and none was under 7,
+ * a mean of 0.74 of the max, and two rolls from 20% fit them far better than one (log-likelihood −1,266.6 against
+ * −1,360.8); the Awakened 17 Twisted bow hits and 48 Swarm hits started inside it match the same shape (−69.0 against
+ * −71.6, −155.0 against −162.7); and 74 wound hits with a known max hit prefer two rolls from 65% (−248.9) to one
+ * (−253.3). The exact form is open: the max hit came less often than two rolls give (24 against about 37 of the 434).
+ */
+export const LEVIATHAN_RANGED_DAMAGE_ROLLS = 2;
 /** "Stun and have done 25% of The Leviathan's health in damage" resets it (Strategies, Fight overview): 25% of 2,700. */
 export const LEVIATHAN_RESET_DAMAGE = 675;

@@ -1840,3 +1840,14 @@ export const LEVIATHAN_TORNADO_EDGE_HOLD: { source: string; tick: number; tornad
   tornado: [23, 38],
   player: [22, 36],
 };
+
+/**
+ * Ranged hits on the normal-mode Leviathan started inside the pathfinder's area, in 68 third-party normal-mode
+ * recordings (2026-11-26 to 2026-12-01): one player's blowpipe shots with a max hit of 27 (26 max-hit splats of
+ * 27, none higher), away from stuns, specials and the kill. `counts[d]` is how many hit `d`. None missed and none was
+ * under 7; the area's 20% minimum is 5.
+ */
+export const LEVIATHAN_NORMAL_AREA_RANGED_HITS: { maxHit: number; counts: readonly number[] } = {
+  maxHit: 27,
+  counts: [0, 0, 0, 0, 0, 0, 0, 6, 5, 9, 3, 9, 17, 13, 10, 17, 19, 18, 24, 28, 30, 25, 28, 40, 38, 31, 40, 24],
+};

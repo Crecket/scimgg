@@ -31,7 +31,7 @@ commitment (e.g. Yama ranged/magic commit at release, melee at its cue).
 | Seam | Side | Effect |
 |---|---|---|
 | `EncounterEngineRules.playerMinimumHit` | player | floors an accurate roll; maximum unchanged. Its optional third argument names the attack's style and target |
-| `EncounterEngineRules.playerMinimumRoll` | player | starts a plain uniform roll at the minimum (uniform from it to the maximum) instead of lifting lower rolls to it; any other roll takes it as `playerMinimumHit`. Same arguments |
+| `EncounterEngineRules.playerDamageRoll` | player | per attack (style and target), returns `{ minimumPercent, rolls }` or null: each hit rolls `rolls` times uniformly from `minimumPercent` of its max hit, floored, to the max and keeps the highest, instead of lifting lower rolls to the minimum; any other roll, or a hit with a bolt effect or an accurate-hit bonus, takes only the minimum, as `playerMinimumHit`. A special whose own rule caps its hits may give way to it: Swarm's hits then roll to the ordinary max hit instead of 40% of it (`playerAttackProfileSelection.ts`). The other specials keep their own damage rules under it |
 | `EncounterEngineRules.playerAttackAlwaysAccurate` | player | per attack (style and target), ORed with the target's `alwaysAccuratePlayerHit`; a forced miss or an immunity still wins |
 | `NpcAttackRequest.damageBonusPercent` | NPC | `roll + floor(roll × pct / 100)` on an accurate roll, before prayer |
 
@@ -39,7 +39,7 @@ Current consumer: Yama Bloodied Blows' Wretched Strength uses both off one quant
 ([`wretchedStrength.ts`](../../src/npcs/yama/wretchedStrength.ts)). They are two measured shapes,
 not one mechanic wired twice: [contract mechanics §2.5](../encounters/yama-facts-spec.md#25-bloodied-blows).
 
-Both player seams are read at launch, so the DPS projection reads them too and agrees with the live roll. The Awakened Leviathan uses them for ranged inside its pathfinder's area and at its wound ([policy](../encounters/leviathan-policy.md)).
+The player seams are read at launch, so the DPS projection reads them too and agrees with the live roll. The Awakened Leviathan uses `playerAttackAlwaysAccurate` and `playerDamageRoll` for ranged inside its pathfinder's area and at its wound ([policy](../encounters/leviathan-policy.md)). A best-of roll is planned as one weighted draw over its distribution (`highestOfUniformRolls`, as the charged Obligator's Thrust is), so it consumes one random number, not one per roll.
 
 ## Known gaps
 

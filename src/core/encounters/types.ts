@@ -16,6 +16,7 @@ import type {
   TargetHitResolution,
 } from '../combat/CombatSystem';
 import type { DamageValue } from '../combat/damageCalculation';
+import type { PlayerDamageRoll } from '../combat/playerAttackPlanTransforms';
 import type { EffectiveCombatParams } from '../combat/weaponCombatData';
 import type { EncounterVisualBatch } from '../events/encounterVisual';
 import type { EmittableGameEvent, TickEvents } from '../events/TickEvents';
@@ -137,12 +138,14 @@ export interface EncounterEngineRules {
    */
   playerMinimumHit?(maxHit: number, ctx: EncounterEngineContext, attack?: EncounterPlayerAttackRef): number;
   /**
-   * Start the player's damage ROLL at the returned damage: a plain uniform roll then runs uniformly from it to the max,
-   * where `playerMinimumHit` lifts every lower roll to it. Read like `playerMinimumHit`, with the same arguments; a roll
-   * that is not plain uniform, or a hit with a bolt effect or an accurate-hit bonus, takes it as `playerMinimumHit`
-   * would (`PlayerAttackPlanTransformOptions.minimumRoll`).
+   * The damage roll of the player's attack, or null to leave it: each hit rolls `rolls` times uniformly from
+   * `minimumPercent` of its max hit, floored, to the max and keeps the highest, where `playerMinimumHit` lifts every
+   * lower roll to its minimum. Read at launch, like `playerMinimumHit`, so it must be side-effect free. A roll that is
+   * not plain uniform, or a hit with a bolt effect or an accurate-hit bonus, takes only the minimum, as
+   * `playerMinimumHit` would (`PlayerAttackPlanTransformOptions.damageRoll`). It replaces a special attack's own cap on
+   * its hits where the special says so (Swarm's 40%, `playerAttackProfileSelection.ts`).
    */
-  playerMinimumRoll?(maxHit: number, ctx: EncounterEngineContext, attack?: EncounterPlayerAttackRef): number;
+  playerDamageRoll?(attack: EncounterPlayerAttackRef, ctx: EncounterEngineContext): PlayerDamageRoll | null;
   /**
    * Whether the player's attack on `attack.targetId` never misses, ORed with the target's own
    * `alwaysAccuratePlayerHit`. Read when the attack is LAUNCHED (and by the DPS projection), so it
