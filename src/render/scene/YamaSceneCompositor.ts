@@ -15,7 +15,7 @@ import { VoidFlareController } from '../effects/controllers/VoidFlareController'
 import { WaveController } from '../effects/controllers/WaveController';
 import { YamaAttackController } from '../effects/controllers/YamaAttackController';
 import { type NpcAnimationTrigger, PRIMARY_NPC_ACTOR_ID } from '../npc/NpcInstanceManager';
-import { getTerrainHeightInterpolated } from '../shared/renderUtils';
+import { npcGroundZ } from '../shared/renderUtils';
 import type { NpcRenderConfig } from './encounterRenderConfig';
 import { SceneCompositor, Z_LAYERS } from './SceneCompositor';
 import type { RenderContext, SceneOptions } from './types';
@@ -291,9 +291,11 @@ export class YamaSceneCompositor extends SceneCompositor {
     if (modelMatrix) {
       return [modelMatrix[12], modelMatrix[13], modelMatrix[14]];
     }
-    const x = npcPosition[0] + size / 2;
-    const y = npcPosition[1] + size / 2;
-    return [x, y, -getTerrainHeightInterpolated(this.terrainHeights, x, y) / 128];
+    return [
+      npcPosition[0] + size / 2,
+      npcPosition[1] + size / 2,
+      npcGroundZ(this.terrainHeights, npcPosition[0], npcPosition[1], size),
+    ];
   }
 
   private getPrimaryNpcRenderConfig(): NpcRenderConfig {
