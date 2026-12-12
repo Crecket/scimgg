@@ -90,7 +90,7 @@ export const LEVIATHAN_STUNS = {
   specials: ['Lightning', 'Smoke', 'Lightning', 'Smoke', 'Lightning', 'Smoke', 'Lightning', 'Smoke', 'Lightning'],
 } as const;
 
-// R2 Lightning Barrage after the wound on 18. `clips` maps the boss clip (10285 start, 10286 loop, 10287 end) to its tick. `beamEnds` is the far end of the 2503 lightning graphics per tick (the graphic with the largest delay), ticks 25-59 (absolute 1264-1298). `player` is the player's server tile on ticks 23-59, the tiles the beam turned towards. `bursts` are the 2506 orb launches, each with the 2504 landing graphics matched to them by tile (4-6 ticks later). No landing is on the ring around the pool (x 29-37, y 32-40). Every 2506 flies from (33, 36) with slope 3, start offset 200 and heights 800 to 0; `orbFlights` gives, per flight length in ticks, its start and end cycles and the delay of the 1446 graphic put on the target tile on the launch tick. On the burst ticks the beam's graphics lack its two innermost tiles and stop a ring short of the other ticks' reach. The boss shows spotanim 2493 on every beam tick, 25-59. `orbTiles` are the only 28 tiles the 234 orbs of R2's five Lightning Barrages (wounds 18, 112, 209, 302 and 398) landed on.
+// R2 Lightning Barrage after the wound on 18. `clips` maps the boss clip (10285 start, 10286 loop, 10287 end) to its tick. `beamEnds` is the far end of the 2503 lightning graphics per tick (the graphic with the largest delay), ticks 25-59 (absolute 1264-1298). `player` is the player's server tile on ticks 23-59, the tiles the beam turned towards. `bursts` are the 2506 orb launches, each with the 2504 landing graphics matched to them by tile (4-6 ticks later). No landing is on the ring around the pool (x 29-37, y 32-40). Every 2506 flies from (33, 36) with slope 3, start offset 200 and heights 800 to 0; `orbFlights` gives, per flight length in ticks, its start and end cycles and the delay of the 1446 graphic put on the target tile on the launch tick. On its burst ticks, all turning onto 9°, the beam's graphics lack the two innermost tiles: that is 9°'s own shape (`LEVIATHAN_BEAM_SHAPES`), the same on every 9° tick with or without a burst. The boss shows spotanim 2493 on every beam tick, 25-59. `orbTiles` are the only 28 tiles the 234 orbs of R2's five Lightning Barrages (wounds 18, 112, 209, 302 and 398) landed on.
 export const LEVIATHAN_LIGHTNING: {
   wound: number;
   clips: Record<number, number>;
@@ -307,6 +307,80 @@ export const LEVIATHAN_LIGHTNING: {
         { tick: 61, tile: [39, 39] },
         { tick: 62, tile: [28, 30] },
         { tick: 62, tile: [36, 29] },
+      ],
+    },
+  ],
+};
+
+// Lightning Barrage beam shapes, from every beam tick (graphic 2503 on tiles) in the Awakened packet logs (leviathan-awakened-packet-data-1.txt, 210 ticks; leviathan-awakened-packet-data-(incomplete-death)-2.txt, 35) and 46 third-party recordings (2026-11-25 to 2026-12-01, 2,631): 2,876 ticks, 709 of them with an orb burst. Each of the 20 directions lit exactly one set of tiles every time; per direction, the ticks seen, its tile count (pool tiles included) and its reach in rings (Chebyshev from (33, 36)). `lit` and `dark` are platform tiles seen lit, or never lit, on every tick of that direction.
+export const LEVIATHAN_BEAM_SHAPES: {
+  beamTicks: number;
+  directions: readonly { bearing: number; beamTicks: number; tiles: number; reach: number }[];
+  checks: readonly { bearing: number; lit: readonly Coordinate[]; dark: readonly Coordinate[] }[];
+} = {
+  beamTicks: 2876,
+  directions: [
+    { bearing: 9, beamTicks: 75, tiles: 18, reach: 10 },
+    { bearing: 27, beamTicks: 80, tiles: 28, reach: 11 },
+    { bearing: 45, beamTicks: 91, tiles: 26, reach: 9 },
+    { bearing: 63, beamTicks: 108, tiles: 22, reach: 10 },
+    { bearing: 81, beamTicks: 114, tiles: 22, reach: 11 },
+    { bearing: 99, beamTicks: 120, tiles: 24, reach: 11 },
+    { bearing: 117, beamTicks: 124, tiles: 21, reach: 11 },
+    { bearing: 135, beamTicks: 91, tiles: 26, reach: 9 },
+    { bearing: 153, beamTicks: 59, tiles: 20, reach: 9 },
+    { bearing: 171, beamTicks: 60, tiles: 19, reach: 9 },
+    { bearing: 189, beamTicks: 63, tiles: 22, reach: 10 },
+    { bearing: 207, beamTicks: 69, tiles: 23, reach: 10 },
+    { bearing: 225, beamTicks: 212, tiles: 26, reach: 9 },
+    { bearing: 243, beamTicks: 353, tiles: 22, reach: 10 },
+    { bearing: 261, beamTicks: 361, tiles: 24, reach: 11 },
+    { bearing: 279, beamTicks: 387, tiles: 23, reach: 11 },
+    { bearing: 297, beamTicks: 257, tiles: 23, reach: 10 },
+    { bearing: 315, beamTicks: 116, tiles: 26, reach: 9 },
+    { bearing: 333, beamTicks: 64, tiles: 23, reach: 10 },
+    { bearing: 351, beamTicks: 72, tiles: 19, reach: 9 },
+  ],
+  checks: [
+    {
+      bearing: 81,
+      lit: [[42, 36]],
+      dark: [
+        [39, 38],
+        [43, 39],
+      ],
+    },
+    {
+      bearing: 99,
+      lit: [
+        [42, 36],
+        [43, 36],
+        [44, 36],
+      ],
+      dark: [
+        [39, 34],
+        [43, 33],
+      ],
+    },
+    { bearing: 261, lit: [[24, 36]], dark: [[27, 34]] },
+    {
+      bearing: 279,
+      lit: [
+        [22, 36],
+        [23, 36],
+        [24, 36],
+      ],
+      dark: [
+        [27, 38],
+        [23, 39],
+      ],
+    },
+    {
+      bearing: 9,
+      lit: [[33, 45]],
+      dark: [
+        [35, 42],
+        [36, 46],
       ],
     },
   ],

@@ -92,6 +92,7 @@ import {
   tornadoStep,
 } from '../tornado';
 import {
+  LEVIATHAN_BEAM_SHAPES,
   LEVIATHAN_LIGHTNING,
   LEVIATHAN_PATHFINDER,
   LEVIATHAN_PATHFINDER_SPAWNS,
@@ -1371,6 +1372,27 @@ describe('Awakened Leviathan', () => {
 });
 
 describe('Awakened Leviathan launch tile and beam reach', () => {
+  it('lights the recorded tiles in each of its 20 directions, the same on every tick', () => {
+    const { directions, checks } = LEVIATHAN_BEAM_SHAPES;
+    expect(directions.map(({ bearing }) => bearing)).toEqual(Array.from({ length: 20 }, (_, i) => 9 + 18 * i));
+    expect(directions.reduce((sum, { beamTicks }) => sum + beamTicks, 0)).toBe(LEVIATHAN_BEAM_SHAPES.beamTicks);
+    const ring = ([x, y]: Coordinate) => Math.max(Math.abs(x - LEVIATHAN_CENTER[0]), Math.abs(y - LEVIATHAN_CENTER[1]));
+    for (const { bearing, tiles, reach } of directions) {
+      const lit = beamTiles(bearing);
+      expect(lit, `${bearing}°`).toHaveLength(tiles);
+      expect(new Set(lit.map((tile) => tile.join(','))).size, `${bearing}°`).toBe(tiles);
+      expect(Math.max(...lit.map(ring)), `${bearing}°`).toBe(reach);
+      // Nearest first, for the graphics' ring delays.
+      expect(lit.map(ring), `${bearing}°`).toEqual([...lit.map(ring)].sort((a, b) => a - b));
+    }
+    for (const { bearing, lit, dark } of checks) {
+      for (const tile of lit) expect(beamTiles(bearing), `${bearing}° ${tile}`).toContainEqual(tile);
+      for (const tile of dark) expect(beamTiles(bearing), `${bearing}° ${tile}`).not.toContainEqual(tile);
+    }
+    // Only recorded directions exist.
+    expect(() => beamTiles(0)).toThrow(RangeError);
+  });
+
   it('lights the walkable corner tiles, 12.04 tiles out, as every recorded beam towards a corner did', () => {
     const at = (dx: number, dy: number) => (tile: Coordinate) =>
       tile[0] === LEVIATHAN_CENTER[0] + dx && tile[1] === LEVIATHAN_CENTER[1] + dy;
@@ -1787,16 +1809,11 @@ describe('Awakened Leviathan Lightning Barrage', () => {
       if (previous !== null && previous !== bearing && isBeamSpoke(bearing)) bursts.push(tick);
       previous = bearing;
       const tiles = beamTiles(bearing);
-      // The recorded far end, or a tile beside it on the same ring (the fixture keeps one of a ring's tiles).
-      expect(
-        tiles.some(
-          (beam) => ring(beam) === ring(tile) && Math.abs(beam[0] - tile[0]) + Math.abs(beam[1] - tile[1]) <= 1,
-        ),
-        `tick ${tick}`,
-      ).toBe(true);
-      // Recorded: a burst tick's beam stops a ring short; every other tick's reaches as far.
+      // The recorded far end is one of its tiles.
+      expect(tiles, `tick ${tick}`).toContainEqual(tile);
+      // The recorded beam reaches as far on every tick, burst ticks included.
       const reach = Math.max(...tiles.map(ring));
-      expect(reach, `tick ${tick}`).toBe(burstTicks.includes(tick) ? ring(tile) + 1 : ring(tile));
+      expect(reach, `tick ${tick}`).toBe(ring(tile));
     }
     expect(bursts).toEqual(burstTicks);
   });
