@@ -1935,9 +1935,9 @@ describe("the Fractured Archive's weapons", () => {
   });
 });
 
-describe('Webweaver bow and Twinflame staff profiles', () => {
-  const NO_PRAYER = { attack: 1, strength: 1, defence: 1, ranged: 1, rangedStrength: 1, magic: 1, magicDamage: 1 };
+const NO_PRAYER = { attack: 1, strength: 1, defence: 1, ranged: 1, rangedStrength: 1, magic: 1, magicDamage: 1 };
 
+describe('Webweaver bow profiles', () => {
   it('plans Swarm as four doubled-accuracy hits up to 40% of the max hit, rounded up, three of them a tick later', () => {
     const swarm = (encounterDamageRoll?: boolean) =>
       selectPlayerAttackProfile({
@@ -1995,7 +1995,9 @@ describe('Webweaver bow and Twinflame staff profiles', () => {
       });
     }
   });
+});
 
+describe('Twinflame staff profiles', () => {
   const cast = (weaponId: number, spellId: string) =>
     selectPlayerAttackProfile({
       weaponId,

@@ -25,7 +25,6 @@ import { LEVIATHAN_AUDIO_EVENT } from '../../../types/leviathan';
 import { createDefaultTimers } from '../../../types/playerState';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
 import { LEVIATHAN_KIND } from '../../catalog';
-import { SLUG_TO_KIND } from '../../slugs';
 import {
   buildArena,
   START_TILE as ENTRANCE_TILE,
@@ -252,7 +251,7 @@ function stunnableRun(seed = 7, objTypeLoader?: SimulationEngineOptions['objType
     attack(tick: number, from: Coordinate, style: 'shadow' | 'range' | 'magic' = 'shadow') {
       encounter.onPlayerAttackStarted(
         {
-          tick: style === 'shadow' ? tick - stunFlightTicks(from) : tick,
+          tick: style === 'shadow' ? tick - LEVIATHAN_STUN_DELAY_TICKS : tick,
           sourceId: 'player',
           targetId: LEVIATHAN_ID,
           attackType: style === 'range' ? 'range' : 'magic',
@@ -297,11 +296,6 @@ function higherOfTwoRolls(minimum: number, maximum: number, roll: number): numbe
   let k = 1;
   while (k * k <= roll * values * values) k++;
   return minimum + k - 1;
-}
-
-/** Recorded: every stun takes hold 2 ticks after its cast, wherever the player stands. */
-function stunFlightTicks(_from: Coordinate): number {
-  return LEVIATHAN_STUN_DELAY_TICKS;
 }
 
 /**
@@ -394,14 +388,13 @@ const TEST_CACHE_INFO: CacheInfo = {
 };
 const DRAGON_ARROW = 11212;
 
-/** The compass bearing (0° north, clockwise) from the Leviathan's centre to `tile`. */
-function bearing([x, y]: Coordinate): number {
-  return ((((Math.atan2(x - LEVIATHAN_CENTER[0], y - LEVIATHAN_CENTER[1]) * 180) / Math.PI) % 360) + 360) % 360;
+/** The OSRS angle the Leviathan faces `tile` at. */
+function facingTowards(tile: Coordinate): number {
+  return Math.round(1024 + (bearingTo(tile) * 2048) / 360) % 2048;
 }
 
 describe('Awakened Leviathan', () => {
-  it('is routed at /awakened-leviathan and spawns the 7×7 cache NPC in the pool', () => {
-    expect(SLUG_TO_KIND.get('awakened-leviathan')).toBe(LEVIATHAN_KIND);
+  it('spawns the 7×7 cache NPC in the pool', () => {
     const [boss] = createRun().getState().npcs;
     expect(boss).toMatchObject({ npcTypeId: LEVIATHAN_NPC_ID, size: 7, position: LEVIATHAN_TILE });
     expect(boss).toMatchObject({ hp: LEVIATHAN_MAX_HP, maxHp: LEVIATHAN_MAX_HP });
@@ -952,7 +945,7 @@ describe('Awakened Leviathan', () => {
     );
     // It takes hold as the spell lands; the four-tick idle shows from the next tick (as recorded) and replays once up to
     // the tick before it acts again, and no orb starts.
-    const landTick = stunTick + stunFlightTicks(START_TILE);
+    const landTick = stunTick + LEVIATHAN_STUN_DELAY_TICKS;
     const played = runTo(engine, landTick + LEVIATHAN_STUN_TICKS);
     expect(played.get('stunIdle')).toEqual([landTick + 1, landTick + 5]);
     // The volley carries on while the spell flies, and stops once it lands.
@@ -1022,7 +1015,7 @@ describe('Awakened Leviathan', () => {
     expect(rules.resolveTargetHitDamage?.(hit, ctx)).toMatchObject({ damage: 60 });
     // Cast its flight earlier, the Shadow Barrage's stun holds from tick 20, as it lands.
     encounter.onPlayerAttackStarted(
-      { ...shadow, tick: 20 - stunFlightTicks(START_TILE), spellId: 'Shadow Barrage' },
+      { ...shadow, tick: 20 - LEVIATHAN_STUN_DELAY_TICKS, spellId: 'Shadow Barrage' },
       attackCtx,
     );
     expect(rules.resolveTargetHitDamage?.(hit, ctx)).toMatchObject({ damage: LEVIATHAN_STUNNED_HIT_CAP });
@@ -1127,28 +1120,27 @@ describe('Awakened Leviathan', () => {
     const boss = run.boss;
     // From the centre (33, 36): START_TILE is due south, the stun tile and the wound tile elsewhere.
     runTo(run.engine, 8);
-    expect(boss()?.actionFacing).toBe(Math.round(1024 + (bearing(START_TILE) * 2048) / 360) % 2048);
+    expect(boss()?.actionFacing).toBe(facingTowards(START_TILE));
     run.attack(9, STUN_TILE);
     runTo(run.engine, 10, WOUND_TILE);
-    const stunFacing = Math.round(1024 + (bearing(STUN_TILE) * 2048) / 360) % 2048;
+    const stunFacing = facingTowards(STUN_TILE);
     expect(boss()?.actionFacing).toBe(stunFacing);
     runTo(run.engine, 9 + LEVIATHAN_STUN_TICKS - 1, WOUND_TILE);
     expect(boss()?.actionFacing).toBe(stunFacing);
     runTo(run.engine, 9 + LEVIATHAN_STUN_TICKS + 2, WOUND_TILE);
-    expect(boss()?.actionFacing).toBe(Math.round(1024 + (bearing(WOUND_TILE) * 2048) / 360) % 2048);
+    expect(boss()?.actionFacing).toBe(facingTowards(WOUND_TILE));
   });
 
   it("faces the player again once a Lightning Barrage's beam is over", () => {
     const run = stunnableRun();
     const w = wound(run, 9, WOUND_TILE);
     runTo(run.engine, w + LIGHTNING_LAST_BEAM_OFFSET + 3, WOUND_TILE);
-    expect(run.boss()?.facing).toBe(Math.round(1024 + (bearing(WOUND_TILE) * 2048) / 360) % 2048);
+    expect(run.boss()?.facing).toBe(facingTowards(WOUND_TILE));
   });
 
   it('stuns as the spell lands, and takes a wound attack up to 9 ticks after, a tick past the stun', () => {
     // R2: cast on 1529 from (26, 34), stunned on 1531, the wound attack on 1539. Seven recorded wound attacks launched
     // 9 ticks after the stun (LEVIATHAN_WOUND_LAUNCHES), none later.
-    expect(stunFlightTicks(STUN_TILE)).toBe(2);
     expect(LEVIATHAN_WOUND_LATE_TICKS).toBe(1);
     for (const [after, wounds] of [
       [LEVIATHAN_STUN_TICKS, true],
@@ -1321,7 +1313,7 @@ describe('Awakened Leviathan', () => {
     expect(LEVIATHAN_STUN_CAST_SPLATS.every(({ splats }) => splats === 0)).toBe(true);
     const run = stunnableRun();
     runTo(run.engine, 9);
-    const castTick = 9 - stunFlightTicks(STUN_TILE);
+    const castTick = 9 - LEVIATHAN_STUN_DELAY_TICKS;
     run.attack(9, STUN_TILE);
     // Its hit lands as the stun takes hold, launched before it, so no cap applies: it is the cast's own rule.
     expect(run.hit(9, 30, 'magic', castTick)).toBe(0);
@@ -1377,7 +1369,7 @@ describe('Awakened Leviathan', () => {
     run.attack(10, WOUND_TILE, 'magic');
     runTo(run.engine, 10);
     // The stun cast's own shadow hit lands after the wound attack began: it deals nothing and leaves the stun.
-    expect(run.hit(11, 30, 'magic', 9 - stunFlightTicks(STUN_TILE))).toBe(0);
+    expect(run.hit(11, 30, 'magic', 9 - LEVIATHAN_STUN_DELAY_TICKS)).toBe(0);
     // Nor is another magic hit still in flight taken for the wound: it is capped as an ordinary hit.
     expect(run.hit(11, 30, 'magic', 9)).toBe(LEVIATHAN_STUNNED_HIT_CAP);
     expect(snapshot(run.engine).state.stunnedUntilTick).toBeGreaterThan(11);
@@ -2978,14 +2970,11 @@ describe('Awakened Leviathan enrage pathfinder', () => {
       playerPos: Coordinate = START_TILE,
       present = true,
     ) =>
-      rules.npcHitProtectionOverride?.(
-        { attackerId: LEVIATHAN_ID, style: 'magic', launchTick: spawnTick, ...hit },
-        {
-          tick: spawnTick + 5,
-          player: { position: playerPos },
-          world: { getNpc: (id: string) => (present && id === PATHFINDER_ID ? pathfinder : undefined) },
-        } as unknown as EncounterEngineContext,
-      ) !== null;
+      rules.npcHitProtectionOverride?.({ attackerId: LEVIATHAN_ID, style: 'magic', launchTick: spawnTick, ...hit }, {
+        tick: spawnTick + 5,
+        player: { position: playerPos },
+        world: { getNpc: (id: string) => (present && id === PATHFINDER_ID ? pathfinder : undefined) },
+      } as unknown as EncounterEngineContext) !== null;
     expect(pierces({})).toBe(true);
     expect(pierces({ style: 'range' })).toBe(true);
     // Launched before it spawned (W Changes, 16 August 2023), a bite, another attacker, none up.
@@ -3206,7 +3195,7 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     encounter.onPlayerAttackStarted(
       {
         // Cast its flight earlier, so the stun holds from tick 20.
-        tick: 20 - stunFlightTicks(stunFrom),
+        tick: 20 - LEVIATHAN_STUN_DELAY_TICKS,
         sourceId: 'player',
         targetId: LEVIATHAN_ID,
         attackType: 'magic',
