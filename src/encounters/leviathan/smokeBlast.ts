@@ -79,6 +79,11 @@ export function isSpitTick(woundTick: number, tick: number): boolean {
   return index >= 0 && index < SMOKE_SPITS;
 }
 
+/** Whether the blast comes on `tick`, for the Smoke Blast started by the wound on `woundTick`. */
+export function isBlastTick(woundTick: number, tick: number): boolean {
+  return tick === woundTick + SMOKE_BLAST_OFFSET;
+}
+
 /**
  * Every tile the straight line between two tile centres touches, in order: the supercover, which takes both
  * tiles where the line passes exactly through a corner.

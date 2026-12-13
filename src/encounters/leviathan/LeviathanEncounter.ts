@@ -21,7 +21,12 @@ import type {
   EnvironmentalDamage,
   NpcMovementRequest,
 } from '../../core/encounters/types';
-import { type EncounterVisualBatch, emitEncounterVisual } from '../../core/events/encounterVisual';
+import {
+  type EncounterGraphicCue,
+  type EncounterVisualBatch,
+  emitEncounterVisual,
+  type NpcProjectileCue,
+} from '../../core/events/encounterVisual';
 import { CHAT_HIGHLIGHT_COLORS } from '../../core/events/gameMessages';
 import { mulberry32 } from '../../core/rng';
 import { createLeviathan, LEVIATHAN_ID, LEVIATHAN_NPC_ID, leviathanDefinitions } from '../../npcs/leviathan/leviathan';
@@ -76,19 +81,12 @@ import {
 import { ENRAGE_HP, LEVIATHAN_CONTROLS, LEVIATHAN_START_PHASE_KEY, leviathanStartHp } from './controls';
 import {
   beamDelayCycles,
-  beamTiles,
   bearingTo,
-  drawOrbBurst,
-  firstBeamBearing,
-  isBeamSpoke,
+  LeviathanLightningBarrage,
   LIGHTNING_BEAM_DAMAGE,
-  LIGHTNING_FIRST_BEAM_OFFSET,
-  LIGHTNING_LAST_BEAM_OFFSET,
   LIGHTNING_ORB_MAX_HIT,
   LIGHTNING_ORB_PROJECTILE,
-  LIGHTNING_SPIN_FACING_OFFSET,
   orbCycles,
-  turnBeam,
 } from './lightningBarrage';
 import {
   isEnrageDebrisTick,
@@ -102,14 +100,13 @@ import {
   PATHFINDER_RANGED_MINIMUM_PERCENT,
   PATHFINDER_SPAWN_DELAY_TICKS,
   pathfinderArrivalTiles,
-  pathfinderSpawnCentre,
 } from './pathfinder';
 import { drawWeighted } from './random';
 import {
   blastIsBlocked,
+  isBlastTick,
   isSpitTick,
   SMOKE_BLAST_MAX_HIT,
-  SMOKE_BLAST_OFFSET,
   SMOKE_SPIT_FLIGHT_CYCLES,
   SMOKE_SPIT_FLIGHT_TICKS,
   SMOKE_SPIT_PROJECTILE,
@@ -294,6 +291,19 @@ function flash(spotAnimId: number, height = 0, delayCycles = 0) {
   return { spotAnimId, target: { kind: 'attached' as const, actorId: LEVIATHAN_ID }, delayCycles, height };
 }
 
+function tileGraphic(spotAnimId: number, position: Coordinate, delayCycles = 0, height = 0): EncounterGraphicCue {
+  return { spotAnimId, target: { kind: 'tile', position }, delayCycles, height };
+}
+
+/** A batch of graphics, and any projectiles, with no clip. */
+function emitEffects(
+  ctx: Pick<EncounterContext, 'tickEvents'>,
+  graphics: readonly EncounterGraphicCue[],
+  projectiles: readonly NpcProjectileCue[] = [],
+): void {
+  emitEncounterVisual(ctx.tickEvents, { animations: [], projectiles, graphics });
+}
+
 /**
  * Where the fight's first roar drops its two telegraph blockers, one drawn evenly in each 3×3 zone: north and south of
  * the pool before a Smoke Blast, east and west before a Lightning Barrage (S: the first debris "to the east and west"
@@ -404,13 +414,7 @@ export class LeviathanEncounter implements Encounter {
   private telegraphed = false;
   /** Smoke Blast spits in flight. */
   private spits: { readonly tile: Coordinate; readonly landTick: number; readonly first: boolean }[] = [];
-  /** The Lightning Barrage's beam direction once it shows, and the player's tile it turns towards next. */
-  private beamBearing: number | null = null;
-  private beamTarget: Coordinate | null = null;
-  /** The bearing it locked on as the barrage's spin started, which the first beam comes from. */
-  private spinFacing: number | null = null;
-  /** Lightning Barrage orbs in flight. */
-  private orbs: { readonly tile: Coordinate; readonly landTick: number }[] = [];
+  private readonly lightning = new LeviathanLightningBarrage();
   private readonly tornado = new LeviathanTornado();
   private readonly pathfinder = new LeviathanPathfinder();
   /** The enrage roar's tick (or an enraged start's first tick), which the continual debris counts from. */
@@ -503,10 +507,7 @@ export class LeviathanEncounter implements Encounter {
   private clearSpecial(): void {
     this.special = null;
     this.spits = [];
-    this.beamBearing = null;
-    this.beamTarget = null;
-    this.spinFacing = null;
-    this.orbs = [];
+    this.lightning.clear();
   }
 
   configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>, ctx: EncounterRunStartContext): void {
@@ -865,16 +866,10 @@ export class LeviathanEncounter implements Encounter {
   /** Every rock crumbles (graphic 2474) and leaves the arena open, as after the kill in P1. */
   private crumbleRubble(ctx: EncounterContext): void {
     if (this.blockers.size === 0) return;
-    emitEncounterVisual(ctx.tickEvents, {
-      animations: [],
-      projectiles: [],
-      graphics: [...this.blockers].map((tile) => ({
-        spotAnimId: LEVIATHAN_SPOTANIMS.rubbleCrumble,
-        target: { kind: 'tile' as const, position: strToCoord(tile) },
-        delayCycles: 0,
-        height: 0,
-      })),
-    });
+    emitEffects(
+      ctx,
+      [...this.blockers].map((tile) => tileGraphic(LEVIATHAN_SPOTANIMS.rubbleCrumble, strToCoord(tile))),
+    );
     this.blockers = new Set();
     this.spitBlockers = new Set();
     setArenaConfig(buildArena(this.blockers), getArenaAllowUnboundedFallback());
@@ -890,40 +885,29 @@ export class LeviathanEncounter implements Encounter {
   /**
    * The enrage begins: the continual debris counts from its roar, and the pathfinder is due `spawnDelayTicks` after
    * the roar's debris (`PATHFINDER_SPAWN_DELAY_TICKS`, Recorded), on the corner clear as the enrage begins. The caller
-   * spawns it once due.
+   * spawns it once due; the enrage roar shows its arrival (`enrageRoar`). An enraged start or phase pick has no roar.
    */
-  private startEnrage(
-    ctx: Pick<EncounterContext, 'tick'> & Partial<Pick<EncounterContext, 'tickEvents'>>,
-    spawnDelayTicks: number,
-    roarTick: number = ctx.tick,
-  ): void {
+  private startEnrage(ctx: Pick<EncounterContext, 'tick'>, spawnDelayTicks: number, roarTick = ctx.tick): void {
     this.enraged = true;
     // A shadow spell still in flight lands on an enraged boss: no stun.
     this.pendingStun = null;
     this.enrageTick = roarTick;
     this.pathfinder.schedule(roarTick + spawnDelayTicks, this.blockers);
-    // An enraged start or phase change spawns it at once, with no arrival.
-    if (spawnDelayTicks === 0 || !ctx.tickEvents || roarTick !== ctx.tick) return;
-    this.emitArrival(ctx.tickEvents);
   }
 
-  /** The pathfinder's arrival graphics, with the enrage roar's debris. */
-  private emitArrival(tickEvents: EncounterContext['tickEvents']): void {
-    // Its arrival on the corner it is due on, as the blockers stand now (`pathfinderArrivalTiles`).
-    const centre = this.pathfinder.dueCentre() ?? pathfinderSpawnCentre(this.blockers);
-    emitEncounterVisual(tickEvents, {
-      animations: [],
-      projectiles: [],
-      graphics: PATHFINDER_ARRIVAL_DELAYS_CYCLES.flatMap((delayCycles) =>
-        pathfinderArrivalTiles(centre).map((position) => ({
-          spotAnimId: LEVIATHAN_SPOTANIMS.pathfinderArrival,
-          target: { kind: 'tile' as const, position },
-          delayCycles,
+  /** The pathfinder's arrival graphics on the corner it is due on, as the blockers stood when the enrage began. */
+  private emitArrival(ctx: Pick<EncounterContext, 'tickEvents'>): void {
+    const centre = this.pathfinder.dueCentre();
+    if (!centre) throw new Error('The Leviathan pathfinder arrives before the enrage scheduled it');
+    emitEffects(
+      ctx,
+      PATHFINDER_ARRIVAL_DELAYS_CYCLES.flatMap((delayCycles) =>
+        pathfinderArrivalTiles(centre).map((position) =>
           // Recorded: 124 up (P1 7130 and P2 2853, 40 of 40; 124 over the other ground graphics in the recordings).
-          height: 124,
-        })),
+          tileGraphic(LEVIATHAN_SPOTANIMS.pathfinderArrival, position, delayCycles, 124),
+        ),
       ),
-    });
+    );
   }
 
   /**
@@ -951,8 +935,12 @@ export class LeviathanEncounter implements Encounter {
     this.enrageRoar(leviathan, ctx, tickStartTile);
   }
 
-  /** The enrage roar: a roar whose next volley is the enraged one (Recorded: P1 7130-7131, P2 2853-2854). */
+  /**
+   * The enrage roar: the pathfinder's arrival, then a roar whose next volley is the enraged one (Recorded: P1
+   * 7130-7131, P2 2853-2854).
+   */
   private enrageRoar(actor: NpcActor, ctx: EncounterContext, playerTile?: Coordinate): EncounterTickResult {
+    this.emitArrival(ctx);
     return this.roar(actor, ctx, ENRAGE_FIRST_ORB_DELAY_TICKS, playerTile);
   }
 
@@ -963,12 +951,8 @@ export class LeviathanEncounter implements Encounter {
    */
   private facing(ctx: EncounterContext): number {
     const special = this.special;
-    const offset = special?.kind === 'lightning' ? ctx.tick - special.woundTick : null;
-    if (offset !== null && offset >= LIGHTNING_SPIN_FACING_OFFSET && offset <= LIGHTNING_LAST_BEAM_OFFSET) {
-      if (offset === LIGHTNING_SPIN_FACING_OFFSET || this.spinFacing === null)
-        this.spinFacing = bearingTo(ctx.playerPos);
-      return osrsAngle(this.beamBearing ?? this.spinFacing);
-    }
+    const spin = special?.kind === 'lightning' ? this.lightning.facingBearing(ctx.tick - special.woundTick) : null;
+    if (spin !== null) return osrsAngle(spin);
     if (ctx.tick < this.stunnedUntilTick && this.stunFacing !== null) {
       return osrsAngle(bearingTo([LEVIATHAN_CENTER[0] + this.stunFacing[0], LEVIATHAN_CENTER[1] + this.stunFacing[1]]));
     }
@@ -993,6 +977,8 @@ export class LeviathanEncounter implements Encounter {
     if (!player?.alive) return { environmentalDamages: [] };
     this.endStunAtEnrageHp(actor, ctx.tick);
     if (this.pendingStun && ctx.tick >= this.pendingStun.landTick) this.applyStun(actor, ctx);
+    const special = this.special;
+    if (special?.kind === 'lightning') this.lightning.lockSpin(ctx.tick - special.woundTick, ctx.playerPos);
     // The renderer turns the primary NPC from `facing` as well as `actionFacing`: keep the two in step.
     actor.actionFacing = this.facing(ctx);
     actor.facing = actor.actionFacing;
@@ -1008,7 +994,6 @@ export class LeviathanEncounter implements Encounter {
     if (this.enrageRoarTick !== null && ctx.tick >= this.enrageRoarTick) {
       this.enrageRoarTick = null;
       this.followUp = { tick: ctx.tick, clipId: 'projectileEnd' };
-      this.emitArrival(ctx.tickEvents);
       return this.enrageRoar(actor, ctx);
     }
     if (!this.enraged && actor.vitals.hp <= ENRAGE_HP) {
@@ -1088,7 +1073,8 @@ export class LeviathanEncounter implements Encounter {
     if (!special || ctx.tick > special.endTick) return;
     const clips = specialClipsAt(special, ctx.tick);
     const spitting = special.kind === 'smoke' && isSpitTick(special.woundTick, ctx.tick);
-    if (clips.length === 0 && !spitting) return;
+    const blasting = special.kind === 'smoke' && isBlastTick(special.woundTick, ctx.tick);
+    if (clips.length === 0 && !spitting && !blasting) return;
     const tile: Coordinate = [...ctx.playerPos];
     // Recorded: the landing graphic shows only for the first spit at a tile (`LEVIATHAN_SMOKE`).
     const first =
@@ -1101,9 +1087,7 @@ export class LeviathanEncounter implements Encounter {
       const cue = SPECIAL_CLIP_CUES[clipId];
       if (cue) emitLeviathanAudio(ctx.tickEvents, cue);
     }
-    if (special.kind === 'smoke' && ctx.tick === special.woundTick + SMOKE_BLAST_OFFSET) {
-      emitLeviathanAudio(ctx.tickEvents, 'explosion');
-    }
+    if (blasting) emitLeviathanAudio(ctx.tickEvents, 'explosion');
     emitEncounterVisual(ctx.tickEvents, {
       animations: clips.map(({ clipId, delayCycles = 0 }) => ({ actorId: LEVIATHAN_ID, clipId, delayCycles })),
       projectiles: spitting
@@ -1123,23 +1107,13 @@ export class LeviathanEncounter implements Encounter {
           spotAnimId === undefined ? [] : [flash(spotAnimId, LEVIATHAN_SMOKE_RING_HEIGHT)],
         ),
         // The blast's wave across the floor, which rubble shields (`smokeWaveGraphics`).
-        ...(special.kind === 'smoke' && ctx.tick === special.woundTick + SMOKE_BLAST_OFFSET
-          ? smokeWaveGraphics(this.blockers).map(({ spotAnimId, tile: position, delayCycles }) => ({
-              spotAnimId,
-              target: { kind: 'tile' as const, position },
-              delayCycles,
-              height: 0,
-            }))
+        ...(blasting
+          ? smokeWaveGraphics(this.blockers).map(({ spotAnimId, tile: position, delayCycles }) =>
+              tileGraphic(spotAnimId, position, delayCycles),
+            )
           : []),
         ...(spitting && first
-          ? [
-              {
-                spotAnimId: LEVIATHAN_SPOTANIMS.smokeSpitLanding,
-                target: { kind: 'tile' as const, position: tile },
-                delayCycles: SMOKE_SPIT_FLIGHT_CYCLES,
-                height: 0,
-              },
-            ]
+          ? [tileGraphic(LEVIATHAN_SPOTANIMS.smokeSpitLanding, tile, SMOKE_SPIT_FLIGHT_CYCLES)]
           : []),
       ],
     });
@@ -1209,18 +1183,14 @@ export class LeviathanEncounter implements Encounter {
    */
   private dropEnrageDebris(ctx: EncounterContext): void {
     if (this.enrageTick === null || !isEnrageDebrisTick(ctx.tick - this.enrageTick)) return;
-    emitEncounterVisual(ctx.tickEvents, {
-      animations: [],
-      projectiles: [],
-      graphics: this.dropDebris(ctx, ctx.playerPos),
-    });
+    emitEffects(ctx, this.dropDebris(ctx, ctx.playerPos));
   }
 
   /**
    * A set of debris: the random rocks (`scatterRocks`) and the "+" of permanent blockers on the player, returning their graphics. The
    * fight's first roar also leaves two more blockers that show the next special (`telegraph`, `TELEGRAPH_SIDES`).
    */
-  private dropDebris(ctx: EncounterContext, [px, py]: Coordinate, telegraph?: LeviathanSpecial) {
+  private dropDebris(ctx: EncounterContext, [px, py]: Coordinate, telegraph?: LeviathanSpecial): EncounterGraphicCue[] {
     // Awakened: the blocker on the player's tile becomes five, in a "+" (Strategies, Awakened mode).
     const plus: Coordinate[] = [
       [px, py],
@@ -1233,23 +1203,22 @@ export class LeviathanEncounter implements Encounter {
     // No rock falls on rubble, nor on a tile where an earlier set's rock is still falling or lands this tick. Recorded
     // (`LEVIATHAN_FALLING_SKIPS`): none of the 2,026 rocks of the 99 recorded sets thrown while an earlier set's were
     // still falling (on 925 tiles) fell on such a tile, and each of the 9 "+" or player's tiles under one got none.
-    const falling = new Set(
-      this.debris.filter(({ landTick }) => landTick >= ctx.tick).map(({ tile }) => coordToStr(tile)),
-    );
-    const taken = (tile: string) => this.blockers.has(tile) || falling.has(tile);
-    const permanent = plus.filter((tile) => platform.has(coordToStr(tile)) && !taken(coordToStr(tile)));
+    // The tiles no rock of this set may fall on: rubble, rocks still falling, and each tile the set has already taken.
+    const excluded = new Set(this.blockers);
+    for (const { tile, landTick } of this.debris) if (landTick >= ctx.tick) excluded.add(coordToStr(tile));
+    const permanent = plus.filter((tile) => platform.has(coordToStr(tile)) && !excluded.has(coordToStr(tile)));
+    for (const tile of permanent) excluded.add(coordToStr(tile));
+    const openTiles = () => [...platform].filter((tile) => !excluded.has(tile)).map(strToCoord);
     if (telegraph) {
       for (const side of TELEGRAPH_SIDES[telegraph]) {
-        const open = [...platform]
-          .filter((tile) => !taken(tile) && !permanent.some((p) => coordToStr(p) === tile))
-          .map(strToCoord)
-          .filter(side);
+        const open = openTiles().filter(side);
         if (open.length === 0) continue;
-        permanent.push(open[Math.floor(this.debrisRandom() * open.length)]);
+        const tile = open[Math.floor(this.debrisRandom() * open.length)];
+        permanent.push(tile);
+        excluded.add(coordToStr(tile));
       }
     }
-    const open = [...platform].filter((tile) => !taken(tile) && !permanent.some((p) => coordToStr(p) === tile));
-    const scattered = scatterRocks(open.map(strToCoord), this.debrisRandom);
+    const scattered = scatterRocks(openTiles(), this.debrisRandom);
     const rocks = [
       ...permanent.map((tile) => ({ tile, stays: true })),
       ...scattered.map((tile) => ({ tile, stays: false })),
@@ -1275,12 +1244,7 @@ export class LeviathanEncounter implements Encounter {
         permanent: stays,
       });
     }
-    return rocks.map(({ tile, spotAnimId, delayCycles }) => ({
-      spotAnimId,
-      target: { kind: 'tile' as const, position: tile },
-      delayCycles,
-      height: 0,
-    }));
+    return rocks.map(({ tile, spotAnimId, delayCycles }) => tileGraphic(spotAnimId, tile, delayCycles));
   }
 
   resolveHazards(ctx: EncounterContext): EnvironmentalDamage[] {
@@ -1348,7 +1312,7 @@ export class LeviathanEncounter implements Encounter {
     const special = this.special;
     if (
       special?.kind === 'smoke' &&
-      ctx.tick === special.woundTick + SMOKE_BLAST_OFFSET &&
+      isBlastTick(special.woundTick, ctx.tick) &&
       !blastIsBlocked(ctx.playerPos, this.blockers)
     ) {
       damages.push({ source: 'Smoke Blast', attackType: 'typeless', baseDamage: [0, SMOKE_BLAST_MAX_HIT] });
@@ -1356,18 +1320,14 @@ export class LeviathanEncounter implements Encounter {
     const tornadoHit = this.tornado.resolveHit(ctx.tick, ctx.world.getNpc(TORNADO_ID));
     // Recorded (R2 tick 1611): graphic 2507 on the player with the tornado's hit.
     if (tornadoHit.length > 0) {
-      emitEncounterVisual(ctx.tickEvents, {
-        animations: [],
-        projectiles: [],
-        graphics: [
-          {
-            spotAnimId: LEVIATHAN_SPOTANIMS.tornadoHit,
-            target: { kind: 'attached', actorId: 'player' },
-            delayCycles: 0,
-            height: 0,
-          },
-        ],
-      });
+      emitEffects(ctx, [
+        {
+          spotAnimId: LEVIATHAN_SPOTANIMS.tornadoHit,
+          target: { kind: 'attached', actorId: 'player' },
+          delayCycles: 0,
+          height: 0,
+        },
+      ]);
     }
     damages.push(...this.landOrbs(ctx), ...this.playBeam(ctx), ...tornadoHit);
     return damages;
@@ -1378,80 +1338,54 @@ export class LeviathanEncounter implements Encounter {
    * one as the tick began (R2's one orb hit). Typeless, so no prayer blocks it (Policy).
    */
   private landOrbs(ctx: EncounterContext): EnvironmentalDamage[] {
-    const landing = this.orbs.filter(({ landTick }) => landTick === ctx.tick);
+    const landing = this.lightning.landOrbs(ctx.tick);
     if (landing.length === 0) return [];
-    this.orbs = this.orbs.filter(({ landTick }) => landTick > ctx.tick);
     // Recorded (P1): a sound on each orb's tile as it lands (305 of 305).
-    for (const { tile } of landing) emitLeviathanAudio(ctx.tickEvents, 'orbLanding', tile);
-    emitEncounterVisual(ctx.tickEvents, {
-      animations: [],
-      projectiles: [],
-      graphics: landing.map(({ tile }) => ({
-        spotAnimId: LEVIATHAN_SPOTANIMS.lightningOrbLanding,
-        target: { kind: 'tile' as const, position: tile },
-        delayCycles: 0,
-        height: 0,
-      })),
-    });
+    for (const tile of landing) emitLeviathanAudio(ctx.tickEvents, 'orbLanding', tile);
+    emitEffects(
+      ctx,
+      landing.map((tile) => tileGraphic(LEVIATHAN_SPOTANIMS.lightningOrbLanding, tile)),
+    );
     const player = coordToStr(ctx.playerPos);
-    if (!landing.some(({ tile }) => coordToStr(tile) === player)) return [];
+    if (!landing.some((tile) => coordToStr(tile) === player)) return [];
     return [{ source: 'Lightning Barrage orb', attackType: 'typeless', baseDamage: [0, LIGHTNING_ORB_MAX_HIT] }];
   }
 
   /**
-   * The Lightning Barrage's beam this tick (lightningBarrage.ts): it turns towards the player's tile of the tick
-   * before, and hits a player on one of its tiles as the tick begins. Recorded in R2 (wound on 1637, relative 398):
-   * each beam hit came on the tick the beam lit the tile the player stood on as the tick began. Typeless, so no prayer
-   * blocks it (Policy). A beam tick on a spoke launches an orb burst from the debris stream.
+   * The Lightning Barrage's beam this tick (`LeviathanLightningBarrage.beam`), which hits a player on one of its tiles
+   * as the tick begins. Recorded in R2 (wound on 1637, relative 398): each beam hit came on the tick the beam lit the
+   * tile the player stood on as the tick began. Typeless, so no prayer blocks it (Policy). Its orb bursts come from the
+   * debris stream.
    */
   private playBeam(ctx: EncounterContext): EnvironmentalDamage[] {
     const special = this.special;
     if (special?.kind !== 'lightning') return [];
-    const offset = ctx.tick - special.woundTick;
-    if (offset < LIGHTNING_FIRST_BEAM_OFFSET - 1 || offset > LIGHTNING_LAST_BEAM_OFFSET) return [];
-    const target = this.beamTarget;
-    this.beamTarget = [...ctx.playerPos];
-    if (offset < LIGHTNING_FIRST_BEAM_OFFSET || !target) return [];
-    const previous = this.beamBearing;
-    const bearing =
-      previous === null ? firstBeamBearing(this.spinFacing ?? bearingTo(target)) : turnBeam(previous, target);
-    this.beamBearing = bearing;
-    const tiles = beamTiles(bearing);
-    // Every beam tick on a spoke throws a burst: the first beam tick and a hold on one too. Recorded (recordings of
-    // 2026-11-25 to 2026-12-01): 13 of 13 first beam ticks on a spoke, 6 of 6 holds on one, and 690 of 698 turns onto one.
-    const burst = isBeamSpoke(bearing) ? drawOrbBurst(this.debrisRandom) : [];
-    for (const { tile, flightTicks } of burst) this.orbs.push({ tile, landTick: ctx.tick + flightTicks });
+    const beam = this.lightning.beam(ctx.tick - special.woundTick, ctx.tick, ctx.playerPos, this.debrisRandom);
+    if (!beam) return [];
+    const { tiles, burst } = beam;
     // Recorded (P1): the beam's sound on every beam tick (210 of 210).
     emitLeviathanAudio(ctx.tickEvents, 'beam');
-    emitEncounterVisual(ctx.tickEvents, {
-      animations: [],
-      projectiles: burst.map(({ tile, flightTicks }) => {
+    emitEffects(
+      ctx,
+      [
+        flash(LEVIATHAN_SPOTANIMS.lightningCharge),
+        ...tiles.map((tile) => tileGraphic(LEVIATHAN_SPOTANIMS.lightningBeam, tile, beamDelayCycles(tile))),
+        ...burst.map(({ tile, flightTicks }) =>
+          tileGraphic(LEVIATHAN_SPOTANIMS.lightningOrbMarker, tile, orbCycles(flightTicks).markerDelayCycles),
+        ),
+      ],
+      burst.map(({ tile, flightTicks }) => {
         const { startDelayCycles, endDelayCycles } = orbCycles(flightTicks);
         return {
           spotAnimId: LEVIATHAN_SPOTANIMS.lightningOrb,
-          sourcePosition: [LEVIATHAN_CENTER[0] + 0.5, LEVIATHAN_CENTER[1] + 0.5] as Coordinate,
+          sourcePosition: tileCentre(LEVIATHAN_CENTER),
           target: { kind: 'tile' as const, position: tile },
           startDelayCycles,
           endDelayCycles,
           ...LIGHTNING_ORB_PROJECTILE,
         };
       }),
-      graphics: [
-        flash(LEVIATHAN_SPOTANIMS.lightningCharge),
-        ...tiles.map((tile) => ({
-          spotAnimId: LEVIATHAN_SPOTANIMS.lightningBeam,
-          target: { kind: 'tile' as const, position: tile },
-          delayCycles: beamDelayCycles(tile),
-          height: 0,
-        })),
-        ...burst.map(({ tile, flightTicks }) => ({
-          spotAnimId: LEVIATHAN_SPOTANIMS.lightningOrbMarker,
-          target: { kind: 'tile' as const, position: tile },
-          delayCycles: orbCycles(flightTicks).markerDelayCycles,
-          height: 0,
-        })),
-      ],
-    });
+    );
     const player = coordToStr(ctx.playerPos);
     if (!tiles.some((tile) => coordToStr(tile) === player)) return [];
     return [{ source: 'Lightning Barrage', attackType: 'typeless', baseDamage: [...LIGHTNING_BEAM_DAMAGE] }];

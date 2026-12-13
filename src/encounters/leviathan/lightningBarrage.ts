@@ -130,6 +130,11 @@ export function firstBeamBearing(facingBearing: number): number {
  */
 export const LIGHTNING_SPIN_FACING_OFFSET = 3;
 
+/** Whether `offset` ticks after the wound it is spinning: from the spin's start to the last beam. */
+function isSpinOffset(offset: number): boolean {
+  return offset >= LIGHTNING_SPIN_FACING_OFFSET && offset <= LIGHTNING_LAST_BEAM_OFFSET;
+}
+
 /**
  * One tick's turn: a step towards `target`, unless it lies less than half a step away. Recorded: R2's beam held
  * twice within half a step, and stepped on the one exact half step.
@@ -160,6 +165,79 @@ export function beamTiles(bearing: number): Coordinate[] {
 interface LightningOrb {
   readonly tile: Coordinate;
   readonly flightTicks: number;
+}
+
+/** One beam tick: where the beam points and the orbs it launches. */
+interface BeamTick {
+  readonly bearing: number;
+  readonly tiles: readonly Coordinate[];
+  readonly burst: readonly LightningOrb[];
+}
+
+/**
+ * A Lightning Barrage's run state, counted in ticks after the wound that started it: the bearing it locked on as its
+ * spin started, where the beam points and the player's tile it turns towards next, and the orbs in flight.
+ */
+export class LeviathanLightningBarrage {
+  private spinFacing: number | null = null;
+  private beamBearing: number | null = null;
+  private beamTarget: Coordinate | null = null;
+  private orbs: { readonly tile: Coordinate; readonly landTick: number }[] = [];
+
+  /** No barrage under way: the beam stops and the orbs in flight are dropped. */
+  clear(): void {
+    this.spinFacing = null;
+    this.beamBearing = null;
+    this.beamTarget = null;
+    this.orbs = [];
+  }
+
+  /**
+   * Its turn `offset` ticks after the wound: as the spin starts (`LIGHTNING_SPIN_FACING_OFFSET`) it locks its facing on
+   * `playerTile`, or on the first later tick of the spin if that one was skipped.
+   */
+  lockSpin(offset: number, playerTile: Coordinate): void {
+    if (!isSpinOffset(offset)) return;
+    if (offset === LIGHTNING_SPIN_FACING_OFFSET || this.spinFacing === null) this.spinFacing = bearingTo(playerTile);
+  }
+
+  /**
+   * The bearing it faces `offset` ticks after the wound: the locked spin until the beam shows, then the beam's; null
+   * outside the spin.
+   */
+  facingBearing(offset: number): number | null {
+    if (!isSpinOffset(offset) || this.spinFacing === null) return null;
+    return this.beamBearing ?? this.spinFacing;
+  }
+
+  /**
+   * The beam `offset` ticks after the wound, on `tick`: it turns towards the player's tile of the tick before
+   * (`playerTile` is this tick's, kept for the next), and a beam tick on a spoke launches an orb burst drawn from
+   * `random`. Null on a tick with no beam.
+   */
+  beam(offset: number, tick: number, playerTile: Coordinate, random: () => number): BeamTick | null {
+    if (offset < LIGHTNING_FIRST_BEAM_OFFSET - 1 || offset > LIGHTNING_LAST_BEAM_OFFSET) return null;
+    const target = this.beamTarget;
+    this.beamTarget = [...playerTile];
+    if (offset < LIGHTNING_FIRST_BEAM_OFFSET || !target) return null;
+    const previous = this.beamBearing;
+    // A spin never locked (its tick skipped) starts the beam from the target instead.
+    const bearing =
+      previous === null ? firstBeamBearing(this.spinFacing ?? bearingTo(target)) : turnBeam(previous, target);
+    this.beamBearing = bearing;
+    // Every beam tick on a spoke throws a burst: the first beam tick and a hold on one too. Recorded (recordings of
+    // 2026-11-25 to 2026-12-01): 13 of 13 first beam ticks on a spoke, 6 of 6 holds on one, and 690 of 698 turns onto one.
+    const burst = isBeamSpoke(bearing) ? drawOrbBurst(random) : [];
+    for (const { tile, flightTicks } of burst) this.orbs.push({ tile, landTick: tick + flightTicks });
+    return { bearing, tiles: beamTiles(bearing), burst };
+  }
+
+  /** The tiles of the orbs landing on `tick`, which leave the flight. */
+  landOrbs(tick: number): Coordinate[] {
+    const landing = this.orbs.filter(({ landTick }) => landTick === tick);
+    if (landing.length > 0) this.orbs = this.orbs.filter(({ landTick }) => landTick > tick);
+    return landing.map(({ tile }) => tile);
+  }
 }
 
 /**
