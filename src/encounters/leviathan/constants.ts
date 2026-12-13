@@ -19,14 +19,12 @@ export const LEVIATHAN_MAP_SQUARE = { x: 32, y: 99 } as const;
  */
 export const LEVIATHAN_SEQS = {
   idle: 10276,
-  idleAlt: 10277,
   projectileStart: 10278,
   projectileLoop: 10279,
   projectileEnd: 10280,
   projectileSingle: 10281,
   roar: 10282,
   bite: 10283,
-  biteAlt: 10284,
   spinStart: 10285,
   spinLoop: 10286,
   spinEnd: 10287,
