@@ -251,8 +251,8 @@ export const LEVIATHAN_STUN_TICKS = 8;
  * is over: the action due when the stun took hold waits `LEVIATHAN_STUN_TICKS`, but no less than to the tick after the
  * late tick, the 10th after the chat. Fitted (`LEVIATHAN_STUN_RESUMES`, open question 6): none of the seven late wound
  * attacks met an orb on its launch tick (with the boss's turn before the player's, an orb due on the 9th would come
- * first), and two unbroken stuns resumed on the 10th (R2 474, due a tick after the stun; 2026-11-26 15:46, stun on 51);
- * R2's unbroken stun on 447, also due a tick after it, resumed on the 9th instead.
+ * first), and two unbroken stuns resumed on the 10th (R2 1713, relative 474, due a tick after the stun; 2026-11-26 15:46,
+ * stun on 51); R2's unbroken stun on 1686 (relative 447), also due a tick after it, resumed on the 9th instead.
  */
 export const LEVIATHAN_WOUND_LATE_TICKS = 1;
 /**
@@ -270,21 +270,15 @@ export const LEVIATHAN_WOUND_MIN_SECTIONS = 3;
 /**
  * A ranged hit on the wound deals at least "~65% of your maximum hit" (Strategies, Fight overview). The exact 65%, and
  * the attack never missing so that the minimum always applies, are Policy (open question 6). The recorded hits
- * (`LEVIATHAN_WOUND_HITS`: 91 in P1, P2 and six Awakened recordings, 51 to 88, each within its setup's max of 77, 83 or
- * 88, which every max-hit splat equals) rule out lifting a 0-to-max roll to the minimum, which would put about 64% of
- * them on it where none fell below it and 2 on it or a point above; they roll from it twice
- * (`LEVIATHAN_RANGED_DAMAGE_ROLLS`).
+ * (`LEVIATHAN_WOUND_HITS`) rule out lifting a 0-to-max roll to the minimum; they roll from it twice
+ * (`LEVIATHAN_RANGED_DAMAGE_ROLLS`). The fit is in docs/encounters/leviathan-policy.md#stun-and-wound.
  */
 export const LEVIATHAN_WOUND_RANGED_MINIMUM_PERCENT = 65;
 /**
  * A ranged attack on it started inside the pathfinder's area (`PATHFINDER_RANGED_MINIMUM_PERCENT`) or at the wound rolls
  * its damage twice, each uniformly from that minimum to the max hit, and keeps the higher (`playerDamageRoll`). Fitted
- * (open question 14; `LEVIATHAN_AREA_RANGED_HITS`, `LEVIATHAN_NORMAL_AREA_RANGED_HITS`, `LEVIATHAN_WOUND_HITS`): no source
- * gives the roll. The 434 normal-mode blowpipe hits started inside the area (max 27) never missed and none was under 7,
- * a mean of 0.74 of the max, and two rolls from 20% fit them far better than one (log-likelihood −1,266.6 against
- * −1,360.8); the Awakened 20 Twisted bow hits and 48 Swarm hits started inside it match the same shape (−80.3 against
- * −84.3, −155.0 against −162.7), each at its setup's max hit; and the recordings' 77 wound hits, each at its setup's max,
- * prefer two rolls from 65% (−259.1) to one (−263.5). The exact form is open: the max hit came less often than two rolls give (24 against about 37 of the 434).
+ * (open question 14, which gives the fit; `LEVIATHAN_AREA_RANGED_HITS`, `LEVIATHAN_NORMAL_AREA_RANGED_HITS`,
+ * `LEVIATHAN_WOUND_HITS`): no source gives the roll, and its exact form is open.
  */
 export const LEVIATHAN_RANGED_DAMAGE_ROLLS = 2;
 /** "Stun and have done 25% of The Leviathan's health in damage" resets it (Strategies, Fight overview): 25% of 2,700. */

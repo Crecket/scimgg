@@ -1013,7 +1013,7 @@ export class LeviathanEncounter implements Encounter {
     }
     if (!this.enraged && actor.vitals.hp <= ENRAGE_HP) {
       // "The boss roars, drops one set of debris" (Strategies, Enrage phase). The first enraged orb follows
-      // `ENRAGE_FIRST_ORB_DELAY_TICKS` later (Recorded, R1).
+      // `ENRAGE_FIRST_ORB_DELAY_TICKS` later (Recorded, P1 and P2).
       this.startEnrage(ctx, PATHFINDER_SPAWN_DELAY_TICKS);
       return this.enrageRoar(actor, ctx);
     }
@@ -1400,9 +1400,9 @@ export class LeviathanEncounter implements Encounter {
 
   /**
    * The Lightning Barrage's beam this tick (lightningBarrage.ts): it turns towards the player's tile of the tick
-   * before, and hits a player on one of its tiles as the tick begins. Recorded in R2 (wound 398): each beam hit
-   * came on the tick the beam lit the tile the player stood on as the tick began. Typeless, so no prayer blocks
-   * it (Policy). A beam tick on a spoke launches an orb burst from the debris stream.
+   * before, and hits a player on one of its tiles as the tick begins. Recorded in R2 (wound on 1637, relative 398):
+   * each beam hit came on the tick the beam lit the tile the player stood on as the tick began. Typeless, so no prayer
+   * blocks it (Policy). A beam tick on a spoke launches an orb burst from the debris stream.
    */
   private playBeam(ctx: EncounterContext): EnvironmentalDamage[] {
     const special = this.special;

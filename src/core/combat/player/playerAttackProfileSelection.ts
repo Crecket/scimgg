@@ -848,9 +848,8 @@ function sanguinestiLeech(input: PlayerAttackProfileSelectionInput): Pick<HitRol
  * encounter's own damage roll (`EncounterEngineRules.playerDamageRoll`) replaces that cap: each hit
  * then rolls to the ordinary max hit by the encounter's roll. Observed in game, every recorded Swarm
  * was cast inside the Awakened Leviathan's pathfinder area, whose roll it is, and 23 of their first
- * 28 hits were above the 40% (`LEVIATHAN_AREA_RANGED_HITS`). The first hit lands with the ordinary
- * shot and the other three a tick later (7/7, distance 4-5); other distances are assumed to keep that
- * spacing. docs/research/webweaver-bow.md.
+ * 28 hits were above the 40% (`LEVIATHAN_AREA_RANGED_HITS`). The first hit lands at the special's own
+ * hit delay (`hitDelayTicks`, registry.ts) and the other three a tick later. docs/research/webweaver-bow.md.
  */
 function swarmProfile(input: PlayerAttackProfileSelectionInput): PlayerAttackProfile {
   const stages = ordinaryModifierStages(toOrdinaryModifierInput(input));

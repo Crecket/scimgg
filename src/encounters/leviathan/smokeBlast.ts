@@ -12,7 +12,6 @@ export const SMOKE_SPITS = 10;
 /** Recorded: each spit lands 60 cycles (2 ticks) after it launches, with no start delay. */
 export const SMOKE_SPIT_FLIGHT_TICKS = 2;
 export const SMOKE_SPIT_FLIGHT_CYCLES = 60;
-/** Recorded: every spit launches from (35, 34). */
 /** The spit projectile as recorded in R2: packet slope, start offset and heights. */
 export const SMOKE_SPIT_PROJECTILE = { slope: 40, startOffset: 80, startHeight: 600, endHeight: 100 } as const;
 /** Recorded: the blast comes with the end clip, 16 ticks after the wound. */

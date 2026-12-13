@@ -213,7 +213,7 @@ export function woundSection([x, y]: Coordinate): number {
  * (`LEVIATHAN_WOUND_MIN_SECTIONS` or more sections round). `facing` is a vector from its centre to the player's tile at
  * the stun's cast. Recorded: all 40 wound hits in seven recordings and both Awakened packet logs came from 3 or 4
  * sections round from the cast tile, none from 2; by angle at its centre they ranged from 98° to 170°, so no angle
- * cut-off fits them all (the old 120° missed 14).
+ * cut-off fits them all.
  */
 export function isBehind(facing: Coordinate, from: Coordinate): boolean {
   const castSection = woundSection([LEVIATHAN_CENTER[0] + facing[0], LEVIATHAN_CENTER[1] + facing[1]]);
