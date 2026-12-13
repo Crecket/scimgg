@@ -1068,9 +1068,13 @@ export class SceneCompositor {
     return null;
   }
 
-  /** The player's mesh part recoloured by `override`, recomputed only when its colours or the override change. */
-  private overriddenPlayerColors(part: NpcMesh3DCommand, override: ColorOverride): Float32Array {
-    const source = part.perVertexHslColors as Float32Array;
+  /**
+   * The player's mesh part's colours recoloured by `override`, recomputed only when its colours or the override change;
+   * a part without colours keeps none.
+   */
+  private overriddenPlayerColors(part: NpcMesh3DCommand, override: ColorOverride): Float32Array | undefined {
+    const source = part.perVertexHslColors;
+    if (source === undefined) return undefined;
     // Keyed by the part, opaque or transparent, not its mesh id, which every model rebuild versions: one entry each,
     // replaced when a rebuild brings new colours, so a run of gear swaps under the glow keeps no old models alive.
     const key = part.meshId.endsWith('-opaque') ? 'opaque' : 'transparent';
@@ -3269,9 +3273,7 @@ export class SceneCompositor {
         const playerCommand: NpcMesh3DCommand = {
           ...meshPart,
           modelMatrix,
-          ...(colorOverride && meshPart.perVertexHslColors
-            ? { perVertexHslColors: this.overriddenPlayerColors(meshPart, colorOverride) }
-            : {}),
+          ...(colorOverride ? { perVertexHslColors: this.overriddenPlayerColors(meshPart, colorOverride) } : {}),
         };
         queue.commands.push(playerCommand);
       }
