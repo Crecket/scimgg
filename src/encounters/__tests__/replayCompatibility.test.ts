@@ -34,9 +34,11 @@ import {
 import { DEFAULT_SPELLBOOK, type SpellbookType } from '../../types/spellbook';
 import { VARDORVIS_AUDIO_EVENT, VARDORVIS_SEED_KEY, VARDORVIS_START_PHASE_KEY } from '../../types/vardorvis';
 import { baseEncounterKind, ENCOUNTER_CATALOG, encounterReplayVersion, REGISTERED_CATALOG_KINDS } from '../catalog';
+import { LEVIATHAN_STUN_TICKS } from '../leviathan/constants';
 import { LEVIATHAN_START_PHASE_KEY } from '../leviathan/controls';
 import { PATHFINDER_NPC_ID } from '../leviathan/pathfinder';
-import { TORNADO_DAMAGE_SOURCE, TORNADO_NPC_ID } from '../leviathan/tornado';
+import { SPECIAL_MESSAGES } from '../leviathan/specials';
+import { TORNADO_DAMAGE_SOURCE, TORNADO_NPC_ID, TORNADO_SPAWN_HP, tornadoSpawnTile } from '../leviathan/tornado';
 import {
   createSimulationEngineForNewRun,
   createSimulationEngineFromRunConfig,
@@ -454,6 +456,8 @@ function infernoFloor(): ArenaConfig {
 const YAMA_START: Coordinate = [31, 37];
 /** Where the Leviathan scenarios were recorded, not its own start (`arena.ts`). */
 const LEVIATHAN_START: Coordinate = [33, 28];
+/** Its tornado rises on (25, 35) (`tornadoSpawnTile`). */
+const LEVIATHAN_STUN_SEED = 0x1e55;
 
 /** One Yama run per contract: each changes the fight's rules, not only its numbers. */
 function yamaScenario(
@@ -862,6 +866,70 @@ const SCENARIOS: readonly Scenario[] = [
         taken(run).some((hit) => hit.source === 'Falling debris'),
         'the continual debris landed',
       ).toBe(true);
+    },
+  },
+  {
+    // A Shadow Barrage stuns it from the south; the player runs round to the north-east and starts an attack on the
+    // wound's late tick, which the boss waits out; the wound starts a special; then, standing on the tornado's spawn
+    // tile as the HP is set to half, the player is caught on the spawn tick. Swarm needs a bow's range, which a run
+    // without the cache does not have, so it is not covered here.
+    id: 'leviathan/stun-wound-special',
+    kind: 'leviathan',
+    mechanics: { infiniteHealth: true },
+    seeds: { leviathanSeed: LEVIATHAN_STUN_SEED },
+    combatSeed: 0x1e56,
+    startPosition: LEVIATHAN_START,
+    equipment: { weapon: TUMEKENS_SHADOW },
+    inventory: [RUNE.air, RUNE.blood, RUNE.death, RUNE.soul],
+    spellbook: 'ancient',
+    ticks: 30,
+    script: {
+      1: { actions: [{ type: 'manualCast', spellName: 'Shadow Barrage', targetId: LEVIATHAN_ID }] },
+      2: { walk: [40, 42] },
+      12: { actions: [attack(LEVIATHAN_ID)] },
+      17: { walk: tornadoSpawnTile(LEVIATHAN_STUN_SEED) },
+      27: { actions: [{ type: 'setBossHp', hp: TORNADO_SPAWN_HP }] },
+    },
+    verify(run) {
+      const ticksWhere = (test: (event: GameEvent) => boolean) =>
+        run.events.flatMap((events, index) => (events.some(test) ? [run.states[index].currentTick] : []));
+      const said = (text: string) => (event: GameEvent) =>
+        isCoreEvent(event, 'game_message') && event.segments.map((segment) => segment.text).join('') === text;
+      const started = (sourceId: string, spellId?: string) => (event: GameEvent) =>
+        isCoreEvent(event, 'attack_started') &&
+        event.sourceId === sourceId &&
+        (spellId === undefined || event.spellId === spellId);
+      // The stun: the cast, and its chat as it lands 2 ticks later.
+      const [cast] = ticksWhere(started('player', 'Shadow Barrage'));
+      const stun = ticksWhere(said('Your spell stuns the Leviathan!'));
+      expect(cast, 'the Shadow Barrage was cast').toBe(1);
+      expect(stun, 'the stun took hold').toEqual([cast + 2]);
+      // The late tick: the wound attack starts on the 9th tick after the stun's chat, and the boss started nothing
+      // from the stun through it.
+      const lateTick = stun[0] + 1 + LEVIATHAN_STUN_TICKS;
+      expect(ticksWhere(started('player')).filter((tick) => tick > cast)[0], 'the wound attack').toBe(lateTick);
+      expect(
+        ticksWhere(started(LEVIATHAN_ID)).filter((tick) => tick >= stun[0] && tick <= lateTick),
+        'the boss held through the late tick',
+      ).toEqual([]);
+      // The wound, and the special it starts.
+      const [wound] = ticksWhere(said('You hit the Leviathan right in its weak spot!'));
+      expect(wound, 'the wound was hit').toBeGreaterThan(lateTick);
+      expect(ticksWhere(said(SPECIAL_MESSAGES.lightning)), 'the Lightning Barrage began').toEqual([wound]);
+      expect(
+        taken(run).some((hit) => hit.source === 'Lightning Barrage' && hit.tick > wound),
+        'the Lightning Barrage hit',
+      ).toBe(true);
+      // The tornado rises on the player's tile as the HP reaches half, and catches them on the next tick.
+      const spawn = run.states.find((state) => state.npcs.some((npc) => npc.npcTypeId === TORNADO_NPC_ID));
+      expect(spawn?.currentTick, 'the tornado spawned').toBe(27);
+      expect(spawn?.npcs.find((npc) => npc.npcTypeId === TORNADO_NPC_ID)?.position).toEqual(spawn?.playerPosition);
+      expect(
+        taken(run)
+          .filter((hit) => hit.source === TORNADO_DAMAGE_SOURCE)
+          .map((hit) => hit.tick),
+        'the tornado caught the player on its spawn tick',
+      ).toEqual([28]);
     },
   },
   {

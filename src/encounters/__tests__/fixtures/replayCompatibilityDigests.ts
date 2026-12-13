@@ -324,4 +324,9 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // recordings from the contributor's preview site are not supported.
     'engine=27,leviathan=1': '30888302',
   },
+  'leviathan/stun-wound-special': {
+    // Added before the encounter's first release on main: a stun, a wound attack on the late tick, its Lightning
+    // Barrage, and the tornado catching the player on its spawn tick.
+    'engine=27,leviathan=1': '29746ac5',
+  },
 };
