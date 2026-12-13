@@ -758,6 +758,7 @@ describe('Awakened Leviathan', () => {
   });
 
   it('leaves two blockers at the first roar that show the next special: north and south for a Smoke Blast, east and west for a Lightning Barrage', () => {
+    const shown = new Set<string>();
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
       const engine = createRun('opening', seed);
       runTo(engine, 21);
@@ -786,7 +787,10 @@ describe('Awakened Leviathan', () => {
         }
       }
       expect(chat).toContain(northSouth ? SPECIAL_MESSAGES.smoke : SPECIAL_MESSAGES.lightning);
+      shown.add(northSouth ? 'smoke' : 'lightning');
     }
+    // The seed draws the first special: these seeds open with each.
+    expect(shown).toEqual(new Set(['lightning', 'smoke']));
   });
 
   it('closes the plus 7 ticks after the roar, not before', () => {
@@ -1788,11 +1792,14 @@ describe('Awakened Leviathan specials', () => {
     10289: 'spitLoop',
     10290: 'explosionStart',
   };
-  /** The first wound (a Lightning Barrage) on 11, the volley after it, and the second (a Smoke Blast). */
+  /**
+   * The first wound on 11, the volley after it, and the second. `stunnableRun`'s seed 7 draws a Lightning Barrage first,
+   * as R2 opened (pinned by the alternation test below), so the first is a Lightning Barrage and the second a Smoke Blast.
+   */
   const FIRST_WOUND_STUN = 9;
   const SECOND_WOUND_STUN = 11 + lightning(LEVIATHAN_LIGHTNING.nextOrb) + 3;
 
-  it('alternates Lightning Barrage and Smoke Blast, Lightning first, as R2 did', () => {
+  it("alternates Lightning Barrage and Smoke Blast from the seed's first special, as R2 did", () => {
     const run = stunnableRun();
     const specials: string[] = [];
     let stunTick = FIRST_WOUND_STUN;
@@ -1808,6 +1815,10 @@ describe('Awakened Leviathan specials', () => {
           : tick + LEVIATHAN_SMOKE.nextOrb.orb - LEVIATHAN_SMOKE.nextOrb.wound;
       stunTick = resume + 1;
     }
+    const other = specials[0] === 'Lightning' ? 'Smoke' : 'Lightning';
+    expect(specials).toEqual([specials[0], other, specials[0]]);
+    // The run's seed draws the first; this describe's tests take seed 7's as R2's Lightning Barrage.
+    expect(specials[0], "seed 7's first special").toBe('Lightning');
     expect(specials).toEqual(LEVIATHAN_STUNS.specials.slice(0, 3));
   });
 
