@@ -280,10 +280,7 @@ export function planFirstPartyPlayerAttack(
     guaranteedMaximum,
     ...(minimumDamageRule === undefined || encounterContext === undefined
       ? {}
-      : {
-          minimumDamage: (maximumRolledDamage: number) =>
-            minimumDamageRule(maximumRolledDamage, encounterContext, attack),
-        }),
+      : { minimumDamage: (maximumRolledDamage: number) => minimumDamageRule(maximumRolledDamage, encounterContext) }),
     ...(damageRoll === null ? {} : { damageRoll }),
   });
 }

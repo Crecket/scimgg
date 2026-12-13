@@ -315,7 +315,6 @@ describe('NPC hits whose protection prayer the encounter overrides at the prayer
       attackerId: 'yama',
       style: 'range',
       launchTick: 0,
-      impactTick: 2,
     });
     expect(target.vitals.hp).toBe(89);
     expect(reports).toEqual([expect.objectContaining({ effectiveDamage: 10, prayedCorrectly: true })]);

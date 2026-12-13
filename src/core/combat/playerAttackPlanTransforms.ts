@@ -6,12 +6,7 @@ export type PlayerAttackPlanTransformOptions = {
   readonly guaranteedAccuracy: boolean;
   readonly guaranteedMaximum: boolean;
   readonly minimumDamage?: (maximumRolledDamage: number) => number;
-  /**
-   * A damage roll imposed on every hit (`EncounterEngineRules.playerDamageRoll`): a plain uniform roll (or magic's,
-   * kept at least 1) rolls `rolls` times uniformly from `minimumPercent` of its max, floored, to the max, keeping the
-   * highest, instead of lifting lower rolls to that minimum. Any other roll, or a hit with a bolt effect or an
-   * accurate-hit bonus, takes only the minimum, as `minimumDamage` does.
-   */
+  /** A damage roll imposed on every hit, as `EncounterEngineRules.playerDamageRoll` describes. */
   readonly damageRoll?: PlayerDamageRoll;
 };
 

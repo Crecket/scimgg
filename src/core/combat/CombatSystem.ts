@@ -215,10 +215,9 @@ export interface TargetHitParams {
   readonly accurate: boolean;
   /**
    * The tick the hit's attack launched: every splat of one launch shares it (the Twinflame staff's two
-   * spells), so an encounter can match a hit to its launch. Filled in by `CombatSystem`; a caller that
-   * builds these params elsewhere may leave it out.
+   * spells), so an encounter can match a hit to its launch; an undelayed hit's is the tick it lands.
    */
-  readonly launchTick?: number;
+  readonly launchTick: number;
 }
 
 /** A queued NPC hit on the player at its prayer check, as `EncounterEngineRules.npcHitProtectionOverride` sees it. */
@@ -226,7 +225,6 @@ export interface NpcHitPrayerCheck {
   readonly attackerId: ActorId;
   readonly style: DamageType;
   readonly launchTick: number;
-  readonly impactTick: number;
 }
 
 export type TargetHitResolution =
@@ -826,7 +824,6 @@ export class CombatSystem {
             attackerId: pendingHit.sourceId,
             style: pendingHit.style,
             launchTick: pendingHit.launchTick,
-            impactTick: pendingHit.impactTick,
           });
           if (override) pendingHit.protectionOverride = override;
         }

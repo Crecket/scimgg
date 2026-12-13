@@ -94,13 +94,13 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // Head in P1: the hit lands (ranged in full, other styles 1/3) and is healed back on the next tick.
     expect(
       rules.resolveTargetHitDamage(
-        { target: headNpc, style: 'range', attackKind: 'range_arrow', damage: 60, accurate: true },
+        { target: headNpc, style: 'range', attackKind: 'range_arrow', damage: 60, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 60 });
     expect(
       rules.resolveTargetHitDamage(
-        { target: headNpc, style: 'magic', attackKind: 'magic_shadow', damage: 60, accurate: true },
+        { target: headNpc, style: 'magic', attackKind: 'magic_shadow', damage: 60, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 20 });
@@ -108,13 +108,13 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // Left Claw: full melee, 1/3 magic/ranged.
     expect(
       rules.resolveTargetHitDamage(
-        { target: leftNpc, style: 'melee', attackKind: 'melee_stab', damage: 45, accurate: true },
+        { target: leftNpc, style: 'melee', attackKind: 'melee_stab', damage: 45, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 45 });
     expect(
       rules.resolveTargetHitDamage(
-        { target: leftNpc, style: 'magic', attackKind: 'magic_shadow', damage: 45, accurate: true },
+        { target: leftNpc, style: 'magic', attackKind: 'magic_shadow', damage: 45, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 15 });
@@ -122,14 +122,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     // Right Claw: full magic, 1/3 melee/ranged. Stat drains apply to the part hit (Wiki Great_Olm), so
     // a damaging hit on the active Right Claw does not block them.
     const rightMagic = rules.resolveTargetHitDamage(
-      { target: rightNpc, style: 'magic', attackKind: 'magic_shadow', damage: 45, accurate: true },
+      { target: rightNpc, style: 'magic', attackKind: 'magic_shadow', damage: 45, accurate: true, launchTick: 0 },
       fakeCtx,
     );
     expect(rightMagic).toEqual({ kind: 'damage', damage: 45 });
     expect(rightMagic.kind === 'damage' && rightMagic.blockStatDrains).toBeFalsy();
     expect(
       rules.resolveTargetHitDamage(
-        { target: rightNpc, style: 'melee', attackKind: 'melee_slash', damage: 45, accurate: true },
+        { target: rightNpc, style: 'melee', attackKind: 'melee_slash', damage: 45, accurate: true, launchTick: 0 },
         fakeCtx,
       ),
     ).toEqual({ kind: 'damage', damage: 15 });
@@ -858,9 +858,12 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const resolve = encounter.getEngineRules().resolveTargetHitDamage;
     if (!claw || !resolve) throw new Error('Missing Left Claw or damage hook');
     const hitAt = (tick: number) =>
-      resolve({ target: claw, style: 'melee', attackKind: 'melee_stab', damage: 40, accurate: true }, {
-        tick,
-      } as never).kind;
+      resolve(
+        { target: claw, style: 'melee', attackKind: 'melee_stab', damage: 40, accurate: true, launchTick: tick },
+        {
+          tick,
+        } as never,
+      ).kind;
     expect(hitAt(castTick)).toBe('damage');
     expect(hitAt(castTick + 1)).toBe('heal');
     expect(hitAt(castTick + 16)).toBe('heal');
@@ -1457,7 +1460,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       const rules = (Reflect.get(engine, 'encounter') as GreatOlmEncounter).getEngineRules();
       expect(
         rules.resolveTargetHitDamage?.(
-          { target: head, style: 'melee', attackKind: 'melee_crush', damage: 60, accurate: true },
+          {
+            target: head,
+            style: 'melee',
+            attackKind: 'melee_crush',
+            damage: 60,
+            accurate: true,
+            launchTick: world.tick,
+          },
           { tick: world.tick } as never,
         ),
       ).toEqual({ kind: 'damage', damage: 0, blockStatDrains: true });
@@ -1473,7 +1483,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
     const encounter = new GreatOlmEncounter(1);
     const head = encounter.createNpcs().find((n) => n.id === OLM_HEAD_ACTOR_ID)!;
     head.targetableFromTick = 46;
-    const hit = { target: head, style: 'melee', attackKind: 'melee_crush', damage: 60, accurate: true } as const;
+    const hit = {
+      target: head,
+      style: 'melee',
+      attackKind: 'melee_crush',
+      damage: 60,
+      accurate: true,
+      launchTick: 45,
+    } as const;
     expect(encounter.getEngineRules().resolveTargetHitDamage?.(hit, { tick: 45 } as never)).toEqual({
       kind: 'damage',
       damage: 0,
@@ -2136,7 +2153,14 @@ describe('Great Olm combat rules, specials, and phase progression', () => {
       addedTick: 40,
       targetableFromTick: 46,
     });
-    const hit = { target: rising, style: 'melee', attackKind: 'melee_stab', damage: 45, accurate: true } as const;
+    const hit = {
+      target: rising,
+      style: 'melee',
+      attackKind: 'melee_stab',
+      damage: 45,
+      accurate: true,
+      launchTick: 45,
+    } as const;
     expect(rules.resolveTargetHitDamage?.(hit, { tick: 45 } as never)).toEqual({
       kind: 'damage',
       damage: 0,

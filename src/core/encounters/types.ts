@@ -132,17 +132,15 @@ export interface EncounterEngineRules {
    * (Bloodied Blows' Wretched Strength). Read at the tick the attack is LAUNCHED — the
    * capture's opening 48 was rolled at 27 HP and landed three ticks later at 17, and
    * fitting it against the landing HP moves the whole curve. `maxHit` is the swing's own
-   * first-hitsplat maximum, which differs by weapon and by target. `attack` names the swing's
-   * style and target, for a minimum that holds for only some attacks; it is absent when the
-   * target has no id.
+   * first-hitsplat maximum, which differs by weapon and by target.
    */
-  playerMinimumHit?(maxHit: number, ctx: EncounterEngineContext, attack?: EncounterPlayerAttackRef): number;
+  playerMinimumHit?(maxHit: number, ctx: EncounterEngineContext): number;
   /**
    * The damage roll of the player's attack, or null to leave it: each hit rolls `rolls` times uniformly from
    * `minimumPercent` of its max hit, floored, to the max and keeps the highest, where `playerMinimumHit` lifts every
    * lower roll to its minimum. Read at launch, like `playerMinimumHit`, so it must be side-effect free. A roll that is
-   * not plain uniform, or a hit with a bolt effect or an accurate-hit bonus, takes only the minimum, as
-   * `playerMinimumHit` would (`PlayerAttackPlanTransformOptions.damageRoll`). It replaces a special attack's own cap on
+   * not plain uniform (magic's, kept at least 1, counts as plain), or a hit with a bolt effect or an accurate-hit bonus,
+   * takes only the minimum, as `playerMinimumHit` would (`PlayerAttackPlanTransformOptions.damageRoll`). It replaces a special attack's own cap on
    * its hits where the special says so (Swarm's 40%, `playerAttackProfileSelection.ts`).
    */
   playerDamageRoll?(attack: EncounterPlayerAttackRef, ctx: EncounterEngineContext): PlayerDamageRoll | null;
@@ -477,7 +475,7 @@ export interface EncounterPlayerAttackResolvedContext extends EncounterPlayerAtt
   readonly pausePlayerAutoAttack: (targetId: ActorId, resumeTick: number) => void;
 }
 
-/** A player attack as `playerMinimumHit` and `playerAttackAlwaysAccurate` see it: its style and target. */
+/** A player attack as `playerDamageRoll` and `playerAttackAlwaysAccurate` see it: its style and target. */
 export interface EncounterPlayerAttackRef {
   readonly style: DamageType;
   readonly targetId: ActorId;

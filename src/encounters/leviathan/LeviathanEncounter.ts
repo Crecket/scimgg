@@ -577,9 +577,9 @@ export class LeviathanEncounter implements Encounter {
         if (target.id !== LEVIATHAN_ID) return { kind: 'damage', damage, blockStatDrains: false };
         // Magic started inside the pathfinder's area deals "doubled damage" (S, Enrage phase), after its accuracy
         // roll as on the wound; the wound's doubling does not stack on it.
-        const areaDoubled = style === 'magic' && launchTick !== undefined && this.areaMagicLaunches.has(launchTick);
+        const areaDoubled = style === 'magic' && this.areaMagicLaunches.has(launchTick);
         // A typeless hit (a recoil) is no attack, though one queued on the wound attack's tick shares its launch tick.
-        if (style !== 'typeless' && launchTick !== undefined && this.woundLaunchTick === launchTick) {
+        if (style !== 'typeless' && this.woundLaunchTick === launchTick) {
           // The wound skips the cap; magic "will deal double damage" after its accuracy roll (Strategies,
           // Fight overview). Ranged's roll is `playerDamageRoll`'s, set at launch.
           this.breakStun(target, ctx.tick);
@@ -589,16 +589,15 @@ export class LeviathanEncounter implements Encounter {
         // (`LEVIATHAN_STUN_CAST_SPLATS`): no hitsplat from any of the 15 stunning casts in the packet logs nor the 151
         // in the recordings. It still shows a 0: no hit resolution hides a splat. Ignored casts hit as usual (open
         // question 21).
-        if (style === 'magic' && launchTick !== undefined && launchTick === this.stunCastTick) {
+        if (style === 'magic' && launchTick === this.stunCastTick) {
           return { kind: 'damage', damage: 0, blockStatDrains: true };
         }
         const doubled = areaDoubled ? damage * 2 : damage;
         // The stun's cap and the special's reduction go by when the attack started, not when it lands (Recorded:
         // `LEVIATHAN_STUN_EDGE_HITS`, `LEVIATHAN_SPECIAL_END_HITS`).
-        const started = launchTick ?? ctx.tick;
-        const dealt = this.isStunnedAt(started)
+        const dealt = this.isStunnedAt(launchTick)
           ? Math.min(doubled, LEVIATHAN_STUNNED_HIT_CAP)
-          : reduceSpecialDamage(this.special, started, doubled);
+          : reduceSpecialDamage(this.special, launchTick, doubled);
         this.damageSinceReset += dealt;
         return { kind: 'damage', damage: dealt, blockStatDrains: true };
       },

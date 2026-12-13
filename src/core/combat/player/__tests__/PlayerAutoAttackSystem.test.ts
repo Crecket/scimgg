@@ -2185,23 +2185,6 @@ describe('processPlayerAutoAttack — spec drain timing', () => {
     expect(hitEvents.map((event) => event.damage)).toEqual([5, 2, 1]);
   });
 
-  it("names the swing's style and target to the minimum rule", () => {
-    const world = makeWorld(10);
-    const playerMinimumHit = vi.fn(() => 0);
-    const deps = {
-      ...makeDeps(world, new CombatSystem({ defaultAttackSpeedTicks: 4 })),
-      encounterRules: { playerMinimumHit },
-    };
-    deps.tickEvents.setTick(10);
-
-    processPlayerAutoAttack(getRequiredPlayer(world), deps);
-
-    expect(playerMinimumHit).toHaveBeenCalledWith(11, expect.objectContaining({ tick: 10 }), {
-      style: 'melee',
-      targetId: 'yama',
-    });
-  });
-
   it('floors a single hit against its maximum', () => {
     const world = makeWorld(10);
     const deps = {

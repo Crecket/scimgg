@@ -997,6 +997,7 @@ describe('Awakened Leviathan', () => {
       attackKind: 'magic_fire' as const,
       damage: 60,
       accurate: true,
+      launchTick: 20,
     };
     expect(rules.resolveTargetHitDamage?.(hit, ctx)).toMatchObject({ damage: 60 });
 
@@ -1025,7 +1026,6 @@ describe('Awakened Leviathan', () => {
       attackCtx,
     );
     expect(rules.resolveTargetHitDamage?.(hit, ctx)).toMatchObject({ damage: LEVIATHAN_STUNNED_HIT_CAP });
-    expect(rules.resolveTargetHitDamage?.(hit, { tick: 19 } as EncounterEngineContext)).toMatchObject({ damage: 60 });
     // The cap goes by the attack's start: one started before the stun took hold lands in full during it.
     expect(
       rules.resolveTargetHitDamage?.({ ...hit, launchTick: 19 }, { tick: 22 } as EncounterEngineContext),
@@ -2979,7 +2979,7 @@ describe('Awakened Leviathan enrage pathfinder', () => {
       present = true,
     ) =>
       rules.npcHitProtectionOverride?.(
-        { attackerId: LEVIATHAN_ID, style: 'magic', launchTick: spawnTick, impactTick: spawnTick + 5, ...hit },
+        { attackerId: LEVIATHAN_ID, style: 'magic', launchTick: spawnTick, ...hit },
         {
           tick: spawnTick + 5,
           player: { position: playerPos },
@@ -3277,13 +3277,6 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     cast(36, OUTSIDE);
     expect(land(36, 38, 30)).toMatchObject({ damage: 30 });
     expect(land(35, 39, 30)).toMatchObject({ damage: 60 });
-    // A hit that names no launch is not doubled.
-    expect(
-      rules.resolveTargetHitDamage?.(
-        { target: boss, style: 'magic', attackKind: 'magic_fire', damage: 30, accurate: true },
-        { tick: 40, world: world(OUTSIDE) } as unknown as EncounterEngineContext,
-      ),
-    ).toMatchObject({ damage: 30 });
   });
 
   it('doubles both splats of a two-spell launch from inside its area, and not a later cast from outside', () => {

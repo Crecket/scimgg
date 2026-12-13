@@ -30,12 +30,12 @@ commitment (e.g. Yama ranged/magic commit at release, melee at its cue).
 
 | Seam | Side | Effect |
 |---|---|---|
-| `EncounterEngineRules.playerMinimumHit` | player | floors an accurate roll; maximum unchanged. Its optional third argument names the attack's style and target |
-| `EncounterEngineRules.playerDamageRoll` | player | per attack (style and target), returns `{ minimumPercent, rolls }` or null: each hit rolls `rolls` times uniformly from `minimumPercent` of its max hit, floored, to the max and keeps the highest, instead of lifting lower rolls to the minimum; any other roll, or a hit with a bolt effect or an accurate-hit bonus, takes only the minimum, as `playerMinimumHit`. A special whose own rule caps its hits may give way to it: Swarm's hits then roll to the ordinary max hit instead of 40% of it (`playerAttackProfileSelection.ts`). The other specials keep their own damage rules under it |
+| `EncounterEngineRules.playerMinimumHit` | player | floors an accurate roll; maximum unchanged |
+| `EncounterEngineRules.playerDamageRoll` | player | per attack (style and target): each hit rolls `rolls` times from `minimumPercent` of its max hit to the max and keeps the highest, instead of lifting lower rolls to the minimum (exceptions on the hook). Swarm's 40% cap gives way to it (`playerAttackProfileSelection.ts`); the other specials keep their own damage rules under it |
 | `EncounterEngineRules.playerAttackAlwaysAccurate` | player | per attack (style and target), ORed with the target's `alwaysAccuratePlayerHit`; a forced miss or an immunity still wins |
 | `NpcAttackRequest.damageBonusPercent` | NPC | `roll + floor(roll × pct / 100)` on an accurate roll, before prayer |
 
-Current consumer: Yama Bloodied Blows' Wretched Strength uses both off one quantity
+Current consumer: Yama Bloodied Blows' Wretched Strength uses `playerMinimumHit` and `damageBonusPercent` off one quantity
 ([`wretchedStrength.ts`](../../src/npcs/yama/wretchedStrength.ts)). They are two measured shapes,
 not one mechanic wired twice: [contract mechanics §2.5](../encounters/yama-facts-spec.md#25-bloodied-blows).
 
