@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { LEVIATHAN_WOUND_RANGED_MINIMUM_PERCENT } from '../constants';
+import { PATHFINDER_RANGED_MINIMUM_PERCENT } from '../pathfinder';
 import {
   LEVIATHAN_AREA_RANGED_HITS,
   LEVIATHAN_AWAKENED_BITE_EXPOSURES,
@@ -73,19 +75,33 @@ describe('Leviathan recorded facts', () => {
   });
 
   it('puts almost no wound hit near 65% of the max hit, and none of the ranged hits in the area on 20%', () => {
-    const wounds = LEVIATHAN_WOUND_HITS.flatMap(({ hits }) => hits);
+    const wounds = LEVIATHAN_WOUND_HITS.flatMap(({ hits, maxHit }) => hits.map((hit) => ({ hit, maxHit })));
     expect(wounds).toHaveLength(91);
-    expect(Math.min(...wounds)).toBe(51);
-    expect(Math.max(...wounds)).toBe(88);
-    // floor(83 * 0.65) = 53: lifting a 0-to-83 roll to it would put about 64% of the hits there.
-    expect(wounds.filter((hit) => hit <= 54)).toHaveLength(2);
+    // Every hit within its setup's max, and every max-hit splat on it.
+    for (const { hits, maxHit, maxHitSplats } of LEVIATHAN_WOUND_HITS) {
+      expect(Math.max(...hits)).toBeLessThanOrEqual(maxHit);
+      for (const splat of maxHitSplats) expect(splat).toBe(maxHit);
+    }
+    // floor(max * 0.65), 50 to 57: lifting a 0-to-max roll to it would put about 64% of the hits there. None is under
+    // it, and 2 are on it or a point above.
+    const woundMinimum = (maxHit: number) => Math.floor((maxHit * LEVIATHAN_WOUND_RANGED_MINIMUM_PERCENT) / 100);
+    expect(wounds.filter(({ hit, maxHit }) => hit < woundMinimum(maxHit))).toEqual([]);
+    expect(wounds.filter(({ hit, maxHit }) => hit <= woundMinimum(maxHit) + 1)).toEqual([
+      { hit: 51, maxHit: 77 },
+      { hit: 53, maxHit: 83 },
+    ]);
     const { bow, swarm } = LEVIATHAN_AREA_RANGED_HITS;
     expect(bow).toHaveLength(20);
-    // floor(83 * 0.2) = 16, and 7 for the Swarm's max of 35 to 37.
-    expect(Math.min(...bow.map(({ hit }) => hit))).toBe(26);
-    const swarmHits = swarm.flatMap(({ hits }) => hits);
+    const swarmHits = swarm.flatMap(({ hits, maxHit }) => hits.map((hit) => ({ hit, maxHit })));
     expect(swarmHits).toHaveLength(44);
-    expect(Math.min(...swarmHits)).toBe(9);
+    // floor(max * 0.2): 15 to 17 for the bow, 5 to 7 for Swarm. The lowest hits sit well above it.
+    const areaMinimum = (maxHit: number) => Math.floor((maxHit * PATHFINDER_RANGED_MINIMUM_PERCENT) / 100);
+    for (const { hit, maxHit } of [...bow, ...swarmHits]) {
+      expect(hit).toBeLessThanOrEqual(maxHit);
+      expect(hit).toBeGreaterThan(areaMinimum(maxHit));
+    }
+    expect(Math.min(...bow.map(({ hit }) => hit))).toBe(26);
+    expect(Math.min(...swarmHits.map(({ hit }) => hit))).toBe(9);
   });
 
   it('runs the first Lightning clips 3, 7 and 42 ticks after the wound, and fires the next orb 6 later', () => {

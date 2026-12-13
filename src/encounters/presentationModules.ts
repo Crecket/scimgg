@@ -391,7 +391,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
       tagline: 'The Leviathan · Awakened',
       setupContext: 'Awakened',
       entryName: 'Awakened',
-      blurb: 'An early version: volleys, falling debris, the shadow-spell stun and enrage.',
+      blurb: 'Start at full health or jump straight to enrage.',
       wikiUrl: 'https://oldschool.runescape.wiki/w/The_Leviathan/Strategies#Awakened_mode',
       // Framing not yet tuned: the model rises about nine tiles out of the pool.
       portrait: {

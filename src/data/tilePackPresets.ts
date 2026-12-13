@@ -305,7 +305,7 @@ const TRANSPARENT_FILL = 0.2;
 const LEVIATHAN_TILES: TilePackPreset = {
   id: 'leviathan_tiles',
   name: 'Leviathan Tile Pack',
-  description: 'Start, boulder and lightning tiles, with labelled positions around the pool',
+  description: 'Start, boulder and lightning tiles, with labeled positions around the pool',
   encounterKind: 'leviathan',
   markers: [
     rl(33, 48, '#96D28700', 'boulders'),

@@ -143,8 +143,11 @@ export class LeviathanTornado {
   spawnIfDue(hp: number, ctx: SpawnContext, tile: Coordinate): void {
     if (this.spawned || hp > TORNADO_SPAWN_HP) return;
     this.spawned = true;
-    // Spawned during the boss's turn, it still takes a turn this tick: it first moves on the next.
+    // Spawned during the boss's turn, it first moves on the next tick, but its spawn tick counts as a turn: a player who
+    // ends that tick on its tile is caught. Recorded (`LEVIATHAN_TORNADO_SPAWN_CONTACT`): 2026-11-25 16:32, spawned on
+    // (36, 46) on 390 with the player ending the tick there, hit for 47 on 391 with graphic 2507, still through 397.
     this.stillUntilTick = ctx.tick;
+    this.activeTick = ctx.tick;
     ctx.spawnNpc(createTornado(ctx.tick, tile));
   }
 

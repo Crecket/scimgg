@@ -195,6 +195,22 @@ describe('encounter registration invariants', () => {
     }
   });
 
+  it('registers the Leviathan as an unlisted beta encounter routed at /awakened-leviathan, credited to Crecket', () => {
+    // Unlisted until it has a lobby statue: the URL enters it, but no picker, search or lesson offers it.
+    expect(ENCOUNTER_CATALOG.find((entry) => entry.kind === LEVIATHAN_KIND)).toMatchObject({
+      registered: true,
+      unlisted: true,
+      slug: 'awakened-leviathan',
+    });
+    expect(isEncounterListed(LEVIATHAN_KIND)).toBe(false);
+    expect(SLUG_TO_KIND.get('awakened-leviathan')).toBe(LEVIATHAN_KIND);
+    expect(encounterRegistry.getDescriptor(LEVIATHAN_KIND)).toMatchObject({
+      displayName: 'The Leviathan',
+      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
+      isWorkInProgress: true,
+    });
+  });
+
   it.each(BETA_ENCOUNTERS)('marks $displayName with the Beta badge', ({ kind, displayName, actorId }) => {
     // The badge is what marks the fight as not final; dropping it presents it as finished.
     expect(encounterRegistry.getDescriptor(kind)?.isWorkInProgress).toBe(true);

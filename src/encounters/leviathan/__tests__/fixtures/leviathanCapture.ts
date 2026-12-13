@@ -1624,32 +1624,48 @@ export const LEVIATHAN_WOUND_LAUNCHES: readonly {
 /**
  * Every wound hit (the hit landing with "You hit the Leviathan right in its weak spot!") in both Awakened packet logs and
  * six Awakened recordings (2026-11-25 and 2026-11-26), all Twisted bow shots, with the max-hit splats (hitsplat type 43)
- * among them. Two players: the packet logs' and the recordings'. The recordings' other max-hit splats on it run 77 to
- * 88, so that bow's max hit is about 83; the packet logs' player showed max-hit splats of 83 too, in a recording of
- * 2026-12-01 (docs/research/webweaver-bow.md).
+ * among them. Two players: the packet logs' and the recordings'. `maxHit` is the simulator's max hit for the shots' setup,
+ * which every recorded max-hit splat on it equals: 83 for Masori (f) with a Necklace of rupture and Avernic treads (max),
+ * 88 for elite void with the same, 77 for Masori with neither (2026-11-25 15:21, whose last wound shot wore a Phoenix
+ * necklace, which leaves it at 77). The recordings' gear is recorded; the packet logs carry none, and their 88 is the
+ * void setup their Swarm's max-hit splat of 37 and their Twisted bow's 83 without one fit (docs/research/webweaver-bow.md).
  */
 export const LEVIATHAN_WOUND_HITS: readonly {
   source: string;
+  maxHit: number;
   hits: readonly number[];
   maxHitSplats: readonly number[];
 }[] = [
-  { source: 'P1', hits: [71, 74, 80, 73, 67, 79, 67, 72, 74, 73, 78, 77], maxHitSplats: [] },
-  { source: 'P2', hits: [67, 72], maxHitSplats: [] },
-  { source: '2026-11-25 12:57', hits: [66, 62, 75, 64, 62], maxHitSplats: [] },
+  { source: 'P1', maxHit: 88, hits: [71, 74, 80, 73, 67, 79, 67, 72, 74, 73, 78, 77], maxHitSplats: [] },
+  { source: 'P2', maxHit: 88, hits: [67, 72], maxHitSplats: [] },
+  { source: '2026-11-25 12:57', maxHit: 83, hits: [66, 62, 75, 64, 62], maxHitSplats: [] },
   {
     source: '2026-11-25 13:07',
+    maxHit: 83,
     hits: [77, 83, 73, 65, 67, 78, 76, 66, 75, 77, 74, 79, 83, 74],
     maxHitSplats: [83, 83],
   },
-  { source: '2026-11-25 15:21', hits: [69, 74, 72, 77, 73, 72, 74, 72, 66, 76, 51, 76, 74, 68], maxHitSplats: [77] },
-  { source: '2026-11-25 16:32', hits: [59, 79, 75, 72, 76, 62, 82, 78, 75, 66, 81, 80, 66, 66], maxHitSplats: [] },
+  {
+    source: '2026-11-25 15:21',
+    maxHit: 77,
+    hits: [69, 74, 72, 77, 73, 72, 74, 72, 66, 76, 51, 76, 74, 68],
+    maxHitSplats: [77],
+  },
+  {
+    source: '2026-11-25 16:32',
+    maxHit: 83,
+    hits: [59, 79, 75, 72, 76, 62, 82, 78, 75, 66, 81, 80, 66, 66],
+    maxHitSplats: [],
+  },
   {
     source: '2026-11-26 15:16',
+    maxHit: 83,
     hits: [58, 82, 83, 53, 76, 77, 80, 82, 63, 71, 70, 75, 76, 62, 67],
     maxHitSplats: [83],
   },
   {
     source: '2026-11-26 15:46',
+    maxHit: 88,
     hits: [82, 66, 66, 73, 59, 72, 59, 80, 75, 88, 79, 62, 87, 65, 62],
     maxHitSplats: [88],
   },
@@ -1657,48 +1673,51 @@ export const LEVIATHAN_WOUND_HITS: readonly {
 
 /**
  * Ranged hits on it launched from inside the pathfinder's area (its centre within 3 tiles of the player's server tile on
- * the launch tick) in the same sources: `bow` the Twisted bow's shots (max about 83, as for the wound), `swarm` each
- * Webweaver bow Swarm by its source and launch tick with its four hits in landing order. Every Swarm in the recordings
- * and logs was cast inside the area.
+ * the launch tick) in the same sources: `bow` the Twisted bow's shots, `swarm` each Webweaver bow Swarm by its source and
+ * launch tick with its four hits in landing order. Every Swarm in the recordings and logs was cast inside the area.
+ * `maxHit` is the simulator's max hit for the setup worn (as for `LEVIATHAN_WOUND_HITS`): for the bow 79 for Masori with a
+ * Phoenix necklace or none and Avernic treads, 81 for elite void with a Phoenix necklace and no boots (its one shot here
+ * a max-hit splat), 88 for void with rupture and treads (the packet logs' as for the wound); for Swarm the ordinary max
+ * of docs/research/webweaver-bow.md, 37 for the packet logs' void setup.
  */
 export const LEVIATHAN_AREA_RANGED_HITS: {
-  bow: readonly { source: string; launchTick: number; hit: number }[];
-  swarm: readonly { source: string; launchTick: number; hits: readonly number[] }[];
+  bow: readonly { source: string; launchTick: number; hit: number; maxHit: number }[];
+  swarm: readonly { source: string; launchTick: number; maxHit: number; hits: readonly number[] }[];
 } = {
   bow: [
-    { source: '2026-11-25 13:07', launchTick: 652, hit: 77 },
-    { source: '2026-11-25 13:07', launchTick: 657, hit: 43 },
-    { source: '2026-11-25 13:07', launchTick: 664, hit: 45 },
-    { source: '2026-11-25 15:21', launchTick: 671, hit: 81 },
-    { source: '2026-11-25 16:32', launchTick: 669, hit: 65 },
-    { source: '2026-11-25 16:32', launchTick: 674, hit: 68 },
-    { source: '2026-11-26 15:16', launchTick: 716, hit: 57 },
-    { source: '2026-11-26 15:16', launchTick: 721, hit: 58 },
-    { source: '2026-11-26 15:16', launchTick: 726, hit: 26 },
-    { source: '2026-11-26 15:16', launchTick: 733, hit: 32 },
-    { source: '2026-11-26 15:16', launchTick: 738, hit: 40 },
-    { source: '2026-11-26 15:16', launchTick: 743, hit: 78 },
-    { source: '2026-11-26 15:46', launchTick: 737, hit: 53 },
-    { source: '2026-11-26 15:46', launchTick: 742, hit: 78 },
-    { source: '2026-11-26 15:46', launchTick: 748, hit: 65 },
-    { source: '2026-11-26 15:46', launchTick: 753, hit: 62 },
-    { source: 'P1', launchTick: 7142, hit: 79 },
-    { source: 'P1', launchTick: 7147, hit: 50 },
-    { source: 'P1', launchTick: 7154, hit: 83 },
-    { source: 'P1', launchTick: 7159, hit: 70 },
+    { source: '2026-11-25 13:07', launchTick: 652, hit: 77, maxHit: 79 },
+    { source: '2026-11-25 13:07', launchTick: 657, hit: 43, maxHit: 79 },
+    { source: '2026-11-25 13:07', launchTick: 664, hit: 45, maxHit: 79 },
+    { source: '2026-11-25 15:21', launchTick: 671, hit: 81, maxHit: 81 },
+    { source: '2026-11-25 16:32', launchTick: 669, hit: 65, maxHit: 79 },
+    { source: '2026-11-25 16:32', launchTick: 674, hit: 68, maxHit: 79 },
+    { source: '2026-11-26 15:16', launchTick: 716, hit: 57, maxHit: 79 },
+    { source: '2026-11-26 15:16', launchTick: 721, hit: 58, maxHit: 79 },
+    { source: '2026-11-26 15:16', launchTick: 726, hit: 26, maxHit: 79 },
+    { source: '2026-11-26 15:16', launchTick: 733, hit: 32, maxHit: 79 },
+    { source: '2026-11-26 15:16', launchTick: 738, hit: 40, maxHit: 79 },
+    { source: '2026-11-26 15:16', launchTick: 743, hit: 78, maxHit: 79 },
+    { source: '2026-11-26 15:46', launchTick: 737, hit: 53, maxHit: 88 },
+    { source: '2026-11-26 15:46', launchTick: 742, hit: 78, maxHit: 88 },
+    { source: '2026-11-26 15:46', launchTick: 748, hit: 65, maxHit: 88 },
+    { source: '2026-11-26 15:46', launchTick: 753, hit: 62, maxHit: 88 },
+    { source: 'P1', launchTick: 7142, hit: 79, maxHit: 88 },
+    { source: 'P1', launchTick: 7147, hit: 50, maxHit: 88 },
+    { source: 'P1', launchTick: 7154, hit: 83, maxHit: 88 },
+    { source: 'P1', launchTick: 7159, hit: 70, maxHit: 88 },
   ],
   swarm: [
-    { source: 'P1', launchTick: 7134, hits: [15, 37, 35, 16] },
-    { source: 'P1', launchTick: 7138, hits: [36, 33, 25, 32] },
-    { source: 'P2', launchTick: 2856, hits: [19, 28, 11, 26] },
-    { source: 'P2', launchTick: 2859, hits: [25, 35, 32, 31] },
-    { source: '2026-11-25 13:07', launchTick: 649, hits: [17, 14, 18, 34] },
-    { source: '2026-11-25 15:21', launchTick: 664, hits: [29, 24, 25, 27] },
-    { source: '2026-11-25 15:21', launchTick: 668, hits: [9, 26, 30, 13] },
-    { source: '2026-11-25 16:32', launchTick: 662, hits: [28, 22, 26, 20] },
-    { source: '2026-11-26 15:16', launchTick: 713, hits: [35, 19, 35, 14] },
-    { source: '2026-11-26 15:46', launchTick: 729, hits: [30, 37, 33, 36] },
-    { source: '2026-11-26 15:46', launchTick: 732, hits: [10, 35, 31, 29] },
+    { source: 'P1', launchTick: 7134, maxHit: 37, hits: [15, 37, 35, 16] },
+    { source: 'P1', launchTick: 7138, maxHit: 37, hits: [36, 33, 25, 32] },
+    { source: 'P2', launchTick: 2856, maxHit: 37, hits: [19, 28, 11, 26] },
+    { source: 'P2', launchTick: 2859, maxHit: 37, hits: [25, 35, 32, 31] },
+    { source: '2026-11-25 13:07', launchTick: 649, maxHit: 35, hits: [17, 14, 18, 34] },
+    { source: '2026-11-25 15:21', launchTick: 664, maxHit: 34, hits: [29, 24, 25, 27] },
+    { source: '2026-11-25 15:21', launchTick: 668, maxHit: 34, hits: [9, 26, 30, 13] },
+    { source: '2026-11-25 16:32', launchTick: 662, maxHit: 28, hits: [28, 22, 26, 20] },
+    { source: '2026-11-26 15:16', launchTick: 713, maxHit: 35, hits: [35, 19, 35, 14] },
+    { source: '2026-11-26 15:46', launchTick: 729, maxHit: 37, hits: [30, 37, 33, 36] },
+    { source: '2026-11-26 15:46', launchTick: 732, maxHit: 37, hits: [10, 35, 31, 29] },
   ],
 };
 
@@ -1731,35 +1750,45 @@ export const LEVIATHAN_AWAKENED_BITE_EXPOSURES: readonly { source: string; attac
 
 /**
  * Bow shots on it around the end of a special, in six Awakened recordings (2026-11-25 and 2026-11-26), one player's
- * Twisted bow (max hit about 83): by when each started and landed relative to the special's end clip (`endOffset` ticks
- * after the wound, 42 for a Lightning Barrage and 16 for a Smoke Blast), the hit each did. Wounds that brought the
- * enrage, which cancels the special, are left out.
+ * Twisted bow: by when each started and landed relative to the special's end clip (`endOffset` ticks after the wound, 42
+ * for a Lightning Barrage and 16 for a Smoke Blast), the hit each did, and in `maxHits` the simulator's unreduced max hit
+ * for the setup it was shot in (77, 83 and 88, as for `LEVIATHAN_WOUND_HITS`). Wounds that brought the enrage, which
+ * cancels the special, are left out.
  */
 export const LEVIATHAN_SPECIAL_END_HITS: readonly {
   special: 'lightning' | 'smoke';
   launchOffset: number;
   landOffset: number;
   hits: readonly number[];
+  maxHits: readonly number[];
 }[] = [
   {
     special: 'lightning',
     launchOffset: -1,
     landOffset: 1,
     hits: [36, 0, 40, 0, 0, 28, 35, 28, 29, 28, 0, 36, 0, 0, 30],
+    maxHits: [83, 83, 83, 83, 77, 77, 77, 83, 83, 83, 83, 88, 88, 88, 88],
   },
-  { special: 'lightning', launchOffset: 0, landOffset: 2, hits: [38, 48, 45, 6, 5, 0, 4, 3] },
-  { special: 'lightning', launchOffset: 1, landOffset: 3, hits: [10, 68] },
-  { special: 'lightning', launchOffset: 2, landOffset: 4, hits: [32, 74] },
-  { special: 'lightning', launchOffset: 4, landOffset: 6, hits: [41, 35] },
+  {
+    special: 'lightning',
+    launchOffset: 0,
+    landOffset: 2,
+    hits: [38, 48, 45, 6, 5, 0, 4, 3],
+    maxHits: [77, 83, 83, 83, 83, 83, 83, 88],
+  },
+  { special: 'lightning', launchOffset: 1, landOffset: 3, hits: [10, 68], maxHits: [83, 77] },
+  { special: 'lightning', launchOffset: 2, landOffset: 4, hits: [32, 74], maxHits: [88, 88] },
+  { special: 'lightning', launchOffset: 4, landOffset: 6, hits: [41, 35], maxHits: [77, 88] },
   {
     special: 'smoke',
     launchOffset: -2,
     landOffset: 1,
     hits: [48, 47, 48, 7, 0, 37, 41, 26, 26, 4, 54, 51, 0, 32, 39, 0, 0, 27, 14, 0],
+    maxHits: [83, 83, 83, 83, 77, 77, 77, 77, 83, 83, 83, 83, 83, 83, 83, 83, 88, 88, 88, 88],
   },
-  { special: 'smoke', launchOffset: 1, landOffset: 4, hits: [23] },
-  { special: 'smoke', launchOffset: 2, landOffset: 5, hits: [48, 0, 0, 0, 4] },
-  { special: 'smoke', launchOffset: 4, landOffset: 7, hits: [40] },
+  { special: 'smoke', launchOffset: 1, landOffset: 4, hits: [23], maxHits: [88] },
+  { special: 'smoke', launchOffset: 2, landOffset: 5, hits: [48, 0, 0, 0, 4], maxHits: [83, 83, 83, 88, 88] },
+  { special: 'smoke', launchOffset: 4, landOffset: 7, hits: [40], maxHits: [83] },
 ];
 
 /**
@@ -1853,3 +1882,44 @@ export const LEVIATHAN_NORMAL_AREA_RANGED_HITS: { maxHit: number; counts: readon
   maxHit: 27,
   counts: [0, 0, 0, 0, 0, 0, 0, 6, 5, 9, 3, 9, 17, 13, 10, 17, 19, 18, 24, 28, 30, 25, 28, 40, 38, 31, 40, 24],
 };
+
+/**
+ * When it acted again after a stun whose wound attack came on the late tick, or that went unbroken. By the stun's chat
+ * tick S: `due`, the tick its next action was due as the stun took hold (from its volley timing up to then: an orb's
+ * cadence, or the volley after a roar or a special); `woundLaunch`, the wound attack's launch; `nextOrb`, the first orb
+ * after the stun; each relative to S, null for none. Every late-tick wound attack in six Awakened recordings
+ * (2026-11-25 and 2026-11-26) and every unbroken stun with its due action known (R2, relative ticks; 2026-11-26 15:46).
+ * No orb came between the stun and the wound hit in any of the seven late cases.
+ */
+export const LEVIATHAN_STUN_RESUMES: readonly {
+  source: string;
+  stunTick: number;
+  due: number;
+  woundLaunch: number | null;
+  nextOrb: number | null;
+}[] = [
+  { source: '2026-11-25 12:57', stunTick: 171, due: 0, woundLaunch: 9, nextOrb: null },
+  { source: '2026-11-25 12:57', stunTick: 262, due: 1, woundLaunch: 9, nextOrb: null },
+  { source: '2026-11-25 13:07', stunTick: 166, due: 0, woundLaunch: 9, nextOrb: null },
+  { source: '2026-11-25 13:07', stunTick: 258, due: 0, woundLaunch: 9, nextOrb: null },
+  { source: '2026-11-25 15:21', stunTick: 264, due: 0, woundLaunch: 9, nextOrb: null },
+  { source: '2026-11-25 15:21', stunTick: 587, due: 0, woundLaunch: 9, nextOrb: null },
+  { source: '2026-11-26 15:46', stunTick: 71, due: 0, woundLaunch: 9, nextOrb: null },
+  { source: 'R2', stunTick: 447, due: 1, woundLaunch: null, nextOrb: 9 },
+  { source: 'R2', stunTick: 474, due: 1, woundLaunch: null, nextOrb: 10 },
+  { source: '2026-11-26 15:46', stunTick: 51, due: 2, woundLaunch: null, nextOrb: 10 },
+];
+
+/**
+ * The one recorded tornado contact on its spawn tick (2026-11-25 16:32): it spawned on `tile` on `spawnTick` as the
+ * player moved from `playerFrom` onto that tile, ending the tick there; the hit of `hit` landed on `hitTick` with
+ * graphic 2507 on the player, and the tornado stood on its tile through `stillThrough`, stepping again the tick after.
+ */
+export const LEVIATHAN_TORNADO_SPAWN_CONTACT: {
+  spawnTick: number;
+  tile: Coordinate;
+  playerFrom: Coordinate;
+  hitTick: number;
+  hit: number;
+  stillThrough: number;
+} = { spawnTick: 390, tile: [36, 46], playerFrom: [38, 46], hitTick: 391, hit: 47, stillThrough: 397 };

@@ -714,6 +714,7 @@ describe('Webweaver bow (27655) — Swarm', () => {
       energyCost: 50,
       attackType: 'range',
       profile: 'swarm',
+      hitDelayTicks: 2,
       animationId: 9964,
       graphicId: 2354,
       postHitEffects: [{ effect: 'poison', severity: 20, chancePercent: 12.5 }],

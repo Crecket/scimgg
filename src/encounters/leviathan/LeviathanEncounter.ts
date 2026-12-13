@@ -21,6 +21,7 @@ import type {
   NpcMovementRequest,
 } from '../../core/encounters/types';
 import { type EncounterVisualBatch, emitEncounterVisual } from '../../core/events/encounterVisual';
+import { CHAT_HIGHLIGHT_COLORS } from '../../core/events/gameMessages';
 import { mulberry32 } from '../../core/rng';
 import { createLeviathan, LEVIATHAN_ID, LEVIATHAN_NPC_ID, leviathanDefinitions } from '../../npcs/leviathan/leviathan';
 import { actorVisualTarget } from '../../npcs/projectileCue';
@@ -161,6 +162,14 @@ export const ENRAGE_STEP: LeviathanVolleyStep = {
  * R1 (normal mode) has 5, 133 → 138. The pathfinder spawns `PATHFINDER_SPAWN_DELAY_TICKS` after the debris.
  */
 export const ENRAGE_FIRST_ORB_DELAY_TICKS = 6;
+/**
+ * The chat colours, Recorded: the stun and wound lines in green, the special's line in purple and the pathfinder's in
+ * magenta, sent as `<col=229628>`, `<col=a53fff>` and `<col=ff289d>` in leviathan-awakened-packet-data-1.txt (stun on
+ * 6617, wound and special on 6623, pathfinder on 7133) and as `@mes_hl_gre@`, `@mes_hl_pur@` and `@mes_hl_mag@` in
+ * leviathan-awakened-packet-data-(incomplete-death)-2.txt (wound and special on 2789, pathfinder on 2856).
+ */
+const SPECIAL_MESSAGE_COLOR = '#a53fff';
+const PATHFINDER_MESSAGE_COLOR = '#ff289d';
 /** Recorded: R1's and R2's chat on each wound tick, before the special's own line (`SPECIAL_MESSAGES`). */
 const WOUND_MESSAGE = 'You hit the Leviathan right in its weak spot!';
 /** Recorded: R1's chat on the pathfinder's spawn tick (`LEVIATHAN_PATHFINDER`, relative tick 136). */
@@ -258,8 +267,8 @@ function key([x, y]: Coordinate): string {
   return `${x},${y}`;
 }
 
-function message(ctx: Pick<EncounterContext, 'tickEvents'>, text: string): void {
-  ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: [{ text }] });
+function message(ctx: Pick<EncounterContext, 'tickEvents'>, text: string, color: string): void {
+  ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: [{ text, color }] });
 }
 
 function pose(ctx: Pick<EncounterContext, 'tickEvents'>, clipId: string, extra: Partial<EncounterVisualBatch> = {}) {
@@ -716,7 +725,12 @@ export class LeviathanEncounter implements Encounter {
     this.stunStartTick = tick;
     this.stunnedUntilTick = tick + 1 + LEVIATHAN_STUN_TICKS;
     this.woundUntilTick = this.stunnedUntilTick + LEVIATHAN_WOUND_LATE_TICKS;
-    leviathan.combat.nextActionTick = Math.max(leviathan.combat.nextActionTick, tick + 1) + LEVIATHAN_STUN_TICKS;
+    // The action due waits out the stun, and none comes before the wound's late tick is over, so an attack started on
+    // that tick still finds it holding (`LEVIATHAN_WOUND_LATE_TICKS`, Fitted).
+    leviathan.combat.nextActionTick = Math.max(
+      leviathan.combat.nextActionTick + LEVIATHAN_STUN_TICKS,
+      this.woundUntilTick,
+    );
     leviathan.combat.attackSpeed = LEVIATHAN_STUN_TICKS;
     this.stunFacing = stun.facing;
     this.woundLaunchTick = null;
@@ -727,7 +741,7 @@ export class LeviathanEncounter implements Encounter {
     // stun pose replaces it on the next tick (`playFollowUps`).
     if (this.followUp && this.followUp.tick > tick) this.followUp = null;
     // Recorded: R1 and R2's chat on each stun.
-    message(ctx, 'Your spell stuns the Leviathan!');
+    message(ctx, 'Your spell stuns the Leviathan!', CHAT_HIGHLIGHT_COLORS.green);
   }
 
   /**
@@ -965,7 +979,7 @@ export class LeviathanEncounter implements Encounter {
     // A run started enraged has no enrage roar: the enrage begins on its first turn, with the pathfinder at once
     // (Policy, open question 11).
     if (this.enraged && this.enrageTick === null) this.startEnrage(ctx, 0);
-    if (this.pathfinder.spawnIfDue(ctx)) message(ctx, PATHFINDER_MESSAGE);
+    if (this.pathfinder.spawnIfDue(ctx)) message(ctx, PATHFINDER_MESSAGE, PATHFINDER_MESSAGE_COLOR);
     if (!player?.alive) return { environmentalDamages: [] };
     this.endStunAtEnrageHp(actor, ctx.tick);
     if (this.pendingStun && ctx.tick >= this.pendingStun.landTick) this.applyStun(actor, ctx);
@@ -1441,7 +1455,6 @@ export class LeviathanEncounter implements Encounter {
       this.outcome = { ...this.outcome, phase: 'victory' };
     }
     if (ctx.tick === 1) {
-      message(ctx, 'Pray against each orb as it lands, and step off the falling debris.');
       if (ctx.world.getNpc(LEVIATHAN_ID)?.alive) {
         pose(ctx, 'spawn');
         emitLeviathanAudio(ctx.tickEvents, 'spawn');
@@ -1457,8 +1470,8 @@ export class LeviathanEncounter implements Encounter {
   /** The chat on a wound tick, naming the special it starts (Recorded, R1 and R2). */
   private announceWound(ctx: EncounterContext): void {
     if (ctx.tick !== this.breakTick || !this.special || !ctx.world.getNpc(LEVIATHAN_ID)?.alive) return;
-    message(ctx, WOUND_MESSAGE);
-    message(ctx, SPECIAL_MESSAGES[this.special.kind]);
+    message(ctx, WOUND_MESSAGE, CHAT_HIGHLIGHT_COLORS.green);
+    message(ctx, SPECIAL_MESSAGES[this.special.kind], SPECIAL_MESSAGE_COLOR);
   }
 
   /** The follow-up clip due this tick, the stun idle replayed for as long as the stun lasts, and the break. */

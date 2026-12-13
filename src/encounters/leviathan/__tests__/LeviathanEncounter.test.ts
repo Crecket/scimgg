@@ -7,6 +7,7 @@ import { projectFirstPartyPlayerAttack } from '../../../core/combat/player/first
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
 import type { EncounterEngineContext, EncounterPlayerAttackContext } from '../../../core/encounters/types';
 import { ENCOUNTER_VISUAL_EVENT, type EncounterVisualEvent } from '../../../core/events/encounterVisual';
+import { CHAT_HIGHLIGHT_COLORS } from '../../../core/events/gameMessages';
 import type { CoreGameEvent } from '../../../core/events/types';
 import { canMoveInDirection } from '../../../core/pathfinder';
 import { mulberry32 } from '../../../core/rng';
@@ -114,10 +115,12 @@ import {
   LEVIATHAN_SPECIAL_END_HITS,
   LEVIATHAN_STUN_CAST_SPLATS,
   LEVIATHAN_STUN_EDGE_HITS,
+  LEVIATHAN_STUN_RESUMES,
   LEVIATHAN_STUNS,
   LEVIATHAN_TELEGRAPHS,
   LEVIATHAN_TORNADO,
   LEVIATHAN_TORNADO_EDGE_HOLD,
+  LEVIATHAN_TORNADO_SPAWN_CONTACT,
   LEVIATHAN_TORNADO_SPAWNS,
   LEVIATHAN_WOUND_LAUNCHES,
   LEVIATHAN_WOUND_SHOTS,
@@ -1091,6 +1094,34 @@ describe('Awakened Leviathan', () => {
     expect(snapshot(run.engine).state.volleyStep).toBe(LEVIATHAN_AWAKENED_OPENING_STEP + 1);
   });
 
+  it('throws nothing before the wound’s late tick is over, so a wound attack started on it meets no orb', () => {
+    // Stunned on 10 or 11 with the orb due on 11 (a tick after, or on, the stun): the old rule threw it on the 9th tick.
+    for (const stunTick of [10, 11]) {
+      const run = stunnableRun();
+      runTo(run.engine, 9);
+      run.attack(stunTick, STUN_TILE);
+      const lateTick = stunTick + 1 + LEVIATHAN_STUN_TICKS;
+      const played = runTo(run.engine, lateTick + 1);
+      expect(
+        orbTicks(played).filter((tick) => tick > stunTick),
+        `stun on ${stunTick}`,
+      ).toEqual([lateTick + 1]);
+    }
+    // Every late wound attack recorded met no orb, and the unbroken stuns resumed where the rule puts them, but for R2's
+    // stun on 447, which resumed a tick earlier.
+    const resume = (due: number) =>
+      Math.max(due + LEVIATHAN_STUN_TICKS, 1 + LEVIATHAN_STUN_TICKS + LEVIATHAN_WOUND_LATE_TICKS);
+    const late = LEVIATHAN_STUN_RESUMES.filter(({ woundLaunch }) => woundLaunch !== null);
+    expect(late).toHaveLength(7);
+    for (const { source, stunTick, due, woundLaunch } of late) {
+      expect(resume(due), `${source} ${stunTick}`).toBeGreaterThan(woundLaunch ?? 0);
+    }
+    const unbroken = LEVIATHAN_STUN_RESUMES.filter(({ nextOrb }) => nextOrb !== null);
+    expect(unbroken.filter(({ due, nextOrb }) => resume(due) !== nextOrb).map(({ stunTick }) => stunTick)).toEqual([
+      447,
+    ]);
+  });
+
   it('faces the player, holds the stun direction while stunned, and faces the player again after', () => {
     const run = stunnableRun();
     const boss = run.boss;
@@ -1983,16 +2014,21 @@ describe('Awakened Leviathan specials', () => {
   });
 
   it("fits the recorded hits around a special's end: at most 0.67 of the max hit for shots started by the end clip", () => {
-    // The bow's max hit is about 83 (LEVIATHAN_WOUND_HITS), so a reduced hit is at most floor(83 * 0.67) = 55.
-    const reducedMax = Math.floor(83 * LEVIATHAN_SPECIAL_DAMAGE_MULTIPLIER);
+    // Each shot's reduced max is floor(max * 0.67) for the setup it was shot in: 51, 55 or 58 (LEVIATHAN_WOUND_HITS).
+    const reducedMax = (maxHit: number) => Math.floor(maxHit * LEVIATHAN_SPECIAL_DAMAGE_MULTIPLIER);
     const started = (by: boolean) =>
-      LEVIATHAN_SPECIAL_END_HITS.filter(({ launchOffset, landOffset }) => landOffset > 0 && launchOffset <= 0 === by);
-    const reduced = started(true).flatMap(({ hits }) => hits);
+      LEVIATHAN_SPECIAL_END_HITS.filter(
+        ({ launchOffset, landOffset }) => landOffset > 0 && launchOffset <= 0 === by,
+      ).flatMap(({ hits, maxHits }) => hits.map((hit, i) => ({ hit, maxHit: maxHits[i] ?? Number.NaN })));
+    for (const { hits, maxHits } of LEVIATHAN_SPECIAL_END_HITS) expect(maxHits).toHaveLength(hits.length);
+    const reduced = started(true);
     expect(reduced).toHaveLength(43);
-    expect(Math.max(...reduced)).toBeLessThanOrEqual(reducedMax);
     // Each landed after the end clip, where judging by the landing tick would not reduce it.
-    expect(started(true).every(({ landOffset }) => landOffset > 0)).toBe(true);
-    expect(Math.max(...started(false).flatMap(({ hits }) => hits))).toBeGreaterThan(reducedMax);
+    for (const { hit, maxHit } of reduced) expect(hit).toBeLessThanOrEqual(reducedMax(maxHit));
+    expect(started(false).filter(({ hit, maxHit }) => hit > reducedMax(maxHit))).toEqual([
+      { hit: 68, maxHit: 77 },
+      { hit: 74, maxHit: 88 },
+    ]);
   });
 
   it('ignores a stun during a special', () => {
@@ -2589,6 +2625,26 @@ describe('Awakened Leviathan tornado', () => {
     expect(tornadoes(engine)[0]?.hidden).toBeFalsy();
     expect(tornadoTile(engine)).toEqual([START_TILE[0] + 1, START_TILE[1]]);
     expect(damageTicks(engine, TORNADO_DAMAGE_SOURCE)).toEqual([contactTick + 1]);
+  });
+
+  it('catches a player who ends its spawn tick on its tile, as recorded', () => {
+    const { spawnTick, hitTick, hit, stillThrough, tile, playerFrom } = LEVIATHAN_TORNADO_SPAWN_CONTACT;
+    expect(tile).not.toEqual(playerFrom);
+    expect(hitTick).toBe(spawnTick + 1);
+    expect(stillThrough - spawnTick).toBe(TORNADO_PAUSE_TICKS);
+    expect(hit).toBeGreaterThanOrEqual(TORNADO_CONTACT_DAMAGE[0]);
+    expect(hit).toBeLessThanOrEqual(TORNADO_CONTACT_DAMAGE[1]);
+    const engine = createRun('opening', 7, SPAWN);
+    runTo(engine, 2, SPAWN);
+    engine.setBossHp(TORNADO_SPAWN_HP);
+    const spawned = runToSpawn(engine, 4, SPAWN);
+    expect(tornadoTile(engine)).toEqual(SPAWN);
+    const away: Coordinate = [SPAWN[0], SPAWN[1] - 3];
+    runTo(engine, spawned + TORNADO_PAUSE_TICKS, away);
+    expect(damageTicks(engine, TORNADO_DAMAGE_SOURCE)).toEqual([spawned + 1]);
+    expect(tornadoTile(engine)).toEqual(SPAWN);
+    runTo(engine, spawned + TORNADO_PAUSE_TICKS + 1, away);
+    expect(tornadoTile(engine)).not.toEqual(SPAWN);
   });
 
   it('never catches a player who keeps moving, though it steps onto the tile they just left, as in R2', () => {
@@ -3432,6 +3488,8 @@ describe('Awakened Leviathan enrage during a special', () => {
   interface TickWatch {
     readonly clips: string[];
     readonly chat: string[];
+    /** Each chat line's colour, in order. */
+    readonly chatColors: (string | undefined)[];
     readonly thrown: boolean;
     readonly graphics: number[];
   }
@@ -3441,11 +3499,13 @@ describe('Awakened Leviathan enrage during a special', () => {
       advance(engine);
       const tick = engine.currentTick;
       const events = engine.getLastTickEvents();
+      const messages = events.filter(
+        (event): event is Extract<CoreGameEvent, { type: 'game_message' }> => event.type === 'game_message',
+      );
       ticks.set(tick, {
         clips: clips(engine),
-        chat: events
-          .filter((event): event is Extract<CoreGameEvent, { type: 'game_message' }> => event.type === 'game_message')
-          .map(({ segments }) => segments.map(({ text }) => text).join('')),
+        chat: messages.map(({ segments }) => segments.map(({ text }) => text).join('')),
+        chatColors: messages.flatMap(({ segments }) => segments.map(({ color }) => color)),
         thrown: snapshot(engine).visuals.debris.some(({ thrownTick }) => thrownTick === tick),
         graphics: visuals(engine).flatMap(({ graphics }) =>
           graphics.filter(({ target }) => target.kind === 'attached').map(({ spotAnimId }) => spotAnimId),
@@ -3458,7 +3518,20 @@ describe('Awakened Leviathan enrage during a special', () => {
   const ticksWhere = (ticks: Map<number, TickWatch>, test: (tick: TickWatch) => boolean) =>
     [...ticks].filter(([, value]) => test(value)).map(([tick]) => tick);
 
-  it('says which special a wound starts, as R1 and R2 recorded', () => {
+  it('says nothing as the fight opens', () => {
+    const ticks = watch(createRun(), 6);
+    expect([...ticks.values()].flatMap(({ chat }) => chat)).toEqual([]);
+  });
+
+  it('says which special a wound starts, as R1 and R2 recorded, coloured as the packet logs sent them', () => {
+    const stunned = stunnableRun();
+    runTo(stunned.engine, 9);
+    stunned.attack(9, STUN_TILE);
+    const stunChat = [...watch(stunned.engine, 13).values()].filter(({ chat }) => chat.length > 0);
+    // `<col=229628>` (leviathan-awakened-packet-data-1.txt 6617).
+    expect(stunChat).toMatchObject([
+      { chat: ['Your spell stuns the Leviathan!'], chatColors: [CHAT_HIGHLIGHT_COLORS.green] },
+    ]);
     const run = stunnableRun();
     const w = wound(run, 9);
     const ticks = watch(run.engine, w + 1);
@@ -3466,6 +3539,8 @@ describe('Awakened Leviathan enrage during a special', () => {
       'You hit the Leviathan right in its weak spot!',
       'The Leviathan charges up a lightning attack...',
     ]);
+    // `<col=229628>` and `<col=a53fff>` (leviathan-awakened-packet-data-1.txt 6623).
+    expect(ticks.get(w)?.chatColors).toEqual([CHAT_HIGHLIGHT_COLORS.green, '#a53fff']);
     const resume = w + lightning(LEVIATHAN_LIGHTNING.nextOrb);
     runTo(run.engine, resume);
     const second = wound(run, resume + 1);
@@ -3496,6 +3571,8 @@ describe('Awakened Leviathan enrage during a special', () => {
     expect(ticksWhere(ticks, ({ chat }) => chat.includes('The Leviathan focuses on you intensely...'))).toEqual([
       w + SPAWN_AFTER_ROAR,
     ]);
+    // `<col=ff289d>` (leviathan-awakened-packet-data-1.txt 7133).
+    expect(ticks.get(w + SPAWN_AFTER_ROAR)?.chatColors).toEqual(['#ff289d']);
     expect(ticksWhere(ticks, launched)[0]).toBe(w + 7);
     expect(SPAWN_AFTER_ROAR).toBe(4);
     expect([...ticks.values()].flatMap(({ chat }) => chat)).not.toContain('The Leviathan becomes enraged!');
