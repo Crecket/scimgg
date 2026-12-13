@@ -354,7 +354,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: LEVIATHAN_KIND,
       displayName: 'The Leviathan',
-      description: 'An early Awakened Leviathan: its volleys, falling debris, stun and enrage.',
+      description: 'Face the Leviathan in Awakened mode from the opening or start at its enrage.',
       mapSquare: LEVIATHAN_MAP_SQUARE,
       playerStart: [...LEVIATHAN_START],
       loadsMapLocs: true,
