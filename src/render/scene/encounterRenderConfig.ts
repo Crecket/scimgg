@@ -4,7 +4,6 @@ import { encounterRegistry } from '../../encounters/registry';
 import { ENCOUNTER_RENDER_CONFIGS } from '../../encounters/renderConfigs';
 import type { MapSquareOffsets } from '../../rs/map/mapSquareBlock';
 import type { Coordinate, SimulationState } from '../../types/simulation';
-import type { SpotAnimStyle } from '../effects/spotAnimTypes';
 import type { LocRenderOptions } from '../environment/locRenderOptions';
 import type { SceneObjectLocData } from '../graphics/SceneObjectRenderer';
 import type { SceneObjectController } from '../graphics/sceneObjectTypes';
@@ -148,11 +147,6 @@ export interface EncounterRenderConfig {
     readonly topHeight: number;
     readonly onTile?: (x: number, y: number) => boolean;
   }[];
-  /**
-   * How the base scene draws an encounter graphic aimed at a tile, e.g. a floor depth bias for effects whose flat
-   * parts lie on the ground. Omitted: the default style. A compositor that overrides `encounterGraphicStyle` ignores it.
-   */
-  tileGraphicStyle?: SpotAnimStyle;
   /**
    * Stand graphics aimed at a tile on the scene's surface, as projectiles are (a bridge's upper floor where there is
    * one), rather than on the terrain. For an arena whose floor is partly bridge tiles.

@@ -1,5 +1,5 @@
 /**
- * What an encounter plugin changes in how the scene is drawn, and nothing else: LOCs left undrawn,
+ * What an encounter plugin changes in how the scene is drawn, and nothing else: LOCs left undrawn
  * and projectile spotanims drawn as others. Collision, line of sight, timing and the replayed state
  * never read it. The plugin builds it (for example `vardorvisDisplayEdits`), so the scene needs no
  * knowledge of which encounter or plugin asked.

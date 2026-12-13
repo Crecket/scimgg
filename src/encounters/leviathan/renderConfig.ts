@@ -1,6 +1,5 @@
 import { fmix32 } from '../../core/rng';
 import { LEVIATHAN_ID, LEVIATHAN_NPC_ID, LEVIATHAN_SIZE } from '../../npcs/leviathan/leviathan';
-import { FLOOR_EFFECT_DEPTH_BIAS } from '../../render/effects/spotAnimRenderPolicy';
 import type { SceneObjectLocData } from '../../render/graphics/SceneObjectRenderer';
 import type { SceneObjectSpec } from '../../render/graphics/sceneObjectTypes';
 import type { AuthoredEncounterRenderConfig } from '../../render/scene/encounterRenderConfig';
@@ -37,6 +36,8 @@ const PLATFORM_FLOOR = [
   // height is averaged from, which must stay on the pool's ground (-88), not 164 units up on the slabs' top.
   { locId: 49224, topHeight: PLATFORM_TOP, onTile: (x: number, y: number) => !isPoolFloor(x, y) },
 ];
+
+const SPOT_ANIM_IDS = [...Object.values(LEVIATHAN_SPOTANIMS), ...SMOKE_WAVE_GRAPHICS];
 
 const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
@@ -111,10 +112,11 @@ export const LEVIATHAN_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
       spawnSeqId: PATHFINDER_SPAWN_SEQ,
     },
   ],
-  spotAnimIds: [...Object.values(LEVIATHAN_SPOTANIMS), ...SMOKE_WAVE_GRAPHICS],
+  spotAnimIds: SPOT_ANIM_IDS,
   // The falling rocks (and the other tile effects) carry flat shadow faces at and just under their tile's top, which
-  // the slabs would bury or z-fight: they draw over the floor, as Colosseum's and Zulrah's floor effects do.
-  tileGraphicStyle: { depthBias: FLOOR_EFFECT_DEPTH_BIAS },
+  // the slabs would bury or z-fight: every one aimed at a tile draws over the floor, as Colosseum's and Zulrah's floor
+  // effects do.
+  floorSpotAnimIds: SPOT_ANIM_IDS,
   // Recorded (burst capture, 2026-12-01): the client draws ground graphics on the bridge surface, including the pool's
   // rim, where lightning beams stood 52-68 above our terrain height.
   groundGraphicsOnSurface: true,
