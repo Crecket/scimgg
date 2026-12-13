@@ -82,8 +82,8 @@ export function isBiteTile([x, y]: Coordinate): boolean {
 
 /**
  * The lines that cut the platform into the eight sections the wound is judged by, one wedge per compass point around
- * the pool. Each entry is a tile and the edge of it the line runs along. From a RuneLite Line Markers export players
- * use for the fight (molgoatkirby's "Levi Lines", shared 2026-12-08), moved from server coordinates by (2048, 6336).
+ * the pool. Each entry is a tile and the edge of it the line runs along. From a community RuneLite Line Markers export
+ * for the fight (shared 2026-12-08; the facts spec's Sources), moved from server coordinates by (2048, 6336).
  */
 const SECTION_EDGES: readonly (readonly [number, number, 'N' | 'S' | 'E' | 'W'])[] = [
   // South-south-west, from the pool's south-west corner to the platform's south edge.
