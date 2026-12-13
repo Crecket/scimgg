@@ -1,0 +1,744 @@
+import { z } from 'zod';
+import type { NpcActor } from '../../core/actors/NpcActor';
+import { isNpcBound } from '../../core/actors/NpcActor';
+import type { ArenaConfig } from '../../core/arena/ArenaConfig';
+import { resolveAttackRequest } from '../../core/combat/npcAttackRequest';
+import { applyNpcHealing } from '../../core/combat/npcHealing';
+import {
+  getArenaAllowUnboundedFallback,
+  getArenaConfig,
+  SIMULATION_START_TICK,
+  setArenaConfig,
+} from '../../core/constants';
+import { coordToStr } from '../../core/coordinates';
+import { ACTIVE_ENCOUNTER_OUTCOME, type EncounterOutcome } from '../../core/encounters/outcome';
+import type { EncounterSnapshot } from '../../core/encounters/snapshot';
+import type {
+  Encounter,
+  EncounterCompletionOwnership,
+  EncounterContext,
+  EncounterEngineContext,
+  EncounterEngineRules,
+  EncounterInput,
+  EncounterNpcDefeat,
+  EncounterRunStartContext,
+  EncounterTickResult,
+  EnvironmentalDamage,
+  NpcMovementRequest,
+} from '../../core/encounters/types';
+import { emitEncounterVisual } from '../../core/events/encounterVisual';
+import { reviveNpc } from '../../core/npcDeath';
+import { isArenaFootprintWalkable } from '../../core/npcMovementCollision';
+import { pursuePlayer } from '../../core/npcPursuit';
+import { mulberry32 } from '../../core/rng';
+import { actorVisualTarget, npcProjectileSource } from '../../npcs/projectileCue';
+import {
+  createTentacle,
+  createWhisperer,
+  WHISPERER_ID,
+  WHISPERER_SIZE,
+  whispererDefinitions,
+} from '../../npcs/whisperer/whisperer';
+import { CollisionFlag } from '../../rs/collision/CollisionFlag';
+import { overlayCollisionMap } from '../../rs/collision/WalkabilityAnalyzer';
+import type { Coordinate, MechanicsConfig } from '../../types/simulation';
+import { WHISPERER_KIND } from '../catalog';
+import * as C from './constants';
+import { ENRAGE_PHASE, WHISPERER_CONTROLS, WHISPERER_START_PHASE_KEY, whispererStartPhase } from './controls';
+import { FRAGMENT_INTERFACE_ID } from './fragment';
+import { SCREECH_SOURCE, Screech } from './specials/screech';
+import { CorruptedSeeds, LEECHES_SOURCE } from './specials/seeds';
+import { SoulSiphon } from './specials/souls';
+import type { Special, SpecialFight } from './specials/special';
+import { type TentacleWave, tentacleSpots } from './tentacles';
+import { type ShotStyle, volleyPattern, volleyStyles } from './volley';
+
+const seedsSchema = z.object({ whispererSeed: z.number().int().min(0).max(0xffffffff) }).strict();
+
+/** The marks strictly above `hp`: her special at a mark still comes at exactly that health. */
+function specialsPassed(hp: number): number {
+  return C.SPECIAL_HP.filter((mark) => hp < mark).length;
+}
+
+function newSeed(): number {
+  return Math.floor(Math.random() * 0x100000000);
+}
+
+/** The damage that gets through Protect from Melee for an unprotected `damage`, spread evenly over the Wiki's range. */
+export function protectedMeleeDamage(damage: number): number {
+  const [low, high] = C.MELEE_DAMAGE;
+  const [protectedLow, protectedHigh] = C.MELEE_PROTECTED_DAMAGE;
+  return protectedLow + Math.round(((damage - low) * (protectedHigh - protectedLow)) / (high - low));
+}
+
+/** "Next to or under her" (Wiki): in her footprint or orthogonally beside it, as for any melee. */
+export function isInMeleeReach([x, y]: Coordinate, [bx, by]: Coordinate): boolean {
+  const dx = Math.max(bx - x, 0, x - (bx + WHISPERER_SIZE - 1));
+  const dy = Math.max(by - y, 0, y - (by + WHISPERER_SIZE - 1));
+  return dx + dy <= 1;
+}
+
+const TENTACLE_SOURCE = 'Shadow tentacle';
+/** Wiki, Awakened mode: these take as much sanity as they deal damage. */
+const SANITY_DAMAGE: ReadonlyMap<string, number> = new Map([
+  [TENTACLE_SOURCE, C.TENTACLE_DAMAGE],
+  [SCREECH_SOURCE, C.SCREECH_DAMAGE],
+  [LEECHES_SOURCE, C.SEEDS_FAIL_DAMAGE],
+]);
+
+const SPECIALS: Readonly<Record<C.SpecialKind, new () => Special>> = {
+  screech: Screech,
+  souls: SoulSiphon,
+  seeds: CorruptedSeeds,
+};
+
+/**
+ * Awakened Whisperer, a test version: volleys, tentacles, melee, the three specials, the Shadow Realm and sanity, the
+ * bind and the enrage. Its rules come from the Wiki and its timings from second-hand data; none was recorded from an
+ * Awakened fight. See docs/encounters/whisperer-facts-spec.md and whisperer-open-questions.md.
+ */
+export class WhispererEncounter implements Encounter {
+  readonly kind = WHISPERER_KIND;
+  readonly runStartMechanicsKeys = [WHISPERER_START_PHASE_KEY];
+  private random: () => number;
+  private outcome: EncounterOutcome = ACTIVE_ENCOUNTER_OUTCOME;
+  private startPhase = whispererStartPhase(undefined);
+  private arenaBase: ArenaConfig | null = null;
+  /** The volley in progress: shot i leaves on `startTick + i`. */
+  private volley: { readonly startTick: number; readonly styles: readonly ShotStyle[] } | null = null;
+  private tentaclesDueTick: number | null = null;
+  private waves: TentacleWave[] = [];
+  /** The second half of a melee, the same hit a tick later. */
+  private secondMelee: { readonly tick: number; readonly damage: number } | null = null;
+  private rotation = 0;
+  private specialsUsed = 0;
+  /** The special under way; `run` is null until the fragment pulses. */
+  private special: { readonly kind: C.SpecialKind; readonly startTick: number; run: Special | null } | null = null;
+  private fragmentReady = false;
+  private shadowRealm = false;
+  /** When a finished special lets the player out of the Shadow Realm, and when she casts the bind. */
+  private realmExitTick: number | null = null;
+  private bindDueTick: number | null = null;
+  /** The bind in flight or holding, with her chase, from its cast. */
+  private bindCastTick: number | null = null;
+  private sanity: number = C.MAX_SANITY;
+  private realmClock = 0;
+  private insaneTicks = 0;
+  private enrage: { readonly startTick: number; shots: number } | null = null;
+
+  constructor(private seed = newSeed()) {
+    this.random = mulberry32(seed);
+  }
+
+  getDefaultPlayerStart(): Coordinate {
+    return [...C.START_TILE];
+  }
+
+  getIntroConfig(): null {
+    return null;
+  }
+
+  /** The arena is baked from the cache (the descriptor's `auto` collision). */
+  getArenaConfig() {
+    return { bounds: null, collisionMap: null, walkableTiles: null };
+  }
+
+  getDefaultMechanicsConfig() {
+    return WHISPERER_CONTROLS.defaultMechanicsConfig;
+  }
+
+  getNpcDefinitions() {
+    return whispererDefinitions;
+  }
+
+  getSeeds() {
+    return { whispererSeed: this.seed };
+  }
+
+  reset(seeds?: Record<string, unknown>): void {
+    this.seed = seedsSchema.parse(seeds ?? { whispererSeed: newSeed() }).whispererSeed;
+    this.random = mulberry32(this.seed);
+    this.outcome = ACTIVE_ENCOUNTER_OUTCOME;
+    this.waves = [];
+    this.clearFight();
+  }
+
+  /** Back to the start phase, with nothing under way. */
+  private clearFight(): void {
+    this.clearAttacks();
+    // Drawn whatever the phase, so a phase never shifts the rolls after it.
+    const rotation = Math.floor(mulberry32(this.seed ^ 0x5eed)() * C.SPECIAL_ROTATIONS.length);
+    this.rotation = this.startPhase.rotation ?? rotation;
+    this.specialsUsed = specialsPassed(this.startPhase.hp);
+    this.special = null;
+    this.fragmentReady = false;
+    this.shadowRealm = false;
+    this.realmExitTick = null;
+    this.bindDueTick = null;
+    this.bindCastTick = null;
+    this.sanity = C.MAX_SANITY;
+    this.realmClock = 0;
+    this.insaneTicks = 0;
+    this.enrage = this.startPhase.value === ENRAGE_PHASE ? { startTick: SIMULATION_START_TICK, shots: 0 } : null;
+  }
+
+  refineArenaConfig(base: ArenaConfig): ArenaConfig {
+    this.arenaBase = base;
+    return this.blockedArena(base);
+  }
+
+  private blockedArena(base: ArenaConfig): ArenaConfig {
+    const blockers = this.special?.run?.blockers?.() ?? [];
+    if (blockers.length === 0) return base;
+    const collisionMap = base.collisionMap ? overlayCollisionMap(base.collisionMap) : null;
+    const walkableTiles = base.walkableTiles ? new Set(base.walkableTiles) : null;
+    for (const [x, y] of blockers) {
+      for (const tile of [
+        [x, y],
+        [x + 1, y],
+        [x, y + 1],
+        [x + 1, y + 1],
+      ] as const) {
+        collisionMap?.flag(tile[0], tile[1], CollisionFlag.OBJECT);
+        walkableTiles?.delete(`${tile[0]},${tile[1]}`);
+      }
+    }
+    return { bounds: base.bounds, walkableTiles, collisionMap };
+  }
+
+  private installArena(): void {
+    if (this.arenaBase) setArenaConfig(this.blockedArena(this.arenaBase), getArenaAllowUnboundedFallback());
+  }
+
+  configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>, ctx: EncounterRunStartContext): void {
+    const phase = whispererStartPhase(mechanics[WHISPERER_START_PHASE_KEY]);
+    if (phase === this.startPhase) return;
+    this.startPhase = phase;
+    this.clearFight();
+    if (ctx.world.getNpc(WHISPERER_ID)) {
+      ctx.despawnNpc(WHISPERER_ID);
+      for (const boss of this.createNpcs()) ctx.spawnNpc(boss);
+    }
+  }
+
+  /** A practice health set: the marks above the new health count as used, and more health than the enrage's ends it. */
+  syncBossHp(hp: number): void {
+    if (hp <= 0) return;
+    this.specialsUsed = specialsPassed(hp);
+    if (hp > C.ENRAGE_HP && this.enrage) {
+      this.enrage = null;
+      this.shadowRealm = false;
+    }
+  }
+
+  enterBossHpPhase(
+    _hp: number,
+    ctx: Pick<EncounterContext, 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'>,
+    phase?: string,
+  ): void {
+    this.clearAttacks();
+    this.clearSpecial(ctx);
+    const boss = ctx.world.getNpc(WHISPERER_ID);
+    if (phase === ENRAGE_PHASE) this.enrage = { startTick: ctx.tick, shots: 0 };
+    if (boss) boss.combat.nextActionTick = ctx.tick + 1;
+  }
+
+  private clearSpecial(ctx: Pick<EncounterContext, 'despawnNpc'>): void {
+    this.special?.run?.clear(ctx);
+    this.special = null;
+    this.fragmentReady = false;
+    this.shadowRealm = false;
+    this.realmExitTick = null;
+    this.bindDueTick = null;
+    this.bindCastTick = null;
+    this.installArena();
+  }
+
+  private clearAttacks(): void {
+    this.volley = null;
+    this.tentaclesDueTick = null;
+    this.secondMelee = null;
+  }
+
+  createNpcs(): NpcActor[] {
+    const firstActionTick = SIMULATION_START_TICK + C.FIRST_VOLLEY_DELAY_TICKS;
+    const boss = createWhisperer(C.WHISPERER_TILE, C.VOLLEY_INTERVAL_TICKS, firstActionTick);
+    boss.vitals.hp = this.startPhase.hp;
+    return [boss];
+  }
+
+  getNpcDamageSourceLabel(): string {
+    return 'The Whisperer';
+  }
+
+  getEngineRules(): EncounterEngineRules {
+    return {
+      onTickStart: () => {
+        this.realmClock++;
+        if (!this.shadowRealm || this.realmClock % C.SHADOW_REALM_DRAIN_TICKS !== 0) return null;
+        this.changeSanity(-C.SHADOW_REALM_DRAIN);
+        return { prayerPointsDelta: -C.SHADOW_REALM_DRAIN };
+      },
+      onPlayerDamageTaken: ({ source }) => {
+        this.changeSanity(-(SANITY_DAMAGE.get(source) ?? 0));
+        return null;
+      },
+      resolveTargetHitDamage: ({ target, damage }) => {
+        if (target.id !== WHISPERER_ID) return { kind: 'damage', damage };
+        const percent = this.special
+          ? this.shadowRealm
+            ? C.SPECIAL_DAMAGE_PERCENT.shadowRealm
+            : C.SPECIAL_DAMAGE_PERCENT.outside
+          : 100;
+        // Awakened: "immune to stat drains" (Wiki, Awakened mode).
+        return { kind: 'damage', damage: Math.floor((damage * percent) / 100), blockStatDrains: true };
+      },
+    };
+  }
+
+  private changeSanity(amount: number): void {
+    this.sanity = Math.max(0, Math.min(C.MAX_SANITY, this.sanity + amount));
+  }
+
+  private say(ctx: EncounterContext, message: keyof typeof C.WHISPERER_MESSAGES): void {
+    ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: [C.WHISPERER_MESSAGES[message]] });
+  }
+
+  acceptsInput(input: EncounterInput, _ctx: EncounterEngineContext): boolean {
+    return input.kind === 'interfaceClick' && input.interfaceId === FRAGMENT_INTERFACE_ID && this.fragmentReady;
+  }
+
+  private enterRealm(shadowRealm: boolean, ctx: EncounterContext): void {
+    if (this.shadowRealm === shadowRealm) return;
+    this.shadowRealm = shadowRealm;
+    this.special?.run?.onRealmChange?.(shadowRealm, ctx);
+  }
+
+  getOutcome(): EncounterOutcome {
+    return this.outcome;
+  }
+
+  resolveHazards(ctx: EncounterContext): EnvironmentalDamage[] {
+    const damages: EnvironmentalDamage[] = [];
+    if (this.realmExitTick !== null && ctx.tick >= this.realmExitTick) {
+      this.realmExitTick = null;
+      this.enterRealm(false, ctx);
+    }
+    for (const { interfaceId } of ctx.inputs?.interfaceClicks ?? []) {
+      if (interfaceId === FRAGMENT_INTERFACE_ID && this.fragmentReady) this.enterRealm(!this.shadowRealm, ctx);
+    }
+    this.resolveInsanity(ctx, damages);
+    if (this.bindCastTick !== null && ctx.tick === this.bindCastTick + C.BIND_LAND_TICKS) {
+      ctx.bindPlayerMovementUntil(this.bindCastTick + C.BIND_HOLD_TICKS);
+      this.say(ctx, 'bind');
+    }
+    if (this.secondMelee?.tick === ctx.tick) {
+      damages.push(this.meleeHit(this.secondMelee.damage));
+      this.secondMelee = null;
+    }
+    for (const wave of this.waves) {
+      if (ctx.tick === wave.spawnTick + C.TENTACLE_HIT_TICKS && wave.tiles.has(coordToStr(ctx.playerPos))) {
+        damages.push({ source: TENTACLE_SOURCE, attackType: 'typeless', baseDamage: C.TENTACLE_DAMAGE });
+      }
+      if (ctx.tick >= wave.spawnTick + C.TENTACLE_LIFE_TICKS) for (const id of wave.ids) ctx.despawnNpc(id);
+    }
+    this.waves = this.waves.filter((wave) => ctx.tick < wave.spawnTick + C.TENTACLE_LIFE_TICKS);
+    return damages;
+  }
+
+  private resolveInsanity(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
+    if (this.sanity > 0 || this.outcome.phase !== 'active') {
+      this.insaneTicks = 0;
+      return;
+    }
+    if (this.insaneTicks === 0) this.say(ctx, 'insanity');
+    this.insaneTicks++;
+    if (this.insaneTicks % C.INSANITY_TICKS !== 0) return;
+    const damage = C.INSANITY_FIRST_DAMAGE * 2 ** (this.insaneTicks / C.INSANITY_TICKS - 1);
+    damages.push({ source: 'Insanity', attackType: 'typeless', baseDamage: Math.min(C.INSANITY_MAX_DAMAGE, damage) });
+  }
+
+  /** She stands still but for the chase after a bind: two ticks at a run, then at a walk (Wiki, Awakened mode). */
+  moveNpc(actor: NpcActor, ctx: EncounterContext): Iterable<NpcMovementRequest> {
+    const player = ctx.world.getPlayer();
+    if (actor.id !== WHISPERER_ID || !actor.alive || !player?.alive || this.bindCastTick === null) return [];
+    const chased = ctx.tick - this.bindCastTick - C.CHASE_DELAY_TICKS;
+    if (chased < 0 || chased >= C.CHASE_RUN_TICKS + C.CHASE_WALK_TICKS) return [];
+    if (isNpcBound(actor, ctx.tick) || isInMeleeReach(player.position, actor.position)) return [];
+    return pursuePlayer(actor, player.position, this.random, {
+      size: actor.size,
+      maxSpeed: chased < C.CHASE_RUN_TICKS ? 2 : 1,
+      canOccupy: isArenaFootprintWalkable,
+      underFootprint: 'hold',
+      unreachable: 'nearest-reachable',
+    });
+  }
+
+  processNpcTick(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
+    const player = ctx.world.getPlayer();
+    if (actor.id !== WHISPERER_ID || !actor.alive || !player?.alive) return { environmentalDamages: [] };
+
+    if (this.tentaclesDueTick !== null && ctx.tick >= this.tentaclesDueTick) {
+      this.tentaclesDueTick = null;
+      this.raiseTentacles(actor, ctx);
+    }
+    if (this.enrage) return this.actEnraged(this.enrage, actor, ctx);
+    if (this.special) return this.stepSpecial(actor, ctx);
+    if (this.bindDueTick !== null) {
+      if (ctx.tick >= this.bindDueTick) this.castBind(actor, ctx);
+      return { environmentalDamages: [] };
+    }
+    if (this.bindCastTick !== null && this.chaseReaches(actor, ctx, this.bindCastTick)) return this.melee(actor, ctx);
+    if (ctx.tick < actor.combat.nextActionTick && !this.volley) return { environmentalDamages: [] };
+
+    if (!this.volley && actor.vitals.hp <= (C.SPECIAL_HP[this.specialsUsed] ?? 0)) {
+      this.startSpecial(actor, ctx);
+      return { environmentalDamages: [] };
+    }
+    // "If the player runs into melee distance in the middle of a volley, she will immediately cancel it for a melee
+    // attack" (Wiki, Fight overview).
+    if (isInMeleeReach(player.position, actor.position)) return this.melee(actor, ctx);
+
+    if (!this.volley) {
+      const first: ShotStyle = this.random() < 0.5 ? 'range' : 'magic';
+      this.volley = { startTick: ctx.tick, styles: volleyStyles(volleyPattern(this.specialsUsed), first) };
+      this.tentaclesDueTick = ctx.tick + C.TENTACLE_DELAY_TICKS;
+      this.schedule(actor, ctx.tick, C.VOLLEY_INTERVAL_TICKS);
+    }
+    const index = ctx.tick - this.volley.startTick;
+    const style = this.volley.styles[index];
+    if (index >= this.volley.styles.length - 1) this.volley = null;
+    return style ? this.shoot(style, index, actor, ctx) : { environmentalDamages: [] };
+  }
+
+  private clip(ctx: EncounterContext, clipId: string): void {
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [{ actorId: WHISPERER_ID, clipId, delayCycles: 0 }],
+      projectiles: [],
+      graphics: [],
+    });
+  }
+
+  private startSpecial(actor: NpcActor, ctx: EncounterContext): void {
+    this.clearAttacks();
+    const order = C.SPECIAL_ROTATIONS[this.rotation];
+    this.special = { kind: order[this.specialsUsed % order.length], startTick: ctx.tick, run: null };
+    this.specialsUsed++;
+    actor.combat.lastAttackTick = ctx.tick;
+    this.clip(ctx, 'teleport');
+  }
+
+  private specialFight(boss: NpcActor, ctx: EncounterContext, damages: EnvironmentalDamage[]): SpecialFight {
+    return {
+      ctx,
+      boss,
+      random: this.random,
+      shadowRealm: this.shadowRealm,
+      damages,
+      gainSanity: (amount) => this.changeSanity(amount),
+      closeFragment: () => this.closeFragment(ctx),
+      say: (message) => this.say(ctx, message),
+    };
+  }
+
+  private closeFragment(ctx: EncounterContext): void {
+    if (!this.fragmentReady) return;
+    this.fragmentReady = false;
+    this.say(ctx, 'deplete');
+  }
+
+  private stepSpecial(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
+    const special = this.special;
+    if (!special) return { environmentalDamages: [] };
+    const { kind } = special;
+    const age = ctx.tick - special.startTick;
+    const pulse = C.SPECIAL_ACTIVATION_TICKS[kind];
+    if (age === 1) {
+      const tile = kind === 'screech' ? C.SCREECH_TILE : C.WHISPERER_TILE;
+      actor.position = [...tile];
+      actor.previousPosition = [...tile];
+      this.clip(ctx, kind === 'souls' ? 'souls' : 'appear');
+      this.say(ctx, kind);
+    }
+    if (age === 3) this.clip(ctx, kind === 'souls' ? 'soulChant' : kind === 'seeds' ? 'bind' : 'screech');
+    const damages: EnvironmentalDamage[] = [];
+    const fight = this.specialFight(actor, ctx, damages);
+    if (age === pulse) {
+      special.run = new SPECIALS[kind]();
+      this.fragmentReady = true;
+      this.say(ctx, 'pulse');
+      special.run.start(fight);
+    } else if (special.run?.step(age - pulse, fight)) this.finishSpecial(actor, ctx);
+    // Columns rise and fall on her turn, before the player moves.
+    if (kind === 'screech') this.installArena();
+    return { environmentalDamages: damages };
+  }
+
+  private finishSpecial(actor: NpcActor, ctx: EncounterContext): void {
+    const special = this.special;
+    if (!special) return;
+    this.closeFragment(ctx);
+    special.run?.clear(ctx);
+    this.special = null;
+    this.installArena();
+    const end = C.SPECIAL_END_TICKS[special.kind];
+    if (end.exit === 0) this.enterRealm(false, ctx);
+    else this.realmExitTick = ctx.tick + end.exit;
+    this.bindDueTick = ctx.tick + end.bind;
+    this.schedule(actor, this.bindDueTick, C.BIND_NEXT_VOLLEY_TICKS);
+  }
+
+  private castBind(actor: NpcActor, ctx: EncounterContext): void {
+    this.bindDueTick = null;
+    // "If the Whisperer is damaged below the next special attack health threshold, she will begin that special rather
+    // than launch the bind" (Wiki, Post Special Attack Bind).
+    if (actor.vitals.hp <= (C.SPECIAL_HP[this.specialsUsed] ?? 0)) {
+      this.startSpecial(actor, ctx);
+      return;
+    }
+    const player = ctx.world.getPlayer();
+    if (!player) return;
+    this.bindCastTick = ctx.tick;
+    this.schedule(actor, ctx.tick, C.BIND_NEXT_VOLLEY_TICKS);
+    const target = actorVisualTarget(player);
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [{ actorId: WHISPERER_ID, clipId: 'bind', delayCycles: 0 }],
+      projectiles: [
+        {
+          spotAnimId: C.SPECIAL_SPOTANIMS.bind,
+          sourcePosition: npcProjectileSource(actor),
+          target,
+          ...C.BIND_PROJECTILE,
+        },
+      ],
+      graphics: [
+        {
+          spotAnimId: C.SPECIAL_SPOTANIMS.bindImpact,
+          target,
+          delayCycles: C.BIND_PROJECTILE.endDelayCycles,
+          height: 100,
+        },
+      ],
+    });
+  }
+
+  /** Her chase: a freeze ends it and the player's bind (Wiki); true on the tick she reaches the player. */
+  private chaseReaches(actor: NpcActor, ctx: EncounterContext, castTick: number): boolean {
+    if (isNpcBound(actor, ctx.tick)) {
+      this.bindCastTick = null;
+      ctx.releasePlayerMovementBind();
+      return false;
+    }
+    const chased = ctx.tick - castTick - C.CHASE_DELAY_TICKS;
+    if (chased < 0) return false;
+    if (isInMeleeReach(ctx.playerPos, actor.position)) {
+      this.bindCastTick = null;
+      return true;
+    }
+    if (chased >= C.CHASE_RUN_TICKS + C.CHASE_WALK_TICKS) this.bindCastTick = null;
+    return false;
+  }
+
+  private actEnraged(
+    enrage: { readonly startTick: number; shots: number },
+    actor: NpcActor,
+    ctx: EncounterContext,
+  ): EncounterTickResult {
+    const age = ctx.tick - enrage.startTick;
+    if (age === C.ENRAGE_PULL_TICKS) {
+      this.enterRealm(true, ctx);
+      this.say(ctx, 'enrage');
+      this.clip(ctx, 'appear');
+    }
+    if (age < C.ENRAGE_FIRST_SHOT_TICKS || ctx.tick < actor.combat.nextActionTick) return { environmentalDamages: [] };
+    if (isInMeleeReach(ctx.playerPos, actor.position)) return this.melee(actor, ctx);
+    const shot = enrage.shots++;
+    this.schedule(actor, ctx.tick, C.ENRAGE_ATTACK_TICKS);
+    if (shot % 2 === 1) this.raiseTentacles(actor, ctx, 2 + Math.floor(this.random() * 2));
+    return this.shoot(shot % 2 === 0 ? 'magic' : 'range', shot >> 1, actor, ctx);
+  }
+
+  private schedule(actor: NpcActor, tick: number, ticks: number): void {
+    actor.combat.nextActionTick = tick + ticks;
+    actor.combat.attackSpeed = ticks;
+  }
+
+  private shoot(style: ShotStyle, index: number, actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
+    const player = ctx.world.getPlayer();
+    if (!player) return { environmentalDamages: [] };
+    const magic = style === 'magic';
+    const attack = resolveAttackRequest({
+      attacker: actor,
+      target: player,
+      random: this.random,
+      plan: {
+        formulaStyle: magic ? 'magic' : 'ranged',
+        damageType: style,
+        attackKind: magic ? 'magic_fire' : 'range_arrow',
+        maxHit: C.SHOT_MAX_HIT[style],
+        impactDelayTicks: C.SHOT_IMPACT_TICKS,
+        // Blocked "if activated before the projectile hits the player" (Wiki, Fight overview).
+        prayerCheckAt: 'impact',
+        // "Any attacks launched in transition will not cause damage" once she dies (Wiki, Enrage phase).
+        sourceDeathPolicy: 'cancel-before-impact',
+      },
+    });
+    if (!attack) throw new TypeError('Missing Whisperer formula stats');
+    actor.combat.attackStyle = style;
+    actor.combat.lastAttackTick = ctx.tick;
+    const target = actorVisualTarget(player);
+    emitEncounterVisual(ctx.tickEvents, {
+      // Alternating the pair of clips is UNVERIFIED (question 2).
+      animations: [
+        {
+          actorId: WHISPERER_ID,
+          clipId: `${magic ? 'magic' : 'ranged'}${index % 2 === 0 ? 'A' : 'B'}`,
+          delayCycles: 0,
+        },
+      ],
+      projectiles: [
+        {
+          spotAnimId: magic ? C.WHISPERER_SPOTANIMS.magic : C.WHISPERER_SPOTANIMS.ranged,
+          sourcePosition: npcProjectileSource(actor),
+          target,
+          ...C.SHOT_PROJECTILE,
+        },
+      ],
+      graphics: magic
+        ? [
+            {
+              spotAnimId: C.WHISPERER_SPOTANIMS.magicImpact,
+              target,
+              delayCycles: C.SHOT_PROJECTILE.endDelayCycles,
+              height: C.SHOT_PROJECTILE.endHeight,
+            },
+          ]
+        : [],
+    });
+    return { environmentalDamages: [], npcAttacks: [attack] };
+  }
+
+  private melee(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
+    // The volley goes, and its tentacles with it (the latter UNVERIFIED, question 5).
+    this.clearAttacks();
+    this.schedule(actor, ctx.tick, C.MELEE_RECOVERY_TICKS);
+    const [low, high] = C.MELEE_DAMAGE;
+    const damage = low + Math.floor(this.random() * (high - low + 1));
+    this.secondMelee = { tick: ctx.tick + 1, damage };
+    actor.combat.attackStyle = 'melee';
+    actor.combat.lastAttackTick = ctx.tick;
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [{ actorId: WHISPERER_ID, clipId: 'melee', delayCycles: 0 }],
+      projectiles: [],
+      graphics: [],
+    });
+    return { environmentalDamages: [this.meleeHit(damage)] };
+  }
+
+  private meleeHit(damage: number): EnvironmentalDamage {
+    return {
+      source: 'The Whisperer',
+      attackType: 'melee',
+      baseDamage: damage,
+      prayerReduction: { type: 'cap', value: protectedMeleeDamage(damage) },
+    };
+  }
+
+  private raiseTentacles(boss: NpcActor, ctx: EncounterContext, count?: number): void {
+    const walkable = getArenaConfig().walkableTiles;
+    const [bx, by] = boss.position;
+    // Not on the arena's edge, nor where she stands (Wiki, Fight overview).
+    const spots = tentacleSpots(ctx.playerPos, this.random, count).filter(
+      ({ center }) =>
+        (!walkable || walkable.has(coordToStr(center))) &&
+        !(center[0] >= bx && center[0] < bx + WHISPERER_SIZE && center[1] >= by && center[1] < by + WHISPERER_SIZE),
+    );
+    if (spots.length === 0) return;
+    const ids = spots.map((_, index) => `whisperer-tentacle-${ctx.tick}-${index}`);
+    spots.forEach(({ center, facing }, index) => {
+      ctx.spawnNpc(createTentacle(ids[index], center, facing, ctx.tick));
+    });
+    this.waves.push({
+      spawnTick: ctx.tick,
+      ids,
+      tiles: new Set(spots.flatMap(({ path }) => path.map(coordToStr))),
+    });
+    const tileGraphic = (spotAnimId: number, position: Coordinate, delayCycles: number) => ({
+      spotAnimId,
+      target: { kind: 'tile' as const, position },
+      delayCycles,
+      height: 0,
+    });
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: ids.map((actorId) => ({ actorId, clipId: 'lash', delayCycles: C.TENTACLE_LASH_DELAY_CYCLES })),
+      projectiles: [],
+      graphics: spots.flatMap(({ center, path }) => [
+        tileGraphic(C.WHISPERER_SPOTANIMS.tentacleRise, center, 0),
+        tileGraphic(C.WHISPERER_SPOTANIMS.tentacleLash, center, C.TENTACLE_LASH_DELAY_CYCLES),
+        ...path.map((tile, step) =>
+          tileGraphic(C.TENTACLE_SPLASHES[step], tile, C.TENTACLE_LASH_DELAY_CYCLES + 5 * (step + 1)),
+        ),
+      ]),
+    });
+  }
+
+  processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
+    const damages: EnvironmentalDamage[] = [];
+    const boss = ctx.world.getNpc(WHISPERER_ID);
+    if (boss?.alive && this.special?.run?.afterPlayer?.(this.specialFight(boss, ctx, damages))) {
+      this.finishSpecial(boss, ctx);
+    }
+    if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick && ctx.world.getPlayer()?.alive) {
+      this.outcome = { ...this.outcome, phase: 'victory' };
+    }
+    return damages;
+  }
+
+  onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
+    const boss = ctx.world.getNpc(WHISPERER_ID);
+    if (defeat.npcId !== WHISPERER_ID) {
+      if (boss?.alive && this.special?.run?.onNpcDefeated?.(defeat.npcId, this.specialFight(boss, ctx, []))) {
+        this.finishSpecial(boss, ctx);
+      }
+      return;
+    }
+    this.clearAttacks();
+    this.clearSpecial(ctx);
+    ctx.releasePlayerMovementBind();
+    for (const { ids } of this.waves) for (const id of ids) ctx.despawnNpc(id);
+    this.waves = [];
+    if (!this.enrage && boss) {
+      // "Upon reaching 0 health, the Whisperer will heal" and pull the player in (Wiki, Enrage phase).
+      reviveNpc(boss);
+      applyNpcHealing(boss, C.ENRAGE_HP, ctx.tickEvents);
+      this.specialsUsed = C.SPECIAL_HP.length;
+      this.enrage = { startTick: defeat.tick, shots: 0 };
+      return;
+    }
+    this.sanity = C.MAX_SANITY;
+    if (ownership !== 'encounter-owned') return;
+    this.outcome = {
+      phase: 'resolving',
+      decisiveTick: defeat.tick,
+      completionTick: defeat.tick + C.DEATH_TICKS,
+      primaryActorId: WHISPERER_ID,
+      completionActorIds: [WHISPERER_ID],
+    };
+  }
+
+  getSnapshot(): Extract<EncounterSnapshot, { kind: typeof WHISPERER_KIND }> {
+    return {
+      kind: this.kind,
+      state: {
+        volleyPattern: volleyPattern(this.specialsUsed),
+        specialsUsed: this.specialsUsed,
+        special: this.special?.kind ?? null,
+        enraged: this.enrage !== null,
+        sanity: this.sanity,
+        shadowRealm: this.shadowRealm,
+        fragmentReady: this.fragmentReady,
+      },
+      visuals: { seeds: [...(this.special?.run?.seeds?.() ?? [])] },
+    };
+  }
+}

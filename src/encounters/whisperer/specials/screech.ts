@@ -1,0 +1,180 @@
+import type { EncounterContext } from '../../../core/encounters/types';
+import { emitEncounterVisual } from '../../../core/events/encounterVisual';
+import { actorVisualTarget, npcProjectileSource } from '../../../npcs/projectileCue';
+import { COLUMN_NPC_ID, COLUMN_SHADOW_NPC_ID, createColumn } from '../../../npcs/whisperer/adds';
+import type { Coordinate } from '../../../types/simulation';
+import {
+  COLUMN_BLAST_DAMAGE,
+  COLUMN_HITPOINTS,
+  COLUMN_TILES,
+  SCREECH_BLASTS,
+  SCREECH_DAMAGE,
+  SCREECH_END_TICKS,
+  SCREECH_EVERY_TICKS,
+  SCREECH_FIRST_TICKS,
+  SCREECH_FRAGMENT_CLOSES_TICKS,
+  SCREECH_HIT_TICKS,
+  SPECIAL_ACTIVATION_TICKS,
+  SPECIAL_SPOTANIMS,
+} from '../constants';
+import type { Special, SpecialFight } from './special';
+
+export const SCREECH_SOURCE = 'Screech';
+
+interface Column {
+  readonly id: string;
+  readonly tile: Coordinate;
+  hp: number;
+}
+
+/** 100, 80, 60 and 40 on columns side by side from a random one, perhaps one more 40, the rest 20. UNVERIFIED (question 8). */
+export function columnHitpoints(random: () => number): number[] {
+  const count = COLUMN_TILES.length;
+  const strongest = Math.floor(random() * count);
+  const extra =
+    random() < 0.5 ? COLUMN_HITPOINTS.length + Math.floor(random() * (count - COLUMN_HITPOINTS.length)) : -1;
+  return COLUMN_TILES.map((_, index) => {
+    const place = (index - strongest + count) % count;
+    return COLUMN_HITPOINTS[place] ?? (place === extra ? 40 : 20);
+  });
+}
+
+/** The 2×2 right behind a column; she screeches from the south. Inside the column is no cover (Wiki). */
+export function isBehindColumn([x, y]: Coordinate, [cx, cy]: Coordinate): boolean {
+  return (x === cx || x === cx + 1) && (y === cy + 2 || y === cy + 3);
+}
+
+/**
+ * Where a blast's wave runs over the water: the arena north of her, in rows from her centre. Drawn only, and UNVERIFIED
+ * (question 8): the rows narrow towards the north as the cathedral does.
+ */
+function waveTiles([bx, by]: Coordinate): Coordinate[] {
+  const tiles: Coordinate[] = [];
+  for (let dy = 2; dy <= 18; dy++) {
+    const reach = dy <= 4 ? 8 : Math.min(12, 18 - dy);
+    for (let dx = -reach; dx <= reach; dx++) tiles.push([bx + 1 + dx, by + 1 + dy]);
+  }
+  return tiles;
+}
+
+/** Screech: five blasts, each survived only behind a column, which it breaks while the others lose 20. */
+export class Screech implements Special {
+  readonly kind = 'screech';
+  private columns: Column[] = [];
+  private cover: string | null = null;
+
+  start({ ctx, boss, random, shadowRealm }: SpecialFight): void {
+    this.columns = columnHitpoints(random).map((hp, index) => ({
+      id: `whisperer-column-${index}`,
+      tile: COLUMN_TILES[index],
+      hp,
+    }));
+    for (const { id, tile, hp } of this.columns) {
+      ctx.spawnNpc(createColumn(id, tile, hp, COLUMN_HITPOINTS[0], shadowRealm, ctx.tick));
+    }
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [{ actorId: boss.id, clipId: 'screechHold', delayCycles: 0 }],
+      projectiles: [],
+      graphics: this.columns.flatMap(({ tile: [x, y] }) =>
+        [0, 1, 2, 3].map((corner) => ({
+          spotAnimId: SPECIAL_SPOTANIMS.columnRise,
+          target: { kind: 'tile' as const, position: [x + (corner & 1), y + (corner >> 1)] as Coordinate },
+          delayCycles: 0,
+          height: 0,
+        })),
+      ),
+    });
+  }
+
+  step(age: number, fight: SpecialFight): boolean {
+    if (age === SCREECH_FRAGMENT_CLOSES_TICKS - SPECIAL_ACTIVATION_TICKS.screech) fight.closeFragment();
+    if (fight.shadowRealm) {
+      // The game shows a bar, and only here: "the health and true appearance are not visible" outside the Shadow Realm
+      // (Wiki, Floating Column). Ours shows none on what cannot be attacked, so the number stands in.
+      for (const { id, hp } of this.columns) {
+        fight.ctx.tickEvents.emit({
+          type: 'overhead_text',
+          anchor: { kind: 'actor', actorId: id },
+          overheadText: String(hp),
+          overheadCycle: 1,
+        });
+      }
+    }
+    const sinceFirst = age - SCREECH_FIRST_TICKS;
+    const lastBlast = (SCREECH_BLASTS - 1) * SCREECH_EVERY_TICKS;
+    if (sinceFirst < 0) return false;
+    if (sinceFirst <= lastBlast + SCREECH_HIT_TICKS) {
+      const sinceBlast = sinceFirst % SCREECH_EVERY_TICKS;
+      if (sinceBlast === 0 && sinceFirst <= lastBlast) this.blast(fight);
+      if (sinceBlast === SCREECH_HIT_TICKS) this.land(fight);
+    }
+    return sinceFirst >= lastBlast + SCREECH_END_TICKS;
+  }
+
+  private blast({ ctx, boss }: SpecialFight): void {
+    const covering = this.columns.find(({ tile }) => isBehindColumn(ctx.playerPos, tile));
+    this.cover = covering?.id ?? null;
+    const sheltered = ([x, y]: Coordinate) =>
+      this.columns.some(({ tile: [cx, cy] }) => x >= cx && x <= cx + 1 && y >= cy && y <= cy + 3);
+    const [bx, by] = boss.position;
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [{ actorId: boss.id, clipId: 'screechBlast', delayCycles: 0 }],
+      projectiles: covering
+        ? [
+            {
+              spotAnimId: SPECIAL_SPOTANIMS.screechColumn,
+              sourcePosition: npcProjectileSource(boss),
+              target: { kind: 'actor', actorId: covering.id, size: 2, position: covering.tile },
+              startDelayCycles: 30,
+              endDelayCycles: 70,
+              slope: 0,
+              startOffset: 128,
+              startHeight: 400,
+              endHeight: 40,
+            },
+          ]
+        : [],
+      graphics: [
+        { spotAnimId: SPECIAL_SPOTANIMS.screech, target: actorVisualTarget(boss), delayCycles: 0, height: 125 },
+        ...waveTiles(boss.position)
+          .filter((tile) => !sheltered(tile))
+          .map((tile) => ({
+            spotAnimId: SPECIAL_SPOTANIMS.screechWave,
+            target: { kind: 'tile' as const, position: tile },
+            delayCycles: 5 + 3 * Math.max(Math.abs(tile[0] - bx - 1), Math.abs(tile[1] - by - 1)),
+            height: 0,
+          })),
+      ],
+    });
+  }
+
+  private land({ ctx, damages }: SpecialFight): void {
+    if (this.cover === null)
+      damages.push({ source: SCREECH_SOURCE, attackType: 'typeless', baseDamage: SCREECH_DAMAGE });
+    for (const column of this.columns) {
+      column.hp = column.id === this.cover ? 0 : Math.max(0, column.hp - COLUMN_BLAST_DAMAGE);
+      const actor = ctx.world.getNpc(column.id);
+      if (column.hp === 0) ctx.despawnNpc(column.id);
+      else if (actor) actor.vitals = { ...actor.vitals, hp: column.hp };
+    }
+    this.columns = this.columns.filter(({ hp }) => hp > 0);
+    this.cover = null;
+  }
+
+  onRealmChange(shadowRealm: boolean, ctx: EncounterContext): void {
+    for (const { id } of this.columns) {
+      const actor = ctx.world.getNpc(id);
+      if (!actor) continue;
+      actor.npcTypeId = shadowRealm ? COLUMN_SHADOW_NPC_ID : COLUMN_NPC_ID;
+    }
+  }
+
+  clear(ctx: Pick<EncounterContext, 'despawnNpc'>): void {
+    for (const { id } of this.columns) ctx.despawnNpc(id);
+    this.columns = [];
+  }
+
+  blockers(): readonly Coordinate[] {
+    return this.columns.map(({ tile }) => tile);
+  }
+}

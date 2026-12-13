@@ -2220,6 +2220,39 @@ EQUIPMENT_PRESETS.vardorvis = {
   naked: NO_EQUIPMENT_FALLBACK,
 };
 
+// Awakened Whisperer, from https://oldschool.runescape.wiki/w/The_Whisperer/Strategies (read 2026-12-13). Worn: the Magic table's first choice for each slot, with the Ancestral hat over the Slayer helmet, whose bonus the Awakened fight ignores. Inventory, from the page's recommendations: the Venator bow, the Saturated heart, food and restores, and its utilities bottom-right. The Blackstone fragment's slot is free, as the Shadow Realm is not simulated, and Zorya's tome is left out, as the catalog has none.
+EQUIPMENT_PRESETS.whisperer = {
+  max_shadow: {
+    name: 'Max (Shadow)',
+    equipment: {
+      head: 21018, // Ancestral hat
+      cape: 21791, // Imbued saradomin cape
+      amulet: 12002, // Occult necklace
+      weapon: 27275, // Tumeken's shadow (two-handed)
+      body: 21021, // Ancestral robe top
+      legs: 21024, // Ancestral robe bottom
+      hands: 31106, // Confliction gauntlets
+      boots: 31097, // Avernic treads (max)
+      ring: 28313, // Magus ring
+    },
+    inventory: parseInventoryFromSetup([
+      { id: 27610 }, // Venator bow
+      { id: 27641 }, // Saturated heart
+      ...Array.from({ length: 2 }, () => ({ id: 13441 })), // Anglerfish
+      ...Array.from({ length: 8 }, () => ({ id: 13441 })), // Anglerfish
+      ...Array.from({ length: 10 }, () => ({ id: 3024 })), // Super restore(4)
+      null, // Free, where the Awakener's orb goes
+      null, // Free, where the Blackstone fragment goes
+      { id: 3024 }, // Super restore(4)
+      { id: 28327 }, // Ring of shadows
+      { id: 25818 }, // Book of the dead
+      { id: 27281 }, // Divine rune pouch
+    ]),
+    supplies: { ...YAMA_SUPPLIES, equippedAmmo: { id: 11212 } }, // Dragon arrows, for the bow
+  },
+  naked: NO_EQUIPMENT_FALLBACK,
+};
+
 // Derive every real set's requirements from the items it uses (see itemRequirements.ts),
 // so a set is only selectable when the player can wield/wear all of its gear. The
 // No-Equipment fallback stays requirement-free by design.

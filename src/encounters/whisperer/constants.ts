@@ -1,0 +1,270 @@
+import type { Coordinate } from '../../types/simulation';
+
+/**
+ * Every number marked UNVERIFIED is a placeholder until an Awakened recording gives it
+ * (docs/encounters/whisperer-open-questions.md). Wiki means
+ * https://oldschool.runescape.wiki/w/The_Whisperer/Strategies.
+ */
+
+/** The sunken cathedral: region 10595 (RuneLite DiscordGameEventType BOSS_THE_WHISPERER, 5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4). */
+export const WHISPERER_MAP_SQUARE = { x: 41, y: 99 } as const;
+/** South-west tile of her 3×3. The Wiki's map pin, 2656,6369, is read as her centre, (32, 33) here (UNVERIFIED, question 1). */
+export const WHISPERER_TILE: Coordinate = [31, 32];
+/** North of her, facing the way in's stairs. UNVERIFIED (question 1). */
+export const START_TILE: Coordinate = [32, 44];
+
+/**
+ * Sequences, RuneLite gameval AnimationID names (NPC_WHISPERER_01_* and NPC_WHISPERER_TENTACLE_01_*) at the same
+ * revision; lengths from pinned cache 2772. Her 60-cycle attack clips are used in pairs; the cache also has 90-cycle
+ * ones (ranged 10235/10236, magic 10241/10242), so which the game plays is UNVERIFIED (question 2).
+ */
+export const WHISPERER_SEQS = {
+  emerge: 10227, // SPAWN_01, 120 cycles
+  melee: 10234, // ATTACK_MELEE_01, 60
+  rangedA: 10237, // ATTACK_RANGED_03, 60
+  rangedB: 10238, // ATTACK_RANGED_04, 60
+  magicA: 10243, // ATTACK_MAGIC_03, 60
+  magicB: 10244, // ATTACK_MAGIC_04, 60
+  death: 10260, // DEATH_01, 180
+} as const;
+export const TENTACLE_SEQS = {
+  rise: 10263, // SPAWN_01, 60
+  lash: 10266, // ATTACK_01, 60
+} as const;
+
+/** Spotanims, RuneLite gameval SpotanimID names at the same revision. */
+export const WHISPERER_SPOTANIMS = {
+  ranged: 2444, // PROJ_WHISPERER_01_RANGED_01
+  magic: 2445, // PROJ_WHISPERER_01_MAGIC_01
+  magicImpact: 2446, // WHISPERER_MAGIC_IMPACT
+  tentacleRise: 2452, // SPOTANIM_WHISPERER_TENTACLE_01_SPAWN_01
+  tentacleLash: 2454, // SPOTANIM_WHISPERER_TENTACLE_01_ATTACK_02
+} as const;
+/** SPOTANIM_WATER_SPLASH_01 to _04, one a tile along a tentacle's lash. UNVERIFIED use (question 4). */
+export const TENTACLE_SPLASHES = [2447, 2448, 2449, 2450] as const;
+
+/** The eight health marks her specials come at, all "~" on the Wiki (Awakened mode). */
+export const SPECIAL_HP = [2400, 2120, 1820, 1600, 1310, 1050, 800, 500] as const;
+
+/** Wiki infobox: attack speed 10. */
+export const VOLLEY_INTERVAL_TICKS = 10;
+/** UNVERIFIED (question 1): from the run's start to her first shot, 3 ticks after she has emerged. */
+export const FIRST_VOLLEY_DELAY_TICKS = 7;
+/** UNVERIFIED (question 3): a shot a tick, landing 3 ticks after its launch. */
+export const SHOT_IMPACT_TICKS = 3;
+/** UNVERIFIED (question 3): the flight, with heights in raw OSRS units. */
+export const SHOT_PROJECTILE = {
+  startDelayCycles: 30,
+  endDelayCycles: 90,
+  slope: 0,
+  startOffset: 128,
+  startHeight: 350,
+  endHeight: 100,
+} as const;
+/** Wiki, Awakened mode: unprotected max hits of the regular attacks; the right prayer "fully negates the damage". */
+export const SHOT_MAX_HIT = { range: 53, magic: 45 } as const;
+
+/** Wiki, Awakened mode: 50-72 unprotected and 37-52 protected, the second hit the same as the first. */
+export const MELEE_DAMAGE = [50, 72] as const;
+export const MELEE_PROTECTED_DAMAGE = [37, 52] as const;
+/** UNVERIFIED (question 5): from a melee to her next action. */
+export const MELEE_RECOVERY_TICKS = 5;
+
+/** UNVERIFIED (question 4): from a volley's first shot to its tentacles. */
+export const TENTACLE_DELAY_TICKS = 4;
+/** Wiki, Fight overview: they surface four tiles from the player. */
+export const TENTACLE_DISTANCE = 4;
+/** The rise and the lash back to back, each 60 cycles in the cache. Playing them so is UNVERIFIED (question 4). */
+export const TENTACLE_LASH_DELAY_CYCLES = 60;
+export const TENTACLE_LIFE_TICKS = 4;
+/** UNVERIFIED (question 4): the tick of the lash the hit lands on, counted from the rise. */
+export const TENTACLE_HIT_TICKS = 3;
+/** Wiki, Awakened mode: 30, however many reach the player. */
+export const TENTACLE_DAMAGE = 30;
+
+/** Ticks of her death clip (180 cycles), after which the fight is won. */
+export const DEATH_TICKS = 6;
+
+/*
+ * The specials, the Shadow Realm and the enrage. OpenScim means the data of its unmerged Whisperer
+ * (https://github.com/realkadera/OpenScim/pull/204, MIT or Apache-2.0, 8f7324c5f557157e5ef0dcccccb3b1192d5e7c6e), read
+ * from post-quest and quest fights: no Awakened fight stands behind it. Every timing and tile here is UNVERIFIED
+ * (questions 7 to 10).
+ */
+
+export type SpecialKind = 'screech' | 'souls' | 'seeds';
+/** Wiki, Awakened mode: the two rotations, each repeating through the eight marks. */
+export const SPECIAL_ROTATIONS: readonly (readonly SpecialKind[])[] = [
+  ['screech', 'souls', 'seeds'],
+  ['seeds', 'screech', 'souls'],
+];
+/** Wiki, Special attacks: 70% less damage during a special, 60% less from within the Shadow Realm. */
+export const SPECIAL_DAMAGE_PERCENT = { outside: 30, shadowRealm: 40 } as const;
+/** OpenScim: ticks from her teleport to the fragment's pulse, when the special starts. */
+export const SPECIAL_ACTIVATION_TICKS: Readonly<Record<SpecialKind, number>> = { seeds: 6, screech: 5, souls: 3 };
+
+/** NPC_WHISPERER_01_* sequences of the specials, with the same source as `WHISPERER_SEQS`. */
+export const WHISPERER_SPECIAL_SEQS = {
+  walk: 10232, // WALK_01
+  teleport: 10247, // TELEPORT_01
+  appear: 10248, // TELEPORT_02
+  screech: 10250, // ATTACK_SCREECH_01_START
+  screechHold: 10251, // ATTACK_SCREECH_01 hold
+  screechBlast: 10252, // ATTACK_SCREECH_01_END
+  bind: 10254, // SUMMON_LEECHES_01
+  souls: 10256, // TELEPORT_SUMMON_SOULS_01_START
+  soulChant: 10257,
+  soulResolve: 10259,
+} as const;
+export const COLUMN_SEQS = { rise: 10226 } as const;
+export const SOUL_SEQS = { spawn: 9047, fade: 5542 } as const;
+
+export const SPECIAL_SPOTANIMS = {
+  columnRise: 2450, // SPOTANIM_WATER_SPLASH_04, on each tile of a column
+  leech: 2456, // PROJANIM_WHISPERER_EGG_01_LARVAE_01
+  soulAbsorb: 2457, // PROJANIM_WHISPERER_GHOST_SPAWN_01
+  soulAbsorbShadow: 2458,
+  seedSpawn: 2459,
+  seedStomp: 2460,
+  seedVanish: 2461,
+  seedHatch: 2462,
+  seedStompShadow: 2463,
+  seedVanishShadow: 2464,
+  seedHatchShadow: 2465,
+  bindImpact: 2466, // WHISPERER_ENTANGLE_IMPACT
+  bind: 2467, // WHISPERER_ENTANGLE_TRAVEL
+  screech: 2470, // VFX_WHISPERER_01_ATTACK_SCREECH_01_END
+  screechColumn: 2471,
+  screechWave: 2451, // SPOTANIM_WATER_SPLASH_05
+  soulSpawn: 668,
+} as const;
+
+/** Wiki: sanity out of 100; Awakened, 4 sanity and 4 prayer drain in the Shadow Realm and nothing comes back outside. */
+export const MAX_SANITY = 100;
+export const SHADOW_REALM_DRAIN = 4;
+/** OpenScim; the Wiki's "40%" for a whole screech in the realm fits it. */
+export const SHADOW_REALM_DRAIN_TICKS = 4;
+/** Wiki, Sanity: 5 damage every 2 ticks at no sanity, doubling up to the sixth hit's 160. */
+export const INSANITY_TICKS = 2;
+export const INSANITY_FIRST_DAMAGE = 5;
+export const INSANITY_MAX_DAMAGE = 160;
+
+/** Wiki, Awakened mode: 26 ticks; a dark seed deals 60-75; a clean finish restores 15 sanity. */
+export const SEEDS_TICKS = 26;
+export const DARK_SEED_DAMAGE = [60, 75] as const;
+export const SEEDS_CLEAN_SANITY = 15;
+/** Wiki: 75 damage and sanity in the ordinary fight. The Awakened section's "from 15 to 20" contradicts it (question 8). */
+export const SEEDS_FAIL_DAMAGE = 75;
+/** CACHE objects: a light and a dark seed in the Shadow Realm, one look for both outside it. */
+export const LIGHT_SEED_LOC_ID = 47573;
+export const DARK_SEED_LOC_ID = 47574;
+export const PLAIN_SEED_LOC_ID = 47575;
+
+/** OpenScim: she screeches from this tile, south of the columns. */
+export const SCREECH_TILE: Coordinate = [31, 20];
+/** OpenScim: the columns' south-west tiles, each 2×2. RuneLite's Awakened tile pack marks the cover behind them. */
+export const COLUMN_TILES: readonly Coordinate[] = [
+  [22, 29],
+  [24, 25],
+  [27, 27],
+  [30, 28],
+  [33, 28],
+  [36, 27],
+  [39, 25],
+  [41, 29],
+];
+/** Wiki, Awakened mode: five blasts of 70; one column each of 100 and 80 beside the ordinary 60 and 40, the rest 20. */
+export const SCREECH_BLASTS = 5;
+export const SCREECH_DAMAGE = 70;
+export const COLUMN_HITPOINTS = [100, 80, 60, 40] as const;
+export const COLUMN_BLAST_DAMAGE = 20;
+/** OpenScim: first blast after the pulse, then the gap between blasts, and from a blast to its hit. */
+export const SCREECH_FIRST_TICKS = 12;
+export const SCREECH_EVERY_TICKS = 6;
+export const SCREECH_HIT_TICKS = 2;
+/** OpenScim: ticks from her teleport to the fragment closing, and from the last blast to the special's end. */
+export const SCREECH_FRAGMENT_CLOSES_TICKS = 14;
+export const SCREECH_END_TICKS = 8;
+
+/** Wiki, Awakened mode: 35 ticks, one soul more in every set. The first twelve tiles are OpenScim's; the last four, its guess. */
+export const SOULS_TICKS = 35;
+export const SOUL_TILES: readonly Coordinate[] = [
+  [26, 39],
+  [26, 37],
+  [24, 37],
+  [36, 39],
+  [38, 37],
+  [24, 30],
+  [26, 28],
+  [28, 26],
+  [38, 26],
+  [38, 28],
+  [40, 28],
+  [40, 35],
+  [32, 40],
+  [39, 33],
+  [32, 26],
+  [25, 33],
+];
+/**
+ * Wiki: her infobox gives the Awakened chant 75 damage; a failed chant heals her 100; Mors deals 50 to her, 75 with
+ * every soul dead.
+ */
+export const SOULS_FAIL_DAMAGE = 75;
+export const SOULS_FAIL_HEAL = 100;
+export const SOULS_REWARD_PERCENT = 20;
+export const SOULS_REWARD_SANITY = 15;
+export const SOULS_REWARD_DAMAGE = 50;
+export const SOULS_ALL_DAMAGE = 25;
+export const SOUL_CHANT_TICKS = 3;
+
+/** OpenScim: how long the player stays in the realm after a special, and when she casts the bind. */
+export const SPECIAL_END_TICKS: Readonly<Record<SpecialKind, { readonly exit: number; readonly bind: number }>> = {
+  seeds: { exit: 2, bind: 4 },
+  screech: { exit: 0, bind: 2 },
+  souls: { exit: 0, bind: 0 },
+};
+
+/** OpenScim: the bind's flight, its hold counted from the cast, and the cast to her next volley. */
+export const BIND_PROJECTILE = {
+  startDelayCycles: 80,
+  endDelayCycles: 170,
+  slope: 16,
+  startOffset: 150,
+  startHeight: 580,
+  endHeight: 0,
+} as const;
+export const BIND_LAND_TICKS = 6;
+export const BIND_HOLD_TICKS = 13;
+export const BIND_NEXT_VOLLEY_TICKS = 16;
+/** Wiki, Awakened mode: she runs 2 ticks, then walks 6. The start, 3 ticks after the cast, is OpenScim's. */
+export const CHASE_DELAY_TICKS = 3;
+export const CHASE_RUN_TICKS = 2;
+export const CHASE_WALK_TICKS = 6;
+
+/** Wiki, Enrage phase: a heal of 250, an attack every 2 ticks, magic first, two or three tentacles every two attacks. */
+export const ENRAGE_HP = 250;
+export const ENRAGE_ATTACK_TICKS = 2;
+/** OpenScim: from 0 hitpoints to the pull into the Shadow Realm, and to her first shot. */
+export const ENRAGE_PULL_TICKS = 4;
+export const ENRAGE_FIRST_SHOT_TICKS = 7;
+
+/** Game messages, with OpenScim's text and colors. */
+export const WHISPERER_MESSAGES = {
+  pulse: { text: 'Your blackstone fragment pulses with dark energy...', color: '#ff289d' },
+  deplete: { text: 'Your blackstone fragment loses all its energy.', color: '#ff3045' },
+  screech: { text: 'The Whisperer prepares to let out a powerful screech...', color: '#a53fff' },
+  seeds: { text: 'Leeches begin to grow from the shadows...', color: '#a53fff' },
+  seedsPerfect: {
+    text: 'You manage to deter all of the shadow leeches perfectly, regaining some sanity.',
+    color: '#229628',
+  },
+  seedsDone: { text: 'You manage to deter all of the shadow leeches.', color: '#229628' },
+  seedsFailed: { text: 'Leeches from the shadows hatch, draining your health and mind!', color: '#ff3045' },
+  souls: { text: 'The Whisperer begins to call upon the lost...', color: '#a53fff' },
+  soulsFull: { text: "You fully disturb the Whisperer's chant.", color: '#229628' },
+  soulsFailed: { text: "You fail to disrupt the Whisperer's chant.", color: '#ff3045' },
+  bind: { text: 'The Whisperer binds you in place!', color: '#ff3045' },
+  enrage: { text: 'The Whisperer pulls you into the Shadow Realm...', color: '#ff289d' },
+  insanity: { text: 'The darkness of the Shadow Realm begins to consume your mind!', color: '#ef1020' },
+} as const;

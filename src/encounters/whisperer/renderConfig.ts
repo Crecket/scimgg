@@ -1,0 +1,113 @@
+import { COLUMN_NPC_ID, COLUMN_SHADOW_NPC_ID, SOUL_NPC_ID, SOUL_SHADOW_NPC_ID } from '../../npcs/whisperer/adds';
+import {
+  WHISPERER_ID,
+  WHISPERER_NPC_ID,
+  WHISPERER_SIZE,
+  WHISPERER_TENTACLE_NPC_ID,
+} from '../../npcs/whisperer/whisperer';
+import type { SceneObjectLocData } from '../../render/graphics/SceneObjectRenderer';
+import type { SceneObjectSpec } from '../../render/graphics/sceneObjectTypes';
+import type { AuthoredEncounterRenderConfig } from '../../render/scene/encounterRenderConfig';
+import { LocModelType } from '../../rs/config/loctype/LocModelType';
+import { WHISPERER_KIND } from '../catalog';
+import {
+  COLUMN_SEQS,
+  DARK_SEED_LOC_ID,
+  LIGHT_SEED_LOC_ID,
+  PLAIN_SEED_LOC_ID,
+  SOUL_SEQS,
+  SPECIAL_SPOTANIMS,
+  TENTACLE_SEQS,
+  TENTACLE_SPLASHES,
+  WHISPERER_SEQS,
+  WHISPERER_SPECIAL_SEQS,
+  WHISPERER_SPOTANIMS,
+  WHISPERER_TILE,
+} from './constants';
+
+const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+
+export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
+  // The cathedral's walls stand on levels 0 and 1 in the cache.
+  locRender: { bounds: { minX: 12, maxX: 52, minY: 10, maxY: 63 }, marginTiles: 0, levels: [0, 1] },
+  primaryNpc: {
+    actorId: WHISPERER_ID,
+    npcTypeId: WHISPERER_NPC_ID,
+    basePosition: [...WHISPERER_TILE],
+    size: WHISPERER_SIZE,
+    deathSeqId: WHISPERER_SEQS.death,
+  },
+  // Idles come from the cache's own NPC definitions (10230, and 10264 for a tentacle).
+  preloadNpcTypes: [
+    {
+      npcTypeId: WHISPERER_NPC_ID,
+      attackClips: {
+        melee: WHISPERER_SEQS.melee,
+        rangedA: WHISPERER_SEQS.rangedA,
+        rangedB: WHISPERER_SEQS.rangedB,
+        magicA: WHISPERER_SEQS.magicA,
+        magicB: WHISPERER_SEQS.magicB,
+        teleport: WHISPERER_SPECIAL_SEQS.teleport,
+        appear: WHISPERER_SPECIAL_SEQS.appear,
+        screech: WHISPERER_SPECIAL_SEQS.screech,
+        screechHold: WHISPERER_SPECIAL_SEQS.screechHold,
+        screechBlast: WHISPERER_SPECIAL_SEQS.screechBlast,
+        bind: WHISPERER_SPECIAL_SEQS.bind,
+        souls: WHISPERER_SPECIAL_SEQS.souls,
+        soulChant: WHISPERER_SPECIAL_SEQS.soulChant,
+        soulResolve: WHISPERER_SPECIAL_SEQS.soulResolve,
+      },
+      loopingAttackClips: ['screechHold', 'soulChant'],
+      spawnSeqId: WHISPERER_SEQS.emerge,
+      deathSeqId: WHISPERER_SEQS.death,
+      bossDeathAnimationEnabled: true,
+    },
+    {
+      npcTypeId: WHISPERER_TENTACLE_NPC_ID,
+      spawnSeqId: TENTACLE_SEQS.rise,
+      attackClips: { lash: TENTACLE_SEQS.lash },
+      holdFinishedClips: true,
+    },
+    ...[COLUMN_NPC_ID, COLUMN_SHADOW_NPC_ID].map((npcTypeId) => ({ npcTypeId, spawnSeqId: COLUMN_SEQS.rise })),
+    ...[SOUL_NPC_ID, SOUL_SHADOW_NPC_ID].map((npcTypeId) => ({
+      npcTypeId,
+      spawnSeqId: SOUL_SEQS.spawn,
+      deathSeqId: SOUL_SEQS.fade,
+    })),
+  ],
+  spotAnimIds: [...Object.values(WHISPERER_SPOTANIMS), ...Object.values(SPECIAL_SPOTANIMS), ...TENTACLE_SPLASHES],
+  floorSpotAnimIds: [
+    WHISPERER_SPOTANIMS.tentacleRise,
+    WHISPERER_SPOTANIMS.tentacleLash,
+    ...TENTACLE_SPLASHES,
+    SPECIAL_SPOTANIMS.screechWave,
+  ],
+  createSceneObjectController: () => ({
+    consumeEvents() {},
+    update({ state }) {
+      if (state.encounter.kind !== WHISPERER_KIND) return [];
+      const { shadowRealm } = state.encounter.state;
+      return state.encounter.visuals.seeds.map(({ tile: [x, y], light }): SceneObjectSpec<SceneObjectLocData> => {
+        const locId = shadowRealm ? (light ? LIGHT_SEED_LOC_ID : DARK_SEED_LOC_ID) : PLAIN_SEED_LOC_ID;
+        const id = `whisperer-seed-${x}-${y}-${locId}`;
+        return {
+          id,
+          meshId: id,
+          materialId: 'osrs-npc',
+          modelMatrix: IDENTITY,
+          lifecycle: { kind: 'sync' },
+          classification: 'sceneMesh',
+          data: {
+            kind: 'loc',
+            locId,
+            modelType: LocModelType.NORMAL,
+            rotation: 0,
+            seqId: -1,
+            localX: x,
+            localY: y,
+          },
+        };
+      });
+    },
+  }),
+};

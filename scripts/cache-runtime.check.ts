@@ -39,7 +39,13 @@ import { EQUIPMENT_PRESETS } from '../src/data/playerPresets';
 import { getAutocastableSpells } from '../src/data/spellCatalog';
 import { DEATH_CHARGE_SPELL, getSpellRuneRequirement } from '../src/data/spellRunes';
 import { getMeleeSweep, getWeaponCombatVisuals } from '../src/data/weaponCombatVisuals';
-import { DUKE_KIND, isRetiredEncounterKind, LEVIATHAN_KIND, VARDORVIS_KIND } from '../src/encounters/catalog';
+import {
+  DUKE_KIND,
+  isRetiredEncounterKind,
+  LEVIATHAN_KIND,
+  VARDORVIS_KIND,
+  WHISPERER_KIND,
+} from '../src/encounters/catalog';
 import { DUKE_BILE_POOL_LOC_ID } from '../src/encounters/duke/constants';
 import { ENRAGE_HP } from '../src/encounters/duke/controls';
 import { LEVIATHAN_START_PHASE_KEY } from '../src/encounters/leviathan/controls';
@@ -50,6 +56,8 @@ import { encounterControlsForKind, encounterEnablesIntro, resolveEncounterEntry 
 import { encounterDefaultCamera, encounterPresentationModuleForKind } from '../src/encounters/presentationModules';
 import { ALL_ENCOUNTER_KINDS, encounterRegistry } from '../src/encounters/registry';
 import { createSimulationEngineForNewRun } from '../src/encounters/simulationEngineFactory';
+import { WHISPERER_START_PHASE_KEY } from '../src/encounters/whisperer/controls';
+import { FRAGMENT_INTERFACE_ID } from '../src/encounters/whisperer/fragment';
 import { COLOSSEUM_SPOTANIMS } from '../src/npcs/colosseum/constants';
 import { DUKE_NPC_ID, WARDEN_ID } from '../src/npcs/duke/duke';
 import type { AnimationSequence } from '../src/render/core/animation';
@@ -133,6 +141,7 @@ const ENCOUNTER_DYNAMIC_COVERAGE: Readonly<Record<string, readonly string[]>> = 
   // The fight from the opening, then a run started at the enrage for the tornado and the pathfinder.
   [LEVIATHAN_KIND]: [...fightAndDeath(LEVIATHAN_KIND), 'leviathan enrage start'],
   great_olm: [...fightAndDeath('great_olm'), 'great_olm commands'],
+  [WHISPERER_KIND]: [...fightAndDeath(WHISPERER_KIND), 'whisperer specials'],
 };
 
 const recorder = new ArchiveReadRecorder();
@@ -437,6 +446,7 @@ it('serves every archive the production runtime reads from the trimmed cache', a
     await runEncounterStartups();
     await runDuke();
     await runLeviathanEnrage();
+    await runWhispererSpecials();
     await runItemActions();
     await runEquipment();
     await runGroundItems();
@@ -1424,6 +1434,11 @@ async function runEncounterDynamics(): Promise<void> {
       const boss = bossOf(engine);
       engine.setBossHp(0);
       play(session, 20);
+      if (boss.alive) {
+        // The Whisperer heals at 0 hitpoints into her enrage, and dies the next time.
+        engine.setBossHp(0);
+        play(session, 20);
+      }
       scenario.require(!boss.alive, `${boss.id} died and its death played for 20 ticks`);
     });
     session.scene.dispose?.();
@@ -1485,6 +1500,26 @@ async function runLeviathanEnrage(): Promise<void> {
       scenario.require(npcAttacks > 0, `${npcAttacks} enraged attacks or hits on the player over 30 ticks`);
     } finally {
       session.scene.dispose?.();
+    }
+  });
+}
+
+/** Each of the Whisperer's specials, started at once: columns, souls, seeds and the bind after. */
+async function runWhispererSpecials(): Promise<void> {
+  await runner.run('encounter dynamics', 'whisperer specials', async (scenario) => {
+    for (const phase of ['screech', 'souls', 'seeds'] as const) {
+      const session = await openArmed(WHISPERER_KIND, {
+        mechanics: { ...fightMechanicsFor(WHISPERER_KIND), [WHISPERER_START_PHASE_KEY]: phase },
+      });
+      try {
+        play(session, 16);
+        const { encounter } = session.engine.getState();
+        scenario.require(encounter.kind === WHISPERER_KIND && encounter.state.special === phase, `${phase} is running`);
+        session.engine.queueInterfaceClick(FRAGMENT_INTERFACE_ID, 0);
+        play(session, 50);
+      } finally {
+        session.scene.dispose?.();
+      }
     }
   });
 }

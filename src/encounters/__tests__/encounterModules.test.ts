@@ -76,6 +76,7 @@ const BASE_KINDS = [
   'leviathan',
   'vardorvis',
   'great_olm',
+  'whisperer',
 ] as const;
 const BETA_ENCOUNTERS = [{ kind: 'sol_heredit', displayName: 'Fortis Colosseum', actorId: 'lobby-npc-2' }] as const;
 
@@ -125,7 +126,7 @@ describe('encounter registration invariants', () => {
     const beta = ENCOUNTER_CORE_MODULES.flatMap((module) =>
       module.descriptor.isWorkInProgress ? [module.kind] : [],
     ).sort();
-    expect(beta).toEqual(['duke', 'great_olm', 'leviathan', 'sol_heredit', 'vardorvis', 'zulrah']);
+    expect(beta).toEqual(['duke', 'great_olm', 'leviathan', 'sol_heredit', 'vardorvis', 'whisperer', 'zulrah']);
     for (const variant of encounterRegistry.getDescriptor(YAMA_BASE_KIND)?.variants ?? []) {
       expect(variant.isWorkInProgress, variant.encounterKind).toBeUndefined();
     }
@@ -689,6 +690,7 @@ describe('encounter catalog invariants', () => {
         ['awakened-leviathan', 'leviathan'],
         ['awakened-vardorvis', 'vardorvis'],
         ['olm', 'great_olm'],
+        ['awakened-whisperer', 'whisperer'],
       ]),
     );
   });

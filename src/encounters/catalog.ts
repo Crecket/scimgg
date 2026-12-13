@@ -80,6 +80,7 @@ export const DUKE_KIND = 'duke';
 export const LEGACY_DUKE_KIND = 'duke_practice';
 export const LEVIATHAN_KIND = 'leviathan';
 export const VARDORVIS_KIND = 'vardorvis';
+export const WHISPERER_KIND = 'whisperer';
 
 export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 2: the `set-opening-style` command (a recorded encounter command) was removed. 1 plays back only.
@@ -126,6 +127,15 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   { kind: LEVIATHAN_KIND, variantKinds: [], slug: 'awakened-leviathan', registered: true, replayVersion: 1 },
   { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 2 },
   { kind: 'great_olm', variantKinds: [], slug: 'olm', registered: true, unlisted: true, replayVersion: 4 },
+  {
+    kind: WHISPERER_KIND,
+    variantKinds: [],
+    slug: 'awakened-whisperer',
+    registered: true,
+    unlisted: true,
+    // 2: her specials, the Shadow Realm, sanity, the bind and the enrage; 1 plays back only.
+    replayVersion: 2,
+  },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(

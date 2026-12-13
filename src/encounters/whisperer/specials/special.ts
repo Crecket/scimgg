@@ -1,0 +1,38 @@
+import type { NpcActor } from '../../../core/actors/NpcActor';
+import type { EncounterContext, EnvironmentalDamage } from '../../../core/encounters/types';
+import type { SpecialKind, WHISPERER_MESSAGES } from '../constants';
+import type { SeedVisual } from '../snapshot';
+
+/** What a special reads and changes in the fight around it. */
+export interface SpecialFight {
+  readonly ctx: EncounterContext;
+  readonly boss: NpcActor;
+  readonly random: () => number;
+  readonly shadowRealm: boolean;
+  /** Damage to the player this tick; the fight takes the sanity that goes with it. */
+  readonly damages: EnvironmentalDamage[];
+  gainSanity(amount: number): void;
+  closeFragment(): void;
+  say(message: keyof typeof WHISPERER_MESSAGES): void;
+}
+
+/**
+ * One of her three specials from the fragment's pulse on (`WhispererEncounter` owns her teleport before it, and the
+ * bind after). Each hook returns true once the special is over.
+ */
+export interface Special {
+  readonly kind: SpecialKind;
+  start(fight: SpecialFight): void;
+  /** Her turn, `age` ticks after the pulse. */
+  step(age: number, fight: SpecialFight): boolean;
+  /** After the player has moved. */
+  afterPlayer?(fight: SpecialFight): boolean;
+  onNpcDefeated?(npcId: string, fight: SpecialFight): boolean;
+  /** The player crossed between the realms. */
+  onRealmChange?(shadowRealm: boolean, ctx: EncounterContext): void;
+  /** Removes what it put in the arena. */
+  clear(ctx: Pick<EncounterContext, 'despawnNpc'>): void;
+  /** South-west tiles of standing 2×2 blockers. */
+  blockers?(): readonly (readonly [x: number, y: number])[];
+  seeds?(): readonly SeedVisual[];
+}

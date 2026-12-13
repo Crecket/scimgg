@@ -1,0 +1,184 @@
+import { coordToStr } from '../../../core/coordinates';
+import { emitEncounterVisual } from '../../../core/events/encounterVisual';
+import { actorVisualTarget } from '../../../npcs/projectileCue';
+import type { Coordinate } from '../../../types/simulation';
+import {
+  DARK_SEED_DAMAGE,
+  SEEDS_CLEAN_SANITY,
+  SEEDS_FAIL_DAMAGE,
+  SEEDS_TICKS,
+  SPECIAL_SPOTANIMS,
+  WHISPERER_TILE,
+} from '../constants';
+import type { SeedVisual } from '../snapshot';
+import type { Special, SpecialFight } from './special';
+
+/**
+ * The four seed patterns, north up, her centre tile in the middle: `o` a light seed, `x` a dark one. UNVERIFIED
+ * (question 8): the Wiki's four route diagrams as OpenScim's data lists them. RuneLite's Awakened tile pack, made
+ * apart from it, marks the same tiles.
+ */
+const DIAGONALS = `
+  . . o . x . o . .
+  . . . . . x . x .
+  o . . . o . x . o
+  . . . . . . . x .
+  x . o . . . o . x
+  . x . . . . . . .
+  o . x . o . . . o
+  . x . x . . . . .
+  . . o . x . o . .`;
+const DIAGONALS_MORE = `
+  . . o . o . o . .
+  . . . . . x . x .
+  o . . . o . x . o
+  . . . . . . . x .
+  o . o . . . o . o
+  . x . . . . . . .
+  o . x . o . . . o
+  . x . x . . . . .
+  . . o . o . o . .`;
+const FENCES = `
+  . . . . . x x x . . . . .
+  . . . . . . . . . . . . .
+  . . . . . o x o . . . . .
+  . . . . . . . . . . . . .
+  . o . o . . . . . o . o .
+  . . . . . . . . . . . . .
+  x o x x . . . . . x x o x
+  . . . . . . . . . . . . .
+  . o . o . . . . . o . o .
+  . . . . . . . . . . . . .
+  . . . . . o x o . . . . .
+  . . . . . . . . . . . . .
+  . . . . . x x x . . . . .`;
+const TRIANGLES = `
+  . . . . . o x o . . . . .
+  . . . . . . . . . . . . .
+  . . . . . o x o . . . . .
+  . . . . . . . . . . . . .
+  . x . o . . . . . o . x .
+  . . . . . . . . . . . . .
+  x o x x . . . . . x x o x
+  . . . . . . . . . . . . .
+  . x . o . . . . . o . x .
+  . . . . . . . . . . . . .
+  . . . . . o x o . . . . .
+  . . . . . . . . . . . . .
+  . . . . . o x o . . . . .`;
+
+function parsePattern(drawing: string): SeedVisual[] {
+  const rows = drawing
+    .trim()
+    .split('\n')
+    .map((row) => row.trim().split(' '));
+  const half = (rows.length - 1) / 2;
+  return rows.flatMap((row, down) =>
+    row.flatMap((mark, across) =>
+      mark === '.'
+        ? []
+        : [
+            {
+              tile: [WHISPERER_TILE[0] + 1 + across - half, WHISPERER_TILE[1] + 1 + half - down] as Coordinate,
+              light: mark === 'o',
+            },
+          ],
+    ),
+  );
+}
+
+export const SEED_PATTERNS: readonly (readonly SeedVisual[])[] = [DIAGONALS, DIAGONALS_MORE, FENCES, TRIANGLES].map(
+  parsePattern,
+);
+
+export const LEECHES_SOURCE = 'Shadow leeches';
+
+const tileGraphic = (spotAnimId: number, position: Coordinate) => ({
+  spotAnimId,
+  target: { kind: 'tile' as const, position },
+  delayCycles: 0,
+  height: 0,
+});
+
+/** Corrupted Seeds: step on every light seed in time. A dark one hurts and costs the sanity reward. */
+export class CorruptedSeeds implements Special {
+  readonly kind = 'seeds';
+  private standing: SeedVisual[] = [];
+  private clean = true;
+
+  start({ ctx, random }: SpecialFight): void {
+    this.standing = [...SEED_PATTERNS[Math.floor(random() * SEED_PATTERNS.length)]];
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [],
+      projectiles: [],
+      graphics: this.standing.map(({ tile }) => tileGraphic(SPECIAL_SPOTANIMS.seedSpawn, tile)),
+    });
+  }
+
+  step(age: number, fight: SpecialFight): boolean {
+    if (age < SEEDS_TICKS) return false;
+    fight.damages.push({ source: LEECHES_SOURCE, attackType: 'typeless', baseDamage: SEEDS_FAIL_DAMAGE });
+    fight.say('seedsFailed');
+    this.end(fight);
+    return true;
+  }
+
+  /** The tile the player ends the tick on; one run over is left standing (OpenScim, from play). */
+  afterPlayer(fight: SpecialFight): boolean {
+    const under = coordToStr(fight.ctx.playerPos);
+    const seed = this.standing.find(({ tile }) => coordToStr(tile) === under);
+    if (!seed) return false;
+    this.standing = this.standing.filter((other) => other !== seed);
+    if (!seed.light) {
+      this.clean = false;
+      fight.damages.push({ source: 'Corrupted seed', attackType: 'typeless', baseDamage: [...DARK_SEED_DAMAGE] });
+    }
+    emitEncounterVisual(fight.ctx.tickEvents, {
+      animations: [],
+      projectiles: [],
+      graphics: [
+        tileGraphic(fight.shadowRealm ? SPECIAL_SPOTANIMS.seedStompShadow : SPECIAL_SPOTANIMS.seedStomp, seed.tile),
+      ],
+    });
+    if (this.standing.some(({ light }) => light)) return false;
+    if (this.clean) fight.gainSanity(SEEDS_CLEAN_SANITY);
+    fight.say(this.clean ? 'seedsPerfect' : 'seedsDone');
+    this.end(fight);
+    return true;
+  }
+
+  /** Dark seeds vanish; light ones left hatch, a leech flying from each to the player. */
+  private end({ ctx, boss, shadowRealm }: SpecialFight): void {
+    const player = ctx.world.getPlayer();
+    const vanish = shadowRealm ? SPECIAL_SPOTANIMS.seedVanishShadow : SPECIAL_SPOTANIMS.seedVanish;
+    const hatch = shadowRealm ? SPECIAL_SPOTANIMS.seedHatchShadow : SPECIAL_SPOTANIMS.seedHatch;
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [{ actorId: boss.id, clipId: 'screechBlast', delayCycles: 0 }],
+      graphics: this.standing.map(({ tile, light }) => tileGraphic(light ? hatch : vanish, tile)),
+      projectiles: player
+        ? this.standing
+            .filter(({ light }) => light)
+            .map(({ tile: [x, y] }) => ({
+              spotAnimId: SPECIAL_SPOTANIMS.leech,
+              sourcePosition: [x + 0.5, y + 0.5] as Coordinate,
+              target: actorVisualTarget(player),
+              startDelayCycles: 30,
+              endDelayCycles: 70,
+              slope: 0,
+              startOffset: 0,
+              startHeight: 0,
+              endHeight: 0,
+            }))
+        : [],
+    });
+    this.standing = [];
+  }
+
+  clear(): void {
+    this.standing = [];
+  }
+
+  seeds(): readonly SeedVisual[] {
+    return this.standing;
+  }
+}

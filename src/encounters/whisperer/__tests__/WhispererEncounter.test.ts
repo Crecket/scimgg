@@ -1,0 +1,317 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
+import { ENCOUNTER_VISUAL_EVENT, type EncounterVisualEvent } from '../../../core/events/encounterVisual';
+import { SimulationEngine } from '../../../core/SimulationEngine';
+import { SOUL_NPC_ID, SOUL_SHADOW_NPC_ID } from '../../../npcs/whisperer/adds';
+import { WHISPERER_ID, WHISPERER_TENTACLE_NPC_ID } from '../../../npcs/whisperer/whisperer';
+import type { Coordinate } from '../../../types/simulation';
+import {
+  COLUMN_TILES,
+  DEATH_TICKS,
+  ENRAGE_FIRST_SHOT_TICKS,
+  ENRAGE_HP,
+  FIRST_VOLLEY_DELAY_TICKS,
+  SCREECH_DAMAGE,
+  SCREECH_TILE,
+  SEEDS_FAIL_DAMAGE,
+  SHOT_IMPACT_TICKS,
+  SOULS_FAIL_DAMAGE,
+  TENTACLE_DAMAGE,
+  TENTACLE_DISTANCE,
+  TENTACLE_LIFE_TICKS,
+  VOLLEY_INTERVAL_TICKS,
+  WHISPERER_SPOTANIMS,
+  WHISPERER_TILE,
+} from '../constants';
+import { WHISPERER_START_PHASE_KEY } from '../controls';
+import { FRAGMENT_INTERFACE_ID } from '../fragment';
+import { WHISPERER_RENDER_CONFIG } from '../renderConfig';
+import { columnHitpoints, isBehindColumn } from '../specials/screech';
+import { SEED_PATTERNS } from '../specials/seeds';
+import { dealSouls } from '../specials/souls';
+import { tentacleSpots } from '../tentacles';
+import { volleyPattern, volleyStyles } from '../volley';
+import { isInMeleeReach, protectedMeleeDamage, WhispererEncounter } from '../WhispererEncounter';
+
+let arena: ReturnType<typeof getArenaConfig>;
+let unbounded: boolean;
+beforeEach(() => {
+  arena = getArenaConfig();
+  unbounded = getArenaAllowUnboundedFallback();
+  setArenaConfig({ bounds: null, collisionMap: null, walkableTiles: null }, true);
+});
+afterEach(() => {
+  setArenaConfig(arena, unbounded);
+});
+
+function start(phase = 'opening', startPos?: Coordinate) {
+  const engine = new SimulationEngine({
+    encounter: new WhispererEncounter(7),
+    mechanics: { infiniteHealth: true, [WHISPERER_START_PHASE_KEY]: phase },
+    ...(startPos ? { startPos } : {}),
+  });
+  const cues: { tick: number; cue: EncounterVisualEvent }[] = [];
+  const hits: { tick: number; source: string; style: string; damage: number }[] = [];
+  const advance = (ticks: number, walk?: Coordinate) => {
+    for (let i = 0; i < ticks; i++) {
+      engine.advanceTick(walk ?? engine.getState().playerPosition);
+      const state = engine.getState();
+      for (const event of engine.getLastTickEvents()) {
+        if (event.type === ENCOUNTER_VISUAL_EVENT) {
+          cues.push({ tick: state.currentTick, cue: event as EncounterVisualEvent });
+        }
+      }
+      for (const hit of state.damageHistory.filter(({ tick }) => tick === state.currentTick)) {
+        hits.push({ tick: state.currentTick, source: hit.source, style: hit.attackType, damage: hit.baseDamage });
+      }
+    }
+    return engine.getState();
+  };
+  return { engine, cues, hits, advance };
+}
+
+const shots = (cues: ReturnType<typeof start>['cues']) =>
+  cues.flatMap(({ tick, cue }) => cue.projectiles.map(({ spotAnimId }) => ({ tick, spotAnimId })));
+
+function snapshot(engine: SimulationEngine) {
+  const encounter = engine.getState().encounter;
+  if (encounter.kind !== 'whisperer') throw new Error('not the Whisperer');
+  return encounter;
+}
+const whisperer = (engine: SimulationEngine) => snapshot(engine).state;
+const seeds = (engine: SimulationEngine) => snapshot(engine).visuals.seeds;
+
+describe('special layouts', () => {
+  it('lays out each seed pattern, one seed a tile', () => {
+    expect(SEED_PATTERNS.map((pattern) => pattern.filter(({ light }) => light).length)).toEqual([12, 16, 14, 14]);
+    for (const pattern of SEED_PATTERNS) {
+      expect(new Set(pattern.map(({ tile }) => tile.join())).size).toBe(pattern.length);
+    }
+  });
+
+  it('gives one column each of 100 and 80, and cover only right behind one', () => {
+    for (const roll of [0, 0.3, 0.6, 0.99]) {
+      const hp = columnHitpoints(() => roll);
+      expect(hp).toHaveLength(8);
+      expect(hp.filter((value) => value === 100)).toHaveLength(1);
+      expect(hp.filter((value) => value === 80)).toHaveLength(1);
+    }
+    expect(isBehindColumn([31, 31], [30, 28])).toBe(true);
+    expect(isBehindColumn([31, 29], [30, 28])).toBe(false);
+    expect(isBehindColumn([31, 32], [30, 28])).toBe(false);
+  });
+
+  it('deals sixteen souls, one more to each set than the ordinary fight', () => {
+    const sets = dealSouls(() => 0.5);
+    expect(['vita', 'oratio', 'sanitas', 'mors'].map((set) => sets.filter((dealt) => dealt === set).length)).toEqual([
+      3, 4, 4, 5,
+    ]);
+  });
+});
+
+describe('volley patterns', () => {
+  it('advances after the second and the seventh special', () => {
+    expect([0, 1, 2, 6, 7, 8].map(volleyPattern)).toEqual([
+      'grouped',
+      'grouped',
+      'sandwiched',
+      'sandwiched',
+      'alternating',
+      'alternating',
+    ]);
+  });
+
+  it('mixes five shots as the Wiki lists them', () => {
+    const letters = (pattern: Parameters<typeof volleyStyles>[0]) =>
+      volleyStyles(pattern, 'range')
+        .map((style) => (style === 'range' ? 'R' : 'M'))
+        .join('');
+    expect(letters('grouped')).toBe('RRRMM');
+    expect(letters('sandwiched')).toBe('RMMRR');
+    expect(letters('alternating')).toBe('RMRMR');
+    expect(volleyStyles('grouped', 'magic')).toEqual(['magic', 'magic', 'magic', 'range', 'range']);
+  });
+});
+
+describe('tentacles', () => {
+  it('raises seven, four tiles out, each lashing onto the player’s tile and facing it', () => {
+    const spots = tentacleSpots([20, 30], () => 0);
+    expect(spots).toHaveLength(7);
+    for (const { center, path } of spots) {
+      expect(Math.max(Math.abs(center[0] - 20), Math.abs(center[1] - 30))).toBe(TENTACLE_DISTANCE);
+      expect(path.at(-1)).toEqual([20, 30]);
+    }
+    const east = spots.find(({ center }) => center[0] === 24 && center[1] === 30);
+    const south = spots.find(({ center }) => center[0] === 20 && center[1] === 26);
+    expect(east?.facing).toBe(512);
+    expect(south?.facing).toBe(1024);
+  });
+});
+
+describe('WhispererEncounter', () => {
+  it('fires one shot a tick, five to a volley, every ten ticks', () => {
+    const { cues, advance } = start();
+    advance(25);
+    const ticks = shots(cues).map(({ tick }) => tick);
+    const first = ticks[0];
+    expect(ticks).toEqual(
+      [0, 1, 2, 3, 4].flatMap((i) => [first + i, first + VOLLEY_INTERVAL_TICKS + i]).sort((a, b) => a - b),
+    );
+    const ids = new Set(shots(cues).map(({ spotAnimId }) => spotAnimId));
+    expect(ids).toEqual(new Set([WHISPERER_SPOTANIMS.ranged, WHISPERER_SPOTANIMS.magic]));
+  });
+
+  it('lands shots after their flight, raises tentacles that hit a standing player once, and removes them', () => {
+    const { cues, hits, advance } = start();
+    let risen: number | undefined;
+    for (let i = 0; i < 18; i++) {
+      const state = advance(1);
+      const tentacles = state.npcs.filter((npc) => npc.npcTypeId === WHISPERER_TENTACLE_NPC_ID);
+      if (tentacles.length > 0) risen ??= state.currentTick;
+      if (risen !== undefined && state.currentTick >= risen + TENTACLE_LIFE_TICKS) expect(tentacles).toEqual([]);
+    }
+    expect(risen).toBeDefined();
+    expect(hits.filter(({ source }) => source === 'Shadow tentacle')).toMatchObject([{ damage: TENTACLE_DAMAGE }]);
+    const boss = hits.filter(({ source }) => source !== 'Shadow tentacle');
+    expect(boss[0].tick).toBe(shots(cues)[0].tick + SHOT_IMPACT_TICKS);
+  });
+
+  it('cuts a volley short to melee a player who runs beside her, the same hit on consecutive ticks', () => {
+    const { cues, hits, advance } = start();
+    advance(4);
+    advance(8, [WHISPERER_TILE[0] + 1, WHISPERER_TILE[1] + 3]);
+    const fired = shots(cues).length;
+    expect(fired).toBeLessThan(5);
+    const [first, second] = hits.filter(({ style }) => style === 'melee');
+    expect(second).toMatchObject({ tick: first.tick + 1, damage: first.damage });
+    expect(first.damage).toBeGreaterThanOrEqual(50);
+    expect(first.damage).toBeLessThanOrEqual(72);
+  });
+
+  it('reaches her footprint and the tiles beside it, not the corners', () => {
+    expect(isInMeleeReach([32, 33], WHISPERER_TILE)).toBe(true);
+    expect(isInMeleeReach([32, 35], WHISPERER_TILE)).toBe(true);
+    expect(isInMeleeReach([34, 35], WHISPERER_TILE)).toBe(false);
+    expect([protectedMeleeDamage(50), protectedMeleeDamage(72)]).toEqual([37, 52]);
+  });
+
+  it('heals at 0 into the enrage, and wins after the second kill', () => {
+    const { engine, cues, advance } = start();
+    advance(12);
+    engine.setBossHp(0);
+    const pulled = advance(6);
+    expect(whisperer(engine)).toMatchObject({ enraged: true, shadowRealm: true });
+    expect(pulled.npcs.find(({ id }) => id === WHISPERER_ID)).toMatchObject({ alive: true, hp: ENRAGE_HP });
+    cues.length = 0;
+    advance(9);
+    const fired = shots(cues);
+    expect(fired.slice(0, 4).map(({ spotAnimId }) => spotAnimId)).toEqual([
+      WHISPERER_SPOTANIMS.magic,
+      WHISPERER_SPOTANIMS.ranged,
+      WHISPERER_SPOTANIMS.magic,
+      WHISPERER_SPOTANIMS.ranged,
+    ]);
+    expect(fired[1].tick - fired[0].tick).toBe(2);
+    engine.setBossHp(0);
+    const dead = advance(1);
+    expect(dead.npcs.filter((npc) => npc.npcTypeId === WHISPERER_TENTACLE_NPC_ID)).toEqual([]);
+    expect(advance(DEATH_TICKS + 1).encounterOutcome?.phase).toBe('victory');
+  });
+
+  it('opens in the enrage when asked', () => {
+    const { engine, cues, advance } = start('enrage');
+    advance(ENRAGE_FIRST_SHOT_TICKS);
+    expect(whisperer(engine)).toMatchObject({ enraged: true, shadowRealm: true });
+    expect(shots(cues)).toHaveLength(1);
+  });
+
+  it('screeches five times: cover saves the player and costs its column', () => {
+    const [cx, cy] = COLUMN_TILES[3];
+    const { engine, hits, advance } = start('screech', [cx, cy + 2]);
+    advance(FIRST_VOLLEY_DELAY_TICKS + 6);
+    expect(whisperer(engine)).toMatchObject({ special: 'screech', fragmentReady: true });
+    const columns = () => engine.getState().npcs.filter(({ id }) => id.startsWith('whisperer-column'));
+    expect(columns()).toHaveLength(COLUMN_TILES.length);
+    expect(engine.getState().npcs.find(({ id }) => id === WHISPERER_ID)?.position).toEqual(SCREECH_TILE);
+    advance(14);
+    expect(columns().some(({ position }) => position[0] === cx && position[1] === cy)).toBe(false);
+    expect(hits).toEqual([]);
+    expect(whisperer(engine)).toMatchObject({ sanity: 100, fragmentReady: false });
+    advance(6);
+    expect(hits).toMatchObject([{ source: 'Screech', damage: SCREECH_DAMAGE }]);
+    expect(whisperer(engine).sanity).toBe(100 - SCREECH_DAMAGE);
+    advance(30);
+    expect(columns()).toEqual([]);
+    expect(whisperer(engine).special).toBeNull();
+  });
+
+  it('shows the column hitpoints only in the Shadow Realm', () => {
+    const { engine, advance } = start('screech');
+    const numbers = () => engine.getLastTickEvents().filter(({ type }) => type === 'overhead_text').length;
+    advance(FIRST_VOLLEY_DELAY_TICKS + 7);
+    expect(numbers()).toBe(0);
+    engine.queueInterfaceClick(FRAGMENT_INTERFACE_ID, 0);
+    advance(1);
+    expect(numbers()).toBe(COLUMN_TILES.length);
+  });
+
+  it('restores sanity for a clean run over the light seeds, seen only in the Shadow Realm', () => {
+    const { engine, hits, advance } = start('seeds', [32, 41]);
+    advance(FIRST_VOLLEY_DELAY_TICKS + 6);
+    const light = seeds(engine).filter((seed) => seed.light);
+    expect(light.length).toBeGreaterThan(0);
+    engine.queueInterfaceClick(FRAGMENT_INTERFACE_ID, 0);
+    advance(4);
+    expect(whisperer(engine)).toMatchObject({ shadowRealm: true, sanity: 96 });
+    const [x, y] = light[0].tile;
+    advance(8, [x, y]);
+    expect(seeds(engine).some(({ tile }) => tile[0] === x && tile[1] === y)).toBe(false);
+    advance(20);
+    expect(hits.filter(({ source }) => source === 'Shadow leeches')).toMatchObject([{ damage: SEEDS_FAIL_DAMAGE }]);
+    expect(whisperer(engine)).toMatchObject({ special: null, shadowRealm: false });
+  });
+
+  it('lets souls be attacked only in the Shadow Realm, and punishes a chant left standing', () => {
+    const { engine, hits, advance } = start('souls');
+    advance(FIRST_VOLLEY_DELAY_TICKS + 5);
+    const souls = () => engine.getState().npcs.filter(({ id }) => id.startsWith('whisperer-soul'));
+    expect(souls()).toHaveLength(16);
+    expect(souls().every(({ untargetable, npcTypeId }) => untargetable && npcTypeId === SOUL_NPC_ID)).toBe(true);
+    engine.queueInterfaceClick(FRAGMENT_INTERFACE_ID, 0);
+    advance(1);
+    expect(souls().every(({ untargetable, npcTypeId }) => !untargetable && npcTypeId === SOUL_SHADOW_NPC_ID)).toBe(
+      true,
+    );
+    advance(34);
+    expect(hits).toMatchObject([{ source: 'Soul Siphon', damage: SOULS_FAIL_DAMAGE }]);
+    expect(souls()).toEqual([]);
+    expect(whisperer(engine).shadowRealm).toBe(false);
+  });
+
+  it('binds the player after a special and chases them into a melee', () => {
+    const { engine, hits, advance } = start('souls', [32, 42]);
+    advance(FIRST_VOLLEY_DELAY_TICKS + 3 + 35);
+    expect(whisperer(engine).special).toBeNull();
+    advance(13);
+    expect(hits.some(({ style }) => style === 'melee')).toBe(true);
+    const boss = engine.getState().npcs.find(({ id }) => id === WHISPERER_ID);
+    expect(boss?.position[1]).toBeGreaterThan(WHISPERER_TILE[1]);
+  });
+
+  it('declares every clip and graphic its cues use to the renderer', () => {
+    const cues = ['opening', 'screech', 'souls', 'seeds', 'enrage'].flatMap((phase) => {
+      const run = start(phase);
+      run.advance(60);
+      return run.cues;
+    });
+    const clips = new Set(
+      (WHISPERER_RENDER_CONFIG.preloadNpcTypes ?? []).flatMap(({ attackClips }) => Object.keys(attackClips ?? {})),
+    );
+    for (const { cue } of cues) {
+      for (const { clipId } of cue.animations) expect(clips).toContain(clipId);
+      for (const { spotAnimId } of [...cue.projectiles, ...cue.graphics]) {
+        expect(WHISPERER_RENDER_CONFIG.spotAnimIds).toContain(spotAnimId);
+      }
+    }
+  });
+});
