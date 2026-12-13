@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { LEVIATHAN_KIND } from '../../../encounters/catalog';
-import { LEVIATHAN_RUBBLE_LOC_ID } from '../../../encounters/leviathan/constants';
+import { LEVIATHAN_RUBBLE_LOC_ID, LEVIATHAN_SEQS } from '../../../encounters/leviathan/constants';
 import { leviathanMarkers } from '../../../encounters/leviathan/markers';
 import {
   isInsidePathfinderArea,
@@ -10,8 +10,14 @@ import {
 } from '../../../encounters/leviathan/pathfinder';
 import { LEVIATHAN_RENDER_CONFIG, rubbleRotation } from '../../../encounters/leviathan/renderConfig';
 import { TORNADO_NPC_ID } from '../../../encounters/leviathan/tornado';
+import { LEVIATHAN_NPC_ID } from '../../../npcs/leviathan/leviathan';
+import { ArchiveNpcTypeLoader } from '../../../rs/config/npctype/NpcTypeLoader';
+import { ArchiveSeqTypeLoader } from '../../../rs/config/seqtype/SeqTypeLoader';
 import { MAX_LEVELS, type MapSquareData } from '../../../rs/map/MapLoader';
 import { createTerrainContext } from '../../../rs/map/mapSquareBlock';
+import { IndexModelLoader } from '../../../rs/model/ModelLoader';
+import { NpcModelLoader } from '../../../rs/model/NpcModelLoader';
+import { openRealCache, REAL_CACHE_TEST_TIMEOUT_MS, skipWithoutRealCache } from '../../../test/helpers/real-cache';
 import {
   DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS,
   type LeviathanAdditionsOptions,
@@ -19,8 +25,12 @@ import {
 } from '../../../types/leviathanAdditions';
 import { type NpcHighlightEntry, sceneNpcHighlights } from '../../../types/npcHighlight';
 import type { Coordinate } from '../../../types/simulation';
+import { AnimationSystem } from '../../backends/picogl/AnimationSystem';
 import type { NpcMesh3DCommand, RenderQueue } from '../../core/commands';
 import type { SceneObjectLocData } from '../../graphics/SceneObjectRenderer';
+import { CLIENT_TICK_MS } from '../../npc/animationTypes';
+import { NpcAnimationController } from '../../npc/NpcAnimationController';
+import { NpcInstanceManager } from '../../npc/NpcInstanceManager';
 import { LeviathanSceneCompositor, PATHFINDER_GLOW, pathfinderGlow } from '../leviathanSceneBuilder';
 
 describe('Leviathan Additions markers', () => {
@@ -298,4 +308,74 @@ describe('Leviathan rubble', () => {
     // The same tile is drawn the same way every frame, and in a replay or seek.
     expect(rubble([...roar, ...spit], spit)).toEqual(placed);
   });
+});
+
+describe.skipIf(skipWithoutRealCache('pinned'))('Leviathan clips on the pinned cache', () => {
+  const leviathan = LEVIATHAN_RENDER_CONFIG.preloadNpcTypes?.find(({ npcTypeId }) => npcTypeId === LEVIATHAN_NPC_ID);
+  if (!leviathan?.attackClips) throw new Error('Expected the Leviathan type with its clips');
+  const { attackClips, loopingAttackClips = [] } = leviathan;
+  let pinned: Awaited<ReturnType<typeof openRealCache>>;
+  beforeAll(async () => {
+    pinned = await openRealCache([0, 1, 2, 7, 22], 'pinned');
+  }, REAL_CACHE_TEST_TIMEOUT_MS);
+
+  it('plays on every clip whose cache sequence loops or holds (frameStep set), and only those', () => {
+    const seqs = new ArchiveSeqTypeLoader(pinned.info, pinned.cache.getIndex(2).getArchive(12));
+    const looping = Object.entries(attackClips)
+      .filter(([, seqId]) => (seqs.load(seqId)?.frameStep ?? -1) >= 0)
+      .map(([clipId]) => clipId);
+    expect([...loopingAttackClips].sort()).toEqual(looping.sort());
+  });
+
+  it(
+    'holds the throw wind-up on its last frame past its one tick, where a one-play clip falls back to the idle',
+    async () => {
+      const { cache, info } = pinned;
+      const configs = cache.getIndex(2);
+      const animation = new AnimationSystem();
+      animation.initialize(info, cache.getIndex(0), cache.getIndex(1), configs.getArchive(12), cache.getIndex(22));
+      const manager = new NpcInstanceManager();
+      await manager.loadNpcType(
+        LEVIATHAN_NPC_ID,
+        new NpcModelLoader(
+          new ArchiveNpcTypeLoader(info, configs.getArchive(9)),
+          new IndexModelLoader(cache.getIndex(7)),
+        ),
+        animation,
+        leviathan,
+      );
+      const animationSet = manager['typeRegistry'].get(LEVIATHAN_NPC_ID)?.animationSet;
+      if (!animationSet?.attackClips) throw new Error('Expected the Leviathan animation set');
+      /** The sequence and frame showing `cycles` client cycles after `clipId` starts. */
+      const shownAfter = (clipId: string, cycles: number) => {
+        const controller = new NpcAnimationController({
+          animationSet,
+          modelAdapter: {
+            resetPose() {},
+            commitPose() {},
+            applyFrame() {},
+            applyFrameInterleaved() {},
+            applySkeletal() {},
+            resize() {},
+          },
+        });
+        controller.triggerAttack({ clip: animationSet.attackClips?.[clipId] });
+        const input = {
+          speedMultiplier: 1,
+          turn: { isTurning: false, turnDeltaSigned: 0 },
+          movement: { isMoving: false },
+        };
+        controller.update({ ...input, deltaMs: 0 });
+        for (let cycle = 0; cycle < cycles; cycle++) controller.update({ ...input, deltaMs: CLIENT_TICK_MS });
+        const shown = controller.getFrameState();
+        return shown && [shown.seqId, shown.currentFrameIndex];
+      };
+      // The next tick's clip can land a few frames after the tick boundary in the live view.
+      expect(shownAfter('projectileStart', 29)).toEqual([LEVIATHAN_SEQS.projectileStart, 29]);
+      expect(shownAfter('projectileStart', 45)).toEqual([LEVIATHAN_SEQS.projectileStart, 29]);
+      expect(shownAfter('projectileLoop', 45)).toEqual([LEVIATHAN_SEQS.projectileLoop, 15]);
+      expect(shownAfter('projectileSingle', 45)?.[0]).toBe(LEVIATHAN_SEQS.idle);
+    },
+    REAL_CACHE_TEST_TIMEOUT_MS,
+  );
 });

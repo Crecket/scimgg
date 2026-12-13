@@ -89,6 +89,11 @@ export const LEVIATHAN_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
       // priority (10280's 5 over 10294's 4) cannot hold it off; as a plain clip it waited out the throw and up to a
       // whole stun-idle replay before showing.
       interruptClips: ['stunIdle'],
+      // Cache 2772: the throw's and the spin's starts (10278, 10285: frameStep 1) hold their last frame and the loops
+      // (10279, 10286, 10289: frameStep 30 of 30) loop whole, each until the next clip replaces it, as Vardorvis's
+      // Strangle clips do. Played once, each ends on a tick boundary mid-throw, and the live view drew the idle, 2.3
+      // tiles off that pose, until the next tick's clip landed.
+      loopingAttackClips: ['projectileStart', 'projectileLoop', 'spinStart', 'spinLoop', 'spitLoop'],
       deathSeqId: LEVIATHAN_SEQS.death,
       bossDeathAnimationEnabled: true,
     },
