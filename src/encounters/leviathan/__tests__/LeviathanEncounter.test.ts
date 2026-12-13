@@ -114,6 +114,7 @@ import {
   LEVIATHAN_SPECIAL_END_HITS,
   LEVIATHAN_STUN_CAST_SPLATS,
   LEVIATHAN_STUN_EDGE_HITS,
+  LEVIATHAN_STUN_RESUMES,
   LEVIATHAN_STUNS,
   LEVIATHAN_TELEGRAPHS,
   LEVIATHAN_TORNADO,
@@ -1089,6 +1090,34 @@ describe('Awakened Leviathan', () => {
     expect(orbTicks(played)).toEqual([5, 7, 9, 11 + LEVIATHAN_STUN_TICKS, 21, 23, 25, 27].filter((tick) => tick > 9));
     expect(played.get('roar')).toEqual([29]);
     expect(snapshot(run.engine).state.volleyStep).toBe(LEVIATHAN_AWAKENED_OPENING_STEP + 1);
+  });
+
+  it('throws nothing before the wound’s late tick is over, so a wound attack started on it meets no orb', () => {
+    // Stunned on 10 or 11 with the orb due on 11 (a tick after, or on, the stun): the old rule threw it on the 9th tick.
+    for (const stunTick of [10, 11]) {
+      const run = stunnableRun();
+      runTo(run.engine, 9);
+      run.attack(stunTick, STUN_TILE);
+      const lateTick = stunTick + 1 + LEVIATHAN_STUN_TICKS;
+      const played = runTo(run.engine, lateTick + 1);
+      expect(
+        orbTicks(played).filter((tick) => tick > stunTick),
+        `stun on ${stunTick}`,
+      ).toEqual([lateTick + 1]);
+    }
+    // Every late wound attack recorded met no orb, and the unbroken stuns resumed where the rule puts them, but for R2's
+    // stun on 447, which resumed a tick earlier.
+    const resume = (due: number) =>
+      Math.max(due + LEVIATHAN_STUN_TICKS, 1 + LEVIATHAN_STUN_TICKS + LEVIATHAN_WOUND_LATE_TICKS);
+    const late = LEVIATHAN_STUN_RESUMES.filter(({ woundLaunch }) => woundLaunch !== null);
+    expect(late).toHaveLength(7);
+    for (const { source, stunTick, due, woundLaunch } of late) {
+      expect(resume(due), `${source} ${stunTick}`).toBeGreaterThan(woundLaunch ?? 0);
+    }
+    const unbroken = LEVIATHAN_STUN_RESUMES.filter(({ nextOrb }) => nextOrb !== null);
+    expect(unbroken.filter(({ due, nextOrb }) => resume(due) !== nextOrb).map(({ stunTick }) => stunTick)).toEqual([
+      447,
+    ]);
   });
 
   it('faces the player, holds the stun direction while stunned, and faces the player again after', () => {

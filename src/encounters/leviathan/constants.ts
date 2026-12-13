@@ -249,8 +249,12 @@ export const LEVIATHAN_STUN_TICKS = 8;
 /**
  * How many ticks past the stun's end an attack from behind still hits the wound. Recorded (`LEVIATHAN_WOUND_LAUNCHES`):
  * of 77 wound attacks in six Awakened recordings (2026-11-25 and 2026-11-26), 7 launched on the 9th tick after the stun
- * message, the tick after the stun's 8 (`LEVIATHAN_STUN_TICKS`), and none later. The volley's resume is unchanged
- * (R2's unbroken stuns, above).
+ * message, the tick after the stun's 8 (`LEVIATHAN_STUN_TICKS`), and none later. No action comes before that late tick
+ * is over: the action due when the stun took hold waits `LEVIATHAN_STUN_TICKS`, but no less than to the tick after the
+ * late tick, the 10th after the chat. Fitted (`LEVIATHAN_STUN_RESUMES`, open question 6): none of the seven late wound
+ * attacks met an orb on its launch tick (with the boss's turn before the player's, an orb due on the 9th would come
+ * first), and two unbroken stuns resumed on the 10th (R2 474, due a tick after the stun; 2026-11-26 15:46, stun on 51);
+ * R2's unbroken stun on 447, also due a tick after it, resumed on the 9th instead.
  */
 export const LEVIATHAN_WOUND_LATE_TICKS = 1;
 /**

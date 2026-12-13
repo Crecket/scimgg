@@ -1853,3 +1853,30 @@ export const LEVIATHAN_NORMAL_AREA_RANGED_HITS: { maxHit: number; counts: readon
   maxHit: 27,
   counts: [0, 0, 0, 0, 0, 0, 0, 6, 5, 9, 3, 9, 17, 13, 10, 17, 19, 18, 24, 28, 30, 25, 28, 40, 38, 31, 40, 24],
 };
+
+/**
+ * When it acted again after a stun whose wound attack came on the late tick, or that went unbroken. By the stun's chat
+ * tick S: `due`, the tick its next action was due as the stun took hold (from its volley timing up to then: an orb's
+ * cadence, or the volley after a roar or a special); `woundLaunch`, the wound attack's launch; `nextOrb`, the first orb
+ * after the stun; each relative to S, null for none. Every late-tick wound attack in six Awakened recordings
+ * (2026-11-25 and 2026-11-26) and every unbroken stun with its due action known (R2, relative ticks; 2026-11-26 15:46).
+ * No orb came between the stun and the wound hit in any of the seven late cases.
+ */
+export const LEVIATHAN_STUN_RESUMES: readonly {
+  source: string;
+  stunTick: number;
+  due: number;
+  woundLaunch: number | null;
+  nextOrb: number | null;
+}[] = [
+  { source: '2026-11-25 12:57', stunTick: 171, due: 0, woundLaunch: 9, nextOrb: null },
+  { source: '2026-11-25 12:57', stunTick: 262, due: 1, woundLaunch: 9, nextOrb: null },
+  { source: '2026-11-25 13:07', stunTick: 166, due: 0, woundLaunch: 9, nextOrb: null },
+  { source: '2026-11-25 13:07', stunTick: 258, due: 0, woundLaunch: 9, nextOrb: null },
+  { source: '2026-11-25 15:21', stunTick: 264, due: 0, woundLaunch: 9, nextOrb: null },
+  { source: '2026-11-25 15:21', stunTick: 587, due: 0, woundLaunch: 9, nextOrb: null },
+  { source: '2026-11-26 15:46', stunTick: 71, due: 0, woundLaunch: 9, nextOrb: null },
+  { source: 'R2', stunTick: 447, due: 1, woundLaunch: null, nextOrb: 9 },
+  { source: 'R2', stunTick: 474, due: 1, woundLaunch: null, nextOrb: 10 },
+  { source: '2026-11-26 15:46', stunTick: 51, due: 2, woundLaunch: null, nextOrb: 10 },
+];

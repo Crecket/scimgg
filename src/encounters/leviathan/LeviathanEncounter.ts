@@ -716,7 +716,12 @@ export class LeviathanEncounter implements Encounter {
     this.stunStartTick = tick;
     this.stunnedUntilTick = tick + 1 + LEVIATHAN_STUN_TICKS;
     this.woundUntilTick = this.stunnedUntilTick + LEVIATHAN_WOUND_LATE_TICKS;
-    leviathan.combat.nextActionTick = Math.max(leviathan.combat.nextActionTick, tick + 1) + LEVIATHAN_STUN_TICKS;
+    // The action due waits out the stun, and none comes before the wound's late tick is over, so an attack started on
+    // that tick still finds it holding (`LEVIATHAN_WOUND_LATE_TICKS`, Fitted).
+    leviathan.combat.nextActionTick = Math.max(
+      leviathan.combat.nextActionTick + LEVIATHAN_STUN_TICKS,
+      this.woundUntilTick,
+    );
     leviathan.combat.attackSpeed = LEVIATHAN_STUN_TICKS;
     this.stunFacing = stun.facing;
     this.woundLaunchTick = null;
