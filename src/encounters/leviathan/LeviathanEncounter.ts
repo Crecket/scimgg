@@ -1204,8 +1204,8 @@ export class LeviathanEncounter implements Encounter {
     const platform = platformTiles();
     // No rock falls on rubble, nor on a tile where an earlier set's rock is still falling or lands this tick. Recorded
     // (`LEVIATHAN_FALLING_SKIPS`): none of the 2,026 rocks of the 99 recorded sets thrown while an earlier set's were
-    // still falling (on 925 tiles) fell on such a tile, and each of the 9 "+" or player's tiles under one got none.
-    // The tiles no rock of this set may fall on: rubble, rocks still falling, and each tile the set has already taken.
+    // still falling (on 925 tiles) fell on such a tile, and each of the 9 "+" or player's tiles under one got none. Nor
+    // do two rocks of a set share a tile.
     const excluded = new Set(this.blockers);
     for (const { tile, landTick } of this.debris) if (landTick >= ctx.tick) excluded.add(coordToStr(tile));
     const permanent = plus.filter((tile) => platform.has(coordToStr(tile)) && !excluded.has(coordToStr(tile)));
