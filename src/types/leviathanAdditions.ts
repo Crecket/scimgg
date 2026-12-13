@@ -3,6 +3,8 @@
  * and its replays never read them, so a replay shows the viewer's own choice.
  */
 
+import { HEX_COLOR } from './pillarAdditions';
+
 /** Off, the tile the server has the NPC on this tick, or the tile under its model as it moves. */
 type LeviathanMarkerStyle = 'off' | 'trueTile' | 'tile';
 
@@ -28,8 +30,6 @@ export const LEVIATHAN_MARKER_STYLES: ReadonlyArray<{ readonly value: LeviathanM
     { value: 'trueTile', label: 'True tile' },
     { value: 'tile', label: 'Tile' },
   ];
-
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 export function parseLeviathanAdditionsOptions(value: unknown): LeviathanAdditionsOptions {
   const source = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
