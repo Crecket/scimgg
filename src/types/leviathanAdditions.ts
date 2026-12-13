@@ -4,7 +4,7 @@
  */
 
 /** Off, the tile the server has the NPC on this tick, or the tile under its model as it moves. */
-export type LeviathanMarkerStyle = 'off' | 'trueTile' | 'tile';
+type LeviathanMarkerStyle = 'off' | 'trueTile' | 'tile';
 
 export interface LeviathanAdditionsOptions {
   readonly tornadoMarker: LeviathanMarkerStyle;

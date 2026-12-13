@@ -157,7 +157,7 @@ export function beamTiles(bearing: number): Coordinate[] {
   return tiles.split(' ').map((tile) => tile.split(',').map(Number) as [number, number]);
 }
 
-export interface LightningOrb {
+interface LightningOrb {
   readonly tile: Coordinate;
   readonly flightTicks: number;
 }

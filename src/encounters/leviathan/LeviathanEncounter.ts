@@ -164,7 +164,7 @@ export const ENRAGE_STEP: LeviathanVolleyStep = {
  * From the enrage roar's debris to the first enraged orb. Recorded (P1 7130 → 7136, P2 2853 → 2859, both Awakened);
  * R1 (normal mode) has 5, 133 → 138. The pathfinder spawns `PATHFINDER_SPAWN_DELAY_TICKS` after the debris.
  */
-export const ENRAGE_FIRST_ORB_DELAY_TICKS = 6;
+const ENRAGE_FIRST_ORB_DELAY_TICKS = 6;
 /**
  * The chat colours, Recorded: the stun and wound lines in green, the special's line in purple and the pathfinder's in
  * magenta, sent as `<col=229628>`, `<col=a53fff>` and `<col=ff289d>` in leviathan-awakened-packet-data-1.txt (stun on

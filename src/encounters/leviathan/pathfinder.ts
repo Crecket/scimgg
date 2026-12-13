@@ -31,14 +31,14 @@ export const PATHFINDER_SPAWN_DELAY_TICKS = 3;
  * Recorded (`LEVIATHAN_PATHFINDER`): its server tile stood on R1 relative ticks 136–138 and moved from 139, so it
  * stands for 3 ticks counting its spawn tick and first moves 3 ticks after it.
  */
-export const PATHFINDER_STILL_TICKS = 3;
+const PATHFINDER_STILL_TICKS = 3;
 /**
  * The enrage's continual debris: the set after the enrage roar's comes `PATHFINDER_FIRST_DEBRIS_GAP_TICKS` later, then
  * one every `PATHFINDER_DEBRIS_INTERVAL_TICKS`. Recorded: the enrage sets on ticks 268, 276, then every 10 to 386
  * (normal mode, 2026-12-02); 270, 278, 288 (2026-12-01, 20261201-150346); R1's 490 and 498.
  */
 export const PATHFINDER_FIRST_DEBRIS_GAP_TICKS = 8;
-export const PATHFINDER_DEBRIS_INTERVAL_TICKS = 10;
+const PATHFINDER_DEBRIS_INTERVAL_TICKS = 10;
 
 /** Whether the enrage drops a set of debris `ticksSinceEnrage` after its roar (the roar's own set excluded). */
 export function isEnrageDebrisTick(ticksSinceEnrage: number): boolean {
@@ -71,7 +71,7 @@ export function pathfinderStep([x, y]: Coordinate): Coordinate {
  * nothing nearer; a blocker on the centre tile alone picks 72, the 3×3 72 and the 7×7 37. S agrees: boulders north or
  * south "in the centre" make it spawn north-east.
  */
-export const PATHFINDER_SPAWN_CLEARANCE = 2;
+const PATHFINDER_SPAWN_CLEARANCE = 2;
 
 /**
  * Its spawn centre: the first corner clockwise from the north-west with no blocker within

@@ -7,8 +7,8 @@ import { LEVIATHAN_CENTER } from './arena';
  */
 
 /** Recorded (`LEVIATHAN_SMOKE`): the spits launch on the 4th to the 13th tick after the wound. */
-export const SMOKE_FIRST_SPIT_OFFSET = 4;
-export const SMOKE_SPITS = 10;
+const SMOKE_FIRST_SPIT_OFFSET = 4;
+const SMOKE_SPITS = 10;
 /** Recorded: each spit lands 60 cycles (2 ticks) after it launches, with no start delay. */
 export const SMOKE_SPIT_FLIGHT_TICKS = 2;
 export const SMOKE_SPIT_FLIGHT_CYCLES = 60;

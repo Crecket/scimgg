@@ -10,7 +10,7 @@ import type { Coordinate } from '../../types/simulation';
  * N's volley roars (1429 and 1457).
  */
 
-export interface TailType {
+interface TailType {
   readonly npcTypeId: number;
   readonly idle: number;
   readonly bite: number;

@@ -25,7 +25,7 @@ export class LeviathanSceneCompositor extends SceneCompositor {
  * within 2 tiles of the centre and never when they began 3 out (P1 7147; P2 2858, 2861, 2868), though correctly prayed
  * orbs landing on P1 7147 and P2 2868 still dealt 0. The glow looks to lag the area in game; the sim shows it as recorded.
  */
-export const PATHFINDER_GLOW_RADIUS = 2;
+const PATHFINDER_GLOW_RADIUS = 2;
 
 /**
  * The glow on the player, as the game draws it: from where the player and the live pathfinder stood as the tick began

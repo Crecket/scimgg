@@ -28,7 +28,7 @@ export type LeviathanAudioCue =
   | 'roarRumble';
 
 /** The event that plays `cue`. `position` places the cue's area sounds; the bare sounds ignore it. */
-export function leviathanAudioEvent(cue: LeviathanAudioCue, position?: Readonly<Coordinate>) {
+function leviathanAudioEvent(cue: LeviathanAudioCue, position?: Readonly<Coordinate>) {
   return {
     type: LEVIATHAN_AUDIO_EVENT,
     cue,

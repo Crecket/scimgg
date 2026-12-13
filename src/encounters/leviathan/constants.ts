@@ -178,7 +178,7 @@ export const LEVIATHAN_WOUND_HOLD_MAX_TICKS = 6;
  */
 export const LEVIATHAN_DEBRIS_FALL_TICKS = 7;
 /** One of the two ways a set's random rocks fall (`LEVIATHAN_RANDOM_DEBRIS_PATTERNS`). */
-export interface LeviathanRockPattern {
+interface LeviathanRockPattern {
   /** Recorded sets that fell this way, the chance of this pattern. */
   sets: number;
   /** The fewest rocks recorded in one of those sets. */

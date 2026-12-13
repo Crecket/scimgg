@@ -41,7 +41,7 @@ export const LEVIATHAN_SPECIAL_DAMAGE_MULTIPLIER = 0.67;
  * until the next clip sets `untilOffset`: it is played again every tick before that offset, as the client's loop
  * repeats (the cache's 10286 and 10289 are 30 cycles long), like the volley's `projectileLoop`.
  */
-export interface SpecialClip {
+interface SpecialClip {
   readonly offset: number;
   readonly clipId: string;
   readonly spotAnimId?: number;
@@ -50,7 +50,7 @@ export interface SpecialClip {
   readonly delayCycles?: number;
 }
 
-export interface SpecialTimeline {
+interface SpecialTimeline {
   readonly clips: readonly SpecialClip[];
   /** The end clip's offset from the wound: the reduction lasts through it. */
   readonly endOffset: number;
@@ -88,7 +88,7 @@ const SMOKE_TIMELINE: SpecialTimeline = {
   nextVolleyDelay: 8,
 };
 
-export const LEVIATHAN_SPECIAL_TIMELINES: Readonly<Record<LeviathanSpecial, SpecialTimeline>> = {
+const LEVIATHAN_SPECIAL_TIMELINES: Readonly<Record<LeviathanSpecial, SpecialTimeline>> = {
   lightning: LIGHTNING_TIMELINE,
   smoke: SMOKE_TIMELINE,
 };
