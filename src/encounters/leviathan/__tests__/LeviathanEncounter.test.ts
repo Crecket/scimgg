@@ -119,6 +119,7 @@ import {
   LEVIATHAN_TELEGRAPHS,
   LEVIATHAN_TORNADO,
   LEVIATHAN_TORNADO_EDGE_HOLD,
+  LEVIATHAN_TORNADO_SPAWN_CONTACT,
   LEVIATHAN_TORNADO_SPAWNS,
   LEVIATHAN_WOUND_LAUNCHES,
   LEVIATHAN_WOUND_SHOTS,
@@ -2618,6 +2619,26 @@ describe('Awakened Leviathan tornado', () => {
     expect(tornadoes(engine)[0]?.hidden).toBeFalsy();
     expect(tornadoTile(engine)).toEqual([START_TILE[0] + 1, START_TILE[1]]);
     expect(damageTicks(engine, TORNADO_DAMAGE_SOURCE)).toEqual([contactTick + 1]);
+  });
+
+  it('catches a player who ends its spawn tick on its tile, as recorded', () => {
+    const { spawnTick, hitTick, hit, stillThrough, tile, playerFrom } = LEVIATHAN_TORNADO_SPAWN_CONTACT;
+    expect(tile).not.toEqual(playerFrom);
+    expect(hitTick).toBe(spawnTick + 1);
+    expect(stillThrough - spawnTick).toBe(TORNADO_PAUSE_TICKS);
+    expect(hit).toBeGreaterThanOrEqual(TORNADO_CONTACT_DAMAGE[0]);
+    expect(hit).toBeLessThanOrEqual(TORNADO_CONTACT_DAMAGE[1]);
+    const engine = createRun('opening', 7, SPAWN);
+    runTo(engine, 2, SPAWN);
+    engine.setBossHp(TORNADO_SPAWN_HP);
+    const spawned = runToSpawn(engine, 4, SPAWN);
+    expect(tornadoTile(engine)).toEqual(SPAWN);
+    const away: Coordinate = [SPAWN[0], SPAWN[1] - 3];
+    runTo(engine, spawned + TORNADO_PAUSE_TICKS, away);
+    expect(damageTicks(engine, TORNADO_DAMAGE_SOURCE)).toEqual([spawned + 1]);
+    expect(tornadoTile(engine)).toEqual(SPAWN);
+    runTo(engine, spawned + TORNADO_PAUSE_TICKS + 1, away);
+    expect(tornadoTile(engine)).not.toEqual(SPAWN);
   });
 
   it('never catches a player who keeps moving, though it steps onto the tile they just left, as in R2', () => {

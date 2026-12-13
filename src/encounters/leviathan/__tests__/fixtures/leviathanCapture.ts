@@ -1880,3 +1880,17 @@ export const LEVIATHAN_STUN_RESUMES: readonly {
   { source: 'R2', stunTick: 474, due: 1, woundLaunch: null, nextOrb: 10 },
   { source: '2026-11-26 15:46', stunTick: 51, due: 2, woundLaunch: null, nextOrb: 10 },
 ];
+
+/**
+ * The one recorded tornado contact on its spawn tick (2026-11-25 16:32): it spawned on `tile` on `spawnTick` as the
+ * player moved from `playerFrom` onto that tile, ending the tick there; the hit of `hit` landed on `hitTick` with
+ * graphic 2507 on the player, and the tornado stood on its tile through `stillThrough`, stepping again the tick after.
+ */
+export const LEVIATHAN_TORNADO_SPAWN_CONTACT: {
+  spawnTick: number;
+  tile: Coordinate;
+  playerFrom: Coordinate;
+  hitTick: number;
+  hit: number;
+  stillThrough: number;
+} = { spawnTick: 390, tile: [36, 46], playerFrom: [38, 46], hitTick: 391, hit: 47, stillThrough: 397 };
