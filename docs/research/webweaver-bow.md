@@ -32,8 +32,8 @@ attack roll doubled.
   damage roll (`EncounterEngineRules.playerDamageRoll`), which replaces the cap. No recorded Swarm tests the cap:
   every one was cast at the Awakened Leviathan from inside its pathfinder's area, whose roll it is, and there the cap
   does not hold. Observed in game (community encounter recordings), 7 specs in 5 recordings; for every spec the
-  ordinary max hit was computed with this repository's formula from the recorded gear and Ranged level (Rigour,
-  elite void):
+  ordinary max hit was computed with this repository's formula from the recorded gear, prayer and Ranged level
+  (Rigour but for the 28, cast without it):
 
   | Max hit | Hits    |
   |--------:|---------|
@@ -49,7 +49,7 @@ attack roll doubled.
   28 are above 40% of it rounded up (12 to 15). All seven were cast inside the pathfinder's area (recordings of 25
   and 26 November 2026), as were the five below, so every recorded Swarm hit had the area's perfect accuracy and roll
   (`LEVIATHAN_AREA_RANGED_HITS`).
-- **At the Awakened Leviathan.** Five more specs by the recording's player, in the pathfinder's area, from the two Awakened packet logs (P1 7134 and 7138, P2 2856 and 2859) and one recording (30 November 2026, tick 495). Gear: Masori (f), Dizana's max cape, Necklace of rupture, Zaryte vambraces, Avernic treads (max), Venator ring, Rigour, Ranged 112, Rapid. This repository's ordinary max hit for that gear is 35.
+- **At the Awakened Leviathan.** Five more specs by the recording's player, in the pathfinder's area, from the two Awakened packet logs (P1 7134 and 7138, P2 2856 and 2859) and one recording (30 November 2026, tick 495). The packet logs carry no equipment, but their hits fit elite void (or) with Dizana's quiver, Necklace of rupture, Avernic treads (max), Venator ring, Rigour, Ranged 112 and Rapid, whose ordinary max hit in this repository is 37 for Swarm and 88 for the Twisted bow: P1's Swarm showed a max-hit splat of 37 (7137), and its Twisted bow hit 83 on 7157 without one, so that bow's max was above 83. P2's 35 (2862) was not shown as a max hit either. With Masori (f) and Zaryte vambraces in place of the void, as the same player wore in a recording of 1 December 2026, the maxes are 35 and 83.
 
   | Source | Hits |
   |---|---|
@@ -59,7 +59,7 @@ attack roll doubled.
   | P2 2859 | 25, 35, 32, 31 |
   | Recording, 30 November | 19, 33, 32, 18 |
 
-  Every hit landed, none below 11 (the area's 20% minimum is 7), and the first hit came 2 ticks after the cast and the other three a tick later, as above. P1's 37, shown as a max hit, and 36 are above 35. The same player's Twisted bow, outside the area, showed max-hit splats of 83 (recording 1 December 2026, twice) where this repository computes 81, so the gap may be in the max-hit inputs rather than the area.
+  Every hit landed, none below 11 (the area's 20% minimum is 7), and the first hit came 2 ticks after the cast and the other three a tick later, as above. No hit exceeds 37. The same player's Twisted bow in Masori, outside the area, showed max-hit splats of 83 (recording 1 December 2026, twice), the 83 this repository computes for that gear. Every recorded max-hit splat at the Leviathan equals this repository's max for its setup: the Twisted bow's 83 (Masori, rupture, treads), 88 (void, rupture, treads), 77 (Masori, no necklace or boots) and 81 (void, Phoenix necklace, no boots), and Swarm's 35 and 37, and 28 without Rigour.
 - **Damage roll inside the area (Fitted).** The hits run high for one uniform roll: their mean is 0.737 of the
   computed max for the seven specs above and 0.727 of 37 for the five at the Leviathan, where one roll uniform from
   the area's 20% minimum gives 0.60. The area's other ranged hits run as high (a mean of 0.74 of the max for 434

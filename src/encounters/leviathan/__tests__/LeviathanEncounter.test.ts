@@ -2014,16 +2014,21 @@ describe('Awakened Leviathan specials', () => {
   });
 
   it("fits the recorded hits around a special's end: at most 0.67 of the max hit for shots started by the end clip", () => {
-    // The bow's max hit is about 83 (LEVIATHAN_WOUND_HITS), so a reduced hit is at most floor(83 * 0.67) = 55.
-    const reducedMax = Math.floor(83 * LEVIATHAN_SPECIAL_DAMAGE_MULTIPLIER);
+    // Each shot's reduced max is floor(max * 0.67) for the setup it was shot in: 51, 55 or 58 (LEVIATHAN_WOUND_HITS).
+    const reducedMax = (maxHit: number) => Math.floor(maxHit * LEVIATHAN_SPECIAL_DAMAGE_MULTIPLIER);
     const started = (by: boolean) =>
-      LEVIATHAN_SPECIAL_END_HITS.filter(({ launchOffset, landOffset }) => landOffset > 0 && launchOffset <= 0 === by);
-    const reduced = started(true).flatMap(({ hits }) => hits);
+      LEVIATHAN_SPECIAL_END_HITS.filter(
+        ({ launchOffset, landOffset }) => landOffset > 0 && launchOffset <= 0 === by,
+      ).flatMap(({ hits, maxHits }) => hits.map((hit, i) => ({ hit, maxHit: maxHits[i] ?? Number.NaN })));
+    for (const { hits, maxHits } of LEVIATHAN_SPECIAL_END_HITS) expect(maxHits).toHaveLength(hits.length);
+    const reduced = started(true);
     expect(reduced).toHaveLength(43);
-    expect(Math.max(...reduced)).toBeLessThanOrEqual(reducedMax);
     // Each landed after the end clip, where judging by the landing tick would not reduce it.
-    expect(started(true).every(({ landOffset }) => landOffset > 0)).toBe(true);
-    expect(Math.max(...started(false).flatMap(({ hits }) => hits))).toBeGreaterThan(reducedMax);
+    for (const { hit, maxHit } of reduced) expect(hit).toBeLessThanOrEqual(reducedMax(maxHit));
+    expect(started(false).filter(({ hit, maxHit }) => hit > reducedMax(maxHit))).toEqual([
+      { hit: 68, maxHit: 77 },
+      { hit: 74, maxHit: 88 },
+    ]);
   });
 
   it('ignores a stun during a special', () => {
