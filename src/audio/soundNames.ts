@@ -224,7 +224,7 @@ export const SOUND_NAMES: Record<number, string> = {
   3403: 'Jal-Ak Ranged Impact',
   3528: 'Jal-Ak Magic Impact',
   179: 'Duke: Orb Contact',
-  1784: 'Duke: Bile Warning / Great Olm Ranged / Prayer Sphere',
+  1784: 'Duke: Bile Warning / Great Olm Ranged / Prayer Sphere / Acid Spit',
   2707: 'Duke: Icicles Rise',
   3052: 'Duke: Active Vent',
   5002: 'Duke: Gas Flare Warning',
@@ -287,7 +287,7 @@ export const SOUND_NAMES: Record<number, string> = {
   7145: 'Vardorvis: Spike Impact',
   7154: 'Vardorvis: Spike Warning',
   7155: 'Vardorvis: Tendril Wall Fall',
-  // The Leviathan, named after RuneLite's gameval `SoundEffectID` (5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4); 1678 and 3308 are shared (docs/architecture/audio-sound-ids.md).
+  // The Leviathan, named after RuneLite's gameval `SoundEffectID` (5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4); 1678 and 3308 are shared, 3308 also the Great Olm's acid pool splash (docs/architecture/audio-sound-ids.md).
   1678: 'Rumbling (RUMBLING)',
   3308: 'Barbarian Assault Splat (BARBASSAULT_SPLAT)',
   7023: 'Leviathan: Magic Impact',
