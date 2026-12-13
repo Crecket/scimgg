@@ -10,7 +10,7 @@ import { drawWeighted } from './random';
  */
 
 /** Recorded (`LEVIATHAN_LIGHTNING`): the beam shows from the 7th to the 41st tick after the wound. */
-export const LIGHTNING_FIRST_BEAM_OFFSET = 7;
+const LIGHTNING_FIRST_BEAM_OFFSET = 7;
 export const LIGHTNING_LAST_BEAM_OFFSET = 41;
 /**
  * Recorded: R2's beams point in 20 directions, 18° apart and half a step off the cardinals (9°, 27°, …), and
@@ -128,7 +128,7 @@ export function firstBeamBearing(facingBearing: number): number {
  * The bearing the Leviathan faces from its spin start until the beam shows: the player's tile as the spin starts.
  * Recorded: its orientation turned on the spin-start tick and held to the first beam, in all 11 barrages.
  */
-export const LIGHTNING_SPIN_FACING_OFFSET = 3;
+const LIGHTNING_SPIN_FACING_OFFSET = 3;
 
 /** Whether `offset` ticks after the wound it is spinning: from the spin's start to the last beam. */
 function isSpinOffset(offset: number): boolean {
