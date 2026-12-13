@@ -171,10 +171,11 @@ function createPathfinder(centre: Coordinate, spawnTick: number): NpcActor {
 type SpawnContext = Pick<EncounterContext, 'tick' | 'spawnNpc'>;
 type WorldContext = Pick<EncounterContext, 'world'>;
 
-/** The pathfinder's run state: whether it is up, and when it first moves. */
+/** The pathfinder's run state: whether it is up, when it first moves, and whether its spawn's chat is still due. */
 export class LeviathanPathfinder {
   private spawned = false;
   private stillUntilTick = Number.NEGATIVE_INFINITY;
+  private announcementDue = false;
 
   /** The tick it spawns on, once the enrage has begun. */
   private spawnTick: number | null = null;
@@ -187,6 +188,7 @@ export class LeviathanPathfinder {
     this.spawnTick = null;
     this.centre = null;
     this.stillUntilTick = Number.NEGATIVE_INFINITY;
+    this.announcementDue = false;
   }
 
   /**
@@ -205,13 +207,23 @@ export class LeviathanPathfinder {
     return this.centre && [...this.centre];
   }
 
-  /** Spawns it once its tick has come, on its scheduled corner, returning whether it spawned now. */
-  spawnIfDue(ctx: SpawnContext): boolean {
-    if (this.spawned || this.spawnTick === null || this.centre === null || ctx.tick < this.spawnTick) return false;
+  /** Spawns it once its tick has come, on its scheduled corner; its chat is then due (`takeAnnouncement`). */
+  spawnIfDue(ctx: SpawnContext): void {
+    if (this.spawned || this.spawnTick === null || this.centre === null || ctx.tick < this.spawnTick) return;
     this.spawned = true;
+    this.announcementDue = true;
     this.stillUntilTick = ctx.tick + PATHFINDER_STILL_TICKS - 1;
     ctx.spawnNpc(createPathfinder(this.centre, ctx.tick));
-    return true;
+  }
+
+  /**
+   * Whether its spawn's chat is due, which it then is no longer: on the turn it spawned, or on the boss's next turn
+   * when an Enrage pick spawned it between ticks.
+   */
+  takeAnnouncement(): boolean {
+    const due = this.announcementDue;
+    this.announcementDue = false;
+    return due;
   }
 
   despawn(ctx: WorldContext & Pick<EncounterContext, 'despawnNpc'>): void {

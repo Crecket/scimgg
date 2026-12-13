@@ -3454,6 +3454,29 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     engine.applyBossHpPreset(ENRAGE_HP);
     expect(centre(engine)).toEqual([27, 42]);
   });
+
+  it('announces it at an enraged start and at an Enrage pick, once each (Policy)', () => {
+    const announced = (engine: SimulationEngine, endTick: number) => {
+      const ticks: number[] = [];
+      while (engine.currentTick < endTick) {
+        advance(engine);
+        const chat = engine
+          .getLastTickEvents()
+          .filter((event): event is Extract<CoreGameEvent, { type: 'game_message' }> => event.type === 'game_message')
+          .map(({ segments }) => segments.map(({ text }) => text).join(''));
+        if (chat.includes('The Leviathan focuses on you intensely...')) ticks.push(engine.currentTick);
+      }
+      return ticks;
+    };
+    expect(announced(createRun('enrage'), 12)).toEqual([1]);
+
+    const engine = createRun();
+    runTo(engine, 8);
+    engine.applyBossHpPreset(ENRAGE_HP);
+    expect(pathfinders(engine)).toHaveLength(1);
+    // The pick comes between ticks: the chat comes with the boss's next turn.
+    expect(announced(engine, 20)).toEqual([9]);
+  });
 });
 
 describe('Awakened Leviathan enrage during a special', () => {

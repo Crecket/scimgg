@@ -553,7 +553,8 @@ export class LeviathanEncounter implements Encounter {
       const player = ctx.world.getPlayer()?.position ?? START_TILE;
       this.tornado.spawnIfDue(hp, ctx, this.enraged ? enrageTornadoTile(player) : tornadoSpawnTile(this.seed));
     }
-    // And the pathfinder, with its debris count: a fresh one at the enrage, as for an enraged start.
+    // And the pathfinder, with its debris count: a fresh one at the enrage, as for an enraged start. Its chat comes on
+    // the boss's next turn (`takeAnnouncement`): the pick comes between ticks, with no chat of its own.
     this.pathfinder.despawn(ctx);
     this.pathfinder.clear();
     this.enrageTick = null;
@@ -973,7 +974,8 @@ export class LeviathanEncounter implements Encounter {
     // A run started enraged has no enrage roar: the enrage begins on its first turn, with the pathfinder at once
     // (Policy, open question 11).
     if (this.enraged && this.enrageTick === null) this.startEnrage(ctx, 0);
-    if (this.pathfinder.spawnIfDue(ctx)) message(ctx, PATHFINDER_MESSAGE, PATHFINDER_MESSAGE_COLOR);
+    this.pathfinder.spawnIfDue(ctx);
+    if (this.pathfinder.takeAnnouncement()) message(ctx, PATHFINDER_MESSAGE, PATHFINDER_MESSAGE_COLOR);
     if (!player?.alive) return { environmentalDamages: [] };
     this.endStunAtEnrageHp(actor, ctx.tick);
     if (this.pendingStun && ctx.tick >= this.pendingStun.landTick) this.applyStun(actor, ctx);
