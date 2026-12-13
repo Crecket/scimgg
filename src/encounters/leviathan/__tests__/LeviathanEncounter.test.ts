@@ -7,6 +7,7 @@ import { projectFirstPartyPlayerAttack } from '../../../core/combat/player/first
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
 import type { EncounterEngineContext, EncounterPlayerAttackContext } from '../../../core/encounters/types';
 import { ENCOUNTER_VISUAL_EVENT, type EncounterVisualEvent } from '../../../core/events/encounterVisual';
+import { CHAT_HIGHLIGHT_COLORS } from '../../../core/events/gameMessages';
 import type { CoreGameEvent } from '../../../core/events/types';
 import { canMoveInDirection } from '../../../core/pathfinder';
 import { mulberry32 } from '../../../core/rng';
@@ -3482,6 +3483,8 @@ describe('Awakened Leviathan enrage during a special', () => {
   interface TickWatch {
     readonly clips: string[];
     readonly chat: string[];
+    /** Each chat line's colour, in order. */
+    readonly chatColors: (string | undefined)[];
     readonly thrown: boolean;
     readonly graphics: number[];
   }
@@ -3491,11 +3494,13 @@ describe('Awakened Leviathan enrage during a special', () => {
       advance(engine);
       const tick = engine.currentTick;
       const events = engine.getLastTickEvents();
+      const messages = events.filter(
+        (event): event is Extract<CoreGameEvent, { type: 'game_message' }> => event.type === 'game_message',
+      );
       ticks.set(tick, {
         clips: clips(engine),
-        chat: events
-          .filter((event): event is Extract<CoreGameEvent, { type: 'game_message' }> => event.type === 'game_message')
-          .map(({ segments }) => segments.map(({ text }) => text).join('')),
+        chat: messages.map(({ segments }) => segments.map(({ text }) => text).join('')),
+        chatColors: messages.flatMap(({ segments }) => segments.map(({ color }) => color)),
         thrown: snapshot(engine).visuals.debris.some(({ thrownTick }) => thrownTick === tick),
         graphics: visuals(engine).flatMap(({ graphics }) =>
           graphics.filter(({ target }) => target.kind === 'attached').map(({ spotAnimId }) => spotAnimId),
@@ -3508,7 +3513,20 @@ describe('Awakened Leviathan enrage during a special', () => {
   const ticksWhere = (ticks: Map<number, TickWatch>, test: (tick: TickWatch) => boolean) =>
     [...ticks].filter(([, value]) => test(value)).map(([tick]) => tick);
 
-  it('says which special a wound starts, as R1 and R2 recorded', () => {
+  it('says nothing as the fight opens', () => {
+    const ticks = watch(createRun(), 6);
+    expect([...ticks.values()].flatMap(({ chat }) => chat)).toEqual([]);
+  });
+
+  it('says which special a wound starts, as R1 and R2 recorded, coloured as the packet logs sent them', () => {
+    const stunned = stunnableRun();
+    runTo(stunned.engine, 9);
+    stunned.attack(9, STUN_TILE);
+    const stunChat = [...watch(stunned.engine, 13).values()].filter(({ chat }) => chat.length > 0);
+    // `<col=229628>` (leviathan-awakened-packet-data-1.txt 6617).
+    expect(stunChat).toMatchObject([
+      { chat: ['Your spell stuns the Leviathan!'], chatColors: [CHAT_HIGHLIGHT_COLORS.green] },
+    ]);
     const run = stunnableRun();
     const w = wound(run, 9);
     const ticks = watch(run.engine, w + 1);
@@ -3516,6 +3534,8 @@ describe('Awakened Leviathan enrage during a special', () => {
       'You hit the Leviathan right in its weak spot!',
       'The Leviathan charges up a lightning attack...',
     ]);
+    // `<col=229628>` and `<col=a53fff>` (leviathan-awakened-packet-data-1.txt 6623).
+    expect(ticks.get(w)?.chatColors).toEqual([CHAT_HIGHLIGHT_COLORS.green, '#a53fff']);
     const resume = w + lightning(LEVIATHAN_LIGHTNING.nextOrb);
     runTo(run.engine, resume);
     const second = wound(run, resume + 1);
@@ -3546,6 +3566,8 @@ describe('Awakened Leviathan enrage during a special', () => {
     expect(ticksWhere(ticks, ({ chat }) => chat.includes('The Leviathan focuses on you intensely...'))).toEqual([
       w + SPAWN_AFTER_ROAR,
     ]);
+    // `<col=ff289d>` (leviathan-awakened-packet-data-1.txt 7133).
+    expect(ticks.get(w + SPAWN_AFTER_ROAR)?.chatColors).toEqual(['#ff289d']);
     expect(ticksWhere(ticks, launched)[0]).toBe(w + 7);
     expect(SPAWN_AFTER_ROAR).toBe(4);
     expect([...ticks.values()].flatMap(({ chat }) => chat)).not.toContain('The Leviathan becomes enraged!');
