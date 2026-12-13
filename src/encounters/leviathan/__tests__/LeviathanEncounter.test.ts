@@ -147,6 +147,15 @@ function createRun(startPhase = 'opening', seed = 7, startPos: Coordinate = STAR
   });
 }
 
+/**
+ * The encounter with a private member exposed, for the few tests that set up state no public flow reaches. It fails
+ * when the member is gone, so a rename cannot leave such a test passing on a no-op.
+ */
+function withPrivate<T extends object>(encounter: LeviathanEncounter, key: keyof T & string): T {
+  expect(Reflect.get(encounter, key), `LeviathanEncounter.${key}`).toBeDefined();
+  return encounter as unknown as T;
+}
+
 function snapshot(engine: SimulationEngine) {
   const state = engine.getState().encounter;
   if (state.kind !== LEVIATHAN_KIND) throw new Error(`Unexpected encounter ${state.kind}`);
@@ -598,8 +607,7 @@ describe('Awakened Leviathan', () => {
     runTo(engine, roarTick - 1);
     const [x, y] = START_TILE;
     // An earlier rock landing on the roar's tick east of the player, and one landing later north of them.
-    const internals = encounter as unknown as { debris: LeviathanDebris[] };
-    internals.debris.push(
+    withPrivate<{ debris: LeviathanDebris[] }>(encounter, 'debris').debris.push(
       { tile: [x + 1, y], thrownTick: roarTick - 8, landTick: roarTick, permanent: false },
       { tile: [x, y + 1], thrownTick: roarTick - 4, landTick: roarTick + 3, permanent: false },
     );
@@ -2525,7 +2533,7 @@ describe('Awakened Leviathan tornado', () => {
       );
       if (seed === undefined) throw new Error("No seed with R2's spawn");
       const encounter = new LeviathanEncounter(seed);
-      (encounter as unknown as { dropDebris: () => [] }).dropDebris = () => [];
+      withPrivate<{ dropDebris: () => [] }>(encounter, 'dropDebris').dropDebris = () => [];
       const engine = new SimulationEngine({
         encounter,
         mechanics: { [LEVIATHAN_START_PHASE_KEY]: 'opening', infiniteHealth: true },
@@ -2856,7 +2864,7 @@ describe('Awakened Leviathan enrage pathfinder', () => {
       combatSeed: 42,
     });
     // The first recorded Awakened layout: rubble on (25, 40)-(25, 43), 2 tiles west of the north-west corner.
-    const internals = encounter as unknown as { blockers: Set<string> };
+    const internals = withPrivate<{ blockers: Set<string> }>(encounter, 'blockers');
     internals.blockers = new Set(LEVIATHAN_PATHFINDER_SPAWNS.awakened[0].rubble.map(([x, y]) => `${x},${y}`));
     const roarTick = enrage(engine);
     const arrival = visuals(engine)
