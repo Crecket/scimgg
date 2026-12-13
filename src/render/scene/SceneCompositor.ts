@@ -3704,6 +3704,27 @@ export class SceneCompositor {
     };
   }
 
+  /**
+   * World heights of the two ends of an overlay line along the one-tile edge from `ax, ay` to `bx, by` (a line marker,
+   * a joined border, the tile grid). On an arena with floor LOCs each end takes the higher of the two tiles the edge
+   * borders, each read as its tile marker is (`overlayCornerHeight`): a line where two floors meet runs on the upper
+   * one, as that tile's marker does, and a line between tiles of one floor stays on it rather than climbing to a
+   * corner it shares with a raised tile. Otherwise they are the height grid's corners.
+   */
+  private overlayEdgeHeights(ax: number, ay: number, bx: number, by: number): readonly [number, number] {
+    if (this.floorHeights.size === 0) {
+      return [
+        -getTerrainHeight(this.terrainHeights, ax, ay) / 128,
+        -getTerrainHeight(this.terrainHeights, bx, by) / 128,
+      ];
+    }
+    const [x, y] = [Math.min(ax, bx), Math.min(ay, by)];
+    // South and north of an east-west edge, west and east of a north-south one.
+    const before = ay === by ? this.overlayCornerHeight(x, y - 1) : this.overlayCornerHeight(x - 1, y);
+    const after = this.overlayCornerHeight(x, y);
+    return [Math.max(before(ax, ay), after(ax, ay)), Math.max(before(bx, by), after(bx, by))];
+  }
+
   protected createOutlineMesh3D(
     minTileX: number,
     minTileY: number,
@@ -4355,13 +4376,15 @@ export class SceneCompositor {
         const positions: number[] = [];
         const normals: number[] = [];
         const colors: number[] = [];
+        // As high as the higher of the two lines meeting here, so it covers both ends.
+        const joinHeight = Math.max(...neighbors.map(([nx, ny]) => this.overlayEdgeHeights(x, y, nx, ny)[0]));
         SceneCompositor.fillCornerGap(
           positions,
           normals,
           colors,
           x,
           y,
-          -getTerrainHeight(this.terrainHeights, x, y) / 128 + 0.01,
+          joinHeight + 0.01,
           width / 2,
           dirX,
           dirY,
@@ -4398,7 +4421,6 @@ export class SceneCompositor {
   ): NpcMesh3DCommand {
     const heightOffset = 0.01;
     const hw = lineWidth / 2;
-    const h = (gx: number, gy: number) => -getTerrainHeight(this.terrainHeights, gx, gy) / 128 + heightOffset;
 
     const positions: number[] = [];
     const normals: number[] = [];
@@ -4410,8 +4432,9 @@ export class SceneCompositor {
       hslColors.push(hslColor);
     };
 
-    const hA = h(ax, ay);
-    const hB = h(bx, by);
+    const [groundA, groundB] = this.overlayEdgeHeights(ax, ay, bx, by);
+    const hA = groundA + heightOffset;
+    const hB = groundB + heightOffset;
     const horizontal = ay === by;
     const ox = horizontal ? 0 : hw;
     const oy = horizontal ? hw : 0;
@@ -5147,7 +5170,7 @@ export class SceneCompositor {
     if (cached?.heights !== heights || cached.command.meshId !== meshId) {
       const command = buildTileGridMesh({
         bounds,
-        cornerHeight: (x, y) => -getTerrainHeight(heights, x, y) / 128,
+        edgeHeights: (ax, ay, bx, by) => this.overlayEdgeHeights(ax, ay, bx, by),
         hslColor,
         opacity,
         lineWidth,
@@ -5275,8 +5298,11 @@ function floorLocHeights(
 }
 
 /**
- * `heights` with each floor tile's four corners at its floor's top, so actors, NPCs, graphics, scene objects
- * and tile markers on it stand on the floor LOC rather than the terrain under it. A copy: the map data is shared.
+ * `heights` with each floor tile's four corners at its floor's top, so actors, NPCs, graphics and scene objects on it
+ * stand on the floor LOC rather than the terrain under it, and clicks pick it. Tile overlays (markers, outlines, line
+ * markers, the tile grid) do not read it: they take each tile's own map level (`overlayCornerHeight`,
+ * `overlayEdgeHeights`), since this grid gives a floor tile's edge corners to the ground beside it too. A copy: the
+ * map data is shared.
  */
 function withFloorHeights(heights: Int32Array[], floors: ReadonlyMap<string, number>): Int32Array[] {
   if (floors.size === 0) return heights;
