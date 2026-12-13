@@ -234,6 +234,10 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   onVardorvisAdditionsToggle: noop,
   vardorvisAdditions: PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditions,
   onVardorvisAdditionsChange: noop,
+  whispererAdditionsEnabled: PERSISTED_SETTINGS_DEFAULTS.whispererAdditionsEnabled,
+  onWhispererAdditionsToggle: noop,
+  whispererAdditions: PERSISTED_SETTINGS_DEFAULTS.whispererAdditions,
+  onWhispererAdditionsChange: noop,
   uiScale: PERSISTED_SETTINGS_DEFAULTS.uiScale,
   onUiScaleChange: noop,
   stretchedModePluginEnabled: PERSISTED_SETTINGS_DEFAULTS.stretchedModePluginEnabled,
@@ -978,6 +982,23 @@ describe('PluginsPanel Vardorvis Additions', () => {
     expect(settingsEntryById(pluginSearchId('vardorvisAdditions'))?.whenUnavailable?.reason).toBe(
       'Available at Vardorvis.',
     );
+  });
+});
+
+describe('PluginsPanel Whisperer Additions', () => {
+  it('shows only at the Whisperer, under her name, off by default, and reports a changed style', () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <PluginsPanel {...baseProps} encounterKind="whisperer" onWhispererAdditionsChange={onChange} />,
+    );
+    expect(outline(container).slice(0, 3)).toEqual(['# Whisperer', 'Whisperer Additions', '# General']);
+    expect(PERSISTED_SETTINGS_DEFAULTS.whispererAdditionsEnabled).toBe(false);
+    const row = expandPluginRow(container, 'Whisperer Additions');
+    const style = within(row).getByRole('combobox', { name: 'Projectile style' }) as HTMLSelectElement;
+    expect(style.value).toBe('cox');
+    expect(Array.from(style.options, (option) => option.textContent)).toEqual(['Inferno', 'CoX', 'ToB', 'ToA']);
+    fireEvent.change(style, { target: { value: 'inferno' } });
+    expect(onChange.mock.calls).toEqual([[{ projectileStyle: 'inferno' }]]);
   });
 });
 
@@ -1853,6 +1874,7 @@ describe('PluginsPanel settings-search anchors', () => {
     collect(render(<PluginsPanel {...baseProps} encounterKind="sol_heredit" fixedLayout />).container);
     collect(render(<PluginsPanel {...baseProps} encounterKind="leviathan" />).container);
     collect(render(<PluginsPanel {...baseProps} encounterKind="vardorvis" />).container);
+    collect(render(<PluginsPanel {...baseProps} encounterKind="whisperer" />).container);
     return anchors;
   }
 

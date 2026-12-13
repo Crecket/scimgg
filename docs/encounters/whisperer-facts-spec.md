@@ -64,7 +64,7 @@ The six-tentacle "+", the swap to type 12205 while she chases, the server's own 
 ## Plugins
 
 - **Tile Packs**: the "Awakened Whisperer" pack (id 54), on by default, attributed in `scripts/vendoredNotices.ts`.
-- **DT2 Boss Utilities** ([DT2-Boss-Failure](https://github.com/DominickCobb-rs/DT2-Boss-Failure), BSD-2-Clause, `e6792347a8f36bc3e70943f8ba10b478232c5172`) has two Whisperer features, neither built here: her volley drawn as another boss's projectiles (ranged and magic: Inferno 1378 and 1380, CoX 1343 and 1341, ToB 1607 and 1606, ToA 2241 and 2224, for 2444 and 2445), and a perfect-kill tracker that fails on any damage taken.
+- **DT2 Boss Utilities** ([DT2-Boss-Failure](https://github.com/DominickCobb-rs/DT2-Boss-Failure), BSD-2-Clause, `e6792347a8f36bc3e70943f8ba10b478232c5172`) has two Whisperer features. Its projectile swap is **Whisperer Additions** here, off by default: her volley drawn as another boss's projectiles on the same flights (ranged and magic: Inferno 1378 and 1380, CoX 1343 and 1341, ToB 1607 and 1606, ToA 2241 and 2224, for 2444 and 2445). Its perfect-kill tracker, which fails on any damage taken, is not built.
 
 ## References
 

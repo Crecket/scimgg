@@ -51,6 +51,7 @@ import {
   PILLAR_MARKER_STYLES,
   type PillarAdditionsOptions,
 } from '../types/pillarAdditions';
+import { PROJECTILE_STYLES, type ProjectileStyle, parseProjectileStyle } from '../types/projectileStyles';
 import { TILE_GRID_WIDTH_MAX, TILE_GRID_WIDTH_MIN, TILE_GRID_WIDTH_STEP } from '../types/tileGrid';
 import {
   DEFAULT_TILE_INDICATOR_CONFIG,
@@ -71,11 +72,8 @@ import {
   TZHAAR_HP_LOCATIONS,
   type TzhaarHpTrackerOptions,
 } from '../types/tzhaarHpTracker';
-import {
-  DEFAULT_VARDORVIS_ADDITIONS_OPTIONS,
-  HEAD_PROJECTILE_STYLES,
-  type VardorvisAdditionsOptions,
-} from '../types/vardorvisAdditions';
+import { DEFAULT_VARDORVIS_ADDITIONS_OPTIONS, type VardorvisAdditionsOptions } from '../types/vardorvisAdditions';
+import { DEFAULT_WHISPERER_ADDITIONS_OPTIONS, type WhispererAdditionsOptions } from '../types/whispererAdditions';
 import {
   TICK_CYCLE_MAX,
   TICK_CYCLE_MIN,
@@ -375,6 +373,10 @@ interface PluginsPanelProps {
   onVardorvisAdditionsToggle: () => void;
   vardorvisAdditions: VardorvisAdditionsOptions;
   onVardorvisAdditionsChange: (options: VardorvisAdditionsOptions) => void;
+  whispererAdditionsEnabled: boolean;
+  onWhispererAdditionsToggle: () => void;
+  whispererAdditions: WhispererAdditionsOptions;
+  onWhispererAdditionsChange: (options: WhispererAdditionsOptions) => void;
   uiScale: number;
   onUiScaleChange: (scale: number) => void;
   /** Stretched Mode's size for the Fixed layout, shown in place of the UI scale there. */
@@ -805,6 +807,47 @@ function LeviathanAdditionsSettings({
   );
 }
 
+/** Whose projectiles the boss's are drawn as, for the plugins that swap them. */
+function ProjectileStyleSetting({
+  pluginKey,
+  value,
+  defaultValue,
+  disabled = false,
+  onChange,
+}: {
+  pluginKey: 'vardorvisAdditions' | 'whispererAdditions';
+  value: ProjectileStyle;
+  defaultValue: ProjectileStyle;
+  disabled?: boolean;
+  onChange: (style: ProjectileStyle) => void;
+}) {
+  return (
+    <div className="plugin-group" data-search-id={pluginSearchId(pluginKey, 'Projectile style')}>
+      <div className="plugin-group-label">Projectile style</div>
+      <SettingRow
+        // Anchored on its group, so a reveal marks the title with it.
+        searchId={null}
+        isModified={value !== defaultValue}
+        onReset={() => onChange(defaultValue)}
+      >
+        <select
+          value={value}
+          disabled={disabled}
+          onChange={(event) => onChange(parseProjectileStyle(event.target.value, value))}
+          className="select-input"
+          aria-label="Projectile style"
+        >
+          {PROJECTILE_STYLES.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </SettingRow>
+    </div>
+  );
+}
+
 /** Vardorvis Additions' options: each changes only what is drawn. */
 function VardorvisAdditionsSettings({
   options,
@@ -837,34 +880,13 @@ function VardorvisAdditionsSettings({
       {checkbox('hidePillars', 'Hide pillars')}
       {checkbox('drawPillars', 'Draw pillars', !options.hidePillars)}
       {checkbox('replaceHeadProjectiles', 'Replace head projectiles')}
-      <div className="plugin-group" data-search-id={pluginSearchId('vardorvisAdditions', 'Projectile style')}>
-        <div className="plugin-group-label">Projectile style</div>
-        <SettingRow
-          // Anchored on its group, so a reveal marks the title with it.
-          searchId={null}
-          isModified={options.headProjectileStyle !== defaults.headProjectileStyle}
-          onReset={() => onChange({ ...options, headProjectileStyle: defaults.headProjectileStyle })}
-        >
-          <select
-            value={options.headProjectileStyle}
-            disabled={!options.replaceHeadProjectiles}
-            onChange={(event) => {
-              const headProjectileStyle = HEAD_PROJECTILE_STYLES.find(
-                (option) => option.value === event.target.value,
-              )?.value;
-              if (headProjectileStyle) onChange({ ...options, headProjectileStyle });
-            }}
-            className="select-input"
-            aria-label="Projectile style"
-          >
-            {HEAD_PROJECTILE_STYLES.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </SettingRow>
-      </div>
+      <ProjectileStyleSetting
+        pluginKey="vardorvisAdditions"
+        value={options.headProjectileStyle}
+        defaultValue={defaults.headProjectileStyle}
+        disabled={!options.replaceHeadProjectiles}
+        onChange={(headProjectileStyle) => onChange({ ...options, headProjectileStyle })}
+      />
       {checkbox('hideGroundClutter', 'Hide ground clutter')}
     </>
   );
@@ -1115,6 +1137,10 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onVardorvisAdditionsToggle,
   vardorvisAdditions,
   onVardorvisAdditionsChange,
+  whispererAdditionsEnabled,
+  onWhispererAdditionsToggle,
+  whispererAdditions,
+  onWhispererAdditionsChange,
   uiScale,
   onUiScaleChange,
   fixedLayoutScale,
@@ -1160,13 +1186,15 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   const showSetTimer = !!setTimer && isEncounterPluginShown('setTimer', encounterKind);
   const showLeviathanAdditions = isEncounterPluginShown('leviathanAdditions', encounterKind);
   const showVardorvisAdditions = isEncounterPluginShown('vardorvisAdditions', encounterKind);
+  const showWhispererAdditions = isEncounterPluginShown('whispererAdditions', encounterKind);
   const hasEncounterPlugins =
     showHpTracker ||
     showInfernoAdditions ||
     showColosseumAdditions ||
     showSetTimer ||
     showLeviathanAdditions ||
-    showVardorvisAdditions;
+    showVardorvisAdditions ||
+    showWhispererAdditions;
   const encounterSectionName = hasEncounterPlugins ? encounterPluginSectionName(encounterKind) : null;
   // A pick made before the layout changed would otherwise sit armed behind the disabled slots and
   // complete a swap on the first click after switching back.
@@ -1473,6 +1501,25 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 onToggleExpand={() => toggleExpand('vardorvisAdditions')}
               >
                 <VardorvisAdditionsSettings options={vardorvisAdditions} onChange={onVardorvisAdditionsChange} />
+              </PluginRow>
+            )}
+
+            {showWhispererAdditions && (
+              <PluginRow
+                label="Whisperer Additions"
+                pluginKey="whispererAdditions"
+                scope={ENCOUNTER_PLUGINS.whispererAdditions.label}
+                isOn={whispererAdditionsEnabled}
+                onToggle={onWhispererAdditionsToggle}
+                expanded={expandedPlugins.whispererAdditions}
+                onToggleExpand={() => toggleExpand('whispererAdditions')}
+              >
+                <ProjectileStyleSetting
+                  pluginKey="whispererAdditions"
+                  value={whispererAdditions.projectileStyle}
+                  defaultValue={DEFAULT_WHISPERER_ADDITIONS_OPTIONS.projectileStyle}
+                  onChange={(projectileStyle) => onWhispererAdditionsChange({ ...whispererAdditions, projectileStyle })}
+                />
               </PluginRow>
             )}
 

@@ -9,6 +9,7 @@ import type { SceneObjectLocData } from '../../render/graphics/SceneObjectRender
 import type { SceneObjectSpec } from '../../render/graphics/sceneObjectTypes';
 import type { AuthoredEncounterRenderConfig } from '../../render/scene/encounterRenderConfig';
 import { LocModelType } from '../../rs/config/loctype/LocModelType';
+import { PROJECTILE_REPLACEMENT_SPOT_ANIM_IDS } from '../../types/projectileStyles';
 import { WHISPERER_KIND } from '../catalog';
 import {
   COLUMN_SEQS,
@@ -75,7 +76,13 @@ export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
       deathSeqId: SOUL_SEQS.fade,
     })),
   ],
-  spotAnimIds: [...Object.values(WHISPERER_SPOTANIMS), ...Object.values(SPECIAL_SPOTANIMS), ...TENTACLE_SPLASHES],
+  spotAnimIds: [
+    ...Object.values(WHISPERER_SPOTANIMS),
+    ...Object.values(SPECIAL_SPOTANIMS),
+    ...TENTACLE_SPLASHES,
+    // Whisperer Additions' replacement shots, drawn on her volley's flights while chosen.
+    ...PROJECTILE_REPLACEMENT_SPOT_ANIM_IDS,
+  ],
   floorSpotAnimIds: [
     WHISPERER_SPOTANIMS.tentacleRise,
     WHISPERER_SPOTANIMS.tentacleLash,
