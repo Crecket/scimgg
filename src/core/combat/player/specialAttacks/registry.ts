@@ -357,10 +357,16 @@ export const SPECIAL_ATTACK_REGISTRY: SpecialAttackRegistry = {
   // Visuals: RuneLite gameval AnimationID.HUMAN_SPECIAL01_WEBWEAVER = 9964 and
   // SpotanimID.FX_WEBWEAVER01_LAUNCH_SPOTANIM = 2354 (commit 31bc6440); observed in game (community
   // encounter recordings) on 7/7 specs, the graphic at height 0, with no projectile and no sound.
+  // Its first hit lands 2 ticks after the cast and the other three a tick later (`swarmProfile`), a tick
+  // sooner than an ordinary arrow from the same tiles: observed on all 11 recorded specs, 4 to 5 tiles
+  // off the target (7 in community recordings of 2026-11-25 and 2026-11-26, and
+  // leviathan-awakened-packet-data-1.txt 7134 and 7138, leviathan-awakened-packet-data-(incomplete-death)-2.txt
+  // 2856 and 2859). The same 2 from 6 or more tiles is a simulator policy.
   27655: {
     energyCost: 50,
     attackType: 'range',
     profile: 'swarm',
+    hitDelayTicks: 2,
     animationId: 9964,
     graphicId: 2354,
     postHitEffects: [{ effect: 'poison', severity: 20, chancePercent: 12.5 }],

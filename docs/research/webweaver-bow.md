@@ -76,9 +76,11 @@ attack roll doubled.
   ([/w/Poison](https://oldschool.runescape.wiki/w/Poison), rev 15409179). The page gives no chance;
   each hit takes /w/Poison's ranged one, "1/8 for ranged" (Mod Ash, 5 July 2017: "Damage must be
   non-zero"). Using that chance would be a simulator policy.
-- **Timing.** Observed in game, on 7/7 specs at distance 4-5 from a size-7 target: the first hit lands
-  with the ordinary shot's delay (2 ticks there) and the other three together a tick later. Other
-  distances are assumed to keep that spacing.
+- **Timing.** Observed in game on all 11 recorded specs, 4 to 5 tiles from the size-7 Leviathan (the 7
+  above, and P1 7134 and 7138, P2 2856 and 2859): the first hit lands 2 ticks after the cast and the other
+  three together a tick later, where an ordinary Twisted bow arrow from the same tiles lands 3 ticks after
+  its launch. The special's own hit delay of 2 (`hitDelayTicks`, registry.ts) replaces the bow's timing, the
+  other three hits a tick after it. The same 2 from 6 or more tiles, unrecorded, is a simulator policy.
 
 ## Visuals and sounds
 

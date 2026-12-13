@@ -2917,6 +2917,30 @@ describe('processPlayerAutoAttack — encounter damage multipliers', () => {
   });
 });
 
+describe('Swarm hit timing', () => {
+  // Recorded on all 11 specs, 4 to 5 tiles off the target: the first hit 2 ticks after the cast, the other three a tick
+  // later, a tick sooner than the bow's own arrow (registry.ts, 27655).
+  it('lands its first hit 2 ticks after the cast and the other three a tick later, whatever the bow would give', () => {
+    mockCalculateHitDelay.mockReturnValue(99);
+    const world = makeWorld(10);
+    const player = getRequiredPlayer(world);
+    const npc = world.getNpcs()[0];
+    if (!npc) throw new Error('Expected a target');
+    npc.formulaStats = {
+      levels: { attack: 1, strength: 1, defence: 1, ranged: 1, magic: 1 },
+      offensive: { atk: 0, ranged: 0, magic: 0, str: 0, rangedStr: 0, magicStr: 0 },
+      defensive: { stab: 0, slash: 0, crush: 0, rangedLight: 0, rangedStandard: 0, rangedHeavy: 0, magic: 0 },
+    } as NpcActor['formulaStats'];
+    player.equipment.weapon = 27655;
+    mockGetFormulaStyle.mockReturnValue('ranged');
+    player.specialAttack = { energy: 100, regenTickCounter: 50, lightbearerEquipped: false };
+    player.isSpecialAttackActive = true;
+    processPlayerAutoAttack(player, makeDeps(world, new CombatSystem()));
+    expect(player.specialAttack.energy).toBe(50);
+    expect(world.pendingHits.map((hit) => hit.impactTick)).toEqual([12, 13, 13, 13]);
+  });
+});
+
 describe('special attack target eligibility', () => {
   const SCORCHING_BOW = 29591;
   const DRAGON_ARROW = 11212;
