@@ -154,6 +154,26 @@ describe('pathfinder glow', () => {
     expect(pathfinderGlow(state([27, 42], []))).toBeNull();
     expect(pathfinderGlow(state([27, 42], [{ ...pathfinder, alive: false }]))).toBeNull();
   });
+
+  it('keeps one recoloured copy per player mesh part however often the model is rebuilt while glowing', () => {
+    const scene = new LeviathanSceneCompositor();
+    const recolour = (version: number, kind: 'opaque' | 'transparent', colors: Float32Array) =>
+      scene['overriddenPlayerColors'](
+        { meshId: `player-model-v${version}-${kind}`, perVertexHslColors: colors } as NpcMesh3DCommand,
+        PATHFINDER_GLOW,
+      );
+    const first = new Float32Array([10, 5, 60]);
+    const recoloured = recolour(1, 'opaque', first);
+    expect(recolour(1, 'opaque', first)).toBe(recoloured);
+    for (let version = 2; version <= 50; version++) {
+      recolour(version, 'opaque', new Float32Array([10, 5, 60]));
+      recolour(version, 'transparent', new Float32Array([10, 5, 60]));
+    }
+    expect(scene['overriddenPlayerColorCache'].size).toBe(2);
+    // A rebuild's new colours are recoloured afresh, not served from the last model's.
+    const rebuilt = new Float32Array([20, 5, 60]);
+    expect(recolour(51, 'opaque', rebuilt)).not.toBe(recolour(50, 'opaque', first));
+  });
 });
 
 describe('tile overlays on a floor LOC', () => {
