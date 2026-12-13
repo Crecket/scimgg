@@ -1,7 +1,7 @@
 import type { NpcActor } from '../../core/actors/NpcActor';
 import type { EncounterContext, EnvironmentalDamage, NpcMovementRequest } from '../../core/encounters/types';
 import { mulberry32 } from '../../core/rng';
-import { LEVIATHAN_MAX_HP, LEVIATHAN_SIZE } from '../../npcs/leviathan/leviathan';
+import { createLeviathanSceneryNpc, LEVIATHAN_MAX_HP, LEVIATHAN_SIZE } from '../../npcs/leviathan/leviathan';
 import type { Coordinate } from '../../types/simulation';
 import { directionTowards, LEVIATHAN_CENTER, LEVIATHAN_TILE, platformTiles } from './arena';
 
@@ -89,34 +89,15 @@ export function tornadoStep(from: Coordinate, to: Coordinate): Coordinate {
 }
 
 function createTornado(spawnTick: number, tile: Coordinate): NpcActor {
-  return {
+  return createLeviathanSceneryNpc({
     id: TORNADO_ID,
-    kind: 'npc',
-    role: 'npc',
     npcTypeId: TORNADO_NPC_ID,
     archetypeId: TORNADO_ID,
-    position: [...tile],
-    previousPosition: [...tile],
+    tile,
     size: 1,
-    facing: 0,
-    alive: true,
     spawnTick,
-    // The cache type has no options and is not interactable: nothing targets it, and it blocks nobody.
-    untargetable: true,
-    blocksNpcMovement: false,
-    passThruNpcs: true,
-    history: new Map(),
-    vitals: { hp: 1, maxHp: 1 },
-    combat: {
-      attackSpeed: 1,
-      attackRange: 0,
-      attackStyle: 'typeless',
-      nextActionTick: 0,
-      targetId: null,
-      lastAttackTick: null,
-      animations: { idle: TORNADO_SEQ, walk: null, run: null, attack: null, death: null },
-    },
-  };
+    idleSeqId: TORNADO_SEQ,
+  });
 }
 
 type SpawnContext = Pick<EncounterContext, 'tick' | 'spawnNpc'>;

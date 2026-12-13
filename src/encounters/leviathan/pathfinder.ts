@@ -1,6 +1,7 @@
 import type { NpcActor } from '../../core/actors/NpcActor';
 import type { EncounterContext, EncounterEngineContext, NpcMovementRequest } from '../../core/encounters/types';
 import type { WorldState } from '../../core/WorldState';
+import { createLeviathanSceneryNpc } from '../../npcs/leviathan/leviathan';
 import type { Coordinate } from '../../types/simulation';
 
 /**
@@ -151,35 +152,15 @@ export function orbPiercesPrayer(launchTick: number, ctx: Pick<EncounterEngineCo
 const southWest = ([x, y]: Coordinate): Coordinate => [x - 1, y - 1];
 
 function createPathfinder(centre: Coordinate, spawnTick: number): NpcActor {
-  const position = southWest(centre);
-  return {
+  return createLeviathanSceneryNpc({
     id: PATHFINDER_ID,
-    kind: 'npc',
-    role: 'npc',
     npcTypeId: PATHFINDER_NPC_ID,
     archetypeId: PATHFINDER_ID,
-    position,
-    previousPosition: [...position],
+    tile: southWest(centre),
     size: PATHFINDER_SIZE,
-    facing: 0,
-    alive: true,
     spawnTick,
-    // The cache type has no options: nothing targets it, and the player stands in it.
-    untargetable: true,
-    blocksNpcMovement: false,
-    passThruNpcs: true,
-    history: new Map(),
-    vitals: { hp: 1, maxHp: 1 },
-    combat: {
-      attackSpeed: 1,
-      attackRange: 0,
-      attackStyle: 'typeless',
-      nextActionTick: 0,
-      targetId: null,
-      lastAttackTick: null,
-      animations: { idle: PATHFINDER_SEQ, walk: null, run: null, attack: null, death: null },
-    },
-  };
+    idleSeqId: PATHFINDER_SEQ,
+  });
 }
 
 type SpawnContext = Pick<EncounterContext, 'tick' | 'spawnNpc'>;
@@ -235,7 +216,7 @@ export class LeviathanPathfinder {
   /** Its step this tick, one tile clockwise on the ring once its still ticks are over. */
   move(actor: NpcActor, ctx: Pick<EncounterContext, 'tick'>): NpcMovementRequest[] {
     if (ctx.tick <= this.stillUntilTick) return [];
-    const next = pathfinderStep([actor.position[0] + 1, actor.position[1] + 1]);
+    const next = pathfinderStep(centreOf(actor));
     return [{ npcId: actor.id, path: [southWest(next)] }];
   }
 }

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { NpcActor } from '../../core/actors/NpcActor';
 import { type AttackPlan, resolveAttackRequest } from '../../core/combat/npcAttackRequest';
 import { getArenaAllowUnboundedFallback, SIMULATION_START_TICK, setArenaConfig } from '../../core/constants';
+import { coordToStr, strToCoord } from '../../core/coordinates';
 import { ACTIVE_ENCOUNTER_OUTCOME, type EncounterOutcome } from '../../core/encounters/outcome';
 import type { EncounterSnapshot, EncounterSnapshotContext } from '../../core/encounters/snapshot';
 import type {
@@ -35,6 +36,7 @@ import {
   LEVIATHAN_CENTER,
   LEVIATHAN_TILE,
   platformTiles,
+  ringFromCentre,
   START_TILE,
 } from './arena';
 import { emitLeviathanAudio, type LeviathanAudioCue } from './audioCues';
@@ -102,6 +104,7 @@ import {
   pathfinderArrivalTiles,
   pathfinderSpawnCentre,
 } from './pathfinder';
+import { drawWeighted } from './random';
 import {
   blastIsBlocked,
   isSpitTick,
@@ -263,10 +266,6 @@ function newSeed(): number {
   return Math.floor(Math.random() * 0x100000000);
 }
 
-function key([x, y]: Coordinate): string {
-  return `${x},${y}`;
-}
-
 function message(ctx: Pick<EncounterContext, 'tickEvents'>, text: string, color: string): void {
   ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: [{ text, color }] });
 }
@@ -319,7 +318,7 @@ function nearestOpenTile([fx, fy]: Coordinate, open: ReadonlySet<string> | null 
   let best: Coordinate | null = null;
   let bestScore = Number.POSITIVE_INFINITY;
   for (const tile of open ?? []) {
-    const [x, y] = tile.split(',').map(Number);
+    const [x, y] = strToCoord(tile);
     const score = ((x - fx) ** 2 + (y - fy) ** 2) * 1e6 + (y - fy + 500) * 1e3 + (x - fx + 500);
     if (score < bestScore) {
       bestScore = score;
@@ -327,6 +326,12 @@ function nearestOpenTile([fx, fy]: Coordinate, open: ReadonlySet<string> | null 
     }
   }
   return best;
+}
+
+/** The ticks a stun that takes hold on `landTick` ends on, and the wound stops taking an attack on. */
+function stunWindow(landTick: number): { until: number; woundUntil: number } {
+  const until = landTick + 1 + LEVIATHAN_STUN_TICKS;
+  return { until, woundUntil: until + LEVIATHAN_WOUND_LATE_TICKS };
 }
 
 /** A compass bearing (0° north, clockwise) as an OSRS angle (0 south, 512 west, 1024 north, 1536 east). */
@@ -456,13 +461,8 @@ export class LeviathanEncounter implements Encounter {
     this.phase = { kind: 'waiting' };
     this.nextStep = LEVIATHAN_AWAKENED_OPENING_STEP;
     this.damageSinceReset = 0;
-    this.stunnedUntilTick = 0;
-    this.woundUntilTick = 0;
-    this.stunFacing = null;
-    this.woundLaunchTick = null;
+    this.clearStun();
     this.areaMagicLaunches.clear();
-    this.resetOnStunEnd = false;
-    this.breakTick = Number.NEGATIVE_INFINITY;
     this.enraged = this.startHp <= ENRAGE_HP;
     this.debris = [];
     this.blockers = new Set();
@@ -475,7 +475,6 @@ export class LeviathanEncounter implements Encounter {
     this.orbImpacts = [];
     this.biteHitTicks = [];
     this.stunStartTick = Number.NEGATIVE_INFINITY;
-    this.pendingStun = null;
     this.stunCastTick = null;
     this.lastSpecial = null;
     this.telegraphed = false;
@@ -484,6 +483,20 @@ export class LeviathanEncounter implements Encounter {
     this.pathfinder.clear();
     this.enrageTick = null;
     this.enrageRoarTick = null;
+  }
+
+  /**
+   * Ends any stun, one in flight among them, with its pending wound and 25% reset. The stunning cast's own hit still
+   * deals nothing (`stunCastTick`).
+   */
+  private clearStun(): void {
+    this.stunnedUntilTick = 0;
+    this.woundUntilTick = 0;
+    this.pendingStun = null;
+    this.stunFacing = null;
+    this.woundLaunchTick = null;
+    this.resetOnStunEnd = false;
+    this.breakTick = Number.NEGATIVE_INFINITY;
   }
 
   /** Drops the special under way with everything it has in flight. */
@@ -529,13 +542,7 @@ export class LeviathanEncounter implements Encounter {
     this.phase = { kind: 'waiting' };
     // A phase jump ends a stun with its pending wound and 25% reset, and drops a special under way with what it
     // has in flight, so the volleys resume at once. The special order carries on (Policy, open question 13).
-    this.stunnedUntilTick = 0;
-    this.woundUntilTick = 0;
-    this.pendingStun = null;
-    this.stunFacing = null;
-    this.woundLaunchTick = null;
-    this.resetOnStunEnd = false;
-    this.breakTick = Number.NEGATIVE_INFINITY;
+    this.clearStun();
     this.clearSpecial();
     // And the tornado: none above half HP. At the enrage, one already up carries on as in a fight, and with none up a
     // fresh one rises on the enraged start's tile (`enrageTornadoTile`); between, a fresh one at its spawn tile.
@@ -722,8 +729,9 @@ export class LeviathanEncounter implements Encounter {
     if (!stun) return;
     const tick = stun.landTick;
     this.stunStartTick = tick;
-    this.stunnedUntilTick = tick + 1 + LEVIATHAN_STUN_TICKS;
-    this.woundUntilTick = this.stunnedUntilTick + LEVIATHAN_WOUND_LATE_TICKS;
+    const { until, woundUntil } = stunWindow(tick);
+    this.stunnedUntilTick = until;
+    this.woundUntilTick = woundUntil;
     // The action due waits out the stun, and none comes before the wound's late tick is over, so an attack started on
     // that tick still finds it holding (`LEVIATHAN_WOUND_LATE_TICKS`, Fitted).
     leviathan.combat.nextActionTick = Math.max(
@@ -765,19 +773,22 @@ export class LeviathanEncounter implements Encounter {
 
   /** Whether it was stunned on `tick`: from the stun taking hold (the spell landing) to its end or its break. */
   private isStunnedAt(tick: number): boolean {
-    const start =
-      this.pendingStun && tick >= this.pendingStun.landTick ? this.pendingStun.landTick : this.stunStartTick;
-    return tick >= start && tick < this.stunAt(tick).until;
+    const { start, until } = this.stunAt(tick);
+    return tick >= start && tick < until;
   }
 
   /** The stun as it stands on `tick`, counting a spell that has landed before its turn has taken it up. */
-  private stunAt(tick: number): { until: number; woundUntil: number; facing: Coordinate | null } {
+  private stunAt(tick: number): { start: number; until: number; woundUntil: number; facing: Coordinate | null } {
     const pending = this.pendingStun;
     if (pending && tick >= pending.landTick) {
-      const until = pending.landTick + 1 + LEVIATHAN_STUN_TICKS;
-      return { until, woundUntil: until + LEVIATHAN_WOUND_LATE_TICKS, facing: pending.facing };
+      return { start: pending.landTick, ...stunWindow(pending.landTick), facing: pending.facing };
     }
-    return { until: this.stunnedUntilTick, woundUntil: this.woundUntilTick, facing: this.stunFacing };
+    return {
+      start: this.stunStartTick,
+      until: this.stunnedUntilTick,
+      woundUntil: this.woundUntilTick,
+      facing: this.stunFacing,
+    };
   }
 
   /**
@@ -859,7 +870,7 @@ export class LeviathanEncounter implements Encounter {
       projectiles: [],
       graphics: [...this.blockers].map((tile) => ({
         spotAnimId: LEVIATHAN_SPOTANIMS.rubbleCrumble,
-        target: { kind: 'tile' as const, position: tile.split(',').map(Number) as Coordinate },
+        target: { kind: 'tile' as const, position: strToCoord(tile) },
         delayCycles: 0,
         height: 0,
       })),
@@ -1080,7 +1091,8 @@ export class LeviathanEncounter implements Encounter {
     if (clips.length === 0 && !spitting) return;
     const tile: Coordinate = [...ctx.playerPos];
     // Recorded: the landing graphic shows only for the first spit at a tile (`LEVIATHAN_SMOKE`).
-    const first = !this.blockers.has(key(tile)) && !this.spits.some((spit) => key(spit.tile) === key(tile));
+    const first =
+      !this.blockers.has(coordToStr(tile)) && !this.spits.some((spit) => coordToStr(spit.tile) === coordToStr(tile));
     if (spitting) {
       this.spits.push({ tile, landTick: ctx.tick + SMOKE_SPIT_FLIGHT_TICKS, first });
       emitLeviathanAudio(ctx.tickEvents, 'spit');
@@ -1221,24 +1233,23 @@ export class LeviathanEncounter implements Encounter {
     // No rock falls on rubble, nor on a tile where an earlier set's rock is still falling or lands this tick. Recorded
     // (`LEVIATHAN_FALLING_SKIPS`): none of the 2,026 rocks of the 99 recorded sets thrown while an earlier set's were
     // still falling (on 925 tiles) fell on such a tile, and each of the 9 "+" or player's tiles under one got none.
-    const falling = new Set(this.debris.filter(({ landTick }) => landTick >= ctx.tick).map(({ tile }) => key(tile)));
+    const falling = new Set(
+      this.debris.filter(({ landTick }) => landTick >= ctx.tick).map(({ tile }) => coordToStr(tile)),
+    );
     const taken = (tile: string) => this.blockers.has(tile) || falling.has(tile);
-    const permanent = plus.filter((tile) => platform.has(key(tile)) && !taken(key(tile)));
+    const permanent = plus.filter((tile) => platform.has(coordToStr(tile)) && !taken(coordToStr(tile)));
     if (telegraph) {
       for (const side of TELEGRAPH_SIDES[telegraph]) {
         const open = [...platform]
-          .filter((tile) => !taken(tile) && !permanent.some((p) => key(p) === tile))
-          .map((tile) => tile.split(',').map(Number) as unknown as Coordinate)
+          .filter((tile) => !taken(tile) && !permanent.some((p) => coordToStr(p) === tile))
+          .map(strToCoord)
           .filter(side);
         if (open.length === 0) continue;
         permanent.push(open[Math.floor(this.debrisRandom() * open.length)]);
       }
     }
-    const open = [...platform].filter((tile) => !taken(tile) && !permanent.some((p) => key(p) === tile));
-    const scattered = scatterRocks(
-      open.map((tile) => tile.split(',').map(Number) as unknown as Coordinate),
-      this.debrisRandom,
-    );
+    const open = [...platform].filter((tile) => !taken(tile) && !permanent.some((p) => coordToStr(p) === tile));
+    const scattered = scatterRocks(open.map(strToCoord), this.debrisRandom);
     const rocks = [
       ...permanent.map((tile) => ({ tile, stays: true })),
       ...scattered.map((tile) => ({ tile, stays: false })),
@@ -1277,7 +1288,7 @@ export class LeviathanEncounter implements Encounter {
       ctx.tick === this.chipTick
         ? [{ source: 'Leviathan roar', attackType: 'typeless', baseDamage: [...LEVIATHAN_ROAR_DAMAGE] }]
         : [];
-    const player = key(ctx.playerPos);
+    const player = coordToStr(ctx.playerPos);
     let blockersChanged = false;
     // Rocks landing this tick stay listed through it, so a set thrown later this tick keeps off their tiles.
     this.debris = this.debris.filter(({ landTick }) => landTick >= ctx.tick);
@@ -1287,11 +1298,11 @@ export class LeviathanEncounter implements Encounter {
         // Recorded (P1): every rock sounds on its tile as it lands (106 of 106 before the kill).
         emitLeviathanAudio(ctx.tickEvents, 'rockLanding', tile);
         if (!permanent) continue;
-        this.blockers.add(key(tile));
+        this.blockers.add(coordToStr(tile));
         blockersChanged = true;
       }
       // Moving one tile away avoids it (Strategies, Fight overview); there is no prayer for it.
-      if (landing.some(({ tile }) => key(tile) === player)) {
+      if (landing.some(({ tile }) => coordToStr(tile) === player)) {
         damages.push({ source: 'Falling debris', attackType: 'typeless', baseDamage: [0, LEVIATHAN_BOULDER_MAX_HIT] });
       }
     }
@@ -1302,14 +1313,14 @@ export class LeviathanEncounter implements Encounter {
         // Recorded (P1): the first spit at a tile sounds as it lands (31 of 31), a later one there does not (0 of 19).
         if (first) emitLeviathanAudio(ctx.tickEvents, 'rockLanding', tile);
         // Recorded: each spit leaves rubble where none is (`LEVIATHAN_SMOKE`).
-        if (!this.blockers.has(key(tile))) {
+        if (!this.blockers.has(coordToStr(tile))) {
           blockersChanged = true;
-          this.spitBlockers.add(key(tile));
+          this.spitBlockers.add(coordToStr(tile));
         }
-        this.blockers.add(key(tile));
+        this.blockers.add(coordToStr(tile));
       }
       // Policy: a spit hits as a falling boulder does; the Wiki gives no spit damage.
-      if (spits.some(({ tile }) => key(tile) === player)) {
+      if (spits.some(({ tile }) => coordToStr(tile) === player)) {
         damages.push({
           source: 'Smoke Blast debris',
           attackType: 'typeless',
@@ -1327,7 +1338,7 @@ export class LeviathanEncounter implements Encounter {
       if (this.blockers.has(player)) {
         const [px, py] = ctx.playerPos;
         const southWest: Coordinate = [px - 1, py - 1];
-        const free = arena.walkableTiles?.has(key(southWest))
+        const free = arena.walkableTiles?.has(coordToStr(southWest))
           ? southWest
           : nearestOpenTile(ctx.playerPos, arena.walkableTiles);
         // The stumble starts with the push (R3: animation 1114, the hit and the push all on 205).
@@ -1382,8 +1393,8 @@ export class LeviathanEncounter implements Encounter {
         height: 0,
       })),
     });
-    const player = key(ctx.playerPos);
-    if (!landing.some(({ tile }) => key(tile) === player)) return [];
+    const player = coordToStr(ctx.playerPos);
+    if (!landing.some(({ tile }) => coordToStr(tile) === player)) return [];
     return [{ source: 'Lightning Barrage orb', attackType: 'typeless', baseDamage: [0, LIGHTNING_ORB_MAX_HIT] }];
   }
 
@@ -1441,8 +1452,8 @@ export class LeviathanEncounter implements Encounter {
         })),
       ],
     });
-    const player = key(ctx.playerPos);
-    if (!tiles.some((tile) => key(tile) === player)) return [];
+    const player = coordToStr(ctx.playerPos);
+    if (!tiles.some((tile) => coordToStr(tile) === player)) return [];
     return [{ source: 'Lightning Barrage', attackType: 'typeless', baseDamage: [...LIGHTNING_BEAM_DAMAGE] }];
   }
 
@@ -1510,25 +1521,11 @@ export class LeviathanEncounter implements Encounter {
       },
       visuals: {
         debris: this.debris.filter(({ landTick }) => landTick > ctx.tick),
-        blockers: [...this.blockers].map((tile) => {
-          const [x, y] = tile.split(',').map(Number);
-          return [x, y] as Coordinate;
-        }),
-        spitBlockers: [...this.spitBlockers].map((tile) => tile.split(',').map(Number) as unknown as Coordinate),
+        blockers: [...this.blockers].map(strToCoord),
+        spitBlockers: [...this.spitBlockers].map(strToCoord),
       },
     };
   }
-}
-
-/** The index drawn from `weights`, each as likely as its weight. */
-function drawWeighted(weights: readonly number[], random: () => number): number {
-  let roll = random() * weights.reduce((sum, weight) => sum + weight, 0);
-  let index = 0;
-  while (index < weights.length - 1 && roll >= weights[index]) {
-    roll -= weights[index];
-    index += 1;
-  }
-  return index;
 }
 
 /**
@@ -1544,12 +1541,8 @@ export function scatterRocks(open: readonly Coordinate[], random: () => number):
       )
     ];
   const count = pattern.minRocks + drawWeighted(pattern.rockCounts, random);
-  const [cx, cy] = LEVIATHAN_CENTER;
   const left = open
-    .map((tile) => ({
-      tile,
-      weight: pattern.ringWeights[Math.max(Math.abs(tile[0] - cx), Math.abs(tile[1] - cy))] ?? 0,
-    }))
+    .map((tile) => ({ tile, weight: pattern.ringWeights[ringFromCentre(tile)] ?? 0 }))
     .filter(({ weight }) => weight > 0);
   const picked: Coordinate[] = [];
   while (picked.length < count && left.length > 0) {

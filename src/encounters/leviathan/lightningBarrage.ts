@@ -1,5 +1,6 @@
 import type { Coordinate } from '../../types/simulation';
-import { LEVIATHAN_CENTER } from './arena';
+import { LEVIATHAN_CENTER, ringFromCentre } from './arena';
+import { drawWeighted } from './random';
 
 /**
  * The Lightning Barrage: a beam from its centre that turns after the player, and orbs that fall on fixed tiles
@@ -68,7 +69,6 @@ export const LIGHTNING_ORB_MAX_HIT = 22;
  * weights is Fitted (open question 13).
  */
 export const ORB_BURST_SIZE_WEIGHTS: readonly number[] = [26, 49, 87, 98, 106, 89, 62, 52, 57, 37, 22, 13, 6, 5];
-const ORB_BURST_WEIGHT_TOTAL = ORB_BURST_SIZE_WEIGHTS.reduce((sum, weight) => sum + weight, 0);
 /** Recorded: every orb lands 4, 5 or 6 ticks after it launches, about as often each. */
 const ORB_FLIGHT_TICKS = [4, 5, 6] as const;
 /** The orb projectile as recorded in R2: packet slope, start offset and heights, from its centre. */
@@ -146,12 +146,8 @@ export function isBeamSpoke(bearing: number): boolean {
   return ((step % SPOKE_STEPS) + SPOKE_STEPS) % SPOKE_STEPS === 0;
 }
 
-export function beamRing([x, y]: Coordinate): number {
-  return Math.max(Math.abs(x - LEVIATHAN_CENTER[0]), Math.abs(y - LEVIATHAN_CENTER[1]));
-}
-
 export function beamDelayCycles(tile: Coordinate): number {
-  return BEAM_DELAY_CYCLES_PER_RING * beamRing(tile);
+  return BEAM_DELAY_CYCLES_PER_RING * ringFromCentre(tile);
 }
 
 /** The tiles the beam pointing at `bearing` lights, nearest first (`BEAM_TILES`). */
@@ -172,12 +168,7 @@ export interface LightningOrb {
  */
 export function drawOrbBurst(random: () => number): LightningOrb[] {
   const open = [...LIGHTNING_ORB_TILES];
-  let roll = random() * ORB_BURST_WEIGHT_TOTAL;
-  let count = 1;
-  while (count < ORB_BURST_SIZE_WEIGHTS.length && roll >= ORB_BURST_SIZE_WEIGHTS[count - 1]) {
-    roll -= ORB_BURST_SIZE_WEIGHTS[count - 1];
-    count += 1;
-  }
+  const count = 1 + drawWeighted(ORB_BURST_SIZE_WEIGHTS, random);
   const orbs: LightningOrb[] = [];
   for (let i = 0; i < count; i++) {
     const [tile] = open.splice(Math.floor(random() * open.length), 1);

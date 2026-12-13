@@ -1,4 +1,5 @@
 import type { ArenaConfig } from '../../core/arena/ArenaConfig';
+import { chebyshevDistance } from '../../core/coordinates';
 import { LEVIATHAN_SIZE } from '../../npcs/leviathan/leviathan';
 import { CollisionFlag } from '../../rs/collision/CollisionFlag';
 import { createCollisionMap, getBoundsFromRegion } from '../../rs/collision/WalkabilityAnalyzer';
@@ -59,6 +60,11 @@ export const LEVIATHAN_CENTER: Coordinate = [
  * recordings (2026-11-25 to 2026-12-01), moved the player from (21, 32) to here.
  */
 export const START_TILE: Coordinate = [23, 32];
+
+/** How many rings (Chebyshev) out from its centre `tile` lies. */
+export function ringFromCentre(tile: Coordinate): number {
+  return chebyshevDistance(tile, LEVIATHAN_CENTER);
+}
 
 export function platformTiles(): Set<string> {
   const tiles = new Set<string>();

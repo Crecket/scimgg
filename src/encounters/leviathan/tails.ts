@@ -1,4 +1,5 @@
 import type { NpcActor } from '../../core/actors/NpcActor';
+import { createLeviathanSceneryNpc } from '../../npcs/leviathan/leviathan';
 import type { Coordinate } from '../../types/simulation';
 
 /**
@@ -36,32 +37,17 @@ export const TAIL_ACTOR_IDS: readonly string[] = TAILS.map((_, index) => `leviat
 const TAIL_SIZE = 7;
 
 export function createTails(): NpcActor[] {
-  return TAILS.map(({ npcTypeId, tile, facing }, index) => ({
-    id: TAIL_ACTOR_IDS[index],
-    kind: 'npc',
-    role: 'npc',
-    npcTypeId,
-    archetypeId: 'leviathan-tail',
-    position: [...tile],
-    previousPosition: [...tile],
-    size: TAIL_SIZE,
-    facing,
-    actionFacing: facing,
-    alive: true,
-    // Scenery: nothing targets it, and it blocks no one.
-    untargetable: true,
-    blocksNpcMovement: false,
-    passThruNpcs: true,
-    history: new Map(),
-    vitals: { hp: 1, maxHp: 1 },
-    combat: {
-      attackSpeed: 1,
-      attackRange: 0,
-      attackStyle: 'typeless',
+  return TAILS.map(({ npcTypeId, tile, facing }, index) =>
+    createLeviathanSceneryNpc({
+      id: TAIL_ACTOR_IDS[index],
+      npcTypeId,
+      archetypeId: 'leviathan-tail',
+      tile,
+      size: TAIL_SIZE,
+      facing,
+      actionFacing: facing,
+      idleSeqId: null,
       nextActionTick: Number.POSITIVE_INFINITY,
-      targetId: null,
-      lastAttackTick: null,
-      animations: { idle: null, walk: null, run: null, attack: null, death: null },
-    },
-  }));
+    }),
+  );
 }
