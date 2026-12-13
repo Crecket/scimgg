@@ -1,5 +1,5 @@
 import { chebyshevDistance } from '../../core/coordinates';
-import { PATHFINDER_ID } from '../../encounters/leviathan/pathfinder';
+import { PATHFINDER_ID, pathfinderCentre } from '../../encounters/leviathan/pathfinder';
 import type { SimulationState } from '../../types/simulation';
 import type { ColorOverride } from '../player/colorOverride';
 import { configureEncounterScene } from './encounterSceneBuilder';
@@ -34,8 +34,8 @@ const PATHFINDER_GLOW_RADIUS = 2;
 export function pathfinderGlow(state: Pick<SimulationState, 'npcs' | 'playerPreviousPosition'>): ColorOverride | null {
   const pathfinder = state.npcs.find((npc) => npc.id === PATHFINDER_ID && npc.alive);
   if (!pathfinder) return null;
-  const [x, y] = pathfinder.previousPosition;
-  return chebyshevDistance(state.playerPreviousPosition, [x + 1, y + 1]) <= PATHFINDER_GLOW_RADIUS
+  return chebyshevDistance(state.playerPreviousPosition, pathfinderCentre(pathfinder.previousPosition)) <=
+    PATHFINDER_GLOW_RADIUS
     ? PATHFINDER_GLOW
     : null;
 }

@@ -1,9 +1,10 @@
 import type { NpcActor } from '../../core/actors/NpcActor';
+import { chebyshevDistance, coordToStr } from '../../core/coordinates';
 import type { EncounterContext, EnvironmentalDamage, NpcMovementRequest } from '../../core/encounters/types';
 import { mulberry32 } from '../../core/rng';
-import { createLeviathanSceneryNpc, LEVIATHAN_MAX_HP, LEVIATHAN_SIZE } from '../../npcs/leviathan/leviathan';
+import { createLeviathanSceneryNpc, LEVIATHAN_MAX_HP } from '../../npcs/leviathan/leviathan';
 import type { Coordinate } from '../../types/simulation';
-import { directionTowards, LEVIATHAN_CENTER, LEVIATHAN_TILE, platformTiles } from './arena';
+import { directionTowards, isPoolOrRim, LEVIATHAN_CENTER, platformTiles } from './arena';
 
 /**
  * The Awakened tornado: it spawns once at half HP, walks at the player a tile a tick and hits on contact.
@@ -50,9 +51,9 @@ export function tornadoSpawnTile(seed: number): Coordinate {
  */
 export const ENRAGE_TORNADO_TILE: Coordinate = [29, 36];
 
-export function enrageTornadoTile([px, py]: Coordinate): Coordinate {
+export function enrageTornadoTile(player: Coordinate): Coordinate {
   const [x, y] = ENRAGE_TORNADO_TILE;
-  if (Math.max(Math.abs(px - x), Math.abs(py - y)) > 1) return [x, y];
+  if (chebyshevDistance(player, ENRAGE_TORNADO_TILE) > 1) return [x, y];
   return [2 * LEVIATHAN_CENTER[0] - x, y];
 }
 
@@ -62,15 +63,9 @@ export const TORNADO_CONTACT_DAMAGE: readonly [number, number] = [40, 50];
 export const TORNADO_PAUSE_TICKS = 7;
 export const TORNADO_DAMAGE_SOURCE = 'Tornado';
 
-/** The platform with the pool and its slabless rim (x 29–37, y 32–40): the tornado never leaves it for the lake. */
-const TORNADO_AREA: ReadonlySet<string> = (() => {
-  const tiles = platformTiles();
-  const [minX, minY] = LEVIATHAN_TILE;
-  for (let x = minX - 1; x <= minX + LEVIATHAN_SIZE; x++) {
-    for (let y = minY - 1; y <= minY + LEVIATHAN_SIZE; y++) tiles.add(`${x},${y}`);
-  }
-  return tiles;
-})();
+const PLATFORM: ReadonlySet<string> = platformTiles();
+/** The platform, the pool and its rim: the tornado never leaves them for the lake. */
+const inTornadoArea = (tile: Coordinate): boolean => PLATFORM.has(coordToStr(tile)) || isPoolOrRim(tile);
 
 /**
  * One step from `from` towards `to` (`directionTowards`), ignoring every blocker (Recorded: it crossed the pool, its rim
@@ -85,7 +80,7 @@ const TORNADO_AREA: ReadonlySet<string> = (() => {
 export function tornadoStep(from: Coordinate, to: Coordinate): Coordinate {
   const [sx, sy] = directionTowards(from, to);
   const next: Coordinate = [from[0] + sx, from[1] + sy];
-  return TORNADO_AREA.has(`${next[0]},${next[1]}`) ? next : [from[0], from[1]];
+  return inTornadoArea(next) ? next : [from[0], from[1]];
 }
 
 function createTornado(spawnTick: number, tile: Coordinate): NpcActor {

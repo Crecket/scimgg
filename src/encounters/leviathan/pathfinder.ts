@@ -1,4 +1,5 @@
 import type { NpcActor } from '../../core/actors/NpcActor';
+import { chebyshevDistance } from '../../core/coordinates';
 import type { EncounterContext, EncounterEngineContext, NpcMovementRequest } from '../../core/encounters/types';
 import type { WorldState } from '../../core/WorldState';
 import { createLeviathanSceneryNpc } from '../../npcs/leviathan/leviathan';
@@ -116,16 +117,20 @@ export function pathfinderArrivalTiles([x, y]: Coordinate): Coordinate[] {
  */
 export const PATHFINDER_RANGED_MINIMUM_PERCENT = 20;
 
-export function isInsidePathfinderArea([cx, cy]: Coordinate, [x, y]: Coordinate): boolean {
-  return Math.max(Math.abs(x - cx), Math.abs(y - cy)) <= PATHFINDER_RADIUS;
+export function isInsidePathfinderArea(centre: Coordinate, tile: Coordinate): boolean {
+  return chebyshevDistance(centre, tile) <= PATHFINDER_RADIUS;
 }
 
-const centreOf = ({ position: [x, y] }: Pick<NpcActor, 'position'>): Coordinate => [x + 1, y + 1];
+/** The centre of the pathfinder whose south-west tile is `southWestTile`. */
+export function pathfinderCentre(southWestTile: Coordinate): Coordinate {
+  const offset = (PATHFINDER_SIZE - 1) / 2;
+  return [southWestTile[0] + offset, southWestTile[1] + offset];
+}
 
 /** Whether `position` is inside the area of the pathfinder now up; false when none is. */
 export function isInLivePathfinderArea(world: Pick<WorldState, 'getNpc'>, position: Coordinate): boolean {
   const actor = world.getNpc(PATHFINDER_ID);
-  return actor?.alive === true && isInsidePathfinderArea(centreOf(actor), position);
+  return actor?.alive === true && isInsidePathfinderArea(pathfinderCentre(actor.position), position);
 }
 
 /**
@@ -146,7 +151,7 @@ export const PATHFINDER_OUTSIDE_PRAYER_SHARE = 0.5;
 export function orbPiercesPrayer(launchTick: number, ctx: Pick<EncounterEngineContext, 'world' | 'player'>): boolean {
   const actor = ctx.world.getNpc(PATHFINDER_ID);
   if (!actor?.alive || actor.spawnTick === undefined || actor.spawnTick > launchTick) return false;
-  return !isInsidePathfinderArea(centreOf({ position: actor.previousPosition }), ctx.player.position);
+  return !isInsidePathfinderArea(pathfinderCentre(actor.previousPosition), ctx.player.position);
 }
 
 const southWest = ([x, y]: Coordinate): Coordinate => [x - 1, y - 1];
@@ -216,7 +221,7 @@ export class LeviathanPathfinder {
   /** Its step this tick, one tile clockwise on the ring once its still ticks are over. */
   move(actor: NpcActor, ctx: Pick<EncounterContext, 'tick'>): NpcMovementRequest[] {
     if (ctx.tick <= this.stillUntilTick) return [];
-    const next = pathfinderStep(centreOf(actor));
+    const next = pathfinderStep(pathfinderCentre(actor.position));
     return [{ npcId: actor.id, path: [southWest(next)] }];
   }
 }

@@ -61,6 +61,12 @@ export const LEVIATHAN_CENTER: Coordinate = [
  */
 export const START_TILE: Coordinate = [23, 32];
 
+/** Whether `tile` is in the pool or on its slabless rim (x 29–37, y 32–40): the footprint and the ring round it. */
+export function isPoolOrRim([x, y]: Coordinate): boolean {
+  const [minX, minY] = LEVIATHAN_TILE;
+  return x >= minX - 1 && x <= minX + LEVIATHAN_SIZE && y >= minY - 1 && y <= minY + LEVIATHAN_SIZE;
+}
+
 /** How many rings (Chebyshev) out from its centre `tile` lies. */
 export function ringFromCentre(tile: Coordinate): number {
   return chebyshevDistance(tile, LEVIATHAN_CENTER);

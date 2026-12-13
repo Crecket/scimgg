@@ -5,7 +5,7 @@ import type { SceneObjectSpec } from '../../render/graphics/sceneObjectTypes';
 import type { AuthoredEncounterRenderConfig } from '../../render/scene/encounterRenderConfig';
 import { LocModelType } from '../../rs/config/loctype/LocModelType';
 import { LEVIATHAN_KIND } from '../catalog';
-import { LEVIATHAN_TILE, platformTiles } from './arena';
+import { isPoolOrRim, LEVIATHAN_TILE, platformTiles } from './arena';
 import { LEVIATHAN_RUBBLE_LOC_ID, LEVIATHAN_SEQS, LEVIATHAN_SPOTANIMS } from './constants';
 import { PATHFINDER_NPC_ID, PATHFINDER_SEQ, PATHFINDER_SPAWN_SEQ } from './pathfinder';
 import { SMOKE_WAVE_GRAPHICS } from './smokeBlast';
@@ -26,14 +26,15 @@ const PLATFORM_TOP = 104;
  * −88 ground), and 117 HD, drawing with a depth buffer, hides that part under the floor.
  */
 const PLATFORM = platformTiles();
-const isPoolFloor = (x: number, y: number): boolean =>
-  x >= 29 && x <= 37 && y >= 32 && y <= 40 && !PLATFORM.has(`${x},${y}`);
+const isPoolFloor = (x: number, y: number): boolean => isPoolOrRim([x, y]) && !PLATFORM.has(`${x},${y}`);
 const PLATFORM_FLOOR = [
   { locId: 49225, topHeight: PLATFORM_TOP },
   { locId: 49226, topHeight: PLATFORM_TOP },
   { locId: 49227, topHeight: PLATFORM_TOP },
-  // Not the walls in the pool (its rim and the footprint's corners): their tiles' corners are the ones the Leviathan's
-  // height is averaged from, which must stay on the pool's ground (-88), not 164 units up on the slabs' top.
+  // Not the walls in the pool (its rim and the footprint's corners): those tiles are the pool's edge, not the platform,
+  // so what stands on them (the tornado as it crosses, beam and smoke graphics on the rim) keeps the surface under them,
+  // the pool's ground or the rim's bridge (`groundGraphicsOnSurface`), rather than the slabs' top. The Leviathan's own
+  // height comes from its centre (`npcGroundZ`), which none of them touches.
   { locId: 49224, topHeight: PLATFORM_TOP, onTile: (x: number, y: number) => !isPoolFloor(x, y) },
 ];
 
