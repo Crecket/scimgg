@@ -21,7 +21,7 @@ import type { UseSimulationWiringReturn } from '../hooks/useSimulationWiring';
 import type { FightStartCountdownPhase } from '../render/graphics/sceneObjectTypes';
 import { getEncounterRenderConfig } from '../render/scene/encounterRenderConfig';
 import type { LineMarker, TileEdgeRef } from '../types/lineMarkers';
-import { type NpcHighlightEntry, sceneNpcHighlights } from '../types/npcHighlight';
+import { type SceneNpcHighlight, sceneNpcHighlights } from '../types/npcHighlight';
 import type { PlayerConfig } from '../types/player';
 import type { SetupContextControls } from '../types/setupContext';
 import type { MechanicsConfig, PrayerType, SimulationState } from '../types/simulation';
@@ -106,7 +106,7 @@ interface GridProvidersSimulationProps {
   mapLocs: LocWithType[] | null;
   npcHighlightState: NpcHighlightState;
   /** NPC outlines an encounter plugin's options call for (Leviathan Additions), drawn as the encounter's declared ones are. */
-  pluginNpcHighlights: readonly NpcHighlightEntry[];
+  pluginNpcHighlights: readonly SceneNpcHighlight[];
   removeMarker: (x: number, y: number) => void;
   replay: UseSimulationWiringReturn['replay'];
   onReplayViewportStateGetterChange?: GridProps['onReplayViewportStateGetterChange'];

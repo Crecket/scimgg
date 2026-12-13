@@ -43,9 +43,9 @@ import { packHsl } from '../../rs/util/ColorUtil';
 import type { LineMarker } from '../../types/lineMarkers';
 import { clampLineWidth, DEFAULT_LINE_MARKER_WIDTH, lineMarkerEndpoints } from '../../types/lineMarkers';
 import {
-  type NpcHighlightEntry,
-  type NpcHighlightMode,
   npcTrueTileBounds,
+  type SceneNpcHighlight,
+  type SceneNpcHighlightMode,
   tileRectEdges,
 } from '../../types/npcHighlight';
 import {
@@ -197,7 +197,7 @@ const NPC_CLICKBOX_OVERLAY_DEPTH_BIAS = 0.0005;
 /** One highlight to draw on one NPC, whichever plugin asked for it. */
 interface NpcHighlightDraw {
   readonly npc: NpcSnapshot;
-  readonly mode: NpcHighlightMode;
+  readonly mode: SceneNpcHighlightMode;
   readonly color: string;
   readonly margin?: number;
 }
@@ -4470,11 +4470,11 @@ export class SceneCompositor {
   private buildNpcHighlights(
     queue: RenderQueue,
     projection: Projection2D,
-    highlights: readonly NpcHighlightEntry[],
+    highlights: readonly SceneNpcHighlight[],
     npcs: NpcSnapshot[],
     is2D: boolean,
   ): void {
-    const highlightsByNpcType = new Map<number, NpcHighlightEntry[]>();
+    const highlightsByNpcType = new Map<number, SceneNpcHighlight[]>();
     for (const highlight of highlights) {
       const group = highlightsByNpcType.get(highlight.npcTypeId);
       if (group) {

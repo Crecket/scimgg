@@ -46,7 +46,7 @@ import { createZukSceneBuilder } from '../render/scene/zukSceneBuilder';
 import type { WidgetModelSource } from '../render/widgetModel/widgetModelPoser';
 import type { NpcType } from '../rs/config/npctype/NpcType';
 import { YAMA_NPC_ID } from '../rs/model/NpcModelLoader';
-import type { NpcHighlightEntry } from '../types/npcHighlight';
+import type { SceneNpcHighlight } from '../types/npcHighlight';
 import type { Coordinate, MechanicsConfig } from '../types/simulation';
 import { DUKE_KIND, LEVIATHAN_KIND, VARDORVIS_KIND } from './catalog';
 import { FIRST_COLOSSEUM_WAVE, LAST_COLOSSEUM_WAVE } from './colosseum/waves/waveTable';
@@ -179,7 +179,7 @@ export interface EncounterPresentationModule {
   /**
    * NPC highlights the encounter's own display options call for, from the saved setup. The scene draws them beside the player's NPC Highlights entries without storing them, so the player's tags are never added to or removed (`sceneNpcHighlights`).
    */
-  readonly npcHighlights?: (mechanics: Readonly<Partial<MechanicsConfig>>) => readonly NpcHighlightEntry[];
+  readonly npcHighlights?: (mechanics: Readonly<Partial<MechanicsConfig>>) => readonly SceneNpcHighlight[];
   /** Leave the encounter's NPCs untagged at first sight instead of giving each a true tile outline (`useSeedBossHighlights`), where the outline tells the player nothing. */
   readonly noDefaultNpcHighlights?: boolean;
 }

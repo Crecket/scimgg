@@ -7,7 +7,7 @@ import { LOBBY_BOSS_NPCS } from '../../../encounters/lobby/metadata';
 import { INFERNO_WAVE_NPC_IDS } from '../../../npcs/inferno/constants';
 import { ZULRAH_RANGED_NPC_ID } from '../../../npcs/zulrah/constants';
 import { DEFAULT_ENTITY_HIDER_OPTIONS, type EntityHiderOptions } from '../../../types/entityHider';
-import type { NpcHighlightEntry } from '../../../types/npcHighlight';
+import type { NpcHighlightEntry, SceneNpcHighlight } from '../../../types/npcHighlight';
 import { type NpcState, PrayerType, type SimulationState } from '../../../types/simulation';
 import {
   DEFAULT_TZHAAR_HP_TRACKER_OPTIONS,
@@ -69,7 +69,7 @@ function buildFrame(
   npcs: NpcState[],
   plugins: HidingPluginOptions,
   events: GameEvent[] = [],
-  npcHighlights: NpcHighlightEntry[] = [],
+  npcHighlights: SceneNpcHighlight[] = [],
 ): RenderQueue {
   const context: RenderContext = {
     simulationState: { ...baseState, currentTick: 5, npcs, activePrayer: PrayerType.ProtectMagic },
@@ -235,7 +235,7 @@ describe('SceneCompositor NPC hiding plugins', () => {
       mode: 'trueTile',
       color: '#00ffff',
     };
-    const declared: NpcHighlightEntry = { ...tag, mode: 'swTile', color: '#ffd400', drawWhileHidden: false };
+    const declared: SceneNpcHighlight = { ...tag, mode: 'swTile', color: '#ffd400', drawWhileHidden: false };
 
     buildFrame(scene, baseState, [zulrah], {}, [], [tag, declared]);
     expect(outlined('#00ffff')).toEqual([[10, 10]]);

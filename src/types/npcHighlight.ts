@@ -6,11 +6,12 @@ import type { Coordinate } from './simulation';
  *   - trueTile: Outline around the full NPC footprint at its server-side position
  *   - swTile:   Outline on just the NPC's southwest corner tile
  *   - clickbox: Semi-transparent overlay on the NPC's 3D model (per-face mesh)
- *   - tile:     Outline around the full NPC footprint under its model, between tiles as it moves. Encounter plugins only:
- *               the player's own tags do not offer it.
+ *
+ * These are the player's own tags, as saved. An encounter or plugin may also declare outlines the scene draws beside
+ * them ({@link SceneNpcHighlight}), which are never saved.
  */
 
-export type NpcHighlightMode = 'trueTile' | 'swTile' | 'clickbox' | 'tile';
+export type NpcHighlightMode = 'trueTile' | 'swTile' | 'clickbox';
 
 export const NPC_HIGHLIGHT_MODES: { value: NpcHighlightMode; label: string }[] = [
   { value: 'trueTile', label: 'True Tile' },
@@ -25,6 +26,17 @@ export interface NpcHighlightEntry {
   mode: NpcHighlightMode;
   /** Hex color string, e.g. '#00ffff'. */
   color: string;
+}
+
+/**
+ * The modes the scene draws: the player's, and `tile`, an outline around the full NPC footprint under its model,
+ * between tiles as it moves, which only an encounter or plugin declares.
+ */
+export type SceneNpcHighlightMode = NpcHighlightMode | 'tile';
+
+/** An NPC outline the scene draws: one of the player's tags, or one an encounter or plugin declares. */
+export interface SceneNpcHighlight extends Omit<NpcHighlightEntry, 'mode'> {
+  mode: SceneNpcHighlightMode;
   /** Tiles a `trueTile` or `tile` outline reaches past the footprint on every side, for an area around the NPC. */
   margin?: number;
   /**
@@ -105,11 +117,11 @@ export function tileRectEdges(minX: number, minY: number, maxX: number, maxY: nu
 export function sceneNpcHighlights(
   user: NpcHighlightEntry[],
   showUser: boolean,
-  declared: readonly NpcHighlightEntry[],
-): NpcHighlightEntry[] {
-  const own = showUser ? user : [];
+  declared: readonly SceneNpcHighlight[],
+): SceneNpcHighlight[] {
+  const own: SceneNpcHighlight[] = showUser ? user : [];
   if (declared.length === 0) return own;
-  const keyOf = (entry: NpcHighlightEntry) => `${npcHighlightKey(entry.npcTypeId, entry.mode)}:${entry.margin ?? 0}`;
+  const keyOf = (entry: SceneNpcHighlight) => `${entry.npcTypeId}:${entry.mode}:${entry.margin ?? 0}`;
   const taken = new Set(own.map(keyOf));
   return [...own, ...declared.filter((entry) => !taken.has(keyOf(entry)))];
 }
