@@ -2068,10 +2068,58 @@ EQUIPMENT_PRESETS.duke = {
   naked: { ...NO_EQUIPMENT_FALLBACK, inventory: unarmedDukeInventory },
 };
 
-// Community replica: Crecket's Awakened Leviathan setup, shared 2026-11-30 (worn gear and rune pouch
-// from the "DT2 - Leviathan" Inventory Setups export; inventory as listed). Twisted bow worn, fed from the
-// quiver; Shadow Rush (2 chaos, 2 death, 1 soul, 1 air) for the stun.
-const leviathanEquipment = {
+// Awakened Leviathan, from https://oldschool.runescape.wiki/w/The_Leviathan/Strategies?oldid=15429719.
+// The page has no Awakened gear table; its Awakened mode section prefers the Twisted bow ("the boss's
+// magic level is significantly increased"), and recommends bringing Masori and elite Void and swapping
+// to Void before the enrage. Worn: the Normal mode "Range" tab's first choice for each slot (Masori (f),
+// Necklace of rupture, Dizana's quiver, Zaryte vambraces, Avernic treads (max), Venator ring), with the
+// tab's arrows, Seeking dragon arrows. Inventory: the Awakened mode inventory with four Anglerfish
+// replaced by the elite Void switch, as its note says for the Masori/Void setup, and its rune pouch.
+// Two substitutions: a second Bastion potion(4) for the Divine bastion potion(4), and a free slot for
+// the Awakener's orb; the catalog has neither.
+const leviathanWikiEquipment = {
+  head: 27235, // Masori mask (f)
+  cape: 28951, // Dizana's quiver
+  amulet: 33639, // Necklace of rupture
+  weapon: 20997, // Twisted bow
+  body: 27238, // Masori body (f)
+  legs: 27241, // Masori chaps (f)
+  hands: 26235, // Zaryte vambraces
+  boots: 31097, // Avernic treads (max)
+  ring: 28310, // Venator ring
+};
+// The Void switch zig-zags through slots 1, 5, 2 and 6 in worn-slot order (its set bonus needs all
+// four); the Webweaver bow's special follows in row 3. Restores take column 4 from row 2; each
+// Cooked karambwan sits under an Anglerfish for a combo eat; utilities are bottom-right.
+const leviathanWikiInventory = parseInventoryFromSetup([
+  { id: 11664 }, // Void ranger helm
+  { id: 13073 }, // Elite void robe
+  { id: 22461 }, // Bastion potion(4)
+  { id: 22461 }, // Bastion potion(4), for the listed Divine bastion potion(4)
+  { id: 13072 }, // Elite void top
+  { id: 8842 }, // Void knight gloves
+  { id: 31638 }, // Extended stamina potion(4)
+  { id: 3024 }, // Super restore(4)
+  { id: 27655 }, // Webweaver bow: two Swarm specials to open the enrage
+  { id: 13441 }, // Anglerfish
+  { id: 3024 }, // Super restore(4)
+  { id: 3024 }, // Super restore(4)
+  ...Array.from({ length: 8 }, () => ({ id: 13441 })), // Anglerfish
+  ...Array.from({ length: 4 }, () => ({ id: 3144 })), // Cooked karambwan
+  { id: 13441 }, // Anglerfish
+  null, // Free, where the Awakener's orb goes
+  { id: 28327 }, // Ring of shadows
+  { id: 27281 }, // Divine rune pouch
+]);
+
+// A contributor's Awakened setup, shared 2026-11-30, kept as given like a maintainer setup
+// (docs/design/loadout-presets.md), so it is exempt from the inventory layout rules: worn gear and
+// rune pouch from a RuneLite Inventory Setups export, inventory as listed, later carrying the
+// Ascension crossbows for the enrage. The original export string was not kept, so
+// `leviathanPlayerPresets.test.ts` pins the set to its own export. The original's locked divine rune
+// pouch (27509) is not in the catalog; the plain one stands in. Twisted bow worn with Seeking dragon
+// arrows in the max cape's quiver.
+const leviathanAscensionEquipment = {
   head: 27235, // Masori mask (f)
   cape: 28906, // Dizana's max cape (l)
   amulet: 33639, // Necklace of rupture
@@ -2082,7 +2130,7 @@ const leviathanEquipment = {
   boots: 31097, // Avernic treads (max)
   ring: 28310, // Venator ring
 };
-const leviathanInventory = parseInventoryFromSetup([
+const leviathanAscensionInventory = parseInventoryFromSetup([
   { id: 3024 }, // Super restore(4)
   { id: 3024 }, // Super restore(4)
   { id: 3024 }, // Super restore(4)
@@ -2097,14 +2145,33 @@ const leviathanInventory = parseInventoryFromSetup([
   null, // Awakener's orb, left empty
   { id: 28327 }, // Ring of shadows
   { id: 13441 }, // Anglerfish
-  { id: 27281 }, // Divine rune pouch (exported: 27509, the locked variant, which the catalog lacks)
+  { id: 27281 }, // Divine rune pouch
 ]);
 
+// Both sets stun with Shadow Rush (chaos, death, soul and air), which the Wiki says stuns as well as
+// Shadow Barrage at a third of the cost. It is cast by hand beside a bow, so no autocast is selected,
+// which also keeps each set exactly what an Inventory Setups export carries.
 EQUIPMENT_PRESETS.leviathan = {
-  crecket_tbow: {
-    name: 'Crecket (Twisted bow)',
-    equipment: leviathanEquipment,
-    inventory: leviathanInventory,
+  max_tbow: {
+    name: 'Max (Twisted bow)',
+    equipment: leviathanWikiEquipment,
+    inventory: leviathanWikiInventory,
+    supplies: {
+      equippedAmmo: { id: 33595 }, // Seeking dragon arrow
+      quiverAmmo: null,
+      runePouch: {
+        kind: 'divine',
+        slots: [{ id: RUNE.death }, { id: RUNE.chaos }, { id: RUNE.soul }, { id: RUNE.air }],
+      },
+      blowpipe: null,
+      selectedSpell: null,
+      spellbook: 'ancient',
+    },
+  },
+  max_tbow_ascension: {
+    name: 'Max (Twisted bow / Ascension crossbows)',
+    equipment: leviathanAscensionEquipment,
+    inventory: leviathanAscensionInventory,
     supplies: {
       equippedAmmo: { id: 34696 }, // Diamond ascension bolts (e), for the crossbows
       quiverAmmo: { id: 33595 }, // Seeking dragon arrow, for the twisted bow
@@ -2113,7 +2180,7 @@ EQUIPMENT_PRESETS.leviathan = {
         slots: [{ id: RUNE.chaos }, { id: RUNE.death }, { id: RUNE.soul }, { id: RUNE.air }],
       },
       blowpipe: null,
-      selectedSpell: 'Shadow Rush',
+      selectedSpell: null,
       spellbook: 'ancient',
     },
   },
