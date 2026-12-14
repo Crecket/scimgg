@@ -24,12 +24,30 @@ Nothing below is verified. The values in use are marked UNVERIFIED in `src/encou
 
 ## What to record
 
-Use the Scim recorder, and start it before touching the Odd Figure. Failed attempts are useful: the first three below settle questions 1 to 6. If the recorder stops when you enter the Shadow Realm (OpenScim's did), start a new part and keep both.
+Use the Scim recorder (schema 8 or later), which starts by itself in her cathedral (region 10595) and keeps one file through the Shadow Realm (region 9571). Turn projectile replacers off first: they record as stand-in projectiles.
 
-1. **Opening volleys.** Stand still about 8 tiles away through four or more full volleys, with prayers switching. Take some tentacle hits, then dodge some.
-2. **Distance.** A few volleys from 4 to 5 tiles away and a few from 12 or more.
-3. **Melee.** Step beside her during a volley, once straight beside and once at a corner, once with Protect from Melee and once without.
-4. **As deep as possible.** Any attempt that reaches specials. Both rotations, with time in the Shadow Realm.
-5. **Full kill or enrage.** One is enough to start on the last phase.
+### Regular fight first
+
+Two or three kills, so both special rotations can come up. What carries over to Awakened unchanged is an assumption until an Awakened recording agrees, so anything fitted from these says it came from the regular fight.
+
+1. **Opening.** Walk in, wait a few seconds by the Odd Figure, then disturb her. (Question 1)
+2. **Shots.** Stand still through four volleys about 8 tiles away, then a few from 5 tiles and a few from 12 or more. Let one ranged and one magic shot hit without prayer. (2, 3, 6)
+3. **Tentacles.** Take two hits while standing still, then dodge normally. Keep going past the second special for the "+". (4)
+4. **Melee.** Step beside her during a volley, once straight beside and once at a corner. (5)
+5. **Each special once from inside.** Stay in the Shadow Realm from the pulse to the end for one screech, one Soul Siphon and one Corrupted Seeds, and do the others as usual. (7, 8)
+6. **Bind.** Let it land once without freezing her, and freeze her another time. (9)
+7. **Enrage and the kill.** At least one, with the few seconds after her death. (10)
+8. **Bursts**, 10 seconds each, with a screenshot: her idling, a full volley with its tentacles, and one inside the Shadow Realm.
+
+### Awakened afterwards
+
+Only what the regular fight cannot show. Failed attempts are useful.
+
+1. **Five-shot volleys.** Four or more full volleys before the first special: spacing, interval, and the tiles of the seven tentacles and their gap. (3, 4, 6)
+2. **Past the fourth special.** The six-tentacle "+", and the volleys after the second and seventh specials. (4)
+3. **Specials.** Five blasts and their columns, the four extra souls and how the sets are dealt, the 26-tick seeds and what a failure deals. (8)
+4. **Bind.** The run of 2 ticks and walk of 6. (9)
+5. **Enrage.** The magic opening, the swap each attack, and the two or three tentacles. (10)
+6. **Damage.** Unprayed shots, melee with and without Protect from Melee, and whether her hitpoints ever rise. (5, 11)
 
 Keep the files outside this repository; only the derived facts are committed, as fixtures.
