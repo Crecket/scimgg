@@ -57,6 +57,7 @@ import { VARDORVIS_CONTROLS } from './vardorvis/controls';
 import { VardorvisEncounter } from './vardorvis/VardorvisEncounter';
 import { WHISPERER_MAP_SQUARE, START_TILE as WHISPERER_START } from './whisperer/constants';
 import { WHISPERER_CONTROLS } from './whisperer/controls';
+import { WHISPERER_SETUP_NOTES } from './whisperer/fragment';
 import { WhispererEncounter } from './whisperer/WhispererEncounter';
 import {
   BLOODIED_BLOWS_CONFIG,
@@ -382,6 +383,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       description: 'Face the Whisperer in Awakened mode: her five-shot volleys, her tentacles and her melee.',
       mapSquare: WHISPERER_MAP_SQUARE,
       playerStart: [...WHISPERER_START],
+      setupNotes: WHISPERER_SETUP_NOTES,
       loadsMapLocs: true,
       isWorkInProgress: true,
       collision: { mode: 'auto', seed: [...WHISPERER_START] },

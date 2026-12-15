@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
 import { ENCOUNTER_VISUAL_EVENT, type EncounterVisualEvent } from '../../../core/events/encounterVisual';
 import { SimulationEngine } from '../../../core/SimulationEngine';
+import { BLACKSTONE_FRAGMENT_ITEM_ID, GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID } from '../../../data/itemIds';
 import { SOUL_NPC_ID, SOUL_SHADOW_NPC_ID } from '../../../npcs/whisperer/adds';
 import { WHISPERER_ID, WHISPERER_TENTACLE_NPC_ID } from '../../../npcs/whisperer/whisperer';
+import { createEmptyInventory } from '../../../types/inventory';
 import type { Coordinate } from '../../../types/simulation';
 import {
   COLUMN_TILES,
@@ -24,7 +26,7 @@ import {
   WHISPERER_TILE,
 } from '../constants';
 import { WHISPERER_START_PHASE_KEY } from '../controls';
-import { FRAGMENT_INTERFACE_ID } from '../fragment';
+import { WHISPERER_SETUP_NOTES, withFragment } from '../fragment';
 import { WHISPERER_RENDER_CONFIG } from '../renderConfig';
 import { columnHitpoints, isBehindColumn } from '../specials/screech';
 import { SEED_PATTERNS } from '../specials/seeds';
@@ -79,6 +81,9 @@ function snapshot(engine: SimulationEngine) {
   return encounter;
 }
 const whisperer = (engine: SimulationEngine) => snapshot(engine).state;
+const FRAGMENT_SLOT = 27;
+const fragment = (engine: SimulationEngine) => engine.getState().inventory[FRAGMENT_SLOT]?.id;
+const clickFragment = (engine: SimulationEngine) => engine.queueItemAction(FRAGMENT_SLOT);
 const seeds = (engine: SimulationEngine) => snapshot(engine).visuals.seeds;
 
 describe('special layouts', () => {
@@ -245,12 +250,45 @@ describe('WhispererEncounter', () => {
     expect(whisperer(engine).special).toBeNull();
   });
 
+  it('gives a loadout the fragment, in the last free slot, and warns when it has none', () => {
+    const anglerfish = { id: 13441 };
+    const given = withFragment([...Array.from({ length: 26 }, () => anglerfish), null, anglerfish]);
+    expect(given[26]).toEqual({ id: BLACKSTONE_FRAGMENT_ITEM_ID });
+    expect(withFragment(given)).toEqual(given);
+    const glowing = [...given];
+    glowing[26] = { id: GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID };
+    expect(withFragment(glowing)).toEqual(given);
+    const full = Array.from({ length: 28 }, () => anglerfish);
+    expect(withFragment(full)).toEqual(full);
+    const warns = (inventory: typeof given) =>
+      WHISPERER_SETUP_NOTES.some((note) => note.applies({ equipment: {}, inventory, modifiers: {} }));
+    expect([full, given, createEmptyInventory()].map(warns)).toEqual([true, false, false]);
+  });
+
+  it('swaps realms on a click of the fragment, only while it glows', () => {
+    const { engine, advance } = start('screech');
+    expect(fragment(engine)).toBe(BLACKSTONE_FRAGMENT_ITEM_ID);
+    clickFragment(engine);
+    advance(1);
+    expect(whisperer(engine).shadowRealm).toBe(false);
+    advance(FIRST_VOLLEY_DELAY_TICKS + 5);
+    expect(fragment(engine)).toBe(GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID);
+    for (const shadowRealm of [true, false]) {
+      clickFragment(engine);
+      advance(1);
+      expect(whisperer(engine).shadowRealm).toBe(shadowRealm);
+    }
+    advance(14);
+    expect(whisperer(engine).fragmentReady).toBe(false);
+    expect(fragment(engine)).toBe(BLACKSTONE_FRAGMENT_ITEM_ID);
+  });
+
   it('shows the column hitpoints only in the Shadow Realm', () => {
     const { engine, advance } = start('screech');
     const numbers = () => engine.getLastTickEvents().filter(({ type }) => type === 'overhead_text').length;
     advance(FIRST_VOLLEY_DELAY_TICKS + 7);
     expect(numbers()).toBe(0);
-    engine.queueInterfaceClick(FRAGMENT_INTERFACE_ID, 0);
+    clickFragment(engine);
     advance(1);
     expect(numbers()).toBe(COLUMN_TILES.length);
   });
@@ -260,7 +298,7 @@ describe('WhispererEncounter', () => {
     advance(FIRST_VOLLEY_DELAY_TICKS + 6);
     const light = seeds(engine).filter((seed) => seed.light);
     expect(light.length).toBeGreaterThan(0);
-    engine.queueInterfaceClick(FRAGMENT_INTERFACE_ID, 0);
+    clickFragment(engine);
     advance(4);
     expect(whisperer(engine)).toMatchObject({ shadowRealm: true, sanity: 96 });
     const [x, y] = light[0].tile;
@@ -277,7 +315,7 @@ describe('WhispererEncounter', () => {
     const souls = () => engine.getState().npcs.filter(({ id }) => id.startsWith('whisperer-soul'));
     expect(souls()).toHaveLength(16);
     expect(souls().every(({ untargetable, npcTypeId }) => untargetable && npcTypeId === SOUL_NPC_ID)).toBe(true);
-    engine.queueInterfaceClick(FRAGMENT_INTERFACE_ID, 0);
+    clickFragment(engine);
     advance(1);
     expect(souls().every(({ untargetable, npcTypeId }) => !untargetable && npcTypeId === SOUL_SHADOW_NPC_ID)).toBe(
       true,

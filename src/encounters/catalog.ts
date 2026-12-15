@@ -133,8 +133,9 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     slug: 'awakened-whisperer',
     registered: true,
     unlisted: true,
-    // 2: her specials, the Shadow Realm, sanity, the bind and the enrage; 1 plays back only.
-    replayVersion: 2,
+    // 3: the Blackstone fragment is an inventory item, used by its own click rather than a button's. 2: her
+    // specials, the Shadow Realm, sanity, the bind and the enrage. 1 and 2 play back only.
+    replayVersion: 3,
   },
 ];
 

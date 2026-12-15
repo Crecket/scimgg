@@ -54,7 +54,8 @@ One independent check exists: RuneLite's "Awakened Whisperer" tile pack, made by
 ## Stand-ins
 
 - The Shadow Realm is a dark tint over the same arena. In game it is its own map square, region 9571.
-- The sanity bar and the fragment are a panel at the top of the view. In game the fragment is an inventory item.
+- The sanity bar is a panel at the top of the view.
+- The Blackstone fragment is in the inventory, glowing while it can be used (items 28357 and 28356, [Wiki](https://oldschool.runescape.wiki/w/Blackstone_fragment)). A loadout without it gets it in its last free slot, where the game refuses to start the fight. Its Recall option does nothing.
 - Columns show their hitpoints as a number, in game a bar. Souls carry their set's color on the chant text, in game on the soul.
 
 ## Not built

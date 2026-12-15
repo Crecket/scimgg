@@ -1,7 +1,7 @@
 import { getCanonicalEquipmentItemId, getEquipmentCatalog } from './equipmentCatalog';
 import { isVerifiedEquipmentPiece } from './equipmentSupport';
 import { ITEM_ACTIONS } from './itemEffects';
-import { ARDER_MUSCA_POISON_ITEM_ID, HALIBUT_ITEM_ID } from './itemIds';
+import { ARDER_MUSCA_POISON_ITEM_ID, BLACKSTONE_FRAGMENT_ITEM_ID, HALIBUT_ITEM_ID } from './itemIds';
 import { RUNE_POUCH_ITEMS, SUPPORTED_RUNES } from './runePouch';
 
 export type InventoryItemCategory = 'food' | 'potions' | 'runes' | 'gear' | 'other';
@@ -195,6 +195,12 @@ function buildCatalog(): InventoryCatalog {
   byId.set(ARDER_MUSCA_POISON_ITEM_ID, {
     id: ARDER_MUSCA_POISON_ITEM_ID,
     name: 'Arder-musca poison',
+    category: 'other',
+    verified: true,
+  });
+  byId.set(BLACKSTONE_FRAGMENT_ITEM_ID, {
+    id: BLACKSTONE_FRAGMENT_ITEM_ID,
+    name: 'Blackstone fragment',
     category: 'other',
     verified: true,
   });

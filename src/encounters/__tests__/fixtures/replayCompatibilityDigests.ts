@@ -364,5 +364,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Unreleased: its timings wait for recordings, so restart it at 1 as they land, until it is listed.
     'engine=28,whisperer=1': '15a86040',
     'engine=28,whisperer=2': 'ff6c1f72',
+    // The Blackstone fragment in the inventory.
+    'engine=28,whisperer=3': '163cd287',
   },
 };

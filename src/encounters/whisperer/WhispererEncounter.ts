@@ -17,9 +17,7 @@ import type {
   Encounter,
   EncounterCompletionOwnership,
   EncounterContext,
-  EncounterEngineContext,
   EncounterEngineRules,
-  EncounterInput,
   EncounterNpcDefeat,
   EncounterRunStartContext,
   EncounterTickResult,
@@ -31,6 +29,7 @@ import { reviveNpc } from '../../core/npcDeath';
 import { isArenaFootprintWalkable } from '../../core/npcMovementCollision';
 import { pursuePlayer } from '../../core/npcPursuit';
 import { mulberry32 } from '../../core/rng';
+import { BLACKSTONE_FRAGMENT_ITEM_ID, GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID } from '../../data/itemIds';
 import { actorVisualTarget, npcProjectileSource } from '../../npcs/projectileCue';
 import {
   createTentacle,
@@ -41,11 +40,12 @@ import {
 } from '../../npcs/whisperer/whisperer';
 import { CollisionFlag } from '../../rs/collision/CollisionFlag';
 import { overlayCollisionMap } from '../../rs/collision/WalkabilityAnalyzer';
+import type { Inventory } from '../../types/inventory';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { WHISPERER_KIND } from '../catalog';
 import * as C from './constants';
 import { ENRAGE_PHASE, WHISPERER_CONTROLS, WHISPERER_START_PHASE_KEY, whispererStartPhase } from './controls';
-import { FRAGMENT_INTERFACE_ID } from './fragment';
+import { isFragment, withFragment } from './fragment';
 import { SCREECH_SOURCE, Screech } from './specials/screech';
 import { CorruptedSeeds, LEECHES_SOURCE } from './specials/seeds';
 import { SoulSiphon } from './specials/souls';
@@ -267,6 +267,10 @@ export class WhispererEncounter implements Encounter {
     return [boss];
   }
 
+  prepareInventory(inventory: Inventory): Inventory {
+    return withFragment(inventory);
+  }
+
   getNpcDamageSourceLabel(): string {
     return 'The Whisperer';
   }
@@ -304,10 +308,6 @@ export class WhispererEncounter implements Encounter {
     ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: [C.WHISPERER_MESSAGES[message]] });
   }
 
-  acceptsInput(input: EncounterInput, _ctx: EncounterEngineContext): boolean {
-    return input.kind === 'interfaceClick' && input.interfaceId === FRAGMENT_INTERFACE_ID && this.fragmentReady;
-  }
-
   private enterRealm(shadowRealm: boolean, ctx: EncounterContext): void {
     if (this.shadowRealm === shadowRealm) return;
     this.shadowRealm = shadowRealm;
@@ -324,8 +324,8 @@ export class WhispererEncounter implements Encounter {
       this.realmExitTick = null;
       this.enterRealm(false, ctx);
     }
-    for (const { interfaceId } of ctx.inputs?.interfaceClicks ?? []) {
-      if (interfaceId === FRAGMENT_INTERFACE_ID && this.fragmentReady) this.enterRealm(!this.shadowRealm, ctx);
+    for (const itemId of ctx.inputs?.usedItemIds ?? []) {
+      if (isFragment(itemId) && this.fragmentReady) this.enterRealm(!this.shadowRealm, ctx);
     }
     this.resolveInsanity(ctx, damages);
     if (this.bindCastTick !== null && ctx.tick === this.bindCastTick + C.BIND_LAND_TICKS) {
@@ -691,6 +691,10 @@ export class WhispererEncounter implements Encounter {
     if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick && ctx.world.getPlayer()?.alive) {
       this.outcome = { ...this.outcome, phase: 'victory' };
     }
+    // The fragment glows while it can be used. Last, after everything that opens or closes it.
+    if (this.fragmentReady) {
+      ctx.replaceInventoryItem?.(BLACKSTONE_FRAGMENT_ITEM_ID, GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID);
+    } else ctx.replaceInventoryItem?.(GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID, BLACKSTONE_FRAGMENT_ITEM_ID);
     return damages;
   }
 

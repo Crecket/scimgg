@@ -1,9 +1,8 @@
 import { placeInterfaceContent } from '../../layout/interfaceClearArea';
 import type { EncounterInterfaceOverlayProps } from '../presentationModules';
 import { MAX_SANITY } from './constants';
-import { FRAGMENT_INTERFACE_ID } from './fragment';
 
-const PANEL = { width: 190, height: 52 };
+const PANEL = { width: 190, height: 24 };
 /** The panel is centred in this much of the view's top. */
 const TOP_BAND_HEIGHT = 152;
 // Scene art, not app chrome, so no DESIGN.md tokens: the Shadow Realm's dark violet over the arena, and sanity's purple.
@@ -11,13 +10,12 @@ const REALM_TINT = 'radial-gradient(ellipse at center, rgba(46, 12, 84, 0.16) 0%
 const SANITY_FILL = '#8f3fd6';
 
 /**
- * Her sanity bar and the blackstone fragment, which swaps realms on a press while it is charged, with the Shadow
- * Realm's darkness over the view. A stand-in for the game's own interface and realm (question 7). Pointer and touch
- * only, with no focus.
+ * Her sanity bar, with the Shadow Realm's darkness over the view. A stand-in for the game's own interface and realm
+ * (question 7).
  */
-export function WhispererOverlay({ snapshot, viewSize, clearArea, onClick }: EncounterInterfaceOverlayProps) {
+export function WhispererOverlay({ snapshot, viewSize, clearArea }: EncounterInterfaceOverlayProps) {
   if (snapshot.kind !== 'whisperer') return null;
-  const { sanity, shadowRealm, fragmentReady } = snapshot.state;
+  const { sanity, shadowRealm } = snapshot.state;
   const view = viewSize ?? { width: PANEL.width, height: TOP_BAND_HEIGHT };
   const place = placeInterfaceContent(PANEL, { width: view.width, height: TOP_BAND_HEIGHT }, clearArea ?? null);
   return (
@@ -41,7 +39,6 @@ export function WhispererOverlay({ snapshot, viewSize, clearArea, onClick }: Enc
           color: 'var(--color-text-body)',
           fontSize: 12 * place.scale,
           lineHeight: 1.2,
-          pointerEvents: 'auto',
         }}
       >
         <div style={{ position: 'relative', flex: 1, background: 'var(--color-surface-inset)' }}>
@@ -57,26 +54,6 @@ export function WhispererOverlay({ snapshot, viewSize, clearArea, onClick }: Enc
             Sanity {sanity}
           </div>
         </div>
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-disabled={!fragmentReady}
-          onPointerDown={(event) => {
-            if (event.button === 0 && fragmentReady) onClick(FRAGMENT_INTERFACE_ID, 0);
-          }}
-          onContextMenu={(event) => event.preventDefault()}
-          style={{
-            flex: 1.3,
-            border: 0,
-            font: 'inherit',
-            color: fragmentReady ? '#fff' : 'var(--color-text-muted)',
-            background: fragmentReady ? '#7a1f63' : 'var(--color-bg-elevated)',
-            cursor: fragmentReady ? 'pointer' : 'default',
-            touchAction: 'none',
-          }}
-        >
-          {shadowRealm && fragmentReady ? 'Leave the Shadow Realm' : 'Blackstone fragment'}
-        </button>
       </div>
     </div>
   );

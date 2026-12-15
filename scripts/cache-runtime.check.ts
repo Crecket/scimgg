@@ -57,7 +57,7 @@ import { encounterDefaultCamera, encounterPresentationModuleForKind } from '../s
 import { ALL_ENCOUNTER_KINDS, encounterRegistry } from '../src/encounters/registry';
 import { createSimulationEngineForNewRun } from '../src/encounters/simulationEngineFactory';
 import { WHISPERER_START_PHASE_KEY } from '../src/encounters/whisperer/controls';
-import { FRAGMENT_INTERFACE_ID } from '../src/encounters/whisperer/fragment';
+import { isFragment } from '../src/encounters/whisperer/fragment';
 import { COLOSSEUM_SPOTANIMS } from '../src/npcs/colosseum/constants';
 import { DUKE_NPC_ID, WARDEN_ID } from '../src/npcs/duke/duke';
 import type { AnimationSequence } from '../src/render/core/animation';
@@ -1513,9 +1513,9 @@ async function runWhispererSpecials(): Promise<void> {
       });
       try {
         play(session, 16);
-        const { encounter } = session.engine.getState();
+        const { encounter, inventory } = session.engine.getState();
         scenario.require(encounter.kind === WHISPERER_KIND && encounter.state.special === phase, `${phase} is running`);
-        session.engine.queueInterfaceClick(FRAGMENT_INTERFACE_ID, 0);
+        session.engine.queueItemAction(inventory.findIndex((item) => item !== null && isFragment(item.id)));
         play(session, 50);
       } finally {
         session.scene.dispose?.();
