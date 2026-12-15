@@ -15,9 +15,9 @@ One regular kill is recorded and its answers are in [whisperer-facts-spec.md](./
 
 7. **Sanity.** Awakened's loss of 4 and its lack of regeneration are the Wiki's.
 8. **Specials.**
-   - Screech: the tick an uncovered player is hit. In use: 1 after the blast, as cover is read. Also how the column hitpoints are dealt with 100 and 80 among them, and the gaps between five blasts.
+   - Screech: the tick an uncovered player is hit. In use: 1 after the blast, as cover is read. Also how the column hitpoints are dealt with 100 and 80 among them (in use: 100, 80, 60, 40 and 20 side by side, either way along the arc, as the recorded regular ones were 60, 40, 40 and five 20s from the west), and the gaps between five blasts.
    - Soul Siphon: the four extra souls' tiles (a guess), how sets are dealt, whether the 35 ticks run from the message as the regular 20 do, whether the last soul's death ends the chant at once, and whether the failed chant's 75 is right.
-   - Corrupted Seeds: whether the 26 ticks run from the pulse (in use: the regular charge bar counts 40 from there) or the message, and the damage when they run out. The Wiki's 75 and the Awakened section's "from 15 to 20" disagree. In use: 75.
+   - Corrupted Seeds: whether the 26 ticks run from the pulse (in use: the regular charge bar counts 40 from there) or the message, and the damage when they run out. The Wiki's 75 and the Awakened section's "from 15 to 20" disagree. In use: 75. Also the tick of that hit: in use 3 after the timer runs out, the first once a leech's recorded 70 cycles of flight are over.
 9. **The bind.** Its flight by distance, whether a spell on her always lands then, and how often she skips it. In use: the regular chase, ten tiles at a walk. The Wiki has her run 2 ticks and walk 6 in Awakened.
 10. **Enrage.** Which directions the Awakened tentacles take.
 11. **Regeneration.** Whether her hitpoints ever rise on their own.

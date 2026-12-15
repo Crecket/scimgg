@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { canShowNpcHealthBar } from '../../../core/actors/NpcActor';
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
 import { ENCOUNTER_VISUAL_EVENT, type EncounterVisualEvent } from '../../../core/events/encounterVisual';
+import { mulberry32 } from '../../../core/rng';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import { BLACKSTONE_FRAGMENT_ITEM_ID, GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID } from '../../../data/itemIds';
 import { SOUL_NPC_ID, SOUL_SHADOW_NPC_ID } from '../../../npcs/whisperer/adds';
 import { WHISPERER_ID, WHISPERER_TENTACLE_NPC_ID } from '../../../npcs/whisperer/whisperer';
 import { createEmptyInventory } from '../../../types/inventory';
 import type { Coordinate } from '../../../types/simulation';
+import type { WhispererCommand } from '../commands';
 import {
   COLUMN_TILES,
   DEATH_TICKS,
@@ -15,14 +17,17 @@ import {
   ENRAGE_HP,
   FIRST_VOLLEY_DELAY_TICKS,
   SCREECH_DAMAGE,
+  SCREECH_EVERY_TICKS,
   SCREECH_HIT_TICKS,
   SCREECH_REACH_TICKS,
   SCREECH_TILE,
   SEEDS_FAIL_DAMAGE,
+  SEEDS_FAIL_HIT_TICKS,
   SEEDS_TICKS,
   SHOT_IMPACT_TICKS,
   SOULS_FAIL_DAMAGE,
   SOULS_TICKS,
+  SPECIAL_SPOTANIMS,
   TENTACLE_DAMAGE,
   TENTACLE_DISTANCE,
   TENTACLE_LASH_DELAY_CYCLES,
@@ -102,16 +107,61 @@ describe('special layouts', () => {
     }
   });
 
-  it('gives one column each of 100 and 80, and cover only right behind one', () => {
-    for (const roll of [0, 0.3, 0.6, 0.99]) {
-      const hp = columnHitpoints(() => roll);
-      expect(hp).toHaveLength(8);
-      expect(hp.filter((value) => value === 100)).toHaveLength(1);
-      expect(hp.filter((value) => value === 80)).toHaveLength(1);
-    }
+  it('covers only right behind a column', () => {
     expect(isBehindColumn([31, 31], [30, 28])).toBe(true);
     expect(isBehindColumn([31, 29], [30, 28])).toBe(false);
     expect(isBehindColumn([31, 32], [30, 28])).toBe(false);
+  });
+
+  it('deals columns that always leave a short run for the next blast', () => {
+    const cover = ([x, y]: Coordinate) => [0, 1, 2, 3].map((i): Coordinate => [x + (i & 1), y + 2 + (i >> 1)]);
+    const blocked = new Set(
+      COLUMN_TILES.flatMap(([x, y]) => [0, 1, 2, 3].map((i) => `${x + (i & 1)},${y + (i >> 1)}`)),
+    );
+    /** Steps between the cover of two columns, round every column as if all still stood. */
+    const stepsBetween = (from: Coordinate, to: Coordinate) => {
+      const goal = new Set(cover(to).map(String));
+      let reached = cover(from);
+      const seen = new Set(reached.map(String));
+      for (let steps = 0; steps < 40; steps++) {
+        if (reached.some((tile) => goal.has(String(tile)))) return steps;
+        reached = reached.flatMap(([x, y]) =>
+          [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ].flatMap(([dx, dy]): Coordinate[] => {
+            const key = `${x + dx},${y + dy}`;
+            if (seen.has(key) || blocked.has(key)) return [];
+            seen.add(key);
+            return [[x + dx, y + dy]];
+          }),
+        );
+      }
+      return Number.POSITIVE_INFINITY;
+    };
+    const dealt = new Set<string>();
+    const random = mulberry32(1);
+    for (let deal = 0; deal < 2000; deal++) {
+      const hp = columnHitpoints(random);
+      dealt.add(hp.join());
+      expect(hp.filter((value) => value === 100)).toHaveLength(1);
+      expect(hp.filter((value) => value === 80)).toHaveLength(1);
+      const route = [20, 40, 60, 80, 100].map((needed, blast) => {
+        const strongest = hp.indexOf(100);
+        const step = hp[strongest + 1] === 80 ? 1 : -1;
+        const index = strongest + step * (4 - blast);
+        expect(hp[index]).toBe(needed);
+        return COLUMN_TILES[index];
+      });
+      // Two tiles a tick, and a tick to react.
+      for (const [index, tile] of route.slice(1).entries()) {
+        expect(stepsBetween(route[index], tile)).toBeLessThanOrEqual(2 * (SCREECH_EVERY_TICKS - 1));
+      }
+    }
+    // Eight runs, each alone or with one more 40 on any of the other three columns.
+    expect(dealt.size).toBe(32);
   });
 
   it('deals sixteen souls, one more to each set than the ordinary fight', () => {
@@ -448,6 +498,66 @@ describe('WhispererEncounter', () => {
       [8, 40],
       [10, 80],
     ]);
+  });
+
+  it('settles a seed that comes up under the player on that very tick', () => {
+    const seedsUp = FIRST_VOLLEY_DELAY_TICKS + 20;
+    const { dark, light } = (() => {
+      const { engine, advance } = start('seeds', [32, 45], false);
+      for (let i = 0; i < seedsUp && seeds(engine).length === 0; i++) advance(1);
+      const tiles = (lit: boolean) => seeds(engine).filter((seed) => seed.light === lit);
+      return { dark: tiles(false)[0].tile, light: tiles(true)[0].tile };
+    })();
+    for (const tile of [dark, light]) {
+      const { engine, hits, advance } = start('seeds', [...tile], false);
+      for (let i = 0; i < seedsUp && seeds(engine).length === 0; i++) advance(1);
+      const { currentTick } = engine.getState();
+      expect(seeds(engine).some((seed) => String(seed.tile) === String(tile))).toBe(false);
+      expect(hits.filter(({ source }) => source === 'Corrupted seed').map(({ tick }) => tick)).toEqual(
+        tile === dark ? [currentTick] : [],
+      );
+    }
+  });
+
+  it('hits for failed seeds only once the leeches have reached the player', () => {
+    const { cues, hits, advance } = start('seeds', [32, 45], false);
+    advance(FIRST_VOLLEY_DELAY_TICKS + 40);
+    const leeches = cues.find(({ cue }) =>
+      cue.projectiles.some(({ spotAnimId }) => spotAnimId === SPECIAL_SPOTANIMS.leech),
+    );
+    const landing = leeches!.cue.projectiles[0].endDelayCycles;
+    expect(landing).toBeLessThan(30 * SEEDS_FAIL_HIT_TICKS);
+    expect(hits.filter(({ source }) => source === 'Shadow leeches')).toMatchObject([
+      { tick: leeches!.tick + SEEDS_FAIL_HIT_TICKS, damage: SEEDS_FAIL_DAMAGE },
+    ]);
+  });
+
+  it('starts any attack on a debug command, in place of whatever is under way', () => {
+    const { engine, cues, advance } = start('opening', [32, 45]);
+    const trigger = (attack: WhispererCommand['attack']) => {
+      expect(engine.queueEncounterCommand({ encounter: 'whisperer', type: 'trigger', attack })).toBe(true);
+      advance(1);
+    };
+    const used = whisperer(engine).specialsUsed;
+    for (const special of ['screech', 'souls', 'seeds'] as const) {
+      trigger(special);
+      expect(whisperer(engine)).toMatchObject({ special, specialsUsed: used });
+      advance(12);
+      expect(whisperer(engine)).toMatchObject({ special, fragmentReady: true });
+    }
+    trigger('enrage');
+    expect(whisperer(engine)).toMatchObject({ special: null, enraged: true });
+    trigger('screech');
+    expect(whisperer(engine)).toMatchObject({ special: 'screech', enraged: false, shadowRealm: false });
+    trigger('tentacles');
+    expect(whisperer(engine).special).toBe('screech');
+    expect(engine.getState().npcs.some(({ npcTypeId }) => npcTypeId === WHISPERER_TENTACLE_NPC_ID)).toBe(true);
+    trigger('bind');
+    expect(engine.getState().npcs.some(({ id }) => id.startsWith('whisperer-column'))).toBe(false);
+    expect(cues.at(-1)?.cue.animations).toMatchObject([{ clipId: 'bind' }]);
+    const before = shots(cues).length;
+    trigger('volley');
+    expect(shots(cues).length).toBeGreaterThan(before);
   });
 
   it('shows the sanity a hit takes as its own splat', () => {

@@ -43,6 +43,7 @@ A local test version of the whole fight, from her opening volleys to the enrage.
 | Corrupted Seeds | ends on the step onto the last light seed, which hatches instead of being squashed |
 | Screech | blasts 12 ticks after the pulse, then every 6; cover read a tick after the blast, once the player has moved, and the columns hit 2 after it; next breath 4 after each blast; over 8 after the last |
 | Columns | in the Shadow Realm a health bar over each; a splat for every blast, in both realms (the Wiki's screech clip shows it in the normal one); a broken one stands a tick longer |
+| Column hitpoints | from the west 60, 40, 40, 20, 20, 20, 20, 20 in the one regular Screech; in use for Awakened: 100, 80, 60, 40, 20 side by side, so every next column is beside the last |
 | Charge bar | in place of her health bar, 80 wide, draining evenly: Corrupted Seeds 40 ticks from the pulse, Screech 11 from the pulse and none between blasts, Soul Siphon 17 from the souls' appearance to the chant's end. Yellow on dark ([Wiki clips](https://oldschool.runescape.wiki/w/The_Whisperer/Strategies) of the Screech and the Lost Souls) |
 | Soul colors | all light blue outside the Shadow Realm; inside, type 12212 in its own yellow for Vita and recolored by the server for Oratio (blue), Sanitas (cyan) and Mors (green) (`SOUL_SET_COLORS`); the chant is plain yellow text |
 | Screech wave | every open tile within 19 steps of her centre, 3 cycles a step |

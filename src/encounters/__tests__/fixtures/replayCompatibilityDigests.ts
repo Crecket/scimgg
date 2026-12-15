@@ -372,5 +372,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=28,whisperer=5': '0da9b28d',
     // Tentacles follow the last of the five shots, two ticks later than before.
     'engine=28,whisperer=6': '3e475310',
+    // Column hitpoints and the failed seeds' hit, neither in this scenario.
+    'engine=28,whisperer=7': '3e475310',
   },
 };

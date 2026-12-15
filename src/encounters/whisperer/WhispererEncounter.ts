@@ -11,10 +11,12 @@ import {
   setArenaConfig,
 } from '../../core/constants';
 import { coordToStr } from '../../core/coordinates';
+import type { EncounterCommand } from '../../core/encounters/commands';
 import { ACTIVE_ENCOUNTER_OUTCOME, type EncounterOutcome } from '../../core/encounters/outcome';
 import type { EncounterSnapshot } from '../../core/encounters/snapshot';
 import type {
   Encounter,
+  EncounterCommandResult,
   EncounterCompletionOwnership,
   EncounterContext,
   EncounterEngineRules,
@@ -46,6 +48,7 @@ import type { Inventory } from '../../types/inventory';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { WHISPERER_KIND } from '../catalog';
 import { emitWhispererAudio } from './audioCues';
+import type { WhispererCommand } from './commands';
 import * as C from './constants';
 import { ENRAGE_PHASE, WHISPERER_CONTROLS, WHISPERER_START_PHASE_KEY, whispererStartPhase } from './controls';
 import { isFragment, withFragment } from './fragment';
@@ -111,6 +114,10 @@ export class WhispererEncounter implements Encounter {
   private volley: { readonly startTick: number; readonly styles: readonly ShotStyle[] } | null = null;
   private tentaclesDueTick: number | null = null;
   private waves: TentacleWave[] = [];
+  /** Hits already sent, such as the leeches of failed seeds. */
+  private laterHits: { readonly tick: number; readonly damage: EnvironmentalDamage }[] = [];
+  /** A debug command, carried out on her turn. */
+  private triggered: WhispererCommand['attack'] | null = null;
   /** The second half of a melee, the same hit a tick later. */
   private secondMelee: { readonly tick: number; readonly damage: number } | null = null;
   private rotation = 0;
@@ -172,12 +179,14 @@ export class WhispererEncounter implements Encounter {
     this.random = mulberry32(this.seed);
     this.outcome = ACTIVE_ENCOUNTER_OUTCOME;
     this.waves = [];
+    this.triggered = null;
     this.clearFight();
   }
 
   /** Back to the start phase, with nothing under way. */
   private clearFight(): void {
     this.clearAttacks();
+    this.laterHits = [];
     // Drawn whatever the phase, so a phase never shifts the rolls after it.
     const rotation = Math.floor(mulberry32(this.seed ^ 0x5eed)() * C.SPECIAL_ROTATIONS.length);
     this.rotation = this.startPhase.rotation ?? rotation;
@@ -262,6 +271,7 @@ export class WhispererEncounter implements Encounter {
 
   private clearSpecial(ctx: Pick<EncounterContext, 'despawnNpc'>): void {
     this.special?.run?.clear(ctx);
+    this.laterHits = [];
     this.special = null;
     this.fragmentReady = false;
     this.shadowRealm = false;
@@ -385,6 +395,8 @@ export class WhispererEncounter implements Encounter {
       this.say(ctx, 'bind');
       emitWhispererAudio(ctx.tickEvents, 'bindLand');
     }
+    for (const { tick, damage } of this.laterHits) if (tick === ctx.tick) damages.push(damage);
+    this.laterHits = this.laterHits.filter(({ tick }) => tick > ctx.tick);
     if (this.secondMelee?.tick === ctx.tick) {
       damages.push(this.meleeHit(this.secondMelee.damage));
       this.secondMelee = null;
@@ -443,6 +455,12 @@ export class WhispererEncounter implements Encounter {
     if (this.infiniteSanity) this.sanity = C.MAX_SANITY;
     if (ctx.tick >= SIMULATION_START_TICK + C.EMERGE_TICKS) actor.npcTypeId = WHISPERER_NPC_ID;
 
+    if (this.triggered) {
+      const attack = this.triggered;
+      this.triggered = null;
+      this.trigger(attack, actor, ctx);
+      if (attack === 'bind') return { environmentalDamages: [] };
+    }
     if (this.tentaclesDueTick !== null && ctx.tick >= this.tentaclesDueTick) {
       this.tentaclesDueTick = null;
       this.raiseTentacles(actor, ctx);
@@ -489,11 +507,40 @@ export class WhispererEncounter implements Encounter {
     });
   }
 
-  private startSpecial(actor: NpcActor, ctx: EncounterContext): void {
+  executeCommand(command: EncounterCommand): EncounterCommandResult | undefined {
+    if (command.encounter !== 'whisperer') return undefined;
+    this.triggered = command.attack;
+    return {};
+  }
+
+  /** Debug: starts `attack` now, in place of whatever is under way. */
+  private trigger(attack: WhispererCommand['attack'], actor: NpcActor, ctx: EncounterContext): void {
+    if (attack === 'tentacles') {
+      this.raiseTentacles(actor, ctx);
+      return;
+    }
     this.clearAttacks();
+    this.clearSpecial(ctx);
+    ctx.releasePlayerMovementBind();
+    this.enrage = null;
+    if (attack === 'volley') actor.combat.nextActionTick = ctx.tick;
+    else if (attack === 'bind') this.castBind(actor, ctx);
+    else if (attack === 'enrage') {
+      actor.vitals.hp = C.ENRAGE_HP;
+      this.specialsUsed = C.SPECIAL_HP.length;
+      this.enrage = { startTick: ctx.tick, shots: 0 };
+    } else this.beginSpecial(attack, actor, ctx);
+  }
+
+  private startSpecial(actor: NpcActor, ctx: EncounterContext): void {
     const order = C.SPECIAL_ROTATIONS[this.rotation];
-    this.special = { kind: order[this.specialsUsed % order.length], startTick: ctx.tick, run: null };
+    this.beginSpecial(order[this.specialsUsed % order.length], actor, ctx);
     this.specialsUsed++;
+  }
+
+  private beginSpecial(kind: C.SpecialKind, actor: NpcActor, ctx: EncounterContext): void {
+    this.clearAttacks();
+    this.special = { kind, startTick: ctx.tick, run: null };
     actor.combat.lastAttackTick = ctx.tick;
     this.clip(ctx, 'teleport');
   }
@@ -505,6 +552,7 @@ export class WhispererEncounter implements Encounter {
       random: this.random,
       shadowRealm: this.shadowRealm,
       damages,
+      hitLater: (ticks, damage) => this.laterHits.push({ tick: ctx.tick + ticks, damage }),
       gainSanity: (amount) => this.gainSanity(amount, ctx),
       closeFragment: () => this.closeFragment(ctx),
       say: (message) => this.say(ctx, message),

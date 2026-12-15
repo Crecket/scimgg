@@ -13,6 +13,8 @@ export interface SpecialFight {
   readonly shadowRealm: boolean;
   /** Damage to the player this tick; the fight takes the sanity that goes with it. */
   readonly damages: EnvironmentalDamage[];
+  /** The same, `ticks` from now, even once the special is over. */
+  hitLater(ticks: number, damage: EnvironmentalDamage): void;
   gainSanity(amount: number): void;
   closeFragment(): void;
   say(message: keyof typeof WHISPERER_MESSAGES): void;

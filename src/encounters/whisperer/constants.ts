@@ -172,6 +172,8 @@ export const DARK_SEED_DAMAGE = [60, 75] as const;
 export const SEEDS_CLEAN_SANITY = 15;
 /** Wiki: 75 damage and sanity in the ordinary fight. The Awakened section's "from 15 to 20" contradicts it (question 8). */
 export const SEEDS_FAIL_DAMAGE = 75;
+/** From the timer running out to the hit, once the leeches have landed: a leech's recorded flight is 70 cycles, the first tick after it is this one. The hit's own tick is UNVERIFIED (question 8). */
+export const SEEDS_FAIL_HIT_TICKS = 3;
 /** CACHE objects: a light and a dark seed in the Shadow Realm, one look for both outside it. */
 export const LIGHT_SEED_LOC_ID = 47573;
 export const DARK_SEED_LOC_ID = 47574;

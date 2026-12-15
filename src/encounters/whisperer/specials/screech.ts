@@ -34,16 +34,25 @@ interface Column {
   hp: number;
 }
 
-/** 100, 80, 60 and 40 on columns side by side from a random one, perhaps one more 40, the rest 20. UNVERIFIED (question 8). */
+/** The weakest column that outlasts each blast, the last blast's first. */
+const COLUMN_ROUTE = [...COLUMN_HITPOINTS, COLUMN_BLAST_DAMAGE] as const;
+
+/**
+ * A run of columns side by side outlasts the five blasts, its strongest at one end: 100, 80, 60, 40, 20 from a random column, either way along the arc. So every next column is beside the last, and the run never wraps from one end of the arc to the other. The regular fight's recorded one: 60, 40, 40, then 20 five times, from the west. Perhaps one more 40 among the other three. Awakened's own rule is UNVERIFIED (question 8).
+ */
 export function columnHitpoints(random: () => number): number[] {
-  const count = COLUMN_TILES.length;
-  const strongest = Math.floor(random() * count);
-  const extra =
-    random() < 0.5 ? COLUMN_HITPOINTS.length + Math.floor(random() * (count - COLUMN_HITPOINTS.length)) : -1;
-  return COLUMN_TILES.map((_, index) => {
-    const place = (index - strongest + count) % count;
-    return COLUMN_HITPOINTS[place] ?? (place === extra ? 40 : 20);
+  const hitpoints: number[] = COLUMN_TILES.map(() => COLUMN_BLAST_DAMAGE);
+  const others = COLUMN_TILES.length - COLUMN_ROUTE.length;
+  const first = Math.floor(random() * (others + 1));
+  const strongestFirst = random() < 0.5;
+  COLUMN_ROUTE.forEach((hp, place) => {
+    hitpoints[first + (strongestFirst ? place : COLUMN_ROUTE.length - 1 - place)] = hp;
   });
+  if (random() < 0.5) {
+    const other = Math.floor(random() * others);
+    hitpoints[other < first ? other : other + COLUMN_ROUTE.length] = 40;
+  }
+  return hitpoints;
 }
 
 /** The 2×2 right behind a column; she screeches from the south. Inside the column is no cover (Wiki). */
