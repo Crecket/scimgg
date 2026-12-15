@@ -6,6 +6,8 @@ import type { Coordinate } from '../../types/simulation';
 
 // Types and footprints verified in cache 2772 (RuneLite gameval NpcID WHISPERER, WHISPERER_TENTACLE).
 export const WHISPERER_NPC_ID = 12204;
+/** The Odd Figure she rises from. */
+export const ODD_FIGURE_NPC_ID = 12203;
 export const WHISPERER_SIZE = 3;
 export const WHISPERER_TENTACLE_NPC_ID = 12208;
 export const WHISPERER_TENTACLE_SIZE = 3;
@@ -29,12 +31,13 @@ export function createWhisperer(position: Coordinate, attackSpeed: number, first
       id: WHISPERER_ID,
       kind: 'npc',
       role: 'boss',
-      npcTypeId: WHISPERER_NPC_ID,
+      npcTypeId: ODD_FIGURE_NPC_ID,
       archetypeId: WHISPERER_ID,
       position: [...position],
       previousPosition: [...position],
       size: WHISPERER_SIZE,
-      facing: 0,
+      // North, to the player knocked back there. The encounter sets whom she turns with.
+      facing: 1024,
       alive: true,
       spawnTick: SIMULATION_START_TICK,
       alwaysShowHealthBar: true,

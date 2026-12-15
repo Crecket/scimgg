@@ -53,7 +53,14 @@ function createAdd(
   };
 }
 
-/** A Floating Column of the screech, 2×2. Its hitpoints show only in the Shadow Realm. */
+/** "The health and true appearance are not visible" outside the Shadow Realm (Wiki, Floating Column). */
+export function showColumn(column: NpcActor, shadowRealm: boolean): void {
+  column.npcTypeId = shadowRealm ? COLUMN_SHADOW_NPC_ID : COLUMN_NPC_ID;
+  column.alwaysShowHealthBar = shadowRealm;
+  column.healthBarWhenUntargetable = shadowRealm;
+}
+
+/** A Floating Column of the screech, 2×2. */
 export function createColumn(
   id: string,
   tile: Coordinate,
@@ -62,17 +69,27 @@ export function createColumn(
   shadowRealm: boolean,
   spawnTick: number,
 ): NpcActor {
-  return {
-    ...createAdd(id, 'whisperer-column', shadowRealm ? COLUMN_SHADOW_NPC_ID : COLUMN_NPC_ID, 2, tile, hp, spawnTick),
+  const column: NpcActor = {
+    ...createAdd(id, 'whisperer-column', COLUMN_NPC_ID, 2, tile, hp, spawnTick),
     vitals: { hp, maxHp },
     untargetable: true,
   };
+  showColumn(column, shadowRealm);
+  return column;
 }
 
-/** A Lost Soul, attackable only from within the Shadow Realm. */
-export function createSoul(id: string, tile: Coordinate, shadowRealm: boolean, spawnTick: number): NpcActor {
+/** A Lost Soul facing her, at `toward` (recorded), attackable only from within the Shadow Realm. */
+export function createSoul(
+  id: string,
+  tile: Coordinate,
+  toward: Readonly<Coordinate>,
+  shadowRealm: boolean,
+  spawnTick: number,
+): NpcActor {
+  const angle = Math.atan2(tile[0] - toward[0], tile[1] - toward[1]);
   return {
     ...createAdd(id, 'whisperer-soul', shadowRealm ? SOUL_SHADOW_NPC_ID : SOUL_NPC_ID, 1, tile, 1, spawnTick),
+    facing: (Math.round(angle * (1024 / Math.PI)) + 2048) % 2048,
     formulaStats: SOUL_STATS,
     ...(shadowRealm ? {} : { untargetable: true }),
   };

@@ -52,6 +52,12 @@ export const LATE_VOLLEY_INTERVAL_TICKS = 8;
 export const LATE_VOLLEY_SPECIALS = 2;
 /** Recorded: a special starts this long before her next attack would. */
 export const SPECIAL_LEAD_TICKS = 1;
+/** Recorded: she emerges with the Odd Figure's model, and takes her own as the clip ends. */
+export const EMERGE_TICKS = 4;
+/** Recorded, all in ticks: she holds her facing from emerging to 15 after it, through her teleport, and as the player crosses into the Shadow Realm. */
+export const FACING_HOLD_TICKS = { opening: 15, seeds: 10, screech: 1, souls: 1, crossing: 2 } as const;
+/** Recorded: from 0 hitpoints to the death clip, hers and a soul's. */
+export const DEATH_CLIP_DELAY_TICKS = 1;
 /** Recorded: from the knock-back, as she emerges, to her first shot. */
 export const FIRST_VOLLEY_DELAY_TICKS = 8;
 /** Recorded: a shot a tick, landing 3 ticks after its launch at every distance seen. */
@@ -191,6 +197,8 @@ export const COLUMN_BLAST_DAMAGE = 20;
 export const SCREECH_FIRST_TICKS = 12;
 export const SCREECH_EVERY_TICKS = 6;
 export const SCREECH_HIT_TICKS = 2;
+/** Recorded: a broken column stands another tick, its bar empty. */
+export const COLUMN_FALL_TICKS = 1;
 export const SCREECH_BREATH_TICKS = 4;
 /** Recorded: the wave runs over the water up to this many steps from her centre, 3 cycles a step. */
 export const SCREECH_WAVE_STEPS = 19;
@@ -234,6 +242,8 @@ export const SOULS_ALL_DAMAGE = 25;
 export const SOUL_CHANT_TICKS = 3;
 /** Recorded: from the chant's end to what the souls give and take. */
 export const SOULS_PAYOUT_TICKS = 3;
+/** Recorded: she chants on this long past the chant's end before her next clip. */
+export const SOULS_RESOLVE_TICKS = 2;
 
 /** Recorded: how long after a special the player leaves the realm, and when she casts the bind. The souls' count from their payout. */
 export const SPECIAL_END_TICKS: Readonly<Record<SpecialKind, { readonly exit: number; readonly bind: number }>> = {

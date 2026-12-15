@@ -12,6 +12,7 @@ import {
   SOULS_FAIL_DAMAGE,
   SOULS_FAIL_HEAL,
   SOULS_PAYOUT_TICKS,
+  SOULS_RESOLVE_TICKS,
   SOULS_REWARD_DAMAGE,
   SOULS_REWARD_PERCENT,
   SOULS_REWARD_SANITY,
@@ -83,11 +84,12 @@ export class SoulSiphon implements Special {
   }
 
   step(age: number, fight: SpecialFight): boolean {
-    const { ctx, shadowRealm } = fight;
+    const { ctx, boss, shadowRealm } = fight;
     if (age === 1) {
+      const center: Coordinate = [boss.position[0] + 1, boss.position[1] + 1];
       emitWhispererAudio(ctx.tickEvents, 'soulsLand');
       this.spawned = true;
-      for (const { id, tile } of this.souls) ctx.spawnNpc(createSoul(id, tile, shadowRealm, ctx.tick));
+      for (const { id, tile } of this.souls) ctx.spawnNpc(createSoul(id, tile, center, shadowRealm, ctx.tick));
     }
     if (this.endedAge === null && shadowRealm && age >= 2 && age % SOUL_CHANT_TICKS === 1) {
       // They raise their arms on every other phrase (recorded).
@@ -114,6 +116,13 @@ export class SoulSiphon implements Special {
       if (timeUp || (this.spawned && this.souls.length === 0)) this.endChant(age, fight);
       return false;
     }
+    if (age === this.endedAge + SOULS_RESOLVE_TICKS) {
+      emitEncounterVisual(ctx.tickEvents, {
+        animations: [{ actorId: boss.id, clipId: 'soulResolve', delayCycles: 0 }],
+        projectiles: [],
+        graphics: [],
+      });
+    }
     if (age < this.endedAge + SOULS_PAYOUT_TICKS) return false;
     this.payOut(fight);
     return true;
@@ -130,10 +139,7 @@ export class SoulSiphon implements Special {
     }
     emitWhispererAudio(ctx.tickEvents, 'soulsEnd');
     emitEncounterVisual(ctx.tickEvents, {
-      animations: [
-        { actorId: boss.id, clipId: 'soulResolve', delayCycles: 0 },
-        ...this.souls.map(({ id }) => ({ actorId: id, clipId: 'fade', delayCycles: 0 })),
-      ],
+      animations: [...this.souls.map(({ id }) => ({ actorId: id, clipId: 'fade', delayCycles: 0 }))],
       graphics: [],
       projectiles: this.souls.map(({ tile: [x, y] }) => ({
         spotAnimId: shadowRealm ? SPECIAL_SPOTANIMS.soulAbsorbShadow : SPECIAL_SPOTANIMS.soulAbsorb,

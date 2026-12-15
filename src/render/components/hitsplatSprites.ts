@@ -16,4 +16,6 @@ export const HITSPLAT_SPRITE_BY_TYPE: Record<HitsplatOverlay['type'], string> = 
   doom: '/assets/ui/hitsplat-doom-skull.png',
   burn: '/assets/ui/hitsplat-burn.png',
   bleed: '/assets/ui/hitsplat-bleed.png',
+  sanity_drain: '/assets/ui/hitsplat-sanity-drain.png',
+  sanity_restore: '/assets/ui/hitsplat-sanity-restore.png',
 };

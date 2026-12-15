@@ -133,9 +133,9 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     slug: 'awakened-whisperer',
     registered: true,
     unlisted: true,
-    // 4: timings fitted to a recorded regular kill. 3: the Blackstone fragment is an inventory item, used by its own click rather than a button's. 2: her
-    // specials, the Shadow Realm, sanity, the bind and the enrage. 1 to 3 play back only.
-    replayVersion: 4,
+    // 5: Infinite Health keeps sanity full. 4: timings fitted to a recorded regular kill. 3: the Blackstone fragment is an inventory item, used by its own click rather than a button's. 2: her
+    // specials, the Shadow Realm, sanity, the bind and the enrage. 1 to 4 play back only.
+    replayVersion: 5,
   },
 ];
 

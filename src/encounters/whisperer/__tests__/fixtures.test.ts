@@ -2,13 +2,21 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
 import { ENCOUNTER_VISUAL_EVENT, type EncounterVisualEvent } from '../../../core/events/encounterVisual';
 import { SimulationEngine } from '../../../core/SimulationEngine';
+import { WHISPERER_ID, WHISPERER_NPC_ID } from '../../../npcs/whisperer/whisperer';
+import type { NpcAnimationSet, SkeletalClipRef } from '../../../render/npc/animationTypes';
+import { NpcAnimationController } from '../../../render/npc/NpcAnimationController';
+import type { CacheInfo } from '../../../rs/cache/CacheInfo';
+import { SeqType } from '../../../rs/config/seqtype/SeqType';
+import type { SkeletalSeq } from '../../../rs/model/skeletal/SkeletalSeq';
 import type { Coordinate } from '../../../types/simulation';
 import * as C from '../constants';
 import { WHISPERER_START_PHASE_KEY } from '../controls';
+import { WHISPERER_RENDER_CONFIG } from '../renderConfig';
 import { SEED_PATTERNS } from '../specials/seeds';
 import { WhispererEncounter } from '../WhispererEncounter';
 import {
   CAPTURE_BIND,
+  CAPTURE_CLIP_FRAMES,
   CAPTURE_CROSSINGS,
   CAPTURE_ENRAGE,
   CAPTURE_LIGHT_SEEDS,
@@ -52,7 +60,118 @@ function cuesOf(phase: string, ticks: number) {
 const clipTicks = (cues: ReturnType<typeof cuesOf>, clip: string) =>
   cues.filter(({ cue }) => cue.animations.some(({ clipId }) => clipId === clip)).map(({ tick }) => tick);
 
+/** Length, `frameStep` and forced priority of her sequences in pinned cache 2772. */
+const BOSS_SEQS: Readonly<Record<number, readonly [length: number, frameStep: number, forcedPriority: number]>> = {
+  10230: [120, -1, 5],
+  10234: [60, -1, 7],
+  10237: [60, -1, 7],
+  10238: [60, -1, 7],
+  10243: [60, -1, 7],
+  10244: [60, -1, 7],
+  10247: [60, 1, 7],
+  10248: [60, 1, 7],
+  10250: [60, 1, 7],
+  10251: [90, 90, 7],
+  10252: [120, 1, 7],
+  10254: [150, -1, 7],
+  10256: [60, 1, 7],
+  10257: [90, 90, 7],
+  10259: [120, 1, 7],
+};
+
+const CACHE_INFO: CacheInfo = {
+  name: 'test',
+  game: 'oldschool',
+  environment: 'test',
+  revision: 0,
+  timestamp: '1970-01-01T00:00:00.000Z',
+  size: 0,
+};
+
+function bossClip(seqId: number, loops: boolean): SkeletalClipRef {
+  const [skeletalEnd, frameStep, forcedPriority] = BOSS_SEQS[seqId];
+  const seqType = Object.assign(new SeqType(seqId, CACHE_INFO), { frameStep, forcedPriority });
+  return {
+    kind: 'skeletal',
+    id: String(seqId),
+    seqId,
+    seqType,
+    seq: {} as SkeletalSeq,
+    skeletalStart: 0,
+    skeletalEnd,
+    loops,
+  };
+}
+
+/** The clip and frame her model shows 2 cycles into each tick, through the renderer's own controller. */
+function bossFrames(cues: ReturnType<typeof cuesOf>, ticks: number): (readonly [number, number] | null)[] {
+  const config = WHISPERER_RENDER_CONFIG.preloadNpcTypes?.find(({ npcTypeId }) => npcTypeId === WHISPERER_NPC_ID);
+  const clips = Object.fromEntries(
+    Object.entries(config?.attackClips ?? {}).map(([clipId, seqId]) => [
+      clipId,
+      bossClip(seqId, config?.loopingAttackClips?.includes(clipId) === true),
+    ]),
+  );
+  const animationSet: NpcAnimationSet = { idle: bossClip(10230, false), attackClips: clips };
+  const still = () => {};
+  const controller = new NpcAnimationController({
+    animationSet,
+    modelAdapter: {
+      resetPose: still,
+      applyFrame: still,
+      applyFrameInterleaved: still,
+      applySkeletal: still,
+      resize: still,
+      commitPose: still,
+    },
+  });
+  const frames: (readonly [number, number] | null)[] = [];
+  for (let tick = 0; tick <= ticks; tick++) {
+    for (const { cue } of cues.filter((entry) => entry.tick === tick)) {
+      for (const { actorId, clipId, delayCycles } of cue.animations) {
+        if (actorId === WHISPERER_ID) controller.triggerAttack({ clip: clips[clipId], delayClientTicks: delayCycles });
+      }
+    }
+    for (let cycle = 0; cycle < 30; cycle++) {
+      controller.update({
+        deltaMs: 20,
+        speedMultiplier: 1,
+        turn: { isTurning: false, turnDeltaSigned: 0 },
+        movement: { isMoving: false },
+      });
+      if (cycle !== 2) continue;
+      const state = controller.getFrameState();
+      frames.push(state && state.seqId !== 10230 ? [state.seqId, state.currentFrameIndex] : null);
+    }
+  }
+  return frames;
+}
+
 describe('recorded facts of the regular fight', () => {
+  it.each(
+    CAPTURE_CLIP_FRAMES,
+  )('shows her recorded clip and frame on every tick: $special, from its $from', (capture) => {
+    const { special, from, frames } = capture;
+    const cues = cuesOf(special, 75);
+    // Awakened only lengthens the middle: a special's start and its end each keep the recorded ticks.
+    const start = {
+      teleport: clipTicks(cues, 'teleport')[0],
+      pull: clipTicks(cues, 'appear')[0],
+      end: special === 'souls' ? clipTicks(cues, 'fade')[0] : (clipTicks(cues, 'screechBlast').at(-1) ?? 0),
+    }[from];
+    const shown = bossFrames(cues, start + frames.length);
+    for (const [index, recorded] of frames.entries()) {
+      const ours = shown[start + index];
+      if (recorded?.[1] === 0) {
+        // Sent with a delay: frame 0 is not drawn yet, and the pose under it, the chant, shows.
+        expect(ours?.[0], `tick ${index}`).toBe(C.WHISPERER_SPECIAL_SEQS.soulChant);
+        continue;
+      }
+      expect(ours?.[0] ?? null, `tick ${index}`).toBe(recorded?.[0] ?? null);
+      if (ours && recorded) expect(Math.abs(ours[1] - recorded[1]), `tick ${index}`).toBeLessThanOrEqual(3);
+    }
+  });
+
   it('stands where she and the player stood', () => {
     expect([C.WHISPERER_TILE, C.START_TILE, C.SCREECH_TILE]).toEqual([
       CAPTURE_TILES.boss,

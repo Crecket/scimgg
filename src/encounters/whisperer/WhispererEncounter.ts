@@ -36,6 +36,7 @@ import {
   createTentacle,
   createWhisperer,
   WHISPERER_ID,
+  WHISPERER_NPC_ID,
   WHISPERER_SIZE,
   whispererDefinitions,
 } from '../../npcs/whisperer/whisperer';
@@ -129,6 +130,10 @@ export class WhispererEncounter implements Encounter {
   /** The bind in flight or holding, with her chase, from its cast. */
   private bindCastTick: number | null = null;
   private sanity: number = C.MAX_SANITY;
+  /** Infinite Health keeps sanity full too. */
+  private infiniteSanity = false;
+  /** Until this tick she keeps her facing; from it she turns with the player. */
+  private turnsFromTick: number = SIMULATION_START_TICK + C.FACING_HOLD_TICKS.opening;
   private realmClock = 0;
   private insaneTicks = 0;
   private enrage: { readonly startTick: number; shots: number } | null = null;
@@ -185,6 +190,7 @@ export class WhispererEncounter implements Encounter {
     this.bindDueTick = null;
     this.bindCastTick = null;
     this.sanity = C.MAX_SANITY;
+    this.turnsFromTick = SIMULATION_START_TICK + C.FACING_HOLD_TICKS.opening;
     this.realmClock = 0;
     this.insaneTicks = 0;
     this.lastHitSoundTick = null;
@@ -220,6 +226,7 @@ export class WhispererEncounter implements Encounter {
   }
 
   configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>, ctx: EncounterRunStartContext): void {
+    this.infiniteSanity = mechanics.infiniteHealth === true;
     const phase = whispererStartPhase(mechanics[WHISPERER_START_PHASE_KEY]);
     if (phase === this.startPhase) return;
     this.startPhase = phase;
@@ -300,8 +307,8 @@ export class WhispererEncounter implements Encounter {
         return { prayerPointsDelta: -C.SHADOW_REALM_DRAIN };
       },
       onPlayerDamageTaken: ({ source }) => {
-        this.changeSanity(-(SANITY_DAMAGE.get(source) ?? 0));
-        return null;
+        const lost = -this.changeSanity(-(SANITY_DAMAGE.get(source) ?? 0));
+        return lost > 0 ? { playerHitsplats: [{ amount: lost, hitsplatType: 'sanity_drain' }] } : null;
       },
       resolveTargetHitDamage: ({ target, damage }) => {
         if (target.id !== WHISPERER_ID) return { kind: 'damage', damage };
@@ -316,8 +323,22 @@ export class WhispererEncounter implements Encounter {
     };
   }
 
-  private changeSanity(amount: number): void {
-    this.sanity = Math.max(0, Math.min(C.MAX_SANITY, this.sanity + amount));
+  /** Returns what it changed. */
+  private changeSanity(amount: number): number {
+    const before = this.sanity;
+    this.sanity = this.infiniteSanity ? C.MAX_SANITY : Math.max(0, Math.min(C.MAX_SANITY, before + amount));
+    return this.sanity - before;
+  }
+
+  private gainSanity(amount: number, ctx: EncounterContext): void {
+    const gained = this.changeSanity(amount);
+    if (gained <= 0) return;
+    ctx.tickEvents.emit({
+      type: 'hitsplat_spawned',
+      targetId: 'player',
+      amount: gained,
+      hitsplatType: 'sanity_restore',
+    });
   }
 
   private say(ctx: EncounterContext, message: keyof typeof C.WHISPERER_MESSAGES): void {
@@ -328,7 +349,12 @@ export class WhispererEncounter implements Encounter {
     // A special that ends on the tick of a click turns that crossing around.
     if ((this.crossing?.shadowRealm ?? this.shadowRealm) === shadowRealm) return;
     this.crossing = { tick: ctx.tick + C.CROSSING_TICKS, shadowRealm };
+    if (shadowRealm) this.holdFacing(ctx.tick + C.FACING_HOLD_TICKS.crossing);
     emitWhispererAudio(ctx.tickEvents, 'crossing');
+  }
+
+  private holdFacing(untilTick: number): void {
+    this.turnsFromTick = Math.max(this.turnsFromTick, untilTick);
   }
 
   private enterRealm(shadowRealm: boolean, ctx: RealmChangeContext): void {
@@ -405,9 +431,17 @@ export class WhispererEncounter implements Encounter {
     });
   }
 
-  processNpcTick(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
+  processNpcTick(
+    actor: NpcActor,
+    ctx: EncounterContext,
+    mechanics: Readonly<Partial<MechanicsConfig>>,
+  ): EncounterTickResult {
     const player = ctx.world.getPlayer();
     if (actor.id !== WHISPERER_ID || !actor.alive || !player?.alive) return { environmentalDamages: [] };
+    // Read every tick: the toggle can change mid-fight, and fills the bar when it does.
+    this.infiniteSanity = mechanics.infiniteHealth === true;
+    if (this.infiniteSanity) this.sanity = C.MAX_SANITY;
+    if (ctx.tick >= SIMULATION_START_TICK + C.EMERGE_TICKS) actor.npcTypeId = WHISPERER_NPC_ID;
 
     if (this.tentaclesDueTick !== null && ctx.tick >= this.tentaclesDueTick) {
       this.tentaclesDueTick = null;
@@ -471,7 +505,7 @@ export class WhispererEncounter implements Encounter {
       random: this.random,
       shadowRealm: this.shadowRealm,
       damages,
-      gainSanity: (amount) => this.changeSanity(amount),
+      gainSanity: (amount) => this.gainSanity(amount, ctx),
       closeFragment: () => this.closeFragment(ctx),
       say: (message) => this.say(ctx, message),
     };
@@ -493,6 +527,7 @@ export class WhispererEncounter implements Encounter {
       const tile = kind === 'screech' ? C.SCREECH_TILE : C.WHISPERER_TILE;
       actor.position = [...tile];
       actor.previousPosition = [...tile];
+      this.holdFacing(ctx.tick + C.FACING_HOLD_TICKS[kind]);
       this.clip(ctx, kind === 'souls' ? 'souls' : 'appear');
       this.say(ctx, kind);
     }
@@ -718,9 +753,21 @@ export class WhispererEncounter implements Encounter {
     emitEncounterVisual(ctx.tickEvents, {
       animations: ids.map((actorId) => ({ actorId, clipId: 'lash', delayCycles: C.TENTACLE_LASH_DELAY_CYCLES })),
       projectiles: [],
-      graphics: spots.flatMap(({ center, path }) => [
-        tileGraphic(C.WHISPERER_SPOTANIMS.tentacleRise, center, 0),
-        tileGraphic(C.WHISPERER_SPOTANIMS.tentacleLash, center, C.TENTACLE_LASH_DELAY_CYCLES),
+      graphics: spots.flatMap(({ path }, index) => [
+        // Both ride the tentacle and turn with it; the lash's takes the place of the rise's (recorded).
+        {
+          spotAnimId: C.WHISPERER_SPOTANIMS.tentacleRise,
+          target: { kind: 'attached' as const, actorId: ids[index] },
+          delayCycles: 0,
+          durationCycles: C.TENTACLE_LASH_DELAY_CYCLES,
+          height: 0,
+        },
+        {
+          spotAnimId: C.WHISPERER_SPOTANIMS.tentacleLash,
+          target: { kind: 'attached' as const, actorId: ids[index] },
+          delayCycles: C.TENTACLE_LASH_DELAY_CYCLES,
+          height: 0,
+        },
         ...path.map((tile, step) =>
           tileGraphic(C.TENTACLE_SPLASHES[step], tile, C.TENTACLE_SPLASH_DELAY_CYCLES + 5 * (step + 1)),
         ),
@@ -731,6 +778,7 @@ export class WhispererEncounter implements Encounter {
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
     const damages: EnvironmentalDamage[] = [];
     const boss = ctx.world.getNpc(WHISPERER_ID);
+    if (boss) boss.combat.targetId = ctx.tick < this.turnsFromTick ? null : 'player';
     if (boss?.alive && this.special?.run?.afterPlayer?.(this.specialFight(boss, ctx, damages))) {
       this.finishSpecial(boss, ctx);
     }
@@ -747,6 +795,8 @@ export class WhispererEncounter implements Encounter {
   onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
     const boss = ctx.world.getNpc(WHISPERER_ID);
     if (defeat.npcId !== WHISPERER_ID) {
+      const soul = ctx.world.getNpc(defeat.npcId);
+      if (soul) soul.deathAnimationTick ??= defeat.tick + C.DEATH_CLIP_DELAY_TICKS;
       if (boss?.alive) this.special?.run?.onNpcDefeated?.(defeat.npcId, this.specialFight(boss, ctx, []));
       return;
     }
@@ -763,6 +813,7 @@ export class WhispererEncounter implements Encounter {
       this.enrage = { startTick: defeat.tick, shots: 0 };
       return;
     }
+    if (boss) boss.deathAnimationTick ??= defeat.tick + C.DEATH_CLIP_DELAY_TICKS;
     this.sanity = C.MAX_SANITY;
     if (ownership !== 'encounter-owned') return;
     this.outcome = {
@@ -793,6 +844,7 @@ export class WhispererEncounter implements Encounter {
         enraged: this.enrage !== null,
         sanity: this.sanity,
         shadowRealm: this.shadowRealm,
+        crossing: this.crossing !== null,
         fragmentReady: this.fragmentReady,
       },
       visuals: { seeds: [...(this.special?.run?.seeds?.() ?? [])] },

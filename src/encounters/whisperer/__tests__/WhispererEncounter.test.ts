@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { canShowNpcHealthBar } from '../../../core/actors/NpcActor';
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
 import { ENCOUNTER_VISUAL_EVENT, type EncounterVisualEvent } from '../../../core/events/encounterVisual';
 import { SimulationEngine } from '../../../core/SimulationEngine';
@@ -46,10 +47,11 @@ afterEach(() => {
   setArenaConfig(arena, unbounded);
 });
 
-function start(phase = 'opening', startPos?: Coordinate) {
+function start(phase = 'opening', startPos?: Coordinate, infiniteHealth = true) {
+  const encounter = new WhispererEncounter(7);
   const engine = new SimulationEngine({
-    encounter: new WhispererEncounter(7),
-    mechanics: { infiniteHealth: true, [WHISPERER_START_PHASE_KEY]: phase },
+    encounter,
+    mechanics: { infiniteHealth, [WHISPERER_START_PHASE_KEY]: phase },
     ...(startPos ? { startPos } : {}),
   });
   const cues: { tick: number; cue: EncounterVisualEvent }[] = [];
@@ -69,7 +71,7 @@ function start(phase = 'opening', startPos?: Coordinate) {
     }
     return engine.getState();
   };
-  return { engine, cues, hits, advance };
+  return { engine, encounter, cues, hits, advance };
 }
 
 const shots = (cues: ReturnType<typeof start>['cues']) =>
@@ -232,7 +234,7 @@ describe('WhispererEncounter', () => {
 
   it('screeches five times: cover saves the player and costs its column', () => {
     const [cx, cy] = COLUMN_TILES[3];
-    const { engine, hits, advance } = start('screech', [cx, cy + 2]);
+    const { engine, hits, advance } = start('screech', [cx, cy + 2], false);
     advance(FIRST_VOLLEY_DELAY_TICKS + 6);
     expect(whisperer(engine)).toMatchObject({ special: 'screech', fragmentReady: true });
     const columns = () => engine.getState().npcs.filter(({ id }) => id.startsWith('whisperer-column'));
@@ -245,6 +247,7 @@ describe('WhispererEncounter', () => {
     advance(6);
     expect(hits).toMatchObject([{ source: 'Screech', damage: SCREECH_DAMAGE }]);
     expect(whisperer(engine).sanity).toBe(100 - SCREECH_DAMAGE);
+    engine.setMechanicsConfig({ ...engine.getMechanicsConfig(), infiniteHealth: true });
     advance(30);
     expect(columns()).toEqual([]);
     expect(whisperer(engine).special).toBeNull();
@@ -259,7 +262,10 @@ describe('WhispererEncounter', () => {
     glowing[26] = { id: GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID };
     expect(withFragment(glowing)).toEqual(given);
     const full = Array.from({ length: 28 }, () => anglerfish);
-    expect(withFragment(full)).toEqual(full);
+    // A full one gives up its last double, here the 28th slot, then with a lone item there the 27th.
+    expect(withFragment(full)[27]).toEqual({ id: BLACKSTONE_FRAGMENT_ITEM_ID });
+    const pouchLast = [...full.slice(0, 27), { id: 12791 }];
+    expect(withFragment(pouchLast).slice(26)).toEqual([{ id: BLACKSTONE_FRAGMENT_ITEM_ID }, { id: 12791 }]);
     const warns = (inventory: typeof given) =>
       WHISPERER_SETUP_NOTES.some((note) => note.applies({ equipment: {}, inventory, modifiers: {} }));
     expect([full, given, createEmptyInventory()].map(warns)).toEqual([true, false, false]);
@@ -299,16 +305,18 @@ describe('WhispererEncounter', () => {
 
   it('shows the column hitpoints only in the Shadow Realm', () => {
     const { engine, advance } = start('screech');
-    const numbers = () => engine.getLastTickEvents().filter(({ type }) => type === 'overhead_text').length;
+    const bars = () =>
+      engine.getState().npcs.filter((npc) => npc.id.startsWith('whisperer-column') && canShowNpcHealthBar(npc, 0))
+        .length;
     advance(FIRST_VOLLEY_DELAY_TICKS + 7);
-    expect(numbers()).toBe(0);
+    expect(bars()).toBe(0);
     clickFragment(engine);
     advance(2);
-    expect(numbers()).toBe(COLUMN_TILES.length);
+    expect(bars()).toBe(COLUMN_TILES.length);
   });
 
   it('restores sanity for a clean run over the light seeds, seen only in the Shadow Realm', () => {
-    const { engine, hits, advance } = start('seeds', [32, 41]);
+    const { engine, hits, advance } = start('seeds', [32, 41], false);
     advance(FIRST_VOLLEY_DELAY_TICKS + 6);
     const light = seeds(engine).filter((seed) => seed.light);
     expect(light.length).toBeGreaterThan(0);
@@ -321,6 +329,63 @@ describe('WhispererEncounter', () => {
     advance(20);
     expect(hits.filter(({ source }) => source === 'Shadow leeches')).toMatchObject([{ damage: SEEDS_FAIL_DAMAGE }]);
     expect(whisperer(engine)).toMatchObject({ special: null, shadowRealm: false });
+  });
+
+  it('keeps sanity full while Infinite Health is on, and fills it when it is turned on mid-fight', () => {
+    const { engine, advance } = start('seeds', [32, 41], false);
+    advance(FIRST_VOLLEY_DELAY_TICKS + 6);
+    clickFragment(engine);
+    advance(6);
+    expect(whisperer(engine)).toMatchObject({ shadowRealm: true });
+    expect(whisperer(engine).sanity).toBeLessThan(100);
+    engine.setMechanicsConfig({ ...engine.getMechanicsConfig(), infiniteHealth: true });
+    for (let i = 0; i < 8; i++) {
+      advance(1);
+      expect(whisperer(engine).sanity).toBe(100);
+    }
+  });
+
+  it('wears the player down at no sanity, 5 doubling to 160 every 2 ticks, never at once', () => {
+    const { encounter, hits, advance } = start('opening', [32, 45], false);
+    Object.assign(encounter, { sanity: 0 });
+    advance(10);
+    const insanity = hits.filter(({ source }) => source === 'Insanity');
+    expect(insanity.map(({ tick, damage }) => [tick, damage])).toEqual([
+      [2, 5],
+      [4, 10],
+      [6, 20],
+      [8, 40],
+      [10, 80],
+    ]);
+  });
+
+  it('shows the sanity a hit takes as its own splat', () => {
+    const { engine, advance } = start('seeds', [32, 45], false);
+    const drains: number[] = [];
+    for (let i = 0; i < FIRST_VOLLEY_DELAY_TICKS + 30; i++) {
+      advance(1);
+      for (const event of engine.getLastTickEvents()) {
+        if (event.type === 'hitsplat_spawned' && event.hitsplatType === 'sanity_drain')
+          drains.push(Number(event.amount));
+      }
+    }
+    expect(drains).toEqual([SEEDS_FAIL_DAMAGE]);
+  });
+
+  it('turns with the player, and its souls face it', () => {
+    const { engine, advance } = start('souls');
+    const boss = () => engine.getState().npcs.find(({ id }) => id === WHISPERER_ID);
+    expect(boss()).toMatchObject({ facingAngle: 1024, combatTargetId: null });
+    advance(FIRST_VOLLEY_DELAY_TICKS + 5);
+    const soulAt = ([x, y]: Coordinate) =>
+      engine
+        .getState()
+        .npcs.find(({ id, position }) => id.startsWith('whisperer-soul') && position[0] === x && position[1] === y);
+    // Recorded at these tiles: 1420 and 191, read while turning to its centre to the nearest unit.
+    expect(Math.abs((soulAt([24, 30])?.facingAngle ?? 0) - 1420)).toBeLessThanOrEqual(1);
+    expect(Math.abs((soulAt([36, 39])?.facingAngle ?? 0) - 191)).toBeLessThanOrEqual(1);
+    advance(3);
+    expect(boss()?.combatTargetId).toBe('player');
   });
 
   it('lets souls be attacked only in the Shadow Realm, and punishes a chant left standing', () => {

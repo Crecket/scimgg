@@ -1,5 +1,6 @@
 import { COLUMN_NPC_ID, COLUMN_SHADOW_NPC_ID, SOUL_NPC_ID, SOUL_SHADOW_NPC_ID } from '../../npcs/whisperer/adds';
 import {
+  ODD_FIGURE_NPC_ID,
   WHISPERER_ID,
   WHISPERER_NPC_ID,
   WHISPERER_SIZE,
@@ -31,6 +32,11 @@ const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 
 export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
   // The cathedral's walls stand on levels 0 and 1 in the cache.
   locRender: { bounds: { minX: 12, maxX: 52, minY: 10, maxY: 63 }, marginTiles: 0, levels: [0, 1] },
+  // Region 9571, the Shadow Realm (recorded): her arena's ground heights with floor colors and scenery of its own.
+  alternateArena: {
+    mapSquare: { x: 37, y: 99 },
+    isShown: (encounter) => encounter.kind === WHISPERER_KIND && encounter.state.shadowRealm,
+  },
   primaryNpc: {
     actorId: WHISPERER_ID,
     npcTypeId: WHISPERER_NPC_ID,
@@ -40,6 +46,7 @@ export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
   },
   // Idles come from the cache's own NPC definitions (10230, and 10264 for a tentacle).
   preloadNpcTypes: [
+    { npcTypeId: ODD_FIGURE_NPC_ID, spawnSeqId: WHISPERER_SEQS.emerge },
     {
       npcTypeId: WHISPERER_NPC_ID,
       attackClips: {
@@ -58,8 +65,18 @@ export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
         soulChant: WHISPERER_SPECIAL_SEQS.soulChant,
         soulResolve: WHISPERER_SPECIAL_SEQS.soulResolve,
       },
-      loopingAttackClips: ['screechHold', 'soulChant'],
-      spawnSeqId: WHISPERER_SEQS.emerge,
+      keepsBasePhase: true,
+      // Two loop in the cache; the others hold their last frame there (`frameStep` 1) until her next clip.
+      loopingAttackClips: [
+        'screechHold',
+        'soulChant',
+        'teleport',
+        'appear',
+        'screech',
+        'screechBlast',
+        'souls',
+        'soulResolve',
+      ],
       deathSeqId: WHISPERER_SEQS.death,
       bossDeathAnimationEnabled: true,
     },
@@ -67,7 +84,6 @@ export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
       npcTypeId: WHISPERER_TENTACLE_NPC_ID,
       spawnSeqId: TENTACLE_SEQS.rise,
       attackClips: { lash: TENTACLE_SEQS.lash },
-      holdFinishedClips: true,
     },
     ...[COLUMN_NPC_ID, COLUMN_SHADOW_NPC_ID].map((npcTypeId) => ({ npcTypeId, spawnSeqId: COLUMN_SEQS.rise })),
     ...[SOUL_NPC_ID, SOUL_SHADOW_NPC_ID].map((npcTypeId) => ({
@@ -75,6 +91,8 @@ export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
       spawnSeqId: SOUL_SEQS.spawn,
       attackClips: { chant: SOUL_SEQS.chant, fade: SOUL_SEQS.fade },
       deathSeqId: SOUL_SEQS.fade,
+      // Gone 4 ticks into the clip (recorded).
+      deathDurationMs: 2400,
     })),
   ],
   spotAnimIds: [

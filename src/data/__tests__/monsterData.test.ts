@@ -25,6 +25,7 @@ const WITHOUT_WIKI_ENTRY: Readonly<Record<number, string>> = {
   10885: 'Superior zombie thrall',
   10886: 'Greater zombie thrall',
   11708: 'Orb of Darkness encounter hazard',
+  12203: 'Odd Figure, the form the Whisperer rises from',
   12208: 'Whisperer tentacle, untargetable hazard',
   12209: 'Floating Column in the Shadow Realm, untargetable',
   12210: 'Floating Column, untargetable',

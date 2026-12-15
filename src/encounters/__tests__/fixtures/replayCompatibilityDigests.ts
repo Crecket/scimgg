@@ -368,5 +368,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=28,whisperer=3': '163cd287',
     // Timings fitted to a recorded regular kill.
     'engine=28,whisperer=4': '09ca4408',
+    // Her facing, emergence, clip ends and column bars fitted to the same kill, and Infinite Health keeping sanity full.
+    'engine=28,whisperer=5': '0da9b28d',
   },
 };

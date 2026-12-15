@@ -3,11 +3,12 @@ import { coordToStr } from '../../../core/coordinates';
 import type { EncounterContext } from '../../../core/encounters/types';
 import { emitEncounterVisual } from '../../../core/events/encounterVisual';
 import { actorVisualTarget, npcProjectileSource } from '../../../npcs/projectileCue';
-import { COLUMN_NPC_ID, COLUMN_SHADOW_NPC_ID, createColumn } from '../../../npcs/whisperer/adds';
+import { createColumn, showColumn } from '../../../npcs/whisperer/adds';
 import type { Coordinate } from '../../../types/simulation';
 import { emitWhispererAudio } from '../audioCues';
 import {
   COLUMN_BLAST_DAMAGE,
+  COLUMN_FALL_TICKS,
   COLUMN_HITPOINTS,
   COLUMN_TILES,
   SCREECH_BLASTS,
@@ -69,6 +70,8 @@ export class Screech implements Special {
   readonly kind = 'screech';
   private columns: Column[] = [];
   private cover: string | null = null;
+  /** Broken on the last hit, standing until `COLUMN_FALL_TICKS` later. */
+  private broken: string[] = [];
 
   start({ ctx, boss, random, shadowRealm }: SpecialFight): void {
     this.columns = columnHitpoints(random).map((hp, index) => ({
@@ -95,25 +98,14 @@ export class Screech implements Special {
 
   step(age: number, fight: SpecialFight): boolean {
     if (age === SCREECH_FRAGMENT_CLOSES_TICKS - SPECIAL_ACTIVATION_TICKS.screech) fight.closeFragment();
-    if (fight.shadowRealm) {
-      // The game shows a bar, and only here: "the health and true appearance are not visible" outside the Shadow Realm
-      // (Wiki, Floating Column). Ours shows none on what cannot be attacked, so the number stands in.
-      for (const { id, hp } of this.columns) {
-        fight.ctx.tickEvents.emit({
-          type: 'overhead_text',
-          anchor: { kind: 'actor', actorId: id },
-          overheadText: String(hp),
-          overheadCycle: 1,
-        });
-      }
-    }
     const sinceFirst = age - SCREECH_FIRST_TICKS;
     const lastBlast = (SCREECH_BLASTS - 1) * SCREECH_EVERY_TICKS;
     if (sinceFirst < 0) return false;
-    if (sinceFirst <= lastBlast + SCREECH_HIT_TICKS) {
+    if (sinceFirst <= lastBlast + SCREECH_HIT_TICKS + COLUMN_FALL_TICKS) {
       const sinceBlast = sinceFirst % SCREECH_EVERY_TICKS;
       if (sinceBlast === 0 && sinceFirst <= lastBlast) this.blast(fight);
       if (sinceBlast === SCREECH_HIT_TICKS) this.land(fight);
+      if (sinceBlast === SCREECH_HIT_TICKS + COLUMN_FALL_TICKS) this.dropBroken(fight.ctx);
     }
     if (sinceFirst % SCREECH_EVERY_TICKS === SCREECH_BREATH_TICKS) {
       // Her next breath, and after the last blast the cast that ends it.
@@ -164,14 +156,18 @@ export class Screech implements Special {
     });
   }
 
-  private land({ ctx, damages }: SpecialFight): void {
+  private land({ ctx, damages, shadowRealm }: SpecialFight): void {
     if (this.cover === null)
       damages.push({ source: SCREECH_SOURCE, attackType: 'typeless', baseDamage: SCREECH_DAMAGE });
     for (const column of this.columns) {
-      column.hp = column.id === this.cover ? 0 : Math.max(0, column.hp - COLUMN_BLAST_DAMAGE);
+      const lost = column.id === this.cover ? column.hp : Math.min(column.hp, COLUMN_BLAST_DAMAGE);
+      column.hp -= lost;
+      if (column.hp === 0) this.broken.push(column.id);
       const actor = ctx.world.getNpc(column.id);
-      if (column.hp === 0) ctx.despawnNpc(column.id);
-      else if (actor) actor.vitals = { ...actor.vitals, hp: column.hp };
+      if (actor) actor.vitals = { ...actor.vitals, hp: column.hp };
+      if (shadowRealm) {
+        ctx.tickEvents.emit({ type: 'hitsplat_spawned', targetId: column.id, amount: lost, hitsplatType: 'damage' });
+      }
     }
     this.columns = this.columns.filter(({ hp }) => hp > 0);
     this.cover = null;
@@ -180,12 +176,17 @@ export class Screech implements Special {
   onRealmChange(shadowRealm: boolean, ctx: RealmChangeContext): void {
     for (const { id } of this.columns) {
       const actor = ctx.world.getNpc(id);
-      if (!actor) continue;
-      actor.npcTypeId = shadowRealm ? COLUMN_SHADOW_NPC_ID : COLUMN_NPC_ID;
+      if (actor) showColumn(actor, shadowRealm);
     }
   }
 
+  private dropBroken(ctx: Pick<EncounterContext, 'despawnNpc'>): void {
+    for (const id of this.broken) ctx.despawnNpc(id);
+    this.broken = [];
+  }
+
   clear(ctx: Pick<EncounterContext, 'despawnNpc'>): void {
+    this.dropBroken(ctx);
     for (const { id } of this.columns) ctx.despawnNpc(id);
     this.columns = [];
   }

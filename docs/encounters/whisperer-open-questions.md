@@ -22,6 +22,10 @@ One regular kill is recorded and its answers are in [whisperer-facts-spec.md](./
 10. **Enrage.** Which directions the Awakened tentacles take.
 11. **Regeneration.** Whether her hitpoints ever rise on their own.
 
+## Ideas
+
+- A toggle of its own for infinite sanity. Infinite Health keeps sanity full for now, and a separate option is probably not worth it.
+
 ## What to record
 
 Use the Scim recorder (schema 8 or later), which starts by itself in her cathedral (region 10595) and keeps one file through the Shadow Realm (region 9571). Turn projectile replacers off first: they record as stand-in projectiles.

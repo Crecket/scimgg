@@ -5,26 +5,30 @@ import { MAX_SANITY } from './constants';
 const PANEL = { width: 190, height: 24 };
 /** The panel is centred in this much of the view's top. */
 const TOP_BAND_HEIGHT = 152;
-// Scene art, not app chrome, so no DESIGN.md tokens: the Shadow Realm's dark violet over the arena.
-const REALM_TINT = 'radial-gradient(ellipse at center, rgba(46, 12, 84, 0.16) 0%, rgba(14, 2, 34, 0.5) 100%)';
+/** Recorded: the view fades to black over 20 cycles, and back once across. */
+const CROSSING_FADE = 'opacity 400ms linear';
 // The recorded interface's own colors (group 834).
 const SANITY = { border: '#474745', empty: '#322b19', fill: '#266a5a', sheen: 'rgba(255, 255, 255, 0.28)' };
 const PANEL_BORDER = '#0e0e0c';
 
-/**
- * Her sanity bar, with the Shadow Realm's darkness over the view. A stand-in for the game's own interface and realm
- * (question 7).
- */
+/** Her sanity bar, a stand-in for the game's own interface (question 7), and the darkness of a crossing. */
 export function WhispererOverlay({ snapshot, viewSize, clearArea }: EncounterInterfaceOverlayProps) {
   if (snapshot.kind !== 'whisperer') return null;
-  const { sanity, shadowRealm } = snapshot.state;
+  const { sanity, crossing } = snapshot.state;
   const view = viewSize ?? { width: PANEL.width, height: TOP_BAND_HEIGHT };
   const place = placeInterfaceContent(PANEL, { width: view.width, height: TOP_BAND_HEIGHT }, clearArea ?? null);
   return (
     <div style={{ position: 'relative', width: view.width, height: view.height, pointerEvents: 'none' }}>
-      {shadowRealm && (
-        <div data-testid="shadow-realm" style={{ position: 'absolute', inset: 0, background: REALM_TINT }} />
-      )}
+      <div
+        data-testid="realm-crossing"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background: '#000',
+          opacity: crossing ? 1 : 0,
+          transition: CROSSING_FADE,
+        }}
+      />
       <div
         data-testid="whisperer-panel"
         style={{

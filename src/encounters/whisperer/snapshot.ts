@@ -12,6 +12,8 @@ export interface WhispererState {
   readonly sanity: number;
   /** The player is in the Shadow Realm. */
   readonly shadowRealm: boolean;
+  /** On the way between the realms: the view is dark. */
+  readonly crossing: boolean;
   /** The blackstone fragment can be used. */
   readonly fragmentReady: boolean;
 }

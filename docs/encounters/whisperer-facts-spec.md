@@ -27,16 +27,22 @@ A local test version of the whole fight, from her opening volleys to the enrage.
 
 | Thing | Value |
 | --- | --- |
+| Facing | she turns with the player, but keeps her facing for 15 ticks from emerging, after a teleport (Corrupted Seeds 10 ticks, the others 1) and for 2 as the player crosses into the Shadow Realm; the souls face her; the columns face south |
+| Emerging | 4 ticks as type 12203, the Odd Figure's model, playing 10227, then her own |
+| Her clips | a shot's clip is cut by the next shot's and the last plays out. 10227, 10247, 10248, 10250, 10252, 10256 and 10259 hold their last frame until her next clip (`frameStep` 1), 10251 and 10257 loop, 10254 and the attacks end. As the chant ends she chants on 2 ticks before 10259. The base pose's clock never restarts. `fixtures.test.ts` compares every tick |
+| Deaths | the clip starts 1 tick after 0 hitpoints; a soul goes 4 ticks later, she 5 |
 | Opening | the player is knocked back to 32, 38, five tiles north of her centre; first shot 8 ticks later |
 | Volley | a shot a tick, clips in turn; 30 cycles to launch, 60 in flight, the hit 3 ticks after the shot at every distance seen |
 | Interval | 10 ticks, then 8 after two specials |
 | Tentacles | rise 4 ticks after the first shot; lash 30 cycles later; splashes at 65, 70, 75 and 80 cycles; hit 3 ticks after the rise; gone at 4. A step off the lashed tiles by the second tick saved the player |
 | Special | starts on the tick before her next attack would; message 1 tick after the teleport |
 | Pulse after the teleport | Corrupted Seeds 6, Screech 5, Soul Siphon 3 |
-| Fragment | the player is across 1 tick after the click; the same for the exits and the enrage's pull |
+| Fragment | the player is across 1 tick after the click; the same for the exits and the enrage's pull. The view fades to black over 20 cycles from the click, and back over 20 once across |
+| Sanity splats | hitsplat 71 for what a hit takes, 72 for what comes back; none for the Shadow Realm's drain |
 | Sanity | one clock through the whole fight, every 4 ticks |
 | Corrupted Seeds | ends on the step onto the last light seed, which hatches instead of being squashed |
 | Screech | blasts 12 ticks after the pulse, then every 6; cover read on the blast, the hit 2 later; next breath 4 after each blast; over 8 after the last |
+| Columns | in the Shadow Realm a health bar over each, and a splat for every blast; a broken one stands a tick longer |
 | Screech wave | every open tile within 19 steps of her centre, 3 cycles a step |
 | Soul Siphon | the regular 20 ticks run from the message; the result 3 ticks after the chant ends |
 | Bind after the result | Corrupted Seeds 4, Screech 2, Soul Siphon 5 ticks |
@@ -76,14 +82,13 @@ One independent check exists: RuneLite's "Awakened Whisperer" tile pack, made by
 
 ## Stand-ins
 
-- The Shadow Realm is a dark tint over the same arena. In game it is its own map square, region 9571.
 - The sanity bar has the recorded interface's colors, without its icon, at the top of the view.
-- The Blackstone fragment is in the inventory, glowing while it can be used (items 28357 and 28356, [Wiki](https://oldschool.runescape.wiki/w/Blackstone_fragment)). A loadout without it gets it in its last free slot, where the game refuses to start the fight. Its Recall option does nothing.
-- Columns show their hitpoints as a number, in game a bar. Souls carry their set's color on the chant text, in game on the soul.
+- The Blackstone fragment is in the inventory, glowing while it can be used (items 28357 and 28356, [Wiki](https://oldschool.runescape.wiki/w/Blackstone_fragment)). A loadout without it gets it in its last free slot, or a full one in place of its last double, where the game refuses to start the fight. Its Recall option does nothing.
+- Souls carry their set's color on the chant text, in game on the soul.
 
 ## Not built
 
-The six-tentacle "+", the swap to type 12205 while she chases (recorded, same model), the crossing's fade to black, the regular 10-tick walk of the chase (the Wiki's Awakened run is in use), and the Odd Figure before the fight.
+The six-tentacle "+", the swap to type 12205 while she chases (recorded, same model), the knock-back's slide as she emerges, the regular 10-tick walk of the chase (the Wiki's Awakened run is in use), and the Odd Figure before the fight.
 
 ## Plugins
 

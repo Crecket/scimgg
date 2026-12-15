@@ -11,7 +11,7 @@ import { PrayerType } from '../../types/simulation';
 import { type TzhaarHpTrackerOptions, tzhaarHpLocationFor, tzhaarHpTextColor } from '../../types/tzhaarHpTracker';
 import { resolveTickColor, type TickColorOverrides } from '../../util/tickColor';
 import type { Projection2D } from '../core/camera';
-import type { RenderQueue } from '../core/commands';
+import type { HitsplatOverlay, RenderQueue } from '../core/commands';
 import type { Vec2 } from '../core/types';
 import type { NpcOverlayHeights } from '../npc/NpcInstanceManager';
 import { interpolateNpcPosition, npcCrawlProgress } from '../npc/npcRenderPosition';
@@ -32,7 +32,7 @@ export const PRAYER_OVERHEAD_ICON_PATHS: Readonly<Partial<Record<string, string>
 
 interface HitsplatEntry {
   amount: number;
-  type: 'damage' | 'block' | 'poison' | 'venom' | 'heal' | 'doom' | 'burn' | 'bleed';
+  type: HitsplatOverlay['type'];
   spawnTick: number;
   expiryTick: number;
 }
@@ -46,6 +46,8 @@ const OVERLAY_TYPE_BY_HITSPLAT_TYPE: Partial<Record<HitsplatType, HitsplatEntry[
   heal: 'heal',
   burn: 'burn',
   bleed: 'bleed',
+  sanity_drain: 'sanity_drain',
+  sanity_restore: 'sanity_restore',
 };
 
 interface ActorHitsplatState {
@@ -768,7 +770,7 @@ export class UIOverlayRenderer {
   private assignHitsplatSlot(
     actorState: ActorHitsplatState,
     amount: number,
-    type: 'damage' | 'block' | 'poison' | 'venom' | 'heal' | 'doom' | 'burn' | 'bleed',
+    type: HitsplatOverlay['type'],
     spawnTick: number,
   ): void {
     const expiryTick = spawnTick + UIOverlayRenderer.HITSPLAT_DURATION_TICKS;

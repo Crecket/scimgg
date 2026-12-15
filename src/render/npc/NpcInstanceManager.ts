@@ -122,6 +122,8 @@ export interface NpcTypeLoadConfig {
   holdFinishedClips?: boolean;
   /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.loopingAttackClips}. */
   loopingAttackClips?: readonly string[];
+  /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.keepsBasePhase}. */
+  keepsBasePhase?: boolean;
   /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.deathClips}. */
   deathClips?: Record<string, NpcDeathClipRenderConfig>;
   bossDeathAnimationEnabled?: boolean;
@@ -479,6 +481,7 @@ export class NpcInstanceManager {
       animationSet = npcType ? this.loadAnimationSet(effectiveAnimSystem, npcType, config) : null;
       if (animationSet) {
         if (config?.holdFinishedClips) animationSet.holdFinishedClips = true;
+        if (config?.keepsBasePhase) animationSet.keepsBasePhase = true;
         for (const clipId of config?.loopingAttackClips ?? []) {
           const clip = animationSet.attackClips?.[clipId];
           if (clip) clip.loops = true;
