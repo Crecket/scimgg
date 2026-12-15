@@ -1,5 +1,6 @@
 import type { EncounterControls } from '../../core/encounters/types';
 import { WHISPERER_MAX_HP } from '../../npcs/whisperer/whisperer';
+import { WHISPERER_COLUMN_OUTLINES_KEY } from '../../types/whisperer';
 import { ENRAGE_HP, SPECIAL_HP } from './constants';
 
 export const WHISPERER_START_PHASE_KEY = 'whispererStartPhase';
@@ -24,7 +25,11 @@ export function whispererStartPhase(value: unknown) {
 }
 
 export const WHISPERER_CONTROLS: EncounterControls = {
-  defaultMechanicsConfig: { infiniteHealth: false, [WHISPERER_START_PHASE_KEY]: 'opening' },
+  defaultMechanicsConfig: {
+    infiniteHealth: false,
+    [WHISPERER_START_PHASE_KEY]: 'opening',
+    [WHISPERER_COLUMN_OUTLINES_KEY]: true,
+  },
   mechanicsToggles: [
     {
       key: WHISPERER_START_PHASE_KEY,
@@ -33,6 +38,12 @@ export const WHISPERER_CONTROLS: EncounterControls = {
       choices: START_PHASES.map(({ value, label }) => ({ value, label })),
       info: 'Choose the phase and Hitpoints for the next attempt.',
       visibleInPractice: () => false,
+    },
+    {
+      key: WHISPERER_COLUMN_OUTLINES_KEY,
+      label: 'Pillar outlines',
+      group: 'aid',
+      info: 'Outline the pillars of her Screech. Stand right behind one to be covered.',
     },
   ],
   debugActions: [],

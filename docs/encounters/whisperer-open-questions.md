@@ -7,7 +7,7 @@ One regular kill is recorded and its answers are in [whisperer-facts-spec.md](./
 1. **Opening.** Answered by the regular kill.
 2. **Attack clips.** Answered by the regular kill.
 3. **Shots.** Whether five shots keep one a tick in Awakened, and the flight at the far edge of the arena.
-4. **Tentacles.** The tiles of the six-tentacle "+", and how the gap in the seven is chosen.
+4. **Tentacles.** When they rise after five shots. In use: 2 ticks after the last one, as after the regular three, so that they lash as it lands (Gregory's call, to confirm on the first Awakened recording). Also the tiles of the six-tentacle "+", and how the gap in the seven is chosen.
 5. **Melee.** Exact reach (are corners in?), recovery, and whether a canceled volley still raises its tentacles. In use: no corners, 5 ticks, no tentacles. None was taken in the recording.
 6. **Volley interval.** Regular volleys quicken from 10 to 8 ticks after two specials, seen three times. The Wiki gives 10 for Awakened. In use: 8 there too. Whether the third special changes it again was not seen.
 
@@ -15,10 +15,10 @@ One regular kill is recorded and its answers are in [whisperer-facts-spec.md](./
 
 7. **Sanity.** Awakened's loss of 4 and its lack of regeneration are the Wiki's.
 8. **Specials.**
-   - Screech: how the column hitpoints are dealt with 100 and 80 among them, and the gaps between five blasts.
+   - Screech: the tick an uncovered player is hit. In use: 1 after the blast, as cover is read. Also how the column hitpoints are dealt with 100 and 80 among them, and the gaps between five blasts.
    - Soul Siphon: the four extra souls' tiles (a guess), how sets are dealt, whether the 35 ticks run from the message as the regular 20 do, whether the last soul's death ends the chant at once, and whether the failed chant's 75 is right.
-   - Corrupted Seeds: whether the 26 ticks run from the message (in use) or the pulse, and the damage when they run out. The Wiki's 75 and the Awakened section's "from 15 to 20" disagree. In use: 75.
-9. **The bind.** Its flight by distance, whether a spell on her always lands then, and how often she skips it. The regular chase was ten tiles at a walk; the Awakened run of 2 and walk of 6 is the Wiki's.
+   - Corrupted Seeds: whether the 26 ticks run from the pulse (in use: the regular charge bar counts 40 from there) or the message, and the damage when they run out. The Wiki's 75 and the Awakened section's "from 15 to 20" disagree. In use: 75.
+9. **The bind.** Its flight by distance, whether a spell on her always lands then, and how often she skips it. In use: the regular chase, ten tiles at a walk. The Wiki has her run 2 ticks and walk 6 in Awakened.
 10. **Enrage.** Which directions the Awakened tentacles take.
 11. **Regeneration.** Whether her hitpoints ever rise on their own.
 
@@ -47,10 +47,10 @@ One full kill is recorded. Another one or two would add the other rotation and w
 
 Only what the regular fight cannot show. Failed attempts are useful.
 
-1. **Five-shot volleys.** Four or more full volleys before the first special: spacing, interval, and the tiles of the seven tentacles and their gap. (3, 4, 6)
+1. **Five-shot volleys.** Four or more full volleys before the first special: spacing, interval, the rise of the tentacles after the fifth shot, and the tiles of the seven tentacles and their gap. (3, 4, 6)
 2. **Past the fourth special.** The six-tentacle "+", and the volleys after the second and seventh specials. (4)
-3. **Specials.** Five blasts and their columns, the four extra souls and how the sets are dealt, the 26-tick seeds and what a failure deals. (8)
-4. **Bind.** The run of 2 ticks and walk of 6. (9)
+3. **Specials.** Five blasts and their columns, one of them taken without cover, the four extra souls and how the sets are dealt, the 26-tick seeds and what a failure deals. (8)
+4. **Bind.** Whether she runs the first 2 ticks before walking. (9)
 5. **Enrage.** The magic opening, the swap each attack, and the two or three tentacles. (10)
 6. **Damage.** Unprayed shots, melee with and without Protect from Melee, and whether her hitpoints ever rise. (5, 11)
 

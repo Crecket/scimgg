@@ -28,6 +28,7 @@ import {
   CAPTURE_TENTACLE,
   CAPTURE_TENTACLE_RISES,
   CAPTURE_TILES,
+  CAPTURE_VOLLEY_SHOTS,
   CAPTURE_VOLLEYS,
   CAPTURE_WAVE_DELAYS,
 } from './fixtures/whispererCapture';
@@ -199,15 +200,17 @@ describe('recorded facts of the regular fight', () => {
   });
 
   it('raises, lashes and splashes its tentacles on the recorded ticks and cycles', () => {
-    expect(CAPTURE_TENTACLE_RISES).toEqual(CAPTURE_VOLLEYS.map(({ tick }) => tick + C.TENTACLE_DELAY_TICKS));
+    const lastShot = CAPTURE_VOLLEY_SHOTS - 1;
+    expect(CAPTURE_TENTACLE_RISES).toEqual(CAPTURE_VOLLEYS.map(({ tick }) => tick + lastShot + C.TENTACLE_DELAY_TICKS));
     expect([C.TENTACLE_HIT_TICKS, C.TENTACLE_LIFE_TICKS]).toEqual([
       CAPTURE_TENTACLE.hitTicks,
       CAPTURE_TENTACLE.despawnTicks,
     ]);
-    const wave = cuesOf('opening', 14).find(({ cue }) =>
+    const wave = cuesOf('opening', 18).find(({ cue }) =>
       cue.graphics.some(({ spotAnimId }) => spotAnimId === C.WHISPERER_SPOTANIMS.tentacleRise),
     );
-    expect(wave?.tick).toBe(CAPTURE_TENTACLE_RISES[0]);
+    // Two shots more than the regular volley, two ticks later.
+    expect(wave?.tick).toBe(CAPTURE_TENTACLE_RISES[0] + 2);
     const delays = (ids: readonly number[]) => [
       ...new Set(wave?.cue.graphics.filter(({ spotAnimId }) => ids.includes(spotAnimId)).map((g) => g.delayCycles)),
     ];
@@ -232,7 +235,11 @@ describe('recorded facts of the regular fight', () => {
     expect(screech.nextVolley - screech.bind).toBe(C.BIND_NEXT_VOLLEY_TICKS);
     expect(souls.nextVolley - souls.bind).toBe(C.BIND_NEXT_VOLLEY_TICKS);
     expect(souls.end - souls.chantEnd).toBe(C.SOULS_PAYOUT_TICKS);
-    expect([C.BIND_LAND_TICKS, C.CHASE_DELAY_TICKS]).toEqual([CAPTURE_BIND.land, CAPTURE_BIND.chase]);
+    expect([C.BIND_LAND_TICKS, C.CHASE_DELAY_TICKS, C.CHASE_TICKS]).toEqual([
+      CAPTURE_BIND.land,
+      CAPTURE_BIND.chase,
+      CAPTURE_BIND.steps,
+    ]);
 
     const cues = cuesOf('screech', 60);
     const [teleport] = clipTicks(cues, 'teleport');

@@ -8,7 +8,6 @@ import {
   SEEDS_CLEAN_SANITY,
   SEEDS_FAIL_DAMAGE,
   SEEDS_TICKS,
-  SPECIAL_ACTIVATION_TICKS,
   SPECIAL_SPOTANIMS,
   WHISPERER_TILE,
 } from '../constants';
@@ -126,8 +125,7 @@ export class CorruptedSeeds implements Special {
         graphics: [],
       });
     }
-    // Counted from the special's message, a tick after her teleport.
-    if (age + SPECIAL_ACTIVATION_TICKS.seeds - 1 < SEEDS_TICKS) return false;
+    if (age < SEEDS_TICKS) return false;
     fight.damages.push({ source: LEECHES_SOURCE, attackType: 'typeless', baseDamage: SEEDS_FAIL_DAMAGE });
     fight.say('seedsFailed');
     this.end(fight);
@@ -135,6 +133,10 @@ export class CorruptedSeeds implements Special {
   }
 
   /** The tile the player ends the tick on; one run over is left standing (OpenScim, from play). */
+  charge(age: number) {
+    return { remaining: SEEDS_TICKS - age, total: SEEDS_TICKS };
+  }
+
   afterPlayer(fight: SpecialFight): boolean {
     const under = coordToStr(fight.ctx.playerPos);
     const seed = this.standing.find(({ tile }) => coordToStr(tile) === under);

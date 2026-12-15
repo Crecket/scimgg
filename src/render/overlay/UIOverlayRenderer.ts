@@ -863,7 +863,7 @@ export class UIOverlayRenderer {
     currentTick = interpolatedTick - interpFraction,
   ): void {
     for (const npc of npcs) {
-      if (!canShowNpcHealthBar(npc, interpolatedTick)) continue;
+      if (npc.chargeBar || !canShowNpcHealthBar(npc, interpolatedTick)) continue;
       const pinned = npc.alwaysShowHealthBar === true;
       const actorState = this.actorHitsplatState.get(npc.id);
 
@@ -912,7 +912,8 @@ export class UIOverlayRenderer {
     currentTick = interpolatedTick - interpFraction,
   ): void {
     for (const npc of npcs) {
-      const ratio = npcDespawnTimerRatio(npc, interpolatedTick);
+      const charge = npc.alive ? npc.chargeBar : undefined;
+      const ratio = charge ? charge.remaining / charge.total : npcDespawnTimerRatio(npc, interpolatedTick);
       if (ratio === null) continue;
       const anchor = this.npcBarAnchor(npc, projection, interpFraction, currentTick);
       if (!anchor) continue;
@@ -920,7 +921,8 @@ export class UIOverlayRenderer {
       if (!queue.timerBars) queue.timerBars = [];
       queue.timerBars.push({
         screenX: anchor.x,
-        screenY: UIOverlayRenderer.stackedBarY(anchor.y, 1),
+        // A charge takes the health bar's own place.
+        screenY: UIOverlayRenderer.stackedBarY(anchor.y, charge ? 0 : 1),
         ratio,
         width: anchor.width,
         height: UIOverlayRenderer.OSRS_HEALTHBAR_HEIGHT,

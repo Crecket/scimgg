@@ -15,12 +15,17 @@ import {
   ENRAGE_HP,
   FIRST_VOLLEY_DELAY_TICKS,
   SCREECH_DAMAGE,
+  SCREECH_HIT_TICKS,
+  SCREECH_REACH_TICKS,
   SCREECH_TILE,
   SEEDS_FAIL_DAMAGE,
+  SEEDS_TICKS,
   SHOT_IMPACT_TICKS,
   SOULS_FAIL_DAMAGE,
+  SOULS_TICKS,
   TENTACLE_DAMAGE,
   TENTACLE_DISTANCE,
+  TENTACLE_LASH_DELAY_CYCLES,
   TENTACLE_LIFE_TICKS,
   VOLLEY_INTERVAL_TICKS,
   WHISPERER_SPOTANIMS,
@@ -35,6 +40,7 @@ import { dealSouls } from '../specials/souls';
 import { tentacleSpots } from '../tentacles';
 import { volleyPattern, volleyStyles } from '../volley';
 import { isInMeleeReach, protectedMeleeDamage, WhispererEncounter } from '../WhispererEncounter';
+import { CAPTURE_CHARGE, CAPTURE_COVER } from './fixtures/whispererCapture';
 
 let arena: ReturnType<typeof getArenaConfig>;
 let unbounded: boolean;
@@ -183,6 +189,33 @@ describe('WhispererEncounter', () => {
     expect(boss[0].tick).toBe(shots(cues)[0].tick + SHOT_IMPACT_TICKS);
   });
 
+  it('raises its tentacles after the last of the five shots, so that they lash as it lands', () => {
+    const { cues, advance } = start();
+    advance(FIRST_VOLLEY_DELAY_TICKS + VOLLEY_INTERVAL_TICKS - 1);
+    const rise = cues.find(({ cue }) =>
+      cue.graphics.some(({ spotAnimId }) => spotAnimId === WHISPERER_SPOTANIMS.tentacleRise),
+    );
+    const lands = (shots(cues).at(-1)?.tick ?? 0) + SHOT_IMPACT_TICKS;
+    expect(shots(cues)).toHaveLength(5);
+    expect((rise?.tick ?? 0) + TENTACLE_LASH_DELAY_CYCLES / 30).toBe(lands);
+  });
+
+  it('skips the tentacles that would stand outside the arena', () => {
+    const inside = Array.from({ length: 20 }, (_, x) => Array.from({ length: 20 }, (_, y) => `${21 + x},${28 + y}`));
+    // Two tiles from the wall at x 40: the three tentacles to the east would stand past it.
+    const { engine, advance } = start('opening', [38, 40]);
+    // After the start, which installs the encounter's own.
+    setArenaConfig({ bounds: null, collisionMap: null, walkableTiles: new Set(inside.flat()) }, false);
+    let xs: number[] = [];
+    while (xs.length === 0 && engine.getState().currentTick < 25) {
+      xs = advance(1)
+        .npcs.filter((npc) => npc.npcTypeId === WHISPERER_TENTACLE_NPC_ID)
+        .map(({ position }) => position[0] + 1);
+    }
+    expect(xs.length).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...xs)).toBe(38);
+  });
+
   it('cuts a volley short to melee a player who runs beside her, the same hit on consecutive ticks', () => {
     const { cues, hits, advance } = start();
     advance(4);
@@ -251,6 +284,64 @@ describe('WhispererEncounter', () => {
     advance(30);
     expect(columns()).toEqual([]);
     expect(whisperer(engine).special).toBeNull();
+  });
+
+  it('settles a blast a tick after it, with one check for the player and the columns', () => {
+    const tiles = (engine: SimulationEngine) =>
+      engine
+        .getState()
+        .npcs.filter(({ id, hp }) => id.startsWith('whisperer-column') && hp > 0)
+        .map(({ position }) => String(position));
+    const toBlast = (run: ReturnType<typeof start>) => {
+      while (!run.cues.some(({ cue }) => cue.animations.some(({ clipId }) => clipId === 'screechBlast')))
+        run.advance(1);
+    };
+    for (const { blast, next, column } of CAPTURE_COVER) {
+      const run = start('screech', [...blast], false);
+      toBlast(run);
+      expect(tiles(run.engine)).toContain(String(column));
+      run.advance(SCREECH_HIT_TICKS, [...next]);
+      expect(run.hits).toEqual([]);
+      expect(tiles(run.engine)).not.toContain(String(column));
+    }
+    const run = start('screech', undefined, false);
+    toBlast(run);
+    const tick = run.engine.getState().currentTick;
+    run.advance(SCREECH_HIT_TICKS);
+    expect(run.hits).toMatchObject([{ tick: tick + SCREECH_REACH_TICKS, damage: SCREECH_DAMAGE }]);
+  });
+
+  it('counts a special down on a charge bar, as recorded', () => {
+    for (const { total, left, fills } of Object.values(CAPTURE_CHARGE)) {
+      for (const [index, fill] of fills.entries()) {
+        expect(Math.abs((80 * (left - index)) / total - fill)).toBeLessThan(1);
+      }
+    }
+    // The regular screech's length, and Awakened's longer chant and shorter seeds.
+    const lengths = { seeds: SEEDS_TICKS, screech: CAPTURE_CHARGE.screech.total, souls: SOULS_TICKS - 3 };
+    for (const [phase, length] of Object.entries(lengths)) {
+      const { engine, advance } = start(phase, [32, 45]);
+      const bar = () => engine.getState().npcs.find(({ id }) => id === WHISPERER_ID)?.chargeBar;
+      while (!bar()) advance(1);
+      const shown: unknown[] = [];
+      for (let next = bar(); next; next = bar()) {
+        shown.push(next);
+        advance(1);
+      }
+      expect(shown, phase).toEqual(
+        Array.from({ length }, (_, index) => ({ remaining: length - index, total: length })),
+      );
+    }
+  });
+
+  it('colors the souls by their set, in the type that shows it', () => {
+    const { engine, advance } = start('souls');
+    advance(FIRST_VOLLEY_DELAY_TICKS + 5);
+    const souls = engine.getState().npcs.filter(({ id }) => id.startsWith('whisperer-soul'));
+    const count = (variant: string) => souls.filter(({ modelVariant }) => modelVariant === variant).length;
+    expect(['vita', 'oratio', 'sanitas', 'mors'].map(count)).toEqual([3, 4, 4, 5]);
+    const recolored = WHISPERER_RENDER_CONFIG.preloadNpcTypes?.filter(({ recolors }) => recolors);
+    expect(recolored?.map(({ npcTypeId }) => npcTypeId)).toEqual([SOUL_SHADOW_NPC_ID]);
   });
 
   it('gives a loadout the fragment, in the last free slot, and warns when it has none', () => {
@@ -362,7 +453,7 @@ describe('WhispererEncounter', () => {
   it('shows the sanity a hit takes as its own splat', () => {
     const { engine, advance } = start('seeds', [32, 45], false);
     const drains: number[] = [];
-    for (let i = 0; i < FIRST_VOLLEY_DELAY_TICKS + 30; i++) {
+    for (let i = 0; i < FIRST_VOLLEY_DELAY_TICKS + 35; i++) {
       advance(1);
       for (const event of engine.getLastTickEvents()) {
         if (event.type === 'hitsplat_spawned' && event.hitsplatType === 'sanity_drain')

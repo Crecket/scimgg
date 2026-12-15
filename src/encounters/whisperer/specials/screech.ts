@@ -19,6 +19,7 @@ import {
   SCREECH_FIRST_TICKS,
   SCREECH_FRAGMENT_CLOSES_TICKS,
   SCREECH_HIT_TICKS,
+  SCREECH_REACH_TICKS,
   SCREECH_WAVE_STEPS,
   SPECIAL_ACTIVATION_TICKS,
   SPECIAL_SPOTANIMS,
@@ -69,7 +70,10 @@ function waveTiles([bx, by]: Coordinate): { readonly tile: Coordinate; readonly 
 export class Screech implements Special {
   readonly kind = 'screech';
   private columns: Column[] = [];
+  /** The column covering the player from the blast under way. */
   private cover: string | null = null;
+  /** Set on the tick a blast reaches the player, until they have moved. */
+  private reaching = false;
   /** Broken on the last hit, standing until `COLUMN_FALL_TICKS` later. */
   private broken: string[] = [];
 
@@ -104,7 +108,8 @@ export class Screech implements Special {
     if (sinceFirst <= lastBlast + SCREECH_HIT_TICKS + COLUMN_FALL_TICKS) {
       const sinceBlast = sinceFirst % SCREECH_EVERY_TICKS;
       if (sinceBlast === 0 && sinceFirst <= lastBlast) this.blast(fight);
-      if (sinceBlast === SCREECH_HIT_TICKS) this.land(fight);
+      this.reaching = sinceBlast === SCREECH_REACH_TICKS && sinceFirst <= lastBlast + SCREECH_REACH_TICKS;
+      if (sinceBlast === SCREECH_HIT_TICKS) this.land(fight.ctx);
       if (sinceBlast === SCREECH_HIT_TICKS + COLUMN_FALL_TICKS) this.dropBroken(fight.ctx);
     }
     if (sinceFirst % SCREECH_EVERY_TICKS === SCREECH_BREATH_TICKS) {
@@ -119,29 +124,18 @@ export class Screech implements Special {
     return sinceFirst >= lastBlast + SCREECH_END_TICKS;
   }
 
+  charge(age: number) {
+    // Empty a tick before the first blast; the later ones show none (recorded).
+    return { remaining: SCREECH_FIRST_TICKS - 1 - age, total: SCREECH_FIRST_TICKS - 1 };
+  }
+
   private blast({ ctx, boss }: SpecialFight): void {
-    const covering = this.columns.find(({ tile }) => isBehindColumn(ctx.playerPos, tile));
-    this.cover = covering?.id ?? null;
     const sheltered = ([x, y]: Coordinate) =>
       this.columns.some(({ tile: [cx, cy] }) => x >= cx && x <= cx + 1 && y >= cy && y <= cy + 3);
     emitWhispererAudio(ctx.tickEvents, 'screechBlast');
     emitEncounterVisual(ctx.tickEvents, {
       animations: [{ actorId: boss.id, clipId: 'screechBlast', delayCycles: 0 }],
-      projectiles: covering
-        ? [
-            {
-              spotAnimId: SPECIAL_SPOTANIMS.screechColumn,
-              sourcePosition: npcProjectileSource(boss),
-              target: { kind: 'tile', position: covering.tile },
-              startDelayCycles: 30,
-              endDelayCycles: 70,
-              slope: 127,
-              startOffset: 128,
-              startHeight: 400,
-              endHeight: 40,
-            },
-          ]
-        : [],
+      projectiles: [],
       graphics: [
         { spotAnimId: SPECIAL_SPOTANIMS.screech, target: actorVisualTarget(boss), delayCycles: 0, height: 125 },
         ...waveTiles(boss.position)
@@ -156,18 +150,46 @@ export class Screech implements Special {
     });
   }
 
-  private land({ ctx, damages, shadowRealm }: SpecialFight): void {
-    if (this.cover === null)
+  /** One check, after the player has moved, decides the blast: a column takes it for them, or it hits them there and then. */
+  afterPlayer({ ctx, boss, damages }: SpecialFight): boolean {
+    if (!this.reaching) return false;
+    this.reaching = false;
+    const covering = this.columns.find(({ tile }) => isBehindColumn(ctx.playerPos, tile));
+    this.cover = covering?.id ?? null;
+    if (!covering) {
       damages.push({ source: SCREECH_SOURCE, attackType: 'typeless', baseDamage: SCREECH_DAMAGE });
+      return false;
+    }
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [],
+      projectiles: [
+        {
+          spotAnimId: SPECIAL_SPOTANIMS.screechColumn,
+          sourcePosition: npcProjectileSource(boss),
+          target: { kind: 'tile', position: covering.tile },
+          startDelayCycles: 0,
+          endDelayCycles: 40,
+          slope: 127,
+          startOffset: 128,
+          startHeight: 400,
+          endHeight: 40,
+        },
+      ],
+      graphics: [],
+    });
+    return false;
+  }
+
+  /** The columns lose their hitpoints, the covering one all of them. */
+  private land(ctx: SpecialFight['ctx']): void {
     for (const column of this.columns) {
       const lost = column.id === this.cover ? column.hp : Math.min(column.hp, COLUMN_BLAST_DAMAGE);
       column.hp -= lost;
       if (column.hp === 0) this.broken.push(column.id);
       const actor = ctx.world.getNpc(column.id);
       if (actor) actor.vitals = { ...actor.vitals, hp: column.hp };
-      if (shadowRealm) {
-        ctx.tickEvents.emit({ type: 'hitsplat_spawned', targetId: column.id, amount: lost, hitsplatType: 'damage' });
-      }
+      // Seen in both realms (Wiki, "The Whisperer - screech dodging").
+      ctx.tickEvents.emit({ type: 'hitsplat_spawned', targetId: column.id, amount: lost, hitsplatType: 'damage' });
     }
     this.columns = this.columns.filter(({ hp }) => hp > 0);
     this.cover = null;

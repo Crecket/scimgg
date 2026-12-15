@@ -64,6 +64,7 @@ import { COLOSSEUM_START_WAVE_KEY } from './solHeredit/controls';
 import { vardorvisNpcHighlights } from './vardorvis/axeTrueTiles';
 import { StrangleOverlay } from './vardorvis/StrangleOverlay';
 import { strangleBlocksGameView } from './vardorvis/strangleInterface';
+import { whispererNpcHighlights } from './whisperer/columnOutlines';
 import { WhispererOverlay } from './whisperer/WhispererOverlay';
 
 /** Orbit camera the scene opens on. Omit to accept the default south-facing view. */
@@ -407,6 +408,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     kind: WHISPERER_KIND,
     audioRules: whispererAudioRules,
     interfaceOverlay: WhispererOverlay,
+    npcHighlights: whispererNpcHighlights,
     // Looking south, toward her from the run's start.
     defaultCamera: { yaw: 180, pitch: -40, zoom: 190 },
     presentation: {

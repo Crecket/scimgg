@@ -78,11 +78,12 @@ export function createColumn(
   return column;
 }
 
-/** A Lost Soul facing her, at `toward` (recorded), attackable only from within the Shadow Realm. */
+/** A Lost Soul facing her, at `toward` (recorded), attackable only from within the Shadow Realm, where `variant` colors it. */
 export function createSoul(
   id: string,
   tile: Coordinate,
   toward: Readonly<Coordinate>,
+  variant: string,
   shadowRealm: boolean,
   spawnTick: number,
 ): NpcActor {
@@ -91,6 +92,7 @@ export function createSoul(
     ...createAdd(id, 'whisperer-soul', shadowRealm ? SOUL_SHADOW_NPC_ID : SOUL_NPC_ID, 1, tile, 1, spawnTick),
     facing: (Math.round(angle * (1024 / Math.PI)) + 2048) % 2048,
     formulaStats: SOUL_STATS,
+    modelVariant: variant,
     ...(shadowRealm ? {} : { untargetable: true }),
   };
 }

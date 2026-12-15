@@ -34,19 +34,21 @@ A local test version of the whole fight, from her opening volleys to the enrage.
 | Opening | the player is knocked back to 32, 38, five tiles north of her centre; first shot 8 ticks later |
 | Volley | a shot a tick, clips in turn; 30 cycles to launch, 60 in flight, the hit 3 ticks after the shot at every distance seen |
 | Interval | 10 ticks, then 8 after two specials |
-| Tentacles | rise 4 ticks after the first shot; lash 30 cycles later; splashes at 65, 70, 75 and 80 cycles; hit 3 ticks after the rise; gone at 4, holding the lash's last frame (10266, 59) until then. A step off the lashed tiles by the second tick saved the player |
+| Tentacles | rise 2 ticks after the last of the three shots; lash 30 cycles later, as that shot lands; splashes at 65, 70, 75 and 80 cycles; hit 3 ticks after the rise; gone at 4, holding the lash's last frame (10266, 59) until then. A step off the lashed tiles by the second tick saved the player |
 | Special | starts on the tick before her next attack would; message 1 tick after the teleport |
 | Pulse after the teleport | Corrupted Seeds 6, Screech 5, Soul Siphon 3 |
 | Fragment | the player is across 1 tick after the click; the same for the exits and the enrage's pull. The view fades to black over 20 cycles from the click, and back over 20 once across |
 | Sanity splats | hitsplat 71 for what a hit takes, 72 for what comes back; none for the Shadow Realm's drain |
 | Sanity | one clock through the whole fight, every 4 ticks |
 | Corrupted Seeds | ends on the step onto the last light seed, which hatches instead of being squashed |
-| Screech | blasts 12 ticks after the pulse, then every 6; cover read on the blast, the hit 2 later; next breath 4 after each blast; over 8 after the last |
-| Columns | in the Shadow Realm a health bar over each, and a splat for every blast; a broken one stands a tick longer |
+| Screech | blasts 12 ticks after the pulse, then every 6; cover read a tick after the blast, once the player has moved, and the columns hit 2 after it; next breath 4 after each blast; over 8 after the last |
+| Columns | in the Shadow Realm a health bar over each; a splat for every blast, in both realms (the Wiki's screech clip shows it in the normal one); a broken one stands a tick longer |
+| Charge bar | in place of her health bar, 80 wide, draining evenly: Corrupted Seeds 40 ticks from the pulse, Screech 11 from the pulse and none between blasts, Soul Siphon 17 from the souls' appearance to the chant's end. Yellow on dark ([Wiki clips](https://oldschool.runescape.wiki/w/The_Whisperer/Strategies) of the Screech and the Lost Souls) |
+| Soul colors | all light blue outside the Shadow Realm; inside, type 12212 in its own yellow for Vita and recolored by the server for Oratio (blue), Sanitas (cyan) and Mors (green) (`SOUL_SET_COLORS`); the chant is plain yellow text |
 | Screech wave | every open tile within 19 steps of her centre, 3 cycles a step |
 | Soul Siphon | the regular 20 ticks run from the message; the result 3 ticks after the chant ends |
 | Bind after the result | Corrupted Seeds 4, Screech 2, Soul Siphon 5 ticks |
-| Bind | lands 6 ticks after the cast; she moves from the 5th; next special at 16, next volley at 17 |
+| Bind | lands 6 ticks after the cast; she walks ten tiles from the 5th; next special at 16, next volley at 17 |
 | Enrage | pull 5 ticks after 0 hitpoints, first shot at 8, then every 2 |
 | Sounds | [`whispererAudioRules.ts`](../../src/audio/whispererAudioRules.ts), listed in [audio-sound-ids.md](../architecture/audio-sound-ids.md) |
 
@@ -71,7 +73,7 @@ The recorded kill also agreed with every special tile in use that it could show:
 | Screech | five blasts of 70 damage and sanity; cover is the 2×2 right behind a column, which breaks; the others lose 20; columns of 100 and 80 beside the ordinary 60 and 40s |
 | Soul Siphon | sixteen souls in sets of 3, 4, 4 and 5; 35 ticks; every soul must die; failing deals 75 and heals her 100 |
 | Corrupted Seeds | 26 ticks; dark seeds deal 60 to 75; a clean finish restores 15 sanity |
-| Bind | after every special unless the next mark is passed; a freeze on her ends it; she runs 2 ticks and walks 6 |
+| Bind | after every special unless the next mark is passed; a freeze on her ends it; the Wiki has her run 2 ticks and walk 6, not in use until recorded |
 | Enrage | at 0 hitpoints she heals 250 and pulls the player into the Shadow Realm; a shot every 2 ticks, magic first, swapping each time; two or three tentacles every second shot |
 
 ## Second-hand data (unverified)
@@ -84,11 +86,10 @@ One independent check exists: RuneLite's "Awakened Whisperer" tile pack, made by
 
 - The sanity bar has the recorded interface's colors, without its icon, at the top of the view.
 - The Blackstone fragment is in the inventory, glowing while it can be used (items 28357 and 28356, [Wiki](https://oldschool.runescape.wiki/w/Blackstone_fragment)). A loadout without it gets it in its last free slot, or a full one in place of its last double, where the game refuses to start the fight. Its Recall option does nothing.
-- Souls carry their set's color on the chant text, in game on the soul.
 
 ## Not built
 
-The six-tentacle "+", the swap to type 12205 while she chases (recorded, same model), the knock-back's slide as she emerges, the regular 10-tick walk of the chase (the Wiki's Awakened run is in use), and the Odd Figure before the fight.
+The six-tentacle "+", the swap to type 12205 while she chases (recorded, same model), the knock-back's slide as she emerges, the Wiki's Awakened run at the start of the chase, and the Odd Figure before the fight.
 
 ## Plugins
 

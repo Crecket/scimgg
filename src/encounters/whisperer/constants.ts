@@ -80,8 +80,10 @@ export const MELEE_PROTECTED_DAMAGE = [37, 52] as const;
 /** UNVERIFIED (question 5): from a melee to her next action. */
 export const MELEE_RECOVERY_TICKS = 5;
 
-/** Recorded: from a volley's first shot to its tentacles. */
-export const TENTACLE_DELAY_TICKS = 4;
+/**
+ * From a volley's last shot to its tentacles' rise, so that they lash as that shot lands. Recorded after the regular three shots. UNVERIFIED (question 4) after Awakened's five, where they wait for the last one too.
+ */
+export const TENTACLE_DELAY_TICKS = 2;
 /** Wiki, Fight overview: they surface four tiles from the player. */
 export const TENTACLE_DISTANCE = 4;
 /** Recorded: the lash starts a tick after the rise, its splashes another tick later. */
@@ -164,7 +166,7 @@ export const INSANITY_TICKS = 2;
 export const INSANITY_FIRST_DAMAGE = 5;
 export const INSANITY_MAX_DAMAGE = 160;
 
-/** Wiki, Awakened mode: 26 ticks, read from the special's message as the recorded chant counts (question 8); a dark seed deals 60-75; a clean finish restores 15 sanity. */
+/** Wiki, Awakened mode: 26 ticks. UNVERIFIED (question 8): read from the pulse, from which the regular fight's charge bar counts 40 (recorded). A dark seed deals 60-75; a clean finish restores 15 sanity. */
 export const SEEDS_TICKS = 26;
 export const DARK_SEED_DAMAGE = [60, 75] as const;
 export const SEEDS_CLEAN_SANITY = 15;
@@ -193,10 +195,14 @@ export const SCREECH_BLASTS = 5;
 export const SCREECH_DAMAGE = 70;
 export const COLUMN_HITPOINTS = [100, 80, 60, 40] as const;
 export const COLUMN_BLAST_DAMAGE = 20;
-/** Recorded: first blast after the pulse, then the gap between blasts, and from a blast to its hit and to her next breath. */
+/** Recorded: first blast after the pulse, then the gap between blasts, and from a blast to the columns' hit and to her next breath. */
 export const SCREECH_FIRST_TICKS = 12;
 export const SCREECH_EVERY_TICKS = 6;
 export const SCREECH_HIT_TICKS = 2;
+/**
+ * From a blast to the check for cover, once the player has moved. Recorded: twice the player stepped behind a column that tick, a tile short of it on the blast's own, and the column took the blast. UNVERIFIED (question 8): an uncovered player is hit that same tick.
+ */
+export const SCREECH_REACH_TICKS = 1;
 /** Recorded: a broken column stands another tick, its bar empty. */
 export const COLUMN_FALL_TICKS = 1;
 export const SCREECH_BREATH_TICKS = 4;
@@ -240,6 +246,14 @@ export const SOULS_REWARD_SANITY = 15;
 export const SOULS_REWARD_DAMAGE = 50;
 export const SOULS_ALL_DAMAGE = 25;
 export const SOUL_CHANT_TICKS = 3;
+/**
+ * Recorded: the colors the server gives each set's souls in the Shadow Realm, in place of the model's own replacements. Vita's keep those, and so does every soul outside it, all in light blue.
+ */
+export const SOUL_SET_COLORS = {
+  oratio: [39746, 39735, 40749, 40720],
+  sanitas: [33602, 33591, 33581, 33552],
+  mors: [26434, 26423, 26413, 26386],
+} as const;
 /** Recorded: from the chant's end to what the souls give and take. */
 export const SOULS_PAYOUT_TICKS = 3;
 /** Recorded: she chants on this long past the chant's end before her next clip. */
@@ -264,10 +278,11 @@ export const BIND_PROJECTILE = {
 export const BIND_LAND_TICKS = 6;
 export const BIND_HOLD_TICKS = 13;
 export const BIND_NEXT_VOLLEY_TICKS = 17;
-/** Wiki, Awakened mode: she runs 2 ticks, then walks 6. The start, 5 ticks after the cast, is recorded. */
+/**
+ * Recorded: she walks from 5 ticks after the cast, as its clip ends, a tile a tick for ten. UNVERIFIED (question 9): the Wiki has her run the first 2 ticks in Awakened and walk 6, the same ten tiles.
+ */
 export const CHASE_DELAY_TICKS = 5;
-export const CHASE_RUN_TICKS = 2;
-export const CHASE_WALK_TICKS = 6;
+export const CHASE_TICKS = 10;
 
 /** Wiki, Enrage phase: a heal of 250, an attack every 2 ticks, magic first, two or three tentacles every two attacks. */
 export const ENRAGE_HP = 250;

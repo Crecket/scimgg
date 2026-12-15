@@ -22,6 +22,9 @@ export const CAPTURE_VOLLEYS: readonly { readonly tick: number; readonly special
   { tick: 222, specials: 3 },
 ];
 
+/** A regular volley's shots, one a tick. */
+export const CAPTURE_VOLLEY_SHOTS = 3;
+
 /** The tick of each tentacle wave's rise, in the order of the volleys above. */
 export const CAPTURE_TENTACLE_RISES: readonly number[] = [12, 22, 32, 42, 157, 165, 173, 226];
 
@@ -51,8 +54,28 @@ export const CAPTURE_CROSSINGS: readonly (readonly [click: number, crossed: numb
 /** From her 0 hitpoints. */
 export const CAPTURE_ENRAGE = { pull: 5, firstShot: 8, shotEvery: 2 } as const;
 
-/** The bind from its cast: its landing, and her first step. */
-export const CAPTURE_BIND = { land: 6, chase: 5 } as const;
+/** The charge bar of each regular special: its whole length in ticks, the ticks left when first seen, and its fill in 80ths on that tick and those after it. The client rounds, so each is within one. */
+export const CAPTURE_CHARGE = {
+  seeds: { total: 40, left: 39, fills: [78, 76, 74, 72, 70, 68] },
+  screech: { total: 11, left: 10, fills: [72, 65, 58, 51, 44, 36, 29, 22, 15, 8] },
+  souls: { total: 17, left: 16, fills: [75, 70, 66, 61, 56, 52, 47, 42, 38, 33, 28, 24, 19, 14, 10, 5] },
+} as const;
+
+/** The bind from its cast: its landing, her first step, and the steps after both binds seen, each of one tile. */
+export const CAPTURE_BIND = { land: 6, chase: 5, steps: 10 } as const;
+
+/**
+ * The player's tile on the tick of each screech blast and on the next, with the south-west tile of the column that took it. Twice they were in cover only on the second.
+ */
+export const CAPTURE_COVER: readonly {
+  readonly blast: Coordinate;
+  readonly next: Coordinate;
+  readonly column: Coordinate;
+}[] = [
+  { blast: [36, 29], next: [36, 29], column: [36, 27] },
+  { blast: [29, 30], next: [28, 30], column: [27, 27] },
+  { blast: [24, 31], next: [23, 31], column: [22, 29] },
+];
 
 /** The light seeds of the one pattern seen, as they were stepped on. */
 export const CAPTURE_LIGHT_SEEDS: readonly Coordinate[] = [

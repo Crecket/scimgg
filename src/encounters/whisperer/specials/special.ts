@@ -27,6 +27,8 @@ export interface Special {
   start(fight: SpecialFight): void;
   /** Her turn, `age` ticks after the pulse. */
   step(age: number, fight: SpecialFight): boolean;
+  /** What her charge bar shows, `age` ticks after the pulse: the ticks left of the time the player has. */
+  charge(age: number): { readonly remaining: number; readonly total: number } | null;
   /** After the player has moved. */
   afterPlayer?(fight: SpecialFight): boolean;
   onNpcDefeated?(npcId: string, fight: SpecialFight): void;

@@ -18,6 +18,7 @@ import {
   LIGHT_SEED_LOC_ID,
   PLAIN_SEED_LOC_ID,
   SOUL_SEQS,
+  SOUL_SET_COLORS,
   SPECIAL_SPOTANIMS,
   TENTACLE_SEQS,
   TENTACLE_SPLASHES,
@@ -91,6 +92,7 @@ export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
     ...[SOUL_NPC_ID, SOUL_SHADOW_NPC_ID].map((npcTypeId) => ({
       npcTypeId,
       spawnSeqId: SOUL_SEQS.spawn,
+      ...(npcTypeId === SOUL_SHADOW_NPC_ID ? { recolors: SOUL_SET_COLORS } : {}),
       attackClips: { chant: SOUL_SEQS.chant, fade: SOUL_SEQS.fade },
       deathSeqId: SOUL_SEQS.fade,
       // Gone 4 ticks into the clip (recorded).

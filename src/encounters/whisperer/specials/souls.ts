@@ -23,15 +23,16 @@ import {
 import type { RealmChangeContext, Special, SpecialFight } from './special';
 
 export type SoulSet = 'vita' | 'oratio' | 'sanitas' | 'mors';
-/** Wiki, Lost Soul: the four sets, each one soul larger in Awakened mode. The text colors stand for the souls' own. */
-export const SOUL_SETS: Readonly<
-  Record<SoulSet, { readonly phrase: string; readonly color: string; readonly size: number }>
-> = {
-  vita: { phrase: 'Vita!', color: '#ffff00', size: 3 },
-  oratio: { phrase: 'Oratio!', color: '#4f7dff', size: 4 },
-  sanitas: { phrase: 'Sanitas!', color: '#00ffff', size: 4 },
-  mors: { phrase: 'Mors!', color: '#00ff00', size: 5 },
+/** Wiki, Lost Soul: the four sets, each one soul larger in Awakened mode. `SOUL_SET_COLORS` colors them in the Shadow Realm. */
+export const SOUL_SETS: Readonly<Record<SoulSet, { readonly phrase: string; readonly size: number }>> = {
+  vita: { phrase: 'Vita!', size: 3 },
+  oratio: { phrase: 'Oratio!', size: 4 },
+  sanitas: { phrase: 'Sanitas!', size: 4 },
+  mors: { phrase: 'Mors!', size: 5 },
 };
+
+/** The chant's end, counted from the special's message, a tick after her teleport. */
+const CHANT_END_AGE = SOULS_TICKS - SPECIAL_ACTIVATION_TICKS.souls + 1;
 
 interface Soul {
   readonly id: string;
@@ -89,7 +90,9 @@ export class SoulSiphon implements Special {
       const center: Coordinate = [boss.position[0] + 1, boss.position[1] + 1];
       emitWhispererAudio(ctx.tickEvents, 'soulsLand');
       this.spawned = true;
-      for (const { id, tile } of this.souls) ctx.spawnNpc(createSoul(id, tile, center, shadowRealm, ctx.tick));
+      for (const { id, tile, set } of this.souls) {
+        ctx.spawnNpc(createSoul(id, tile, center, set, shadowRealm, ctx.tick));
+      }
     }
     if (this.endedAge === null && shadowRealm && age >= 2 && age % SOUL_CHANT_TICKS === 1) {
       // They raise their arms on every other phrase (recorded).
@@ -105,14 +108,12 @@ export class SoulSiphon implements Special {
           type: 'overhead_text',
           anchor: { kind: 'actor', actorId: id },
           overheadText: SOUL_SETS[set].phrase,
-          overheadTextColor: SOUL_SETS[set].color,
           overheadCycle: SOUL_CHANT_TICKS,
         });
       }
     }
     if (this.endedAge === null) {
-      // Counted from the special's message, a tick after her teleport.
-      const timeUp = age + SPECIAL_ACTIVATION_TICKS.souls - 1 >= SOULS_TICKS;
+      const timeUp = age >= CHANT_END_AGE;
       if (timeUp || (this.spawned && this.souls.length === 0)) this.endChant(age, fight);
       return false;
     }
@@ -126,6 +127,11 @@ export class SoulSiphon implements Special {
     if (age < this.endedAge + SOULS_PAYOUT_TICKS) return false;
     this.payOut(fight);
     return true;
+  }
+
+  charge(age: number) {
+    // Full as the souls appear, a tick after the pulse (recorded).
+    return age >= 1 && this.endedAge === null ? { remaining: CHANT_END_AGE - age, total: CHANT_END_AGE - 1 } : null;
   }
 
   /** The chant ends: each soul left flies back into her. What they give and take follows `SOULS_PAYOUT_TICKS` later. */

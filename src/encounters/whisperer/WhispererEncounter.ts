@@ -415,16 +415,16 @@ export class WhispererEncounter implements Encounter {
     damages.push({ source: 'Insanity', attackType: 'typeless', baseDamage: Math.min(C.INSANITY_MAX_DAMAGE, damage) });
   }
 
-  /** She stands still but for the chase after a bind: two ticks at a run, then at a walk (Wiki, Awakened mode). */
+  /** She stands still but for the walk after a bind. */
   moveNpc(actor: NpcActor, ctx: EncounterContext): Iterable<NpcMovementRequest> {
     const player = ctx.world.getPlayer();
     if (actor.id !== WHISPERER_ID || !actor.alive || !player?.alive || this.bindCastTick === null) return [];
     const chased = ctx.tick - this.bindCastTick - C.CHASE_DELAY_TICKS;
-    if (chased < 0 || chased >= C.CHASE_RUN_TICKS + C.CHASE_WALK_TICKS) return [];
+    if (chased < 0 || chased >= C.CHASE_TICKS) return [];
     if (isNpcBound(actor, ctx.tick) || isInMeleeReach(player.position, actor.position)) return [];
     return pursuePlayer(actor, player.position, this.random, {
       size: actor.size,
-      maxSpeed: chased < C.CHASE_RUN_TICKS ? 2 : 1,
+      maxSpeed: 1,
       canOccupy: isArenaFootprintWalkable,
       underFootprint: 'hold',
       unreachable: 'nearest-reachable',
@@ -471,7 +471,7 @@ export class WhispererEncounter implements Encounter {
     if (!this.volley) {
       const first: ShotStyle = this.random() < 0.5 ? 'range' : 'magic';
       this.volley = { startTick: ctx.tick, styles: volleyStyles(volleyPattern(this.specialsUsed), first) };
-      this.tentaclesDueTick = ctx.tick + C.TENTACLE_DELAY_TICKS;
+      this.tentaclesDueTick = ctx.tick + this.volley.styles.length - 1 + C.TENTACLE_DELAY_TICKS;
       const late = this.specialsUsed >= C.LATE_VOLLEY_SPECIALS;
       this.schedule(actor, ctx.tick, late ? C.LATE_VOLLEY_INTERVAL_TICKS : C.VOLLEY_INTERVAL_TICKS);
     }
@@ -614,7 +614,7 @@ export class WhispererEncounter implements Encounter {
       this.bindCastTick = null;
       return true;
     }
-    if (chased >= C.CHASE_RUN_TICKS + C.CHASE_WALK_TICKS) this.bindCastTick = null;
+    if (chased >= C.CHASE_TICKS) this.bindCastTick = null;
     return false;
   }
 
@@ -775,6 +775,14 @@ export class WhispererEncounter implements Encounter {
     });
   }
 
+  /** The time left in a special, in place of her health bar (recorded). */
+  private charge(tick: number): NpcActor['chargeBar'] {
+    if (!this.special?.run) return undefined;
+    const { kind, startTick, run } = this.special;
+    const bar = run.charge(tick - startTick - C.SPECIAL_ACTIVATION_TICKS[kind]);
+    return bar && bar.remaining > 0 ? bar : undefined;
+  }
+
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
     const damages: EnvironmentalDamage[] = [];
     const boss = ctx.world.getNpc(WHISPERER_ID);
@@ -782,6 +790,7 @@ export class WhispererEncounter implements Encounter {
     if (boss?.alive && this.special?.run?.afterPlayer?.(this.specialFight(boss, ctx, damages))) {
       this.finishSpecial(boss, ctx);
     }
+    if (boss) boss.chargeBar = this.charge(ctx.tick);
     if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick && ctx.world.getPlayer()?.alive) {
       this.outcome = { ...this.outcome, phase: 'victory' };
     }
