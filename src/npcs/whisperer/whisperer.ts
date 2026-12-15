@@ -19,11 +19,14 @@ const definition = createNpcDefinition<Record<string, never>, undefined>({
   id: WHISPERER_ID,
   move: false,
   attackTimer: ({ actor }) =>
-    actor.alive ? { nextAttackTick: actor.combat.nextActionTick, attackSpeed: actor.combat.attackSpeed } : null,
+    actor.alive && actor.combat.nextActionTick > 0
+      ? { nextAttackTick: actor.combat.nextActionTick, attackSpeed: actor.combat.attackSpeed }
+      : null,
 });
 export const whispererDefinitions = new NpcDefinitionCollection([definition.register(undefined)]);
 
-export function createWhisperer(position: Coordinate, attackSpeed: number, firstActionTick: number): NpcActor {
+/** She rises on the run's first tick, or with no `firstActionTick` waits as the Odd Figure to be disturbed. */
+export function createWhisperer(position: Coordinate, attackSpeed: number, firstActionTick: number | null): NpcActor {
   const formulaStats = getMonsterFormulaStats(WHISPERER_NPC_ID, { hitpoints: WHISPERER_MAX_HP });
   if (!formulaStats) throw new TypeError('Missing Whisperer formula stats');
   return definition.createActor(
@@ -39,8 +42,7 @@ export function createWhisperer(position: Coordinate, attackSpeed: number, first
       // North, to the player knocked back there. The encounter sets whom she turns with.
       facing: 1024,
       alive: true,
-      spawnTick: SIMULATION_START_TICK,
-      alwaysShowHealthBar: true,
+      ...(firstActionTick === null ? {} : { spawnTick: SIMULATION_START_TICK }),
       history: new Map(),
       vitals: { hp: WHISPERER_MAX_HP, maxHp: WHISPERER_MAX_HP },
       formulaStats,
@@ -51,7 +53,7 @@ export function createWhisperer(position: Coordinate, attackSpeed: number, first
         attackRange: 20,
         attackStyle: 'magic',
         targetId: null,
-        nextActionTick: firstActionTick,
+        nextActionTick: firstActionTick ?? 0,
         lastAttackTick: null,
         animations: { idle: null, walk: null, run: null, attack: null, death: null },
       },

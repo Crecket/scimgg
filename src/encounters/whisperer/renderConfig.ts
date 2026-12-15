@@ -47,10 +47,16 @@ export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
   },
   // Idles come from the cache's own NPC definitions (10230, and 10264 for a tentacle).
   preloadNpcTypes: [
-    { npcTypeId: ODD_FIGURE_NPC_ID, spawnSeqId: WHISPERER_SEQS.emerge },
+    {
+      npcTypeId: ODD_FIGURE_NPC_ID,
+      spawnSeqId: WHISPERER_SEQS.emerge,
+      attackClips: { emerge: WHISPERER_SEQS.emerge },
+    },
     {
       npcTypeId: WHISPERER_NPC_ID,
       attackClips: {
+        // Played as the Odd Figure, but the scene looks the primary NPC's clips up on this type.
+        emerge: WHISPERER_SEQS.emerge,
         melee: WHISPERER_SEQS.melee,
         rangedA: WHISPERER_SEQS.rangedA,
         rangedB: WHISPERER_SEQS.rangedB,

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canShowNpcHealthBar } from '../../../core/actors/NpcActor';
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
 import { ENCOUNTER_VISUAL_EVENT, type EncounterVisualEvent } from '../../../core/events/encounterVisual';
@@ -16,13 +16,14 @@ import {
   ENRAGE_FIRST_SHOT_TICKS,
   ENRAGE_HP,
   FIRST_VOLLEY_DELAY_TICKS,
+  LEECH_DAMAGE,
   SCREECH_DAMAGE,
   SCREECH_EVERY_TICKS,
   SCREECH_HIT_TICKS,
   SCREECH_REACH_TICKS,
   SCREECH_TILE,
-  SEEDS_FAIL_DAMAGE,
   SEEDS_FAIL_HIT_TICKS,
+  SEEDS_FAIL_MAX_DAMAGE,
   SEEDS_TICKS,
   SHOT_IMPACT_TICKS,
   SOULS_FAIL_DAMAGE,
@@ -40,11 +41,13 @@ import { WHISPERER_START_PHASE_KEY } from '../controls';
 import { WHISPERER_SETUP_NOTES, withFragment } from '../fragment';
 import { WHISPERER_RENDER_CONFIG } from '../renderConfig';
 import { columnHitpoints, isBehindColumn } from '../specials/screech';
-import { SEED_PATTERNS } from '../specials/seeds';
+import { CorruptedSeeds, SEED_PATTERNS } from '../specials/seeds';
 import { dealSouls } from '../specials/souls';
+import type { SpecialFight } from '../specials/special';
 import { tentacleSpots } from '../tentacles';
 import { volleyPattern, volleyStyles } from '../volley';
 import { isInMeleeReach, protectedMeleeDamage, WhispererEncounter } from '../WhispererEncounter';
+import { RisingWhisperer } from './fixtures/risingWhisperer';
 import { CAPTURE_CHARGE, CAPTURE_COVER } from './fixtures/whispererCapture';
 
 let arena: ReturnType<typeof getArenaConfig>;
@@ -58,8 +61,8 @@ afterEach(() => {
   setArenaConfig(arena, unbounded);
 });
 
-function start(phase = 'opening', startPos?: Coordinate, infiniteHealth = true) {
-  const encounter = new WhispererEncounter(7);
+function start(phase = 'opening', startPos?: Coordinate, infiniteHealth = true, undisturbed = false) {
+  const encounter = undisturbed ? new WhispererEncounter(7) : new RisingWhisperer(7);
   const engine = new SimulationEngine({
     encounter,
     mechanics: { infiniteHealth, [WHISPERER_START_PHASE_KEY]: phase },
@@ -361,6 +364,27 @@ describe('WhispererEncounter', () => {
     expect(run.hits).toMatchObject([{ tick: tick + SCREECH_REACH_TICKS, damage: SCREECH_DAMAGE }]);
   });
 
+  it('breaks the column the player was behind as the blast left, not the one they run to', () => {
+    const { engine, cues, hits, advance } = start('screech', [33, 31], false);
+    const standing = () =>
+      engine
+        .getState()
+        .npcs.filter(({ id, hp }) => id.startsWith('whisperer-column') && hp > 0)
+        .map(({ position }) => String(position));
+    while (!cues.some(({ cue }) => cue.animations.some(({ clipId }) => clipId === 'screechBlast'))) advance(1);
+    const aimed = () => cues.flatMap(({ cue }) => cue.projectiles).map(({ target }) => target);
+    const before = aimed().length;
+    // One tile west is behind the next column.
+    advance(1, [31, 31]);
+    expect(engine.getState().playerPosition).toEqual([31, 31]);
+    expect(aimed().slice(before)).toEqual([{ kind: 'tile', position: [33, 28] }]);
+    const next = engine.getState().npcs.find(({ position }) => String(position) === '30,28')!.hp;
+    advance(1, [31, 31]);
+    expect(standing()).not.toContain('33,28');
+    expect(hits).toEqual([]);
+    expect(next - (engine.getState().npcs.find(({ position }) => String(position) === '30,28')?.hp ?? 0)).toBe(20);
+  });
+
   it('counts a special down on a charge bar, as recorded', () => {
     for (const { total, left, fills } of Object.values(CAPTURE_CHARGE)) {
       for (const [index, fill] of fills.entries()) {
@@ -468,7 +492,7 @@ describe('WhispererEncounter', () => {
     advance(8, [x, y]);
     expect(seeds(engine).some(({ tile }) => tile[0] === x && tile[1] === y)).toBe(false);
     advance(20);
-    expect(hits.filter(({ source }) => source === 'Shadow leeches')).toMatchObject([{ damage: SEEDS_FAIL_DAMAGE }]);
+    expect(hits.filter(({ source }) => source === 'Shadow leeches')).toMatchObject([{ damage: SEEDS_FAIL_MAX_DAMAGE }]);
     expect(whisperer(engine)).toMatchObject({ special: null, shadowRealm: false });
   });
 
@@ -500,6 +524,76 @@ describe('WhispererEncounter', () => {
     ]);
   });
 
+  it('hurts by the light seeds left when the time runs out, up to the most', () => {
+    const failWith = (left: number) => {
+      const special = new CorruptedSeeds();
+      const later: unknown[] = [];
+      const fight = {
+        ctx: { tickEvents: { emit() {} }, world: { getPlayer: () => null }, playerPos: [0, 0] },
+        boss: { id: WHISPERER_ID },
+        random: () => 0,
+        shadowRealm: false,
+        damages: [],
+        hitLater: (ticks: number, { baseDamage }: { baseDamage: unknown }) => later.push([ticks, baseDamage]),
+        say() {},
+      };
+      const as = (playerPos: readonly number[]) =>
+        ({ ...fight, ctx: { ...fight.ctx, playerPos } }) as unknown as SpecialFight;
+      special.start(as([0, 0]));
+      const light = special.seeds().filter((seed) => seed.light);
+      for (const { tile } of light.slice(left)) special.afterPlayer(as(tile));
+      expect(special.step(SEEDS_TICKS, as([0, 0]))).toBe(true);
+      return later;
+    };
+    expect(failWith(2)).toEqual([[SEEDS_FAIL_HIT_TICKS, 2 * LEECH_DAMAGE]]);
+    expect(failWith(10)).toEqual([[SEEDS_FAIL_HIT_TICKS, SEEDS_FAIL_MAX_DAMAGE]]);
+  });
+
+  it('waits as the Odd Figure until disturbed, then rises and throws the player back, as recorded', () => {
+    const { engine, encounter, cues, advance } = start('opening', undefined, true, true);
+    const boss = () => engine.getState().npcs.find(({ id }) => id === WHISPERER_ID);
+    expect(engine.getState().playerPosition).toEqual([32, 46]);
+    advance(30);
+    expect(boss()).toMatchObject({ npcTypeId: 12203 });
+    expect(cues).toEqual([]);
+    const disturb = { kind: 'npcInteraction', targetId: WHISPERER_ID } as const;
+    expect(engine.acceptsEncounterInput(disturb)).toBe(true);
+    engine.applyAction({ type: 'npcInteraction', targetId: WHISPERER_ID });
+    const arrived = vi.spyOn(encounter, 'onNpcInteraction');
+    while (arrived.mock.calls.length === 0) advance(1);
+    const { currentTick, playerPosition } = engine.getState();
+    expect(playerPosition).toEqual([32, 35]);
+    const moves: unknown[] = [];
+    for (let i = 0; i < 2; i++) {
+      advance(1);
+      for (const event of engine.getLastTickEvents()) {
+        if (event.type === 'player_forced_move') moves.push([event.sequenceId, event.to]);
+      }
+    }
+    expect(moves).toEqual([
+      [827, [32, 35]],
+      [9799, [32, 38]],
+    ]);
+    const rise = currentTick + 2;
+    expect(cues).toMatchObject([{ tick: rise, cue: { animations: [{ clipId: 'emerge' }] } }]);
+    advance(3);
+    expect(boss()?.npcTypeId).toBe(12203);
+    advance(1);
+    expect(boss()?.npcTypeId).toBe(12204);
+    expect(engine.acceptsEncounterInput(disturb)).toBe(false);
+    advance(10);
+    expect(shots(cues)[0].tick).toBe(rise + FIRST_VOLLEY_DELAY_TICKS);
+  });
+
+  it('starts a debug attack on the undisturbed Odd Figure too', () => {
+    const { engine, advance } = start('opening', undefined, true, true);
+    advance(3);
+    engine.queueEncounterCommand({ encounter: 'whisperer', type: 'trigger', attack: 'souls' });
+    advance(1);
+    expect(whisperer(engine).special).toBe('souls');
+    expect(engine.getState().npcs.find(({ id }) => id === WHISPERER_ID)?.npcTypeId).toBe(12204);
+  });
+
   it('settles a seed that comes up under the player on that very tick', () => {
     const seedsUp = FIRST_VOLLEY_DELAY_TICKS + 20;
     const { dark, light } = (() => {
@@ -528,7 +622,7 @@ describe('WhispererEncounter', () => {
     const landing = leeches!.cue.projectiles[0].endDelayCycles;
     expect(landing).toBeLessThan(30 * SEEDS_FAIL_HIT_TICKS);
     expect(hits.filter(({ source }) => source === 'Shadow leeches')).toMatchObject([
-      { tick: leeches!.tick + SEEDS_FAIL_HIT_TICKS, damage: SEEDS_FAIL_DAMAGE },
+      { tick: leeches!.tick + SEEDS_FAIL_HIT_TICKS, damage: SEEDS_FAIL_MAX_DAMAGE },
     ]);
   });
 
@@ -570,7 +664,7 @@ describe('WhispererEncounter', () => {
           drains.push(Number(event.amount));
       }
     }
-    expect(drains).toEqual([SEEDS_FAIL_DAMAGE]);
+    expect(drains).toEqual([SEEDS_FAIL_MAX_DAMAGE]);
   });
 
   it('turns with the player, and its souls face it', () => {

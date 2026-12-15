@@ -452,6 +452,7 @@ Live in [`whispererAudioRules.ts`](../../src/audio/whispererAudioRules.ts), thro
 
 | Cause | Sound | Shape | Seen |
 |---|---|---|---|
+| She rises and throws the player back | 3201 | synth | 1 |
 | A shot's impact, ranged / magic | 7316 `RANGE_IMPACT_03` / 7343 `MAGIC_IMPACT_02` | synth | 25 / 14 |
 | A tentacle wave rises | 7301 `TENTACLE_SPAWN_04` | synth | 16 |
 | It lashes, 1 tick later | 7369 `delay=2`, 7367 `delay=7`, 7319 `delay=18`, 7364 `delay=21` | synth | 16 each |

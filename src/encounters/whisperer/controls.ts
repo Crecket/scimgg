@@ -12,8 +12,10 @@ const START_PHASES: readonly {
   readonly label: string;
   readonly hp: number;
   readonly rotation?: number;
+  /** Opens on the Odd Figure, for the player to disturb; the other phases open as she rises. */
+  readonly undisturbed?: true;
 }[] = [
-  { value: 'opening', label: 'Opening', hp: WHISPERER_MAX_HP },
+  { value: 'opening', label: 'Opening', hp: WHISPERER_MAX_HP, undisturbed: true },
   { value: 'screech', label: 'Screech', hp: SPECIAL_HP[0], rotation: 0 },
   { value: 'souls', label: 'Soul Siphon', hp: SPECIAL_HP[1], rotation: 0 },
   { value: 'seeds', label: 'Corrupted Seeds', hp: SPECIAL_HP[0], rotation: 1 },

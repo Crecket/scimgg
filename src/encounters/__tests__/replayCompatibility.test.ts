@@ -1171,10 +1171,11 @@ const SCENARIOS: readonly Scenario[] = [
     combatSeed: 0x3e52,
     startPosition: [32, 44],
     equipment: { weapon: TUMEKENS_SHADOW },
-    ticks: 40,
+    ticks: 52,
     script: {
-      1: { actions: [attack(WHISPERER_ID), protect(PrayerType.ProtectMagic)] },
-      28: { walk: [32, 35] },
+      1: { actions: [{ type: 'npcInteraction', targetId: WHISPERER_ID }, protect(PrayerType.ProtectMagic)] },
+      14: { actions: [attack(WHISPERER_ID)] },
+      40: { walk: [32, 35] },
     },
     verify(run) {
       expectExchange(run, WHISPERER_ID);

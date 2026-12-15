@@ -13,6 +13,14 @@ export const WHISPERER_MAP_SQUARE = { x: 41, y: 99 } as const;
 export const WHISPERER_TILE: Coordinate = [31, 32];
 /** Where disturbing the Odd Figure knocks the player back to, five tiles north of her centre (recorded). */
 export const START_TILE: Coordinate = [32, 38];
+/** Where the player enters, the Odd Figure still undisturbed (recorded). */
+export const ENTRANCE_TILE: Coordinate = [32, 46];
+/** Recorded: the player reaches down a tick after walking up to the Odd Figure, and the next tick she rises and throws them back this many tiles. */
+export const DISTURB_WAKE_TICKS = 2;
+export const KNOCK_BACK_TILES = 3;
+/** The player's sequences for the two (recorded). */
+export const PLAYER_DISTURB_SEQ = 827;
+export const PLAYER_KNOCK_BACK_SEQ = 9799;
 
 /**
  * Sequences, RuneLite gameval AnimationID names (NPC_WHISPERER_01_* and NPC_WHISPERER_TENTACLE_01_*) at the same
@@ -58,7 +66,7 @@ export const EMERGE_TICKS = 4;
 export const FACING_HOLD_TICKS = { opening: 15, seeds: 10, screech: 1, souls: 1, crossing: 2 } as const;
 /** Recorded: from 0 hitpoints to the death clip, hers and a soul's. */
 export const DEATH_CLIP_DELAY_TICKS = 1;
-/** Recorded: from the knock-back, as she emerges, to her first shot. */
+/** Recorded: from the knock-back, as she emerges, to her first shot. Every opening time counts from there. */
 export const FIRST_VOLLEY_DELAY_TICKS = 8;
 /** Recorded: a shot a tick, landing 3 ticks after its launch at every distance seen. */
 export const SHOT_IMPACT_TICKS = 3;
@@ -166,12 +174,16 @@ export const INSANITY_TICKS = 2;
 export const INSANITY_FIRST_DAMAGE = 5;
 export const INSANITY_MAX_DAMAGE = 160;
 
-/** Wiki, Awakened mode: 26 ticks. UNVERIFIED (question 8): read from the pulse, from which the regular fight's charge bar counts 40 (recorded). A dark seed deals 60-75; a clean finish restores 15 sanity. */
+/** Wiki, Awakened mode: 26 ticks. UNVERIFIED (question 8): read from the pulse, from which the regular fight's charge bar counts 40 (recorded). A clean finish restores 15 sanity. */
 export const SEEDS_TICKS = 26;
-export const DARK_SEED_DAMAGE = [60, 75] as const;
+/** Wiki, Corrupted seed: 55-65 in Awakened, and "up to 65" in its strategy guide until April 2026, which has 60-75 since. UNVERIFIED (question 8). */
+export const DARK_SEED_DAMAGE = [55, 65] as const;
 export const SEEDS_CLEAN_SANITY = 15;
-/** Wiki: 75 damage and sanity in the ordinary fight. The Awakened section's "from 15 to 20" contradicts it (question 8). */
-export const SEEDS_FAIL_DAMAGE = 75;
+/**
+ * Damage and sanity for each leech that hatches, one from every light seed left, and the most they take together. The Wiki gives a failure both 15 ("increased from 15 to 20" in Awakened) and 75; read as 15 a leech and 75 for ignoring the special, both hold. UNVERIFIED (question 8).
+ */
+export const LEECH_DAMAGE = 20;
+export const SEEDS_FAIL_MAX_DAMAGE = 75;
 /** From the timer running out to the hit, once the leeches have landed: a leech's recorded flight is 70 cycles, the first tick after it is this one. The hit's own tick is UNVERIFIED (question 8). */
 export const SEEDS_FAIL_HIT_TICKS = 3;
 /** CACHE objects: a light and a dark seed in the Shadow Realm, one look for both outside it. */
@@ -202,7 +214,7 @@ export const SCREECH_FIRST_TICKS = 12;
 export const SCREECH_EVERY_TICKS = 6;
 export const SCREECH_HIT_TICKS = 2;
 /**
- * From a blast to the check for cover, once the player has moved. Recorded: twice the player stepped behind a column that tick, a tile short of it on the blast's own, and the column took the blast. UNVERIFIED (question 8): an uncovered player is hit that same tick.
+ * From a blast to the last tick a player can still step into cover. Recorded: twice the player stepped behind a column that tick, a tile short of it on the blast's own, and the column took the blast. A player in cover on the blast's own tick keeps that column, even if they leave it. UNVERIFIED (question 8): an uncovered player is hit that same tick.
  */
 export const SCREECH_REACH_TICKS = 1;
 /** Recorded: a broken column stands another tick, its bar empty. */

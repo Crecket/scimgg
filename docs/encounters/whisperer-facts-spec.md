@@ -31,6 +31,7 @@ A local test version of the whole fight, from her opening volleys to the enrage.
 | Emerging | 4 ticks as type 12203, the Odd Figure's model, playing 10227, then her own |
 | Her clips | a shot's clip is cut by the next shot's and the last plays out. 10227, 10247, 10248, 10250, 10252, 10256 and 10259 hold their last frame until her next clip (`frameStep` 1), 10251 and 10257 loop, 10254 and the attacks end. As the chant ends she chants on 2 ticks before 10259. The base pose's clock never restarts. `fixtures.test.ts` compares every tick |
 | Deaths | the clip starts 1 tick after 0 hitpoints; a soul goes 4 ticks later, she 5 |
+| Odd Figure | the player enters at 32, 46; she sits in her idle, turning with them, with Disturb as her one option; they walk up beside her (32, 35), reach down the next tick (sequence 827), and the tick after she rises and throws them back (9799, sound 3201); her health bar shows from the first hit |
 | Opening | the player is knocked back to 32, 38, five tiles north of her centre; first shot 8 ticks later |
 | Volley | a shot a tick, clips in turn; 30 cycles to launch, 60 in flight, the hit 3 ticks after the shot at every distance seen |
 | Interval | 10 ticks, then 8 after two specials |
@@ -41,7 +42,7 @@ A local test version of the whole fight, from her opening volleys to the enrage.
 | Sanity splats | hitsplat 71 for what a hit takes, 72 for what comes back; none for the Shadow Realm's drain |
 | Sanity | one clock through the whole fight, every 4 ticks |
 | Corrupted Seeds | ends on the step onto the last light seed, which hatches instead of being squashed |
-| Screech | blasts 12 ticks after the pulse, then every 6; cover read a tick after the blast, once the player has moved, and the columns hit 2 after it; next breath 4 after each blast; over 8 after the last |
+| Screech | blasts 12 ticks after the pulse, then every 6; the column the player is behind as the blast leaves takes it even if they leave (Gregory), and one stepped behind a tick later still counts (recorded), and the columns hit 2 after it; next breath 4 after each blast; over 8 after the last |
 | Columns | in the Shadow Realm a health bar over each; a splat for every blast, in both realms (the Wiki's screech clip shows it in the normal one); a broken one stands a tick longer |
 | Column hitpoints | from the west 60, 40, 40, 20, 20, 20, 20, 20 in the one regular Screech; in use for Awakened: 100, 80, 60, 40, 20 side by side, so every next column is beside the last |
 | Charge bar | in place of her health bar, 80 wide, draining evenly: Corrupted Seeds 40 ticks from the pulse, Screech 11 from the pulse and none between blasts, Soul Siphon 17 from the souls' appearance to the chant's end. Yellow on dark ([Wiki clips](https://oldschool.runescape.wiki/w/The_Whisperer/Strategies) of the Screech and the Lost Souls) |
@@ -73,7 +74,7 @@ The recorded kill also agreed with every special tile in use that it could show:
 | No sanity left | 5 damage every 2 ticks, doubling to 160 |
 | Screech | five blasts of 70 damage and sanity; cover is the 2×2 right behind a column, which breaks; the others lose 20; columns of 100 and 80 beside the ordinary 60 and 40s |
 | Soul Siphon | sixteen souls in sets of 3, 4, 4 and 5; 35 ticks; every soul must die; failing deals 75 and heals her 100 |
-| Corrupted Seeds | 26 ticks; dark seeds deal 60 to 75; a clean finish restores 15 sanity |
+| Corrupted Seeds | 26 ticks; each light seed left deals 20, up to 75 together; dark seeds deal 55 to 65; a clean finish restores 15 sanity |
 | Bind | after every special unless the next mark is passed; a freeze on her ends it; the Wiki has her run 2 ticks and walk 6, not in use until recorded |
 | Enrage | at 0 hitpoints she heals 250 and pulls the player into the Shadow Realm; a shot every 2 ticks, magic first, swapping each time; two or three tentacles every second shot |
 
@@ -90,7 +91,7 @@ One independent check exists: RuneLite's "Awakened Whisperer" tile pack, made by
 
 ## Not built
 
-The six-tentacle "+", the swap to type 12205 while she chases (recorded, same model), the knock-back's slide as she emerges, the Wiki's Awakened run at the start of the chase, and the Odd Figure before the fight.
+The six-tentacle "+", the swap to type 12205 while she chases (recorded, same model), the Wiki's Awakened run at the start of the chase and her clip as the arena loads (10228).
 
 ## Plugins
 

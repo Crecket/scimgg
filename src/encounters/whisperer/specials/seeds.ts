@@ -5,9 +5,10 @@ import type { Coordinate } from '../../../types/simulation';
 import { emitWhispererAudio } from '../audioCues';
 import {
   DARK_SEED_DAMAGE,
+  LEECH_DAMAGE,
   SEEDS_CLEAN_SANITY,
-  SEEDS_FAIL_DAMAGE,
   SEEDS_FAIL_HIT_TICKS,
+  SEEDS_FAIL_MAX_DAMAGE,
   SEEDS_TICKS,
   SPECIAL_SPOTANIMS,
   WHISPERER_TILE,
@@ -130,7 +131,7 @@ export class CorruptedSeeds implements Special {
     fight.hitLater(SEEDS_FAIL_HIT_TICKS, {
       source: LEECHES_SOURCE,
       attackType: 'typeless',
-      baseDamage: SEEDS_FAIL_DAMAGE,
+      baseDamage: Math.min(SEEDS_FAIL_MAX_DAMAGE, LEECH_DAMAGE * this.standing.filter(({ light }) => light).length),
     });
     fight.say('seedsFailed');
     this.end(fight);

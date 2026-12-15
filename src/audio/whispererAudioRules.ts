@@ -6,6 +6,8 @@ import { coordinateFrom, play, type SoundRule, silent, type TimedSound } from '.
  * The Whisperer's server-played sounds, read off a recorded kill of the regular fight (docs/architecture/audio-sound-ids.md, The Whisperer). Names are RuneLite's gameval `SoundEffectID` (BSD-2-Clause, commit 5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4). The sounds on her clips are frame sounds that `FrameSoundTracker` plays from the cache, so none of them is here.
  */
 const CUE_SOUNDS: Record<WhispererAudioCue, readonly TimedSound[]> = {
+  // As she rises and throws the player back.
+  knockBack: [{ id: 3201 }],
   // DT2_WHISPERER_RANGE_IMPACT_03 and _MAGIC_IMPACT_02, on a shot's impact, blocked or not.
   rangedImpact: [{ id: 7316 }],
   magicImpact: [{ id: 7343 }],

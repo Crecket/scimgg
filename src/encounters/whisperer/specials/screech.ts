@@ -81,8 +81,8 @@ export class Screech implements Special {
   private columns: Column[] = [];
   /** The column covering the player from the blast under way. */
   private cover: string | null = null;
-  /** Set on the tick a blast reaches the player, until they have moved. */
-  private reaching = false;
+  /** Ticks since the blast under way, until it has reached the player. */
+  private sinceBlast: number | null = null;
   /** Broken on the last hit, standing until `COLUMN_FALL_TICKS` later. */
   private broken: string[] = [];
 
@@ -117,7 +117,8 @@ export class Screech implements Special {
     if (sinceFirst <= lastBlast + SCREECH_HIT_TICKS + COLUMN_FALL_TICKS) {
       const sinceBlast = sinceFirst % SCREECH_EVERY_TICKS;
       if (sinceBlast === 0 && sinceFirst <= lastBlast) this.blast(fight);
-      this.reaching = sinceBlast === SCREECH_REACH_TICKS && sinceFirst <= lastBlast + SCREECH_REACH_TICKS;
+      this.sinceBlast =
+        sinceFirst <= lastBlast + SCREECH_REACH_TICKS && sinceBlast <= SCREECH_REACH_TICKS ? sinceBlast : null;
       if (sinceBlast === SCREECH_HIT_TICKS) this.land(fight.ctx);
       if (sinceBlast === SCREECH_HIT_TICKS + COLUMN_FALL_TICKS) this.dropBroken(fight.ctx);
     }
@@ -159,12 +160,15 @@ export class Screech implements Special {
     });
   }
 
-  /** One check, after the player has moved, decides the blast: a column takes it for them, or it hits them there and then. */
+  /**
+   * The blast takes the column the player is behind as it leaves, wherever they go next. A player not behind one yet has until it reaches them (recorded, twice); then it hits them there and then.
+   */
   afterPlayer({ ctx, boss, damages }: SpecialFight): boolean {
-    if (!this.reaching) return false;
-    this.reaching = false;
-    const covering = this.columns.find(({ tile }) => isBehindColumn(ctx.playerPos, tile));
-    this.cover = covering?.id ?? null;
+    if (this.sinceBlast === null) return false;
+    this.cover ??= this.columns.find(({ tile }) => isBehindColumn(ctx.playerPos, tile))?.id ?? null;
+    if (this.sinceBlast < SCREECH_REACH_TICKS) return false;
+    this.sinceBlast = null;
+    const covering = this.columns.find(({ id }) => id === this.cover);
     if (!covering) {
       damages.push({ source: SCREECH_SOURCE, attackType: 'typeless', baseDamage: SCREECH_DAMAGE });
       return false;

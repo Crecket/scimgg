@@ -17,7 +17,7 @@ import * as C from '../constants';
 import { WHISPERER_START_PHASE_KEY } from '../controls';
 import { WHISPERER_RENDER_CONFIG } from '../renderConfig';
 import { SEED_PATTERNS } from '../specials/seeds';
-import { WhispererEncounter } from '../WhispererEncounter';
+import { RisingWhisperer } from './fixtures/risingWhisperer';
 import {
   CAPTURE_BIND,
   CAPTURE_CLIP_FRAMES,
@@ -47,7 +47,7 @@ afterEach(() => {
 /** Every cue of a run started at `phase`, with ticks counted from its start. */
 function cuesOf(phase: string, ticks: number) {
   const engine = new SimulationEngine({
-    encounter: new WhispererEncounter(7),
+    encounter: new RisingWhisperer(7),
     mechanics: { infiniteHealth: true, [WHISPERER_START_PHASE_KEY]: phase },
   });
   const started = engine.getState().currentTick;
@@ -69,6 +69,7 @@ const clipTicks = (cues: ReturnType<typeof cuesOf>, clip: string) =>
 
 /** Length, `frameStep` and forced priority of her sequences in pinned cache 2772. */
 const BOSS_SEQS: Readonly<Record<number, readonly [length: number, frameStep: number, forcedPriority: number]>> = {
+  10227: [120, 1, 3],
   10230: [120, -1, 5],
   10234: [60, -1, 7],
   10237: [60, -1, 7],

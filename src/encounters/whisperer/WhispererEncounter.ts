@@ -19,8 +19,11 @@ import type {
   EncounterCommandResult,
   EncounterCompletionOwnership,
   EncounterContext,
+  EncounterEngineContext,
   EncounterEngineRules,
+  EncounterInput,
   EncounterNpcDefeat,
+  EncounterNpcInteraction,
   EncounterPlayerAttackInfo,
   EncounterRunStartContext,
   EncounterTickResult,
@@ -37,6 +40,7 @@ import { actorVisualTarget, npcProjectileSource } from '../../npcs/projectileCue
 import {
   createTentacle,
   createWhisperer,
+  ODD_FIGURE_NPC_ID,
   WHISPERER_ID,
   WHISPERER_NPC_ID,
   WHISPERER_SIZE,
@@ -86,11 +90,7 @@ export function isInMeleeReach([x, y]: Coordinate, [bx, by]: Coordinate): boolea
 
 const TENTACLE_SOURCE = 'Shadow tentacle';
 /** Wiki, Awakened mode: these take as much sanity as they deal damage. */
-const SANITY_DAMAGE: ReadonlyMap<string, number> = new Map([
-  [TENTACLE_SOURCE, C.TENTACLE_DAMAGE],
-  [SCREECH_SOURCE, C.SCREECH_DAMAGE],
-  [LEECHES_SOURCE, C.SEEDS_FAIL_DAMAGE],
-]);
+const SANITY_SOURCES: ReadonlySet<string> = new Set([TENTACLE_SOURCE, SCREECH_SOURCE, LEECHES_SOURCE]);
 
 const SPECIALS: Readonly<Record<C.SpecialKind, new () => Special>> = {
   screech: Screech,
@@ -118,6 +118,8 @@ export class WhispererEncounter implements Encounter {
   private laterHits: { readonly tick: number; readonly damage: EnvironmentalDamage }[] = [];
   /** A debug command, carried out on her turn. */
   private triggered: WhispererCommand['attack'] | null = null;
+  /** The tick she rises on, from which every opening time counts. Null while she waits as the Odd Figure. */
+  private riseTick: number | null = SIMULATION_START_TICK;
   /** The second half of a melee, the same hit a tick later. */
   private secondMelee: { readonly tick: number; readonly damage: number } | null = null;
   private rotation = 0;
@@ -149,8 +151,10 @@ export class WhispererEncounter implements Encounter {
     this.random = mulberry32(seed);
   }
 
-  getDefaultPlayerStart(): Coordinate {
-    return [...C.START_TILE];
+  getDefaultPlayerStart(mechanics: Readonly<Partial<MechanicsConfig>> = {}): Coordinate {
+    return [
+      ...(whispererStartPhase(mechanics[WHISPERER_START_PHASE_KEY]).undisturbed ? C.ENTRANCE_TILE : C.START_TILE),
+    ];
   }
 
   getIntroConfig(): null {
@@ -204,6 +208,12 @@ export class WhispererEncounter implements Encounter {
     this.insaneTicks = 0;
     this.lastHitSoundTick = null;
     this.enrage = this.startPhase.value === ENRAGE_PHASE ? { startTick: SIMULATION_START_TICK, shots: 0 } : null;
+    this.riseTick = this.opensUndisturbed() ? null : SIMULATION_START_TICK;
+  }
+
+  /** Whether the run opens on the Odd Figure. */
+  protected opensUndisturbed(): boolean {
+    return this.startPhase.undisturbed === true;
   }
 
   refineArenaConfig(base: ArenaConfig): ArenaConfig {
@@ -290,7 +300,8 @@ export class WhispererEncounter implements Encounter {
   }
 
   createNpcs(): NpcActor[] {
-    const firstActionTick = SIMULATION_START_TICK + C.FIRST_VOLLEY_DELAY_TICKS;
+    this.riseTick = this.opensUndisturbed() ? null : SIMULATION_START_TICK;
+    const firstActionTick = this.riseTick === null ? null : this.riseTick + C.FIRST_VOLLEY_DELAY_TICKS;
     const boss = createWhisperer(C.WHISPERER_TILE, C.VOLLEY_INTERVAL_TICKS, firstActionTick);
     boss.vitals.hp = this.startPhase.hp;
     return [boss];
@@ -316,8 +327,8 @@ export class WhispererEncounter implements Encounter {
         this.changeSanity(-C.SHADOW_REALM_DRAIN);
         return { prayerPointsDelta: -C.SHADOW_REALM_DRAIN };
       },
-      onPlayerDamageTaken: ({ source }) => {
-        const lost = -this.changeSanity(-(SANITY_DAMAGE.get(source) ?? 0));
+      onPlayerDamageTaken: ({ source, baseDamage }) => {
+        const lost = SANITY_SOURCES.has(source) ? -this.changeSanity(-baseDamage) : 0;
         return lost > 0 ? { playerHitsplats: [{ amount: lost, hitsplatType: 'sanity_drain' }] } : null;
       },
       resolveTargetHitDamage: ({ target, damage }) => {
@@ -453,7 +464,19 @@ export class WhispererEncounter implements Encounter {
     // Read every tick: the toggle can change mid-fight, and fills the bar when it does.
     this.infiniteSanity = mechanics.infiniteHealth === true;
     if (this.infiniteSanity) this.sanity = C.MAX_SANITY;
-    if (ctx.tick >= SIMULATION_START_TICK + C.EMERGE_TICKS) actor.npcTypeId = WHISPERER_NPC_ID;
+    if (this.riseTick === null) {
+      if (!this.triggered) return { environmentalDamages: [] };
+      this.rise(actor, ctx);
+    } else if (ctx.tick < this.riseTick) {
+      // Her turn comes before the player's: this holds them where they stand, reaching down.
+      if (ctx.tick === this.riseTick - 1) ctx.forceMovePlayer(player.position, { sequenceId: C.PLAYER_DISTURB_SEQ });
+      return { environmentalDamages: [] };
+    } else if (ctx.tick === this.riseTick && actor.combat.nextActionTick === 0) {
+      this.rise(actor, ctx);
+      this.clip(ctx, 'emerge');
+      this.knockBack(player.position, actor, ctx);
+    }
+    if (ctx.tick >= (this.riseTick ?? ctx.tick) + C.EMERGE_TICKS) actor.npcTypeId = WHISPERER_NPC_ID;
 
     if (this.triggered) {
       const attack = this.triggered;
@@ -507,6 +530,42 @@ export class WhispererEncounter implements Encounter {
     });
   }
 
+  /** The Odd Figure can be disturbed until she has taken her own form; a click as she rises does nothing more. */
+  acceptsInput(input: EncounterInput, ctx: EncounterEngineContext): boolean {
+    return (
+      input.kind === 'npcInteraction' &&
+      input.targetId === WHISPERER_ID &&
+      ctx.world.getNpc(WHISPERER_ID)?.npcTypeId === ODD_FIGURE_NPC_ID
+    );
+  }
+
+  onNpcInteraction(_input: EncounterNpcInteraction, ctx: EncounterContext): void {
+    this.riseTick ??= ctx.tick + C.DISTURB_WAKE_TICKS;
+  }
+
+  private rise(actor: NpcActor, ctx: EncounterContext): void {
+    this.riseTick = ctx.tick;
+    this.turnsFromTick = ctx.tick + C.FACING_HOLD_TICKS.opening;
+    if (this.enrage) this.enrage = { startTick: ctx.tick, shots: 0 };
+    this.schedule(actor, ctx.tick, C.FIRST_VOLLEY_DELAY_TICKS);
+    actor.combat.attackSpeed = C.VOLLEY_INTERVAL_TICKS;
+  }
+
+  /** Straight away from her, as far as the water goes. Recorded from the north; the other sides are UNVERIFIED (question 1). */
+  private knockBack([x, y]: Coordinate, { position: [bx, by] }: NpcActor, ctx: EncounterContext): void {
+    const walkable = getArenaConfig().walkableTiles;
+    const dx = x < bx ? -1 : x >= bx + WHISPERER_SIZE ? 1 : 0;
+    const dy = y < by ? -1 : y >= by + WHISPERER_SIZE ? 1 : 0;
+    let to: Coordinate = [x, y];
+    for (let step = 1; step <= C.KNOCK_BACK_TILES; step++) {
+      const next: Coordinate = [x + dx * step, y + dy * step];
+      if (walkable && !walkable.has(coordToStr(next))) break;
+      to = next;
+    }
+    ctx.forceMovePlayer(to, { sequenceId: C.PLAYER_KNOCK_BACK_SEQ });
+    emitWhispererAudio(ctx.tickEvents, 'knockBack');
+  }
+
   executeCommand(command: EncounterCommand): EncounterCommandResult | undefined {
     if (command.encounter !== 'whisperer') return undefined;
     this.triggered = command.attack;
@@ -519,6 +578,8 @@ export class WhispererEncounter implements Encounter {
       this.raiseTentacles(actor, ctx);
       return;
     }
+    // Her clips are all on her own form.
+    actor.npcTypeId = WHISPERER_NPC_ID;
     this.clearAttacks();
     this.clearSpecial(ctx);
     ctx.releasePlayerMovementBind();

@@ -4,6 +4,7 @@ import { WHISPERER_AUDIO_EVENT } from '../../types/whisperer';
 
 /** The sounds the server plays in the fight, each on the tick of its cause (`src/audio/whispererAudioRules.ts`). */
 export type WhispererAudioCue =
+  | 'knockBack'
   | 'rangedImpact'
   | 'magicImpact'
   | 'tentacleRise'
