@@ -20,6 +20,7 @@ import { leviathanAudioRules } from '../audio/leviathanAudioRules';
 import { olmAudioRules } from '../audio/olmAudioRules';
 import { solHereditAudioRules } from '../audio/solHereditAudioRules';
 import { vardorvisAudioRules } from '../audio/vardorvisAudioRules';
+import { whispererAudioRules } from '../audio/whispererAudioRules';
 import { yamaAudioRules } from '../audio/yamaAudioRules';
 import { zukAudioRules } from '../audio/zukAudioRules';
 import type { EncounterSnapshot } from '../core/encounters/snapshot';
@@ -404,6 +405,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
   },
   {
     kind: WHISPERER_KIND,
+    audioRules: whispererAudioRules,
     interfaceOverlay: WhispererOverlay,
     // Looking south, toward her from the run's start.
     defaultCamera: { yaw: 180, pitch: -40, zoom: 190 },

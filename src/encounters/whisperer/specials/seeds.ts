@@ -2,11 +2,13 @@ import { coordToStr } from '../../../core/coordinates';
 import { emitEncounterVisual } from '../../../core/events/encounterVisual';
 import { actorVisualTarget } from '../../../npcs/projectileCue';
 import type { Coordinate } from '../../../types/simulation';
+import { emitWhispererAudio } from '../audioCues';
 import {
   DARK_SEED_DAMAGE,
   SEEDS_CLEAN_SANITY,
   SEEDS_FAIL_DAMAGE,
   SEEDS_TICKS,
+  SPECIAL_ACTIVATION_TICKS,
   SPECIAL_SPOTANIMS,
   WHISPERER_TILE,
 } from '../constants';
@@ -116,7 +118,16 @@ export class CorruptedSeeds implements Special {
   }
 
   step(age: number, fight: SpecialFight): boolean {
-    if (age < SEEDS_TICKS) return false;
+    const breath = age === 2 ? 'screech' : age === 4 ? 'screechHold' : null;
+    if (breath) {
+      emitEncounterVisual(fight.ctx.tickEvents, {
+        animations: [{ actorId: fight.boss.id, clipId: breath, delayCycles: 0 }],
+        projectiles: [],
+        graphics: [],
+      });
+    }
+    // Counted from the special's message, a tick after her teleport.
+    if (age + SPECIAL_ACTIVATION_TICKS.seeds - 1 < SEEDS_TICKS) return false;
     fight.damages.push({ source: LEECHES_SOURCE, attackType: 'typeless', baseDamage: SEEDS_FAIL_DAMAGE });
     fight.say('seedsFailed');
     this.end(fight);
@@ -128,8 +139,16 @@ export class CorruptedSeeds implements Special {
     const under = coordToStr(fight.ctx.playerPos);
     const seed = this.standing.find(({ tile }) => coordToStr(tile) === under);
     if (!seed) return false;
+    // The last light seed is not squashed: it hatches as the special ends, and its leech brings the sanity (recorded).
+    if (seed.light && this.standing.filter(({ light }) => light).length === 1) {
+      if (this.clean) fight.gainSanity(SEEDS_CLEAN_SANITY);
+      fight.say(this.clean ? 'seedsPerfect' : 'seedsDone');
+      this.end(fight);
+      return true;
+    }
     this.standing = this.standing.filter((other) => other !== seed);
-    if (!seed.light) {
+    if (seed.light) emitWhispererAudio(fight.ctx.tickEvents, 'seedStomp');
+    else {
       this.clean = false;
       fight.damages.push({ source: 'Corrupted seed', attackType: 'typeless', baseDamage: [...DARK_SEED_DAMAGE] });
     }
@@ -140,21 +159,19 @@ export class CorruptedSeeds implements Special {
         tileGraphic(fight.shadowRealm ? SPECIAL_SPOTANIMS.seedStompShadow : SPECIAL_SPOTANIMS.seedStomp, seed.tile),
       ],
     });
-    if (this.standing.some(({ light }) => light)) return false;
-    if (this.clean) fight.gainSanity(SEEDS_CLEAN_SANITY);
-    fight.say(this.clean ? 'seedsPerfect' : 'seedsDone');
-    this.end(fight);
-    return true;
+    return false;
   }
 
   /** Dark seeds vanish; light ones left hatch, a leech flying from each to the player. */
-  private end({ ctx, boss, shadowRealm }: SpecialFight): void {
+  private end({ ctx, boss }: SpecialFight): void {
     const player = ctx.world.getPlayer();
-    const vanish = shadowRealm ? SPECIAL_SPOTANIMS.seedVanishShadow : SPECIAL_SPOTANIMS.seedVanish;
-    const hatch = shadowRealm ? SPECIAL_SPOTANIMS.seedHatchShadow : SPECIAL_SPOTANIMS.seedHatch;
+    emitWhispererAudio(ctx.tickEvents, 'seedsEnd');
     emitEncounterVisual(ctx.tickEvents, {
       animations: [{ actorId: boss.id, clipId: 'screechBlast', delayCycles: 0 }],
-      graphics: this.standing.map(({ tile, light }) => tileGraphic(light ? hatch : vanish, tile)),
+      graphics: this.standing.map(({ tile, light }) =>
+        // The Shadow Realm's own pair, seen from outside it too (recorded).
+        tileGraphic(light ? SPECIAL_SPOTANIMS.seedHatchShadow : SPECIAL_SPOTANIMS.seedVanishShadow, tile),
+      ),
       projectiles: player
         ? this.standing
             .filter(({ light }) => light)
@@ -164,7 +181,7 @@ export class CorruptedSeeds implements Special {
               target: actorVisualTarget(player),
               startDelayCycles: 30,
               endDelayCycles: 70,
-              slope: 0,
+              slope: -1,
               startOffset: 0,
               startHeight: 0,
               endHeight: 0,

@@ -5,6 +5,8 @@ const VOLLEY_TENTACLES = 7;
 
 export interface TentacleWave {
   readonly spawnTick: number;
+  /** The tile they converge on: the player's as they rise. */
+  readonly target: Coordinate;
   readonly ids: readonly string[];
   /** Every tile a tentacle of the wave lashes across. */
   readonly tiles: ReadonlySet<string>;

@@ -366,5 +366,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=28,whisperer=2': 'ff6c1f72',
     // The Blackstone fragment in the inventory.
     'engine=28,whisperer=3': '163cd287',
+    // Timings fitted to a recorded regular kill.
+    'engine=28,whisperer=4': '09ca4408',
   },
 };

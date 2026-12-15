@@ -73,6 +73,7 @@ export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
     ...[SOUL_NPC_ID, SOUL_SHADOW_NPC_ID].map((npcTypeId) => ({
       npcTypeId,
       spawnSeqId: SOUL_SEQS.spawn,
+      attackClips: { chant: SOUL_SEQS.chant, fade: SOUL_SEQS.fade },
       deathSeqId: SOUL_SEQS.fade,
     })),
   ],

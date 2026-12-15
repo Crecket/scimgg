@@ -1,23 +1,28 @@
+import { getArenaConfig } from '../../../core/constants';
+import { coordToStr } from '../../../core/coordinates';
 import type { EncounterContext } from '../../../core/encounters/types';
 import { emitEncounterVisual } from '../../../core/events/encounterVisual';
 import { actorVisualTarget, npcProjectileSource } from '../../../npcs/projectileCue';
 import { COLUMN_NPC_ID, COLUMN_SHADOW_NPC_ID, createColumn } from '../../../npcs/whisperer/adds';
 import type { Coordinate } from '../../../types/simulation';
+import { emitWhispererAudio } from '../audioCues';
 import {
   COLUMN_BLAST_DAMAGE,
   COLUMN_HITPOINTS,
   COLUMN_TILES,
   SCREECH_BLASTS,
+  SCREECH_BREATH_TICKS,
   SCREECH_DAMAGE,
   SCREECH_END_TICKS,
   SCREECH_EVERY_TICKS,
   SCREECH_FIRST_TICKS,
   SCREECH_FRAGMENT_CLOSES_TICKS,
   SCREECH_HIT_TICKS,
+  SCREECH_WAVE_STEPS,
   SPECIAL_ACTIVATION_TICKS,
   SPECIAL_SPOTANIMS,
 } from '../constants';
-import type { Special, SpecialFight } from './special';
+import type { RealmChangeContext, Special, SpecialFight } from './special';
 
 export const SCREECH_SOURCE = 'Screech';
 
@@ -44,15 +49,17 @@ export function isBehindColumn([x, y]: Coordinate, [cx, cy]: Coordinate): boolea
   return (x === cx || x === cx + 1) && (y === cy + 2 || y === cy + 3);
 }
 
-/**
- * Where a blast's wave runs over the water: the arena north of her, in rows from her centre. Drawn only, and UNVERIFIED
- * (question 8): the rows narrow towards the north as the cathedral does.
- */
-function waveTiles([bx, by]: Coordinate): Coordinate[] {
-  const tiles: Coordinate[] = [];
-  for (let dy = 2; dy <= 18; dy++) {
-    const reach = dy <= 4 ? 8 : Math.min(12, 18 - dy);
-    for (let dx = -reach; dx <= reach; dx++) tiles.push([bx + 1 + dx, by + 1 + dy]);
+/** Where a blast's wave runs over the water (recorded): every open tile within reach of her centre, counted in steps. */
+function waveTiles([bx, by]: Coordinate): { readonly tile: Coordinate; readonly steps: number }[] {
+  const walkable = getArenaConfig().walkableTiles;
+  const tiles: { tile: Coordinate; steps: number }[] = [];
+  for (let dx = -SCREECH_WAVE_STEPS; dx <= SCREECH_WAVE_STEPS; dx++) {
+    const reach = SCREECH_WAVE_STEPS - Math.abs(dx);
+    for (let dy = -reach; dy <= reach; dy++) {
+      const tile: Coordinate = [bx + 1 + dx, by + 1 + dy];
+      if (walkable && !walkable.has(coordToStr(tile))) continue;
+      tiles.push({ tile, steps: Math.abs(dx) + Math.abs(dy) });
+    }
   }
   return tiles;
 }
@@ -108,6 +115,15 @@ export class Screech implements Special {
       if (sinceBlast === 0 && sinceFirst <= lastBlast) this.blast(fight);
       if (sinceBlast === SCREECH_HIT_TICKS) this.land(fight);
     }
+    if (sinceFirst % SCREECH_EVERY_TICKS === SCREECH_BREATH_TICKS) {
+      // Her next breath, and after the last blast the cast that ends it.
+      const last = sinceFirst > lastBlast;
+      emitEncounterVisual(fight.ctx.tickEvents, {
+        animations: [{ actorId: fight.boss.id, clipId: last ? 'bind' : 'screech', delayCycles: 0 }],
+        projectiles: [],
+        graphics: [],
+      });
+    }
     return sinceFirst >= lastBlast + SCREECH_END_TICKS;
   }
 
@@ -116,7 +132,7 @@ export class Screech implements Special {
     this.cover = covering?.id ?? null;
     const sheltered = ([x, y]: Coordinate) =>
       this.columns.some(({ tile: [cx, cy] }) => x >= cx && x <= cx + 1 && y >= cy && y <= cy + 3);
-    const [bx, by] = boss.position;
+    emitWhispererAudio(ctx.tickEvents, 'screechBlast');
     emitEncounterVisual(ctx.tickEvents, {
       animations: [{ actorId: boss.id, clipId: 'screechBlast', delayCycles: 0 }],
       projectiles: covering
@@ -124,10 +140,10 @@ export class Screech implements Special {
             {
               spotAnimId: SPECIAL_SPOTANIMS.screechColumn,
               sourcePosition: npcProjectileSource(boss),
-              target: { kind: 'actor', actorId: covering.id, size: 2, position: covering.tile },
+              target: { kind: 'tile', position: covering.tile },
               startDelayCycles: 30,
               endDelayCycles: 70,
-              slope: 0,
+              slope: 127,
               startOffset: 128,
               startHeight: 400,
               endHeight: 40,
@@ -137,11 +153,11 @@ export class Screech implements Special {
       graphics: [
         { spotAnimId: SPECIAL_SPOTANIMS.screech, target: actorVisualTarget(boss), delayCycles: 0, height: 125 },
         ...waveTiles(boss.position)
-          .filter((tile) => !sheltered(tile))
-          .map((tile) => ({
+          .filter(({ tile }) => !sheltered(tile))
+          .map(({ tile, steps }) => ({
             spotAnimId: SPECIAL_SPOTANIMS.screechWave,
             target: { kind: 'tile' as const, position: tile },
-            delayCycles: 5 + 3 * Math.max(Math.abs(tile[0] - bx - 1), Math.abs(tile[1] - by - 1)),
+            delayCycles: 5 + 3 * Math.max(0, steps - 2),
             height: 0,
           })),
       ],
@@ -161,7 +177,7 @@ export class Screech implements Special {
     this.cover = null;
   }
 
-  onRealmChange(shadowRealm: boolean, ctx: EncounterContext): void {
+  onRealmChange(shadowRealm: boolean, ctx: RealmChangeContext): void {
     for (const { id } of this.columns) {
       const actor = ctx.world.getNpc(id);
       if (!actor) continue;

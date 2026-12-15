@@ -276,11 +276,25 @@ describe('WhispererEncounter', () => {
     for (const shadowRealm of [true, false]) {
       clickFragment(engine);
       advance(1);
+      expect(whisperer(engine).shadowRealm).toBe(!shadowRealm);
+      advance(1);
       expect(whisperer(engine).shadowRealm).toBe(shadowRealm);
     }
     advance(14);
     expect(whisperer(engine).fragmentReady).toBe(false);
     expect(fragment(engine)).toBe(BLACKSTONE_FRAGMENT_ITEM_ID);
+  });
+
+  it('never leaves the player behind when a special ends on the tick of the click', () => {
+    const { engine, advance } = start('souls');
+    // The souls are cast a tick early and pulse 3 later; the chant ends 34 ticks after the cast.
+    advance(FIRST_VOLLEY_DELAY_TICKS + 3 + 30);
+    while (whisperer(engine).fragmentReady) {
+      clickFragment(engine);
+      advance(1);
+    }
+    advance(8);
+    expect(whisperer(engine)).toMatchObject({ special: null, shadowRealm: false });
   });
 
   it('shows the column hitpoints only in the Shadow Realm', () => {
@@ -289,7 +303,7 @@ describe('WhispererEncounter', () => {
     advance(FIRST_VOLLEY_DELAY_TICKS + 7);
     expect(numbers()).toBe(0);
     clickFragment(engine);
-    advance(1);
+    advance(2);
     expect(numbers()).toBe(COLUMN_TILES.length);
   });
 
@@ -316,11 +330,11 @@ describe('WhispererEncounter', () => {
     expect(souls()).toHaveLength(16);
     expect(souls().every(({ untargetable, npcTypeId }) => untargetable && npcTypeId === SOUL_NPC_ID)).toBe(true);
     clickFragment(engine);
-    advance(1);
+    advance(2);
     expect(souls().every(({ untargetable, npcTypeId }) => !untargetable && npcTypeId === SOUL_SHADOW_NPC_ID)).toBe(
       true,
     );
-    advance(34);
+    advance(37);
     expect(hits).toMatchObject([{ source: 'Soul Siphon', damage: SOULS_FAIL_DAMAGE }]);
     expect(souls()).toEqual([]);
     expect(whisperer(engine).shadowRealm).toBe(false);
@@ -330,7 +344,7 @@ describe('WhispererEncounter', () => {
     const { engine, hits, advance } = start('souls', [32, 42]);
     advance(FIRST_VOLLEY_DELAY_TICKS + 3 + 35);
     expect(whisperer(engine).special).toBeNull();
-    advance(13);
+    advance(18);
     expect(hits.some(({ style }) => style === 'melee')).toBe(true);
     const boss = engine.getState().npcs.find(({ id }) => id === WHISPERER_ID);
     expect(boss?.position[1]).toBeGreaterThan(WHISPERER_TILE[1]);

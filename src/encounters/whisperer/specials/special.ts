@@ -3,6 +3,8 @@ import type { EncounterContext, EnvironmentalDamage } from '../../../core/encoun
 import type { SpecialKind, WHISPERER_MESSAGES } from '../constants';
 import type { SeedVisual } from '../snapshot';
 
+export type RealmChangeContext = { readonly world: Pick<EncounterContext['world'], 'getNpc'> };
+
 /** What a special reads and changes in the fight around it. */
 export interface SpecialFight {
   readonly ctx: EncounterContext;
@@ -27,9 +29,9 @@ export interface Special {
   step(age: number, fight: SpecialFight): boolean;
   /** After the player has moved. */
   afterPlayer?(fight: SpecialFight): boolean;
-  onNpcDefeated?(npcId: string, fight: SpecialFight): boolean;
+  onNpcDefeated?(npcId: string, fight: SpecialFight): void;
   /** The player crossed between the realms. */
-  onRealmChange?(shadowRealm: boolean, ctx: EncounterContext): void;
+  onRealmChange?(shadowRealm: boolean, ctx: RealmChangeContext): void;
   /** Removes what it put in the arena. */
   clear(ctx: Pick<EncounterContext, 'despawnNpc'>): void;
   /** South-west tiles of standing 2×2 blockers. */

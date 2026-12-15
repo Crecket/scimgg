@@ -1,7 +1,8 @@
 # Awakened Whisperer: facts
 
-A local test version, made before any recording exists: the whole fight from her opening volleys to the enrage. It is unlisted and reached at `/awakened-whisperer`. **Nothing here was recorded from an Awakened fight.** Each fact is one of:
+A local test version of the whole fight, from her opening volleys to the enrage. It is unlisted and reached at `/awakened-whisperer`. Its timings and visuals are fitted to one recorded kill of the **regular** fight. **Nothing here was recorded from an Awakened fight.** Each fact is one of:
 
+- **Recorded**: read from a regular kill made with the Scim recorder on 2026-12-15 (`20261215-170108-manual.jsonl`, private). The facts the tests need are in [`whispererCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/whispererCapture.ts). One kill is one case, and that Awakened keeps these values is an assumption.
 - **Cache**: read from the pinned cache 2772, with names from RuneLite gameval at `5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4`. The asset exists; how the game uses it is a separate claim.
 - **Wiki**: [The Whisperer](https://oldschool.runescape.wiki/w/The_Whisperer) and [its strategies](https://oldschool.runescape.wiki/w/The_Whisperer/Strategies), read 2026-12-13.
 - **Placeholder**: a guess that puts something on screen. Each one has a question in [whisperer-open-questions.md](./whisperer-open-questions.md).
@@ -22,6 +23,29 @@ A local test version, made before any recording exists: the whole fight from her
 | Projectiles | ranged 2444, magic 2445; magic impact 2446 |
 | Tentacle graphics | rise 2452, lash 2454; water splashes 2447 to 2451 |
 
+## Recorded timings (regular fight)
+
+| Thing | Value |
+| --- | --- |
+| Opening | the player is knocked back to 32, 38, five tiles north of her centre; first shot 8 ticks later |
+| Volley | a shot a tick, clips in turn; 30 cycles to launch, 60 in flight, the hit 3 ticks after the shot at every distance seen |
+| Interval | 10 ticks, then 8 after two specials |
+| Tentacles | rise 4 ticks after the first shot; lash 30 cycles later; splashes at 65, 70, 75 and 80 cycles; hit 3 ticks after the rise; gone at 4. A step off the lashed tiles by the second tick saved the player |
+| Special | starts on the tick before her next attack would; message 1 tick after the teleport |
+| Pulse after the teleport | Corrupted Seeds 6, Screech 5, Soul Siphon 3 |
+| Fragment | the player is across 1 tick after the click; the same for the exits and the enrage's pull |
+| Sanity | one clock through the whole fight, every 4 ticks |
+| Corrupted Seeds | ends on the step onto the last light seed, which hatches instead of being squashed |
+| Screech | blasts 12 ticks after the pulse, then every 6; cover read on the blast, the hit 2 later; next breath 4 after each blast; over 8 after the last |
+| Screech wave | every open tile within 19 steps of her centre, 3 cycles a step |
+| Soul Siphon | the regular 20 ticks run from the message; the result 3 ticks after the chant ends |
+| Bind after the result | Corrupted Seeds 4, Screech 2, Soul Siphon 5 ticks |
+| Bind | lands 6 ticks after the cast; she moves from the 5th; next special at 16, next volley at 17 |
+| Enrage | pull 5 ticks after 0 hitpoints, first shot at 8, then every 2 |
+| Sounds | [`whispererAudioRules.ts`](../../src/audio/whispererAudioRules.ts), listed in [audio-sound-ids.md](../architecture/audio-sound-ids.md) |
+
+The recorded kill also agreed with every special tile in use that it could show: the eight columns, the first twelve souls, one whole seed pattern and her screech tile.
+
 ## Rules built (Wiki)
 
 | Rule | Value |
@@ -34,7 +58,6 @@ A local test version, made before any recording exists: the whole fight from her
 | Tentacles | seven for the "X", four tiles from the player, converging on the player's tile at the moment they rise; 30 damage, one hit a wave; none on blocked tiles or under her |
 | Special marks | about 2,400, 2,120, 1,820, 1,600, 1,310, 1,050, 800 and 500 hitpoints |
 | Elemental weakness | earth, 60% |
-
 | Damage during a special | 30% outside the Shadow Realm, 40% inside; thralls are exempt |
 | Rotations | Screech, Soul Siphon, Corrupted Seeds; or Corrupted Seeds, Screech, Soul Siphon; either repeats over the eight marks |
 | Shadow Realm | 4 sanity and 4 prayer a drain; no sanity comes back outside |
@@ -47,20 +70,20 @@ A local test version, made before any recording exists: the whole fight from her
 
 ## Second-hand data (unverified)
 
-The specials' tiles, the ticks between their steps, the bind's flight, the enrage's opening and the message texts come from OpenScim's unmerged Whisperer, whose data was read from quest and post-quest fights. It states that no Awakened fight was recorded for it. All of it is in `src/encounters/whisperer/constants.ts` and `specials/`, under questions 7 to 10.
+What the recorded kill did not show still comes from OpenScim's unmerged Whisperer, whose data was read from quest and post-quest fights: three of the four seed patterns, the last four souls' tiles and some message texts. It states that no Awakened fight was recorded for it.
 
 One independent check exists: RuneLite's "Awakened Whisperer" tile pack, made by a player for this fight, marks the same seed tiles and the cover behind the same columns.
 
 ## Stand-ins
 
 - The Shadow Realm is a dark tint over the same arena. In game it is its own map square, region 9571.
-- The sanity bar is a panel at the top of the view.
+- The sanity bar has the recorded interface's colors, without its icon, at the top of the view.
 - The Blackstone fragment is in the inventory, glowing while it can be used (items 28357 and 28356, [Wiki](https://oldschool.runescape.wiki/w/Blackstone_fragment)). A loadout without it gets it in its last free slot, where the game refuses to start the fight. Its Recall option does nothing.
 - Columns show their hitpoints as a number, in game a bar. Souls carry their set's color on the chant text, in game on the soul.
 
 ## Not built
 
-The six-tentacle "+", the swap to type 12205 while she chases, the server's own sounds for the specials, and the Odd Figure before the fight.
+The six-tentacle "+", the swap to type 12205 while she chases (recorded, same model), the crossing's fade to black, the regular 10-tick walk of the chase (the Wiki's Awakened run is in use), and the Odd Figure before the fight.
 
 ## Plugins
 

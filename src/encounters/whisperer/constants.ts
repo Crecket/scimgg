@@ -1,22 +1,22 @@
 import type { Coordinate } from '../../types/simulation';
 
 /**
- * Every number marked UNVERIFIED is a placeholder until an Awakened recording gives it
- * (docs/encounters/whisperer-open-questions.md). Wiki means
+ * Recorded means a regular kill recorded on 2026-12-15 (facts in `__tests__/fixtures/whispererCapture.ts`); that the
+ * Awakened fight keeps its value is an assumption until an Awakened recording agrees. Every number marked UNVERIFIED
+ * is a placeholder (docs/encounters/whisperer-open-questions.md). Wiki means
  * https://oldschool.runescape.wiki/w/The_Whisperer/Strategies.
  */
 
 /** The sunken cathedral: region 10595 (RuneLite DiscordGameEventType BOSS_THE_WHISPERER, 5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4). */
 export const WHISPERER_MAP_SQUARE = { x: 41, y: 99 } as const;
-/** South-west tile of her 3×3. The Wiki's map pin, 2656,6369, is read as her centre, (32, 33) here (UNVERIFIED, question 1). */
+/** South-west tile of her 3×3 (recorded; the Wiki's map pin, 2656,6369, is her centre). */
 export const WHISPERER_TILE: Coordinate = [31, 32];
-/** North of her, facing the way in's stairs. UNVERIFIED (question 1). */
-export const START_TILE: Coordinate = [32, 44];
+/** Where disturbing the Odd Figure knocks the player back to, five tiles north of her centre (recorded). */
+export const START_TILE: Coordinate = [32, 38];
 
 /**
  * Sequences, RuneLite gameval AnimationID names (NPC_WHISPERER_01_* and NPC_WHISPERER_TENTACLE_01_*) at the same
- * revision; lengths from pinned cache 2772. Her 60-cycle attack clips are used in pairs; the cache also has 90-cycle
- * ones (ranged 10235/10236, magic 10241/10242), so which the game plays is UNVERIFIED (question 2).
+ * revision; lengths from pinned cache 2772. The attack clips come in pairs, taken by turns through a volley (recorded).
  */
 export const WHISPERER_SEQS = {
   emerge: 10227, // SPAWN_01, 120 cycles
@@ -40,23 +40,27 @@ export const WHISPERER_SPOTANIMS = {
   tentacleRise: 2452, // SPOTANIM_WHISPERER_TENTACLE_01_SPAWN_01
   tentacleLash: 2454, // SPOTANIM_WHISPERER_TENTACLE_01_ATTACK_02
 } as const;
-/** SPOTANIM_WATER_SPLASH_01 to _04, one a tile along a tentacle's lash. UNVERIFIED use (question 4). */
+/** SPOTANIM_WATER_SPLASH_01 to _04, one a tile along a tentacle's lash, 5 cycles apart (recorded). */
 export const TENTACLE_SPLASHES = [2447, 2448, 2449, 2450] as const;
 
 /** The eight health marks her specials come at, all "~" on the Wiki (Awakened mode). */
 export const SPECIAL_HP = [2400, 2120, 1820, 1600, 1310, 1050, 800, 500] as const;
 
-/** Wiki infobox: attack speed 10. */
+/** Wiki infobox and recorded: 10 ticks a volley, then 8 once two specials are used (recorded, question 6). */
 export const VOLLEY_INTERVAL_TICKS = 10;
-/** UNVERIFIED (question 1): from the run's start to her first shot, 3 ticks after she has emerged. */
-export const FIRST_VOLLEY_DELAY_TICKS = 7;
-/** UNVERIFIED (question 3): a shot a tick, landing 3 ticks after its launch. */
+export const LATE_VOLLEY_INTERVAL_TICKS = 8;
+export const LATE_VOLLEY_SPECIALS = 2;
+/** Recorded: a special starts this long before her next attack would. */
+export const SPECIAL_LEAD_TICKS = 1;
+/** Recorded: from the knock-back, as she emerges, to her first shot. */
+export const FIRST_VOLLEY_DELAY_TICKS = 8;
+/** Recorded: a shot a tick, landing 3 ticks after its launch at every distance seen. */
 export const SHOT_IMPACT_TICKS = 3;
-/** UNVERIFIED (question 3): the flight, with heights in raw OSRS units. */
+/** Recorded: the flight, with heights in raw OSRS units. The slope is the client's 254, as a signed byte. */
 export const SHOT_PROJECTILE = {
   startDelayCycles: 30,
   endDelayCycles: 90,
-  slope: 0,
+  slope: -2,
   startOffset: 128,
   startHeight: 350,
   endHeight: 100,
@@ -70,14 +74,15 @@ export const MELEE_PROTECTED_DAMAGE = [37, 52] as const;
 /** UNVERIFIED (question 5): from a melee to her next action. */
 export const MELEE_RECOVERY_TICKS = 5;
 
-/** UNVERIFIED (question 4): from a volley's first shot to its tentacles. */
+/** Recorded: from a volley's first shot to its tentacles. */
 export const TENTACLE_DELAY_TICKS = 4;
 /** Wiki, Fight overview: they surface four tiles from the player. */
 export const TENTACLE_DISTANCE = 4;
-/** The rise and the lash back to back, each 60 cycles in the cache. Playing them so is UNVERIFIED (question 4). */
-export const TENTACLE_LASH_DELAY_CYCLES = 60;
+/** Recorded: the lash starts a tick after the rise, its splashes another tick later. */
+export const TENTACLE_LASH_DELAY_CYCLES = 30;
+export const TENTACLE_SPLASH_DELAY_CYCLES = 60;
 export const TENTACLE_LIFE_TICKS = 4;
-/** UNVERIFIED (question 4): the tick of the lash the hit lands on, counted from the rise. */
+/** Recorded: the tick the hit lands on, counted from the rise. A step off the lashed tiles by the second saved the player. */
 export const TENTACLE_HIT_TICKS = 3;
 /** Wiki, Awakened mode: 30, however many reach the player. */
 export const TENTACLE_DAMAGE = 30;
@@ -88,8 +93,8 @@ export const DEATH_TICKS = 6;
 /*
  * The specials, the Shadow Realm and the enrage. OpenScim means the data of its unmerged Whisperer
  * (https://github.com/realkadera/OpenScim/pull/204, MIT or Apache-2.0, 8f7324c5f557157e5ef0dcccccb3b1192d5e7c6e), read
- * from post-quest and quest fights: no Awakened fight stands behind it. Every timing and tile here is UNVERIFIED
- * (questions 7 to 10).
+ * from post-quest and quest fights: no Awakened fight stands behind it. The recorded kill agreed with its tiles and
+ * most of its timings.
  */
 
 export type SpecialKind = 'screech' | 'souls' | 'seeds';
@@ -100,7 +105,7 @@ export const SPECIAL_ROTATIONS: readonly (readonly SpecialKind[])[] = [
 ];
 /** Wiki, Special attacks: 70% less damage during a special, 60% less from within the Shadow Realm. */
 export const SPECIAL_DAMAGE_PERCENT = { outside: 30, shadowRealm: 40 } as const;
-/** OpenScim: ticks from her teleport to the fragment's pulse, when the special starts. */
+/** Recorded: ticks from her teleport to the fragment's pulse, when the special starts. The message comes a tick after the teleport. */
 export const SPECIAL_ACTIVATION_TICKS: Readonly<Record<SpecialKind, number>> = { seeds: 6, screech: 5, souls: 3 };
 
 /** NPC_WHISPERER_01_* sequences of the specials, with the same source as `WHISPERER_SEQS`. */
@@ -117,7 +122,7 @@ export const WHISPERER_SPECIAL_SEQS = {
   soulResolve: 10259,
 } as const;
 export const COLUMN_SEQS = { rise: 10226 } as const;
-export const SOUL_SEQS = { spawn: 9047, fade: 5542 } as const;
+export const SOUL_SEQS = { spawn: 9047, chant: 5545, fade: 5542 } as const;
 
 export const SPECIAL_SPOTANIMS = {
   columnRise: 2450, // SPOTANIM_WATER_SPLASH_04, on each tile of a column
@@ -133,23 +138,27 @@ export const SPECIAL_SPOTANIMS = {
   seedHatchShadow: 2465,
   bindImpact: 2466, // WHISPERER_ENTANGLE_IMPACT
   bind: 2467, // WHISPERER_ENTANGLE_TRAVEL
+  bindCast: 177, // on her as she casts it (recorded)
   screech: 2470, // VFX_WHISPERER_01_ATTACK_SCREECH_01_END
   screechColumn: 2471,
   screechWave: 2451, // SPOTANIM_WATER_SPLASH_05
+  soulRewardShadow: 2469, // WHISPERER_IMPACT_SOUL_SPOTANIM_SHADOW
   soulSpawn: 668,
 } as const;
 
 /** Wiki: sanity out of 100; Awakened, 4 sanity and 4 prayer drain in the Shadow Realm and nothing comes back outside. */
 export const MAX_SANITY = 100;
 export const SHADOW_REALM_DRAIN = 4;
-/** OpenScim; the Wiki's "40%" for a whole screech in the realm fits it. */
+/** Recorded: one clock through the whole fight, not from entering. */
 export const SHADOW_REALM_DRAIN_TICKS = 4;
+/** Recorded: from the click on the fragment, or the end of a special, to the crossing. */
+export const CROSSING_TICKS = 1;
 /** Wiki, Sanity: 5 damage every 2 ticks at no sanity, doubling up to the sixth hit's 160. */
 export const INSANITY_TICKS = 2;
 export const INSANITY_FIRST_DAMAGE = 5;
 export const INSANITY_MAX_DAMAGE = 160;
 
-/** Wiki, Awakened mode: 26 ticks; a dark seed deals 60-75; a clean finish restores 15 sanity. */
+/** Wiki, Awakened mode: 26 ticks, read from the special's message as the recorded chant counts (question 8); a dark seed deals 60-75; a clean finish restores 15 sanity. */
 export const SEEDS_TICKS = 26;
 export const DARK_SEED_DAMAGE = [60, 75] as const;
 export const SEEDS_CLEAN_SANITY = 15;
@@ -178,15 +187,21 @@ export const SCREECH_BLASTS = 5;
 export const SCREECH_DAMAGE = 70;
 export const COLUMN_HITPOINTS = [100, 80, 60, 40] as const;
 export const COLUMN_BLAST_DAMAGE = 20;
-/** OpenScim: first blast after the pulse, then the gap between blasts, and from a blast to its hit. */
+/** Recorded: first blast after the pulse, then the gap between blasts, and from a blast to its hit and to her next breath. */
 export const SCREECH_FIRST_TICKS = 12;
 export const SCREECH_EVERY_TICKS = 6;
 export const SCREECH_HIT_TICKS = 2;
-/** OpenScim: ticks from her teleport to the fragment closing, and from the last blast to the special's end. */
+export const SCREECH_BREATH_TICKS = 4;
+/** Recorded: the wave runs over the water up to this many steps from her centre, 3 cycles a step. */
+export const SCREECH_WAVE_STEPS = 19;
+/** Recorded: ticks from her teleport to the fragment closing, and from the last blast to the special's end. */
 export const SCREECH_FRAGMENT_CLOSES_TICKS = 14;
 export const SCREECH_END_TICKS = 8;
 
-/** Wiki, Awakened mode: 35 ticks, one soul more in every set. The first twelve tiles are OpenScim's; the last four, its guess. */
+/**
+ * Wiki, Awakened mode: 35 ticks, one soul more in every set. The regular fight's 20 count from the special's message
+ * (recorded). The first twelve tiles are recorded; the last four, OpenScim's guess.
+ */
 export const SOULS_TICKS = 35;
 export const SOUL_TILES: readonly Coordinate[] = [
   [26, 39],
@@ -217,15 +232,17 @@ export const SOULS_REWARD_SANITY = 15;
 export const SOULS_REWARD_DAMAGE = 50;
 export const SOULS_ALL_DAMAGE = 25;
 export const SOUL_CHANT_TICKS = 3;
+/** Recorded: from the chant's end to what the souls give and take. */
+export const SOULS_PAYOUT_TICKS = 3;
 
-/** OpenScim: how long the player stays in the realm after a special, and when she casts the bind. */
+/** Recorded: how long after a special the player leaves the realm, and when she casts the bind. The souls' count from their payout. */
 export const SPECIAL_END_TICKS: Readonly<Record<SpecialKind, { readonly exit: number; readonly bind: number }>> = {
   seeds: { exit: 2, bind: 4 },
   screech: { exit: 0, bind: 2 },
-  souls: { exit: 0, bind: 0 },
+  souls: { exit: 3, bind: 5 },
 };
 
-/** OpenScim: the bind's flight, its hold counted from the cast, and the cast to her next volley. */
+/** Recorded: the bind's flight, its hold counted from the cast, and the cast to her next volley. */
 export const BIND_PROJECTILE = {
   startDelayCycles: 80,
   endDelayCycles: 170,
@@ -236,20 +253,20 @@ export const BIND_PROJECTILE = {
 } as const;
 export const BIND_LAND_TICKS = 6;
 export const BIND_HOLD_TICKS = 13;
-export const BIND_NEXT_VOLLEY_TICKS = 16;
-/** Wiki, Awakened mode: she runs 2 ticks, then walks 6. The start, 3 ticks after the cast, is OpenScim's. */
-export const CHASE_DELAY_TICKS = 3;
+export const BIND_NEXT_VOLLEY_TICKS = 17;
+/** Wiki, Awakened mode: she runs 2 ticks, then walks 6. The start, 5 ticks after the cast, is recorded. */
+export const CHASE_DELAY_TICKS = 5;
 export const CHASE_RUN_TICKS = 2;
 export const CHASE_WALK_TICKS = 6;
 
 /** Wiki, Enrage phase: a heal of 250, an attack every 2 ticks, magic first, two or three tentacles every two attacks. */
 export const ENRAGE_HP = 250;
 export const ENRAGE_ATTACK_TICKS = 2;
-/** OpenScim: from 0 hitpoints to the pull into the Shadow Realm, and to her first shot. */
-export const ENRAGE_PULL_TICKS = 4;
-export const ENRAGE_FIRST_SHOT_TICKS = 7;
+/** Recorded: from 0 hitpoints to the pull into the Shadow Realm, and to her first shot. */
+export const ENRAGE_PULL_TICKS = 5;
+export const ENRAGE_FIRST_SHOT_TICKS = 8;
 
-/** Game messages, with OpenScim's text and colors. */
+/** Game messages, with OpenScim's text and colors; the recorded kill showed the same text for seven of them. */
 export const WHISPERER_MESSAGES = {
   pulse: { text: 'Your blackstone fragment pulses with dark energy...', color: '#ff289d' },
   deplete: { text: 'Your blackstone fragment loses all its energy.', color: '#ff3045' },

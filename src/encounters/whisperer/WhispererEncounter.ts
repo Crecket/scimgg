@@ -19,6 +19,7 @@ import type {
   EncounterContext,
   EncounterEngineRules,
   EncounterNpcDefeat,
+  EncounterPlayerAttackInfo,
   EncounterRunStartContext,
   EncounterTickResult,
   EnvironmentalDamage,
@@ -43,13 +44,14 @@ import { overlayCollisionMap } from '../../rs/collision/WalkabilityAnalyzer';
 import type { Inventory } from '../../types/inventory';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { WHISPERER_KIND } from '../catalog';
+import { emitWhispererAudio } from './audioCues';
 import * as C from './constants';
 import { ENRAGE_PHASE, WHISPERER_CONTROLS, WHISPERER_START_PHASE_KEY, whispererStartPhase } from './controls';
 import { isFragment, withFragment } from './fragment';
 import { SCREECH_SOURCE, Screech } from './specials/screech';
 import { CorruptedSeeds, LEECHES_SOURCE } from './specials/seeds';
 import { SoulSiphon } from './specials/souls';
-import type { Special, SpecialFight } from './specials/special';
+import type { RealmChangeContext, Special, SpecialFight } from './specials/special';
 import { type TentacleWave, tentacleSpots } from './tentacles';
 import { type ShotStyle, volleyPattern, volleyStyles } from './volley';
 
@@ -119,6 +121,11 @@ export class WhispererEncounter implements Encounter {
   /** When a finished special lets the player out of the Shadow Realm, and when she casts the bind. */
   private realmExitTick: number | null = null;
   private bindDueTick: number | null = null;
+  /** The crossing under way, from the click or pull to the tick the player is in the other realm. */
+  private crossing: { readonly tick: number; readonly shadowRealm: boolean } | null = null;
+  /** Shots in flight, for their impact sounds. */
+  private impacts: { readonly tick: number; readonly magic: boolean }[] = [];
+  private lastHitSoundTick: number | null = null;
   /** The bind in flight or holding, with her chase, from its cast. */
   private bindCastTick: number | null = null;
   private sanity: number = C.MAX_SANITY;
@@ -174,11 +181,13 @@ export class WhispererEncounter implements Encounter {
     this.fragmentReady = false;
     this.shadowRealm = false;
     this.realmExitTick = null;
+    this.crossing = null;
     this.bindDueTick = null;
     this.bindCastTick = null;
     this.sanity = C.MAX_SANITY;
     this.realmClock = 0;
     this.insaneTicks = 0;
+    this.lastHitSoundTick = null;
     this.enrage = this.startPhase.value === ENRAGE_PHASE ? { startTick: SIMULATION_START_TICK, shots: 0 } : null;
   }
 
@@ -227,6 +236,7 @@ export class WhispererEncounter implements Encounter {
     this.specialsUsed = specialsPassed(hp);
     if (hp > C.ENRAGE_HP && this.enrage) {
       this.enrage = null;
+      this.crossing = null;
       this.shadowRealm = false;
     }
   }
@@ -249,6 +259,7 @@ export class WhispererEncounter implements Encounter {
     this.fragmentReady = false;
     this.shadowRealm = false;
     this.realmExitTick = null;
+    this.crossing = null;
     this.bindDueTick = null;
     this.bindCastTick = null;
     this.installArena();
@@ -256,6 +267,7 @@ export class WhispererEncounter implements Encounter {
 
   private clearAttacks(): void {
     this.volley = null;
+    this.impacts = [];
     this.tentaclesDueTick = null;
     this.secondMelee = null;
   }
@@ -277,7 +289,11 @@ export class WhispererEncounter implements Encounter {
 
   getEngineRules(): EncounterEngineRules {
     return {
-      onTickStart: () => {
+      onTickStart: (ctx) => {
+        if (this.crossing && ctx.tick >= this.crossing.tick) {
+          this.enterRealm(this.crossing.shadowRealm, ctx);
+          this.crossing = null;
+        }
         this.realmClock++;
         if (!this.shadowRealm || this.realmClock % C.SHADOW_REALM_DRAIN_TICKS !== 0) return null;
         this.changeSanity(-C.SHADOW_REALM_DRAIN);
@@ -308,8 +324,14 @@ export class WhispererEncounter implements Encounter {
     ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: [C.WHISPERER_MESSAGES[message]] });
   }
 
-  private enterRealm(shadowRealm: boolean, ctx: EncounterContext): void {
-    if (this.shadowRealm === shadowRealm) return;
+  private cross(shadowRealm: boolean, ctx: EncounterContext): void {
+    // A special that ends on the tick of a click turns that crossing around.
+    if ((this.crossing?.shadowRealm ?? this.shadowRealm) === shadowRealm) return;
+    this.crossing = { tick: ctx.tick + C.CROSSING_TICKS, shadowRealm };
+    emitWhispererAudio(ctx.tickEvents, 'crossing');
+  }
+
+  private enterRealm(shadowRealm: boolean, ctx: RealmChangeContext): void {
     this.shadowRealm = shadowRealm;
     this.special?.run?.onRealmChange?.(shadowRealm, ctx);
   }
@@ -320,24 +342,33 @@ export class WhispererEncounter implements Encounter {
 
   resolveHazards(ctx: EncounterContext): EnvironmentalDamage[] {
     const damages: EnvironmentalDamage[] = [];
+    for (const { tick, magic } of this.impacts) {
+      if (tick === ctx.tick) emitWhispererAudio(ctx.tickEvents, magic ? 'magicImpact' : 'rangedImpact');
+    }
+    this.impacts = this.impacts.filter(({ tick }) => tick > ctx.tick);
     if (this.realmExitTick !== null && ctx.tick >= this.realmExitTick) {
       this.realmExitTick = null;
-      this.enterRealm(false, ctx);
+      this.cross(false, ctx);
     }
     for (const itemId of ctx.inputs?.usedItemIds ?? []) {
-      if (isFragment(itemId) && this.fragmentReady) this.enterRealm(!this.shadowRealm, ctx);
+      if (isFragment(itemId) && this.fragmentReady) this.cross(!this.shadowRealm, ctx);
     }
     this.resolveInsanity(ctx, damages);
     if (this.bindCastTick !== null && ctx.tick === this.bindCastTick + C.BIND_LAND_TICKS) {
       ctx.bindPlayerMovementUntil(this.bindCastTick + C.BIND_HOLD_TICKS);
       this.say(ctx, 'bind');
+      emitWhispererAudio(ctx.tickEvents, 'bindLand');
     }
     if (this.secondMelee?.tick === ctx.tick) {
       damages.push(this.meleeHit(this.secondMelee.damage));
       this.secondMelee = null;
     }
     for (const wave of this.waves) {
-      if (ctx.tick === wave.spawnTick + C.TENTACLE_HIT_TICKS && wave.tiles.has(coordToStr(ctx.playerPos))) {
+      const age = ctx.tick - wave.spawnTick;
+      if (age === 1) emitWhispererAudio(ctx.tickEvents, 'tentacleLash');
+      if (age === 2) emitWhispererAudio(ctx.tickEvents, 'tentacleSplash', wave.target);
+      if (age === C.TENTACLE_HIT_TICKS && wave.tiles.has(coordToStr(ctx.playerPos))) {
+        emitWhispererAudio(ctx.tickEvents, 'tentacleHit');
         damages.push({ source: TENTACLE_SOURCE, attackType: 'typeless', baseDamage: C.TENTACLE_DAMAGE });
       }
       if (ctx.tick >= wave.spawnTick + C.TENTACLE_LIFE_TICKS) for (const id of wave.ids) ctx.despawnNpc(id);
@@ -389,12 +420,16 @@ export class WhispererEncounter implements Encounter {
       return { environmentalDamages: [] };
     }
     if (this.bindCastTick !== null && this.chaseReaches(actor, ctx, this.bindCastTick)) return this.melee(actor, ctx);
-    if (ctx.tick < actor.combat.nextActionTick && !this.volley) return { environmentalDamages: [] };
-
-    if (!this.volley && actor.vitals.hp <= (C.SPECIAL_HP[this.specialsUsed] ?? 0)) {
+    const due = actor.combat.nextActionTick;
+    if (
+      !this.volley &&
+      ctx.tick >= due - C.SPECIAL_LEAD_TICKS &&
+      actor.vitals.hp <= (C.SPECIAL_HP[this.specialsUsed] ?? 0)
+    ) {
       this.startSpecial(actor, ctx);
       return { environmentalDamages: [] };
     }
+    if (ctx.tick < due && !this.volley) return { environmentalDamages: [] };
     // "If the player runs into melee distance in the middle of a volley, she will immediately cancel it for a melee
     // attack" (Wiki, Fight overview).
     if (isInMeleeReach(player.position, actor.position)) return this.melee(actor, ctx);
@@ -403,7 +438,8 @@ export class WhispererEncounter implements Encounter {
       const first: ShotStyle = this.random() < 0.5 ? 'range' : 'magic';
       this.volley = { startTick: ctx.tick, styles: volleyStyles(volleyPattern(this.specialsUsed), first) };
       this.tentaclesDueTick = ctx.tick + C.TENTACLE_DELAY_TICKS;
-      this.schedule(actor, ctx.tick, C.VOLLEY_INTERVAL_TICKS);
+      const late = this.specialsUsed >= C.LATE_VOLLEY_SPECIALS;
+      this.schedule(actor, ctx.tick, late ? C.LATE_VOLLEY_INTERVAL_TICKS : C.VOLLEY_INTERVAL_TICKS);
     }
     const index = ctx.tick - this.volley.startTick;
     const style = this.volley.styles[index];
@@ -461,12 +497,14 @@ export class WhispererEncounter implements Encounter {
       this.say(ctx, kind);
     }
     if (age === 3) this.clip(ctx, kind === 'souls' ? 'soulChant' : kind === 'seeds' ? 'bind' : 'screech');
+    if (age === 3 && kind === 'screech') emitWhispererAudio(ctx.tickEvents, 'screechRise');
     const damages: EnvironmentalDamage[] = [];
     const fight = this.specialFight(actor, ctx, damages);
     if (age === pulse) {
       special.run = new SPECIALS[kind]();
       this.fragmentReady = true;
       this.say(ctx, 'pulse');
+      emitWhispererAudio(ctx.tickEvents, 'pulse');
       special.run.start(fight);
     } else if (special.run?.step(age - pulse, fight)) this.finishSpecial(actor, ctx);
     // Columns rise and fall on her turn, before the player moves.
@@ -482,7 +520,7 @@ export class WhispererEncounter implements Encounter {
     this.special = null;
     this.installArena();
     const end = C.SPECIAL_END_TICKS[special.kind];
-    if (end.exit === 0) this.enterRealm(false, ctx);
+    if (end.exit === 0) this.cross(false, ctx);
     else this.realmExitTick = ctx.tick + end.exit;
     this.bindDueTick = ctx.tick + end.bind;
     this.schedule(actor, this.bindDueTick, C.BIND_NEXT_VOLLEY_TICKS);
@@ -512,6 +550,12 @@ export class WhispererEncounter implements Encounter {
         },
       ],
       graphics: [
+        {
+          spotAnimId: C.SPECIAL_SPOTANIMS.bindCast,
+          target: actorVisualTarget(actor),
+          delayCycles: 0,
+          height: 120,
+        },
         {
           spotAnimId: C.SPECIAL_SPOTANIMS.bindImpact,
           target,
@@ -546,7 +590,7 @@ export class WhispererEncounter implements Encounter {
   ): EncounterTickResult {
     const age = ctx.tick - enrage.startTick;
     if (age === C.ENRAGE_PULL_TICKS) {
-      this.enterRealm(true, ctx);
+      this.cross(true, ctx);
       this.say(ctx, 'enrage');
       this.clip(ctx, 'appear');
     }
@@ -585,10 +629,10 @@ export class WhispererEncounter implements Encounter {
     });
     if (!attack) throw new TypeError('Missing Whisperer formula stats');
     actor.combat.attackStyle = style;
+    this.impacts.push({ tick: ctx.tick + C.SHOT_IMPACT_TICKS, magic });
     actor.combat.lastAttackTick = ctx.tick;
     const target = actorVisualTarget(player);
     emitEncounterVisual(ctx.tickEvents, {
-      // Alternating the pair of clips is UNVERIFIED (question 2).
       animations: [
         {
           actorId: WHISPERER_ID,
@@ -660,9 +704,11 @@ export class WhispererEncounter implements Encounter {
     });
     this.waves.push({
       spawnTick: ctx.tick,
+      target: [...ctx.playerPos],
       ids,
       tiles: new Set(spots.flatMap(({ path }) => path.map(coordToStr))),
     });
+    emitWhispererAudio(ctx.tickEvents, 'tentacleRise');
     const tileGraphic = (spotAnimId: number, position: Coordinate, delayCycles: number) => ({
       spotAnimId,
       target: { kind: 'tile' as const, position },
@@ -676,7 +722,7 @@ export class WhispererEncounter implements Encounter {
         tileGraphic(C.WHISPERER_SPOTANIMS.tentacleRise, center, 0),
         tileGraphic(C.WHISPERER_SPOTANIMS.tentacleLash, center, C.TENTACLE_LASH_DELAY_CYCLES),
         ...path.map((tile, step) =>
-          tileGraphic(C.TENTACLE_SPLASHES[step], tile, C.TENTACLE_LASH_DELAY_CYCLES + 5 * (step + 1)),
+          tileGraphic(C.TENTACLE_SPLASHES[step], tile, C.TENTACLE_SPLASH_DELAY_CYCLES + 5 * (step + 1)),
         ),
       ]),
     });
@@ -701,9 +747,7 @@ export class WhispererEncounter implements Encounter {
   onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
     const boss = ctx.world.getNpc(WHISPERER_ID);
     if (defeat.npcId !== WHISPERER_ID) {
-      if (boss?.alive && this.special?.run?.onNpcDefeated?.(defeat.npcId, this.specialFight(boss, ctx, []))) {
-        this.finishSpecial(boss, ctx);
-      }
+      if (boss?.alive) this.special?.run?.onNpcDefeated?.(defeat.npcId, this.specialFight(boss, ctx, []));
       return;
     }
     this.clearAttacks();
@@ -728,6 +772,15 @@ export class WhispererEncounter implements Encounter {
       primaryActorId: WHISPERER_ID,
       completionActorIds: [WHISPERER_ID],
     };
+  }
+
+  onPlayerAttackResolved(info: EncounterPlayerAttackInfo, ctx: Pick<EncounterContext, 'world' | 'tickEvents'>): void {
+    // Her hit sound once on every tick she takes a hit, on her centre.
+    if (info.targetId !== WHISPERER_ID || this.lastHitSoundTick === info.tick) return;
+    const boss = ctx.world.getNpc(WHISPERER_ID);
+    if (!boss) return;
+    this.lastHitSoundTick = info.tick;
+    emitWhispererAudio(ctx.tickEvents, 'bossHit', [boss.position[0] + 1, boss.position[1] + 1]);
   }
 
   getSnapshot(): Extract<EncounterSnapshot, { kind: typeof WHISPERER_KIND }> {
