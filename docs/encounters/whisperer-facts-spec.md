@@ -34,7 +34,7 @@ A local test version of the whole fight, from her opening volleys to the enrage.
 | Opening | the player is knocked back to 32, 38, five tiles north of her centre; first shot 8 ticks later |
 | Volley | a shot a tick, clips in turn; 30 cycles to launch, 60 in flight, the hit 3 ticks after the shot at every distance seen |
 | Interval | 10 ticks, then 8 after two specials |
-| Tentacles | rise 4 ticks after the first shot; lash 30 cycles later; splashes at 65, 70, 75 and 80 cycles; hit 3 ticks after the rise; gone at 4. A step off the lashed tiles by the second tick saved the player |
+| Tentacles | rise 4 ticks after the first shot; lash 30 cycles later; splashes at 65, 70, 75 and 80 cycles; hit 3 ticks after the rise; gone at 4, holding the lash's last frame (10266, 59) until then. A step off the lashed tiles by the second tick saved the player |
 | Special | starts on the tick before her next attack would; message 1 tick after the teleport |
 | Pulse after the teleport | Corrupted Seeds 6, Screech 5, Soul Siphon 3 |
 | Fragment | the player is across 1 tick after the click; the same for the exits and the enrage's pull. The view fades to black over 20 cycles from the click, and back over 20 once across |

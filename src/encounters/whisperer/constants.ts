@@ -62,11 +62,11 @@ export const DEATH_CLIP_DELAY_TICKS = 1;
 export const FIRST_VOLLEY_DELAY_TICKS = 8;
 /** Recorded: a shot a tick, landing 3 ticks after its launch at every distance seen. */
 export const SHOT_IMPACT_TICKS = 3;
-/** Recorded: the flight, with heights in raw OSRS units. The slope is the client's 254, as a signed byte. */
+/** Recorded: the flight, with heights in raw OSRS units. The slope is 254 of 256, nearly level. */
 export const SHOT_PROJECTILE = {
   startDelayCycles: 30,
   endDelayCycles: 90,
-  slope: -2,
+  slope: 254,
   startOffset: 128,
   startHeight: 350,
   endHeight: 100,

@@ -84,6 +84,8 @@ export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
       npcTypeId: WHISPERER_TENTACLE_NPC_ID,
       spawnSeqId: TENTACLE_SEQS.rise,
       attackClips: { lash: TENTACLE_SEQS.lash },
+      // Recorded: it holds the lash's last frame, sunk, until it is gone (`frameStep` 1), and never stands up again.
+      loopingAttackClips: ['lash'],
     },
     ...[COLUMN_NPC_ID, COLUMN_SHADOW_NPC_ID].map((npcTypeId) => ({ npcTypeId, spawnSeqId: COLUMN_SEQS.rise })),
     ...[SOUL_NPC_ID, SOUL_SHADOW_NPC_ID].map((npcTypeId) => ({

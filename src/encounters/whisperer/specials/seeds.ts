@@ -181,7 +181,7 @@ export class CorruptedSeeds implements Special {
               target: actorVisualTarget(player),
               startDelayCycles: 30,
               endDelayCycles: 70,
-              slope: -1,
+              slope: 255,
               startOffset: 0,
               startHeight: 0,
               endHeight: 0,

@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../core/constants';
-import { ENCOUNTER_VISUAL_EVENT, type EncounterVisualEvent } from '../../../core/events/encounterVisual';
+import {
+  ENCOUNTER_VISUAL_EVENT,
+  type EncounterVisualEvent,
+  isEncounterVisualEvent,
+} from '../../../core/events/encounterVisual';
 import { SimulationEngine } from '../../../core/SimulationEngine';
-import { WHISPERER_ID, WHISPERER_NPC_ID } from '../../../npcs/whisperer/whisperer';
+import { WHISPERER_ID, WHISPERER_NPC_ID, WHISPERER_TENTACLE_NPC_ID } from '../../../npcs/whisperer/whisperer';
 import type { NpcAnimationSet, SkeletalClipRef } from '../../../render/npc/animationTypes';
 import { NpcAnimationController } from '../../../render/npc/NpcAnimationController';
 import type { CacheInfo } from '../../../rs/cache/CacheInfo';
@@ -51,7 +55,9 @@ function cuesOf(phase: string, ticks: number) {
     engine.advanceTick(engine.getState().playerPosition);
     for (const event of engine.getLastTickEvents()) {
       if (event.type !== ENCOUNTER_VISUAL_EVENT) continue;
-      cues.push({ tick: engine.getState().currentTick - started, cue: event as EncounterVisualEvent });
+      // The scene drops a batch with a value out of range without a word.
+      if (!isEncounterVisualEvent(event)) throw new TypeError(`The scene drops ${JSON.stringify(event)}`);
+      cues.push({ tick: engine.getState().currentTick - started, cue: event });
     }
   }
   return cues;
@@ -207,6 +213,13 @@ describe('recorded facts of the regular fight', () => {
     ];
     expect(delays([C.WHISPERER_SPOTANIMS.tentacleLash])).toEqual([CAPTURE_TENTACLE.lashDelayCycles]);
     expect(delays(C.TENTACLE_SPLASHES)).toEqual(CAPTURE_TENTACLE.splashDelayCycles);
+  });
+
+  it('holds a tentacle in the last frame of its lash until it is gone', () => {
+    const tentacle = WHISPERER_RENDER_CONFIG.preloadNpcTypes?.find(
+      ({ npcTypeId }) => npcTypeId === WHISPERER_TENTACLE_NPC_ID,
+    );
+    expect(tentacle?.loopingAttackClips).toEqual(['lash']);
   });
 
   it('times each special and its bind as recorded', () => {
