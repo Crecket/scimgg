@@ -724,7 +724,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     whispererAdditionsEnabled,
     whispererAdditions,
   );
-  const displayEdits = activeWhispererAdditions ? whispererDisplayEdits(activeWhispererAdditions) : vardorvisEdits;
+  const whispererEdits = useMemo(() => whispererDisplayEdits(activeWhispererAdditions), [activeWhispererAdditions]);
+  const displayEdits = activeWhispererAdditions ? whispererEdits : vardorvisEdits;
   // Restarts and the Combat tab's autocast pick read and write the scene's saved loadout.
   const getActiveSetupEquipment = useCallback(
     (kind: string) => getActiveSetupLoadout(kind).equipment,

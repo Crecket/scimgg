@@ -106,6 +106,11 @@ const HP_TEXT_STACK_LINE_HEIGHT = 12;
 /** How far the overhead text layer's 16px line box reaches below the baseline ('RuneScape Bold 12' descent 18.75%). */
 const OVERHEAD_TEXT_DESCENT = 3;
 
+/** The key of an NPC's bar in the render queue. */
+export function npcHealthBarKey(npcId: string): string {
+  return `npc-healthbar-${npcId}`;
+}
+
 function digitsWidth(text: string, advances: readonly number[]): number {
   let width = 0;
   for (let index = 0; index < text.length; index++) width += advances[text.charCodeAt(index) - 48] ?? 0;
@@ -897,7 +902,7 @@ export class UIOverlayRenderer {
         ratio,
         width: anchor.width,
         height: UIOverlayRenderer.OSRS_HEALTHBAR_HEIGHT,
-        key: `npc-healthbar-${npc.id}`,
+        key: npcHealthBarKey(npc.id),
         progress,
       });
     }

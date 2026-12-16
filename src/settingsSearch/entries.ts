@@ -852,9 +852,14 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
       'projectile swapper',
     ],
   }),
+  pluginOption('whispererAdditions', 'Whisperer Additions', 'Pillar hitpoints', {
+    ...AT_WHISPERER,
+    description: 'Writes the hitpoints left on each pillar of her Screech over its health bar, in the Shadow Realm.',
+    keywords: ['pillar hp', 'pillar health', 'floating column', 'screech', 'opponent information'],
+  }),
   pluginOption('whispererAdditions', 'Whisperer Additions', 'Projectile style', {
     ...AT_WHISPERER,
-    description: "Whose projectiles her shots are drawn as: the Inferno's, CoX's, ToB's or ToA's.",
+    description: "Whose projectiles her shots are drawn as: her own, the Inferno's, CoX's, ToB's or ToA's.",
     keywords: ['cox', 'chambers of xeric', 'tob', 'theatre of blood', 'toa', 'tombs of amascut'],
   }),
   plugin('antiDrag', 'Anti Drag', {

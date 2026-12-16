@@ -17,7 +17,7 @@ export const ENCOUNTER_PLUGINS = {
   tzhaarHpTracker: { encounters: ['inferno', 'sol_heredit'], label: 'Inferno, Colosseum' },
   // Only Vardorvis' arena LOCs and his head's projectiles (types/vardorvisAdditions.ts).
   vardorvisAdditions: { encounters: ['vardorvis'], label: 'Vardorvis' },
-  // Only her volley's projectiles (types/whispererAdditions.ts).
+  // Only her volley's projectiles and her Screech's pillars (types/whispererAdditions.ts).
   whispererAdditions: { encounters: ['whisperer'], label: 'Whisperer' },
   // The timer itself runs on wave 69 only (useZukSetTimer).
   setTimer: { encounters: ['inferno'], label: 'Inferno, Zuk wave' },

@@ -60,7 +60,12 @@ import { clampTileGridWidth, type TileGridStyle } from '../../types/tileGrid';
 import type { TileIndicatorConfig, TileIndicatorStyle } from '../../types/tileIndicators';
 import { DEFAULT_TILE_INDICATOR_CONFIG } from '../../types/tileIndicators';
 import { clampTileWidth, DEFAULT_TILE_MARKER_WIDTH, type TileMarker } from '../../types/tileMarkers';
-import { isTzhaarTrackedNpc, type TzhaarHpTrackerOptions, tzhaarHighlightColor } from '../../types/tzhaarHpTracker';
+import {
+  DEFAULT_TZHAAR_HP_TRACKER_OPTIONS,
+  isTzhaarTrackedNpc,
+  type TzhaarHpTrackerOptions,
+  tzhaarHighlightColor,
+} from '../../types/tzhaarHpTracker';
 import { frameProfiler } from '../../util/FrameProfiler';
 import { log } from '../../util/Logger';
 import { profiler } from '../../util/Profiler';
@@ -137,7 +142,7 @@ import {
 } from '../npc/NpcInstanceManager';
 import { isNpcStandingAt } from '../npc/npcStanding';
 import { speechLineAt } from '../overlay/overheadSpeech';
-import { UIOverlayRenderer } from '../overlay/UIOverlayRenderer';
+import { npcHealthBarKey, UIOverlayRenderer } from '../overlay/UIOverlayRenderer';
 import { applyColorOverride, type ColorOverride } from '../player/colorOverride';
 import { type PlayerAnimatedMeshPair, PlayerAnimationController } from '../player/PlayerAnimationController';
 import {
@@ -2893,6 +2898,19 @@ export class SceneCompositor {
           (npc) => isTzhaarTrackedNpc(npc.npcTypeId) && !isNpcOverlayHidden(npc, hidingPlugins, PLAYER_ACTOR_ID),
         ),
         tzhaarHpTracker,
+        this.npcInterpFraction,
+        simulationState.currentTick,
+      );
+    }
+    const hpTextNpcTypeIds = options.displayEdits?.hpTextNpcTypeIds;
+    if (hpTextNpcTypeIds?.size) {
+      // Only beside a health bar drawn this frame, so the number never tells more than the bar.
+      const withBar = new Set(queue.healthBars?.map(({ key }) => key));
+      this.uiOverlayRenderer.buildNpcHpTexts(
+        queue,
+        projection,
+        presentedNpcs.filter((npc) => hpTextNpcTypeIds.has(npc.npcTypeId) && withBar.has(npcHealthBarKey(npc.id))),
+        DEFAULT_TZHAAR_HP_TRACKER_OPTIONS,
         this.npcInterpFraction,
         simulationState.currentTick,
       );

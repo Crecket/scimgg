@@ -51,7 +51,7 @@ import {
   PILLAR_MARKER_STYLES,
   type PillarAdditionsOptions,
 } from '../types/pillarAdditions';
-import { PROJECTILE_STYLES, type ProjectileStyle, parseProjectileStyle } from '../types/projectileStyles';
+import { PROJECTILE_STYLES } from '../types/projectileStyles';
 import { TILE_GRID_WIDTH_MAX, TILE_GRID_WIDTH_MIN, TILE_GRID_WIDTH_STEP } from '../types/tileGrid';
 import {
   DEFAULT_TILE_INDICATOR_CONFIG,
@@ -73,7 +73,11 @@ import {
   type TzhaarHpTrackerOptions,
 } from '../types/tzhaarHpTracker';
 import { DEFAULT_VARDORVIS_ADDITIONS_OPTIONS, type VardorvisAdditionsOptions } from '../types/vardorvisAdditions';
-import { DEFAULT_WHISPERER_ADDITIONS_OPTIONS, type WhispererAdditionsOptions } from '../types/whispererAdditions';
+import {
+  DEFAULT_WHISPERER_ADDITIONS_OPTIONS,
+  WHISPERER_PROJECTILE_STYLES,
+  type WhispererAdditionsOptions,
+} from '../types/whispererAdditions';
 import {
   TICK_CYCLE_MAX,
   TICK_CYCLE_MIN,
@@ -808,18 +812,20 @@ function LeviathanAdditionsSettings({
 }
 
 /** Whose projectiles the boss's are drawn as, for the plugins that swap them. */
-function ProjectileStyleSetting({
+function ProjectileStyleSetting<T extends string>({
   pluginKey,
+  choices,
   value,
   defaultValue,
   disabled = false,
   onChange,
 }: {
   pluginKey: 'vardorvisAdditions' | 'whispererAdditions';
-  value: ProjectileStyle;
-  defaultValue: ProjectileStyle;
+  choices: ReadonlyArray<{ readonly value: T; readonly label: string }>;
+  value: T;
+  defaultValue: T;
   disabled?: boolean;
-  onChange: (style: ProjectileStyle) => void;
+  onChange: (style: T) => void;
 }) {
   return (
     <div className="plugin-group" data-search-id={pluginSearchId(pluginKey, 'Projectile style')}>
@@ -833,11 +839,11 @@ function ProjectileStyleSetting({
         <select
           value={value}
           disabled={disabled}
-          onChange={(event) => onChange(parseProjectileStyle(event.target.value, value))}
+          onChange={(event) => onChange(choices.find((choice) => choice.value === event.target.value)?.value ?? value)}
           className="select-input"
           aria-label="Projectile style"
         >
-          {PROJECTILE_STYLES.map((option) => (
+          {choices.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
             </option>
@@ -882,6 +888,7 @@ function VardorvisAdditionsSettings({
       {checkbox('replaceHeadProjectiles', 'Replace head projectiles')}
       <ProjectileStyleSetting
         pluginKey="vardorvisAdditions"
+        choices={PROJECTILE_STYLES}
         value={options.headProjectileStyle}
         defaultValue={defaults.headProjectileStyle}
         disabled={!options.replaceHeadProjectiles}
@@ -1514,8 +1521,32 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 expanded={expandedPlugins.whispererAdditions}
                 onToggleExpand={() => toggleExpand('whispererAdditions')}
               >
+                <SettingRow
+                  isModified={
+                    whispererAdditions.pillarHitpoints !== DEFAULT_WHISPERER_ADDITIONS_OPTIONS.pillarHitpoints
+                  }
+                  onReset={() =>
+                    onWhispererAdditionsChange({
+                      ...whispererAdditions,
+                      pillarHitpoints: DEFAULT_WHISPERER_ADDITIONS_OPTIONS.pillarHitpoints,
+                    })
+                  }
+                  searchId={pluginSearchId('whispererAdditions', 'Pillar hitpoints')}
+                >
+                  <OsrsCheckbox
+                    label="Pillar hitpoints"
+                    checked={whispererAdditions.pillarHitpoints}
+                    onChange={() =>
+                      onWhispererAdditionsChange({
+                        ...whispererAdditions,
+                        pillarHitpoints: !whispererAdditions.pillarHitpoints,
+                      })
+                    }
+                  />
+                </SettingRow>
                 <ProjectileStyleSetting
                   pluginKey="whispererAdditions"
+                  choices={WHISPERER_PROJECTILE_STYLES}
                   value={whispererAdditions.projectileStyle}
                   defaultValue={DEFAULT_WHISPERER_ADDITIONS_OPTIONS.projectileStyle}
                   onChange={(projectileStyle) => onWhispererAdditionsChange({ ...whispererAdditions, projectileStyle })}

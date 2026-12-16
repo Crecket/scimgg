@@ -996,9 +996,20 @@ describe('PluginsPanel Whisperer Additions', () => {
     const row = expandPluginRow(container, 'Whisperer Additions');
     const style = within(row).getByRole('combobox', { name: 'Projectile style' }) as HTMLSelectElement;
     expect(style.value).toBe('cox');
-    expect(Array.from(style.options, (option) => option.textContent)).toEqual(['Inferno', 'CoX', 'ToB', 'ToA']);
+    expect(Array.from(style.options, (option) => option.textContent)).toEqual([
+      'Default',
+      'Inferno',
+      'CoX',
+      'ToB',
+      'ToA',
+    ]);
     fireEvent.change(style, { target: { value: 'inferno' } });
-    expect(onChange.mock.calls).toEqual([[{ projectileStyle: 'inferno' }]]);
+    fireEvent.click(checkboxByLabel(row, 'Pillar hitpoints'));
+    const defaults = PERSISTED_SETTINGS_DEFAULTS.whispererAdditions;
+    expect(onChange.mock.calls).toEqual([
+      [{ ...defaults, projectileStyle: 'inferno' }],
+      [{ ...defaults, pillarHitpoints: false }],
+    ]);
   });
 });
 

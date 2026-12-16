@@ -84,6 +84,7 @@ export function vardorvisDisplayEdits(options: VardorvisAdditionsOptions | null)
   let edits = editsCache.get(key);
   if (!edits) {
     edits = {
+      ...NO_SCENE_DISPLAY_EDITS,
       hiddenLocIds: hidePillars
         ? hideGroundClutter
           ? PILLARS_AND_CLUTTER
