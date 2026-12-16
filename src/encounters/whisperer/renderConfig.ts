@@ -50,6 +50,8 @@ export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
     {
       npcTypeId: ODD_FIGURE_NPC_ID,
       spawnSeqId: WHISPERER_SEQS.emerge,
+      // She crouches with some 3 tiles of her model under the water (recorded bounds).
+      sunken: true,
       attackClips: { emerge: WHISPERER_SEQS.emerge },
     },
     {

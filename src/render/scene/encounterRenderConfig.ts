@@ -85,6 +85,11 @@ export interface EncounterNpcTypeRenderConfig {
    * primary NPC always does). For a boss drawn as an ordinary instance, e.g. Inferno's TzKal-Zuk.
    */
   bossDeathAnimationEnabled?: boolean;
+  /**
+   * Much of the model is out of sight below the ground or water. That part takes clicks over the NPC's own tiles only, not
+   * wherever it would show on screen. For NPCs larger than one tile, which are picked by their faces.
+   */
+  sunken?: true;
   depthBias?: number;
   /** Additional NDC depth offset for the translucent command, relative to whole-model depthBias. */
   transparentDepthBiasOffset?: number;

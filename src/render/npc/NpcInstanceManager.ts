@@ -129,6 +129,8 @@ export interface NpcTypeLoadConfig {
   /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.deathClips}. */
   deathClips?: Record<string, NpcDeathClipRenderConfig>;
   bossDeathAnimationEnabled?: boolean;
+  /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.sunken}. */
+  sunken?: true;
   deathDurationMs?: number;
   /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.holdDeathUntilRemoved}. */
   holdDeathUntilRemoved?: boolean;
@@ -309,6 +311,8 @@ interface NpcTypeRenderData {
   depthBias?: number;
   /** OSRS height units every instance stands above its tile's ground (`NpcTypeLoadConfig.heightOffset`). */
   heightOffset?: number;
+  /** `NpcTypeLoadConfig.sunken`. */
+  sunken?: true;
   /** `NpcTypeLoadConfig.healthBarModelHeight`. */
   healthBarModelHeight?: number;
 }
@@ -609,6 +613,7 @@ export class NpcInstanceManager {
       deathClipDurationsMs: deathClipDurationsMs(config),
       holdDeathUntilRemoved: config?.holdDeathUntilRemoved ?? false,
       depthBias: config?.depthBias,
+      ...(config?.sunken ? { sunken: true } : {}),
       ...(config?.heightOffset ? { heightOffset: config.heightOffset } : {}),
       ...(config?.healthBarModelHeight !== undefined ? { healthBarModelHeight: config.healthBarModelHeight } : {}),
     };
@@ -1430,6 +1435,7 @@ export class NpcInstanceManager {
       modelMatrix: instance.currentModelMatrix,
       depthBias: typeData.depthBias,
       useBoundingBox: usesBoundingBoxClickboxForNpcSize(typeData.size),
+      ...(typeData.sunken ? { sunkenSize: typeData.size } : {}),
     };
   }
 
