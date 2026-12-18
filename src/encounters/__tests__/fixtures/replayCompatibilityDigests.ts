@@ -378,5 +378,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=28,whisperer=8': 'ead25b49',
     // The damage reduction of her specials, none of which this scenario reaches.
     'engine=28,whisperer=9': 'ead25b49',
+    // The Awakened recording: the opening volleys mix two and three.
+    'engine=28,whisperer=10': '754c26b2',
   },
 };

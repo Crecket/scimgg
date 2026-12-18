@@ -1,9 +1,10 @@
 import type { Coordinate } from '../../types/simulation';
 
 /**
- * Recorded means a regular kill recorded on 2026-12-15 (facts in `__tests__/fixtures/whispererCapture.ts`); that the
- * Awakened fight keeps its value is an assumption until an Awakened recording agrees. Every number marked UNVERIFIED
- * is a placeholder (docs/encounters/whisperer-open-questions.md). Wiki means
+ * Recorded means a regular kill recorded on 2026-12-15 (facts in `__tests__/fixtures/whispererCapture.ts`), and
+ * recorded in Awakened an attempt of 2026-12-18 that reached the enrage (`__tests__/fixtures/awakenedCapture.ts`). Where
+ * the two differ, Awakened's value is in use. Every number marked UNVERIFIED is a placeholder
+ * (docs/encounters/whisperer-open-questions.md). Wiki means
  * https://oldschool.runescape.wiki/w/The_Whisperer/Strategies.
  */
 
@@ -54,10 +55,10 @@ export const TENTACLE_SPLASHES = [2447, 2448, 2449, 2450] as const;
 /** The eight health marks her specials come at, all "~" on the Wiki (Awakened mode). */
 export const SPECIAL_HP = [2400, 2120, 1820, 1600, 1310, 1050, 800, 500] as const;
 
-/** Wiki infobox and recorded: 10 ticks a volley, then 8 once two specials are used (recorded, question 6). */
+/** Wiki infobox and recorded: 10 ticks a volley, then 8. Recorded in Awakened: from the fifth special on, where the regular fight quickens after two. */
 export const VOLLEY_INTERVAL_TICKS = 10;
 export const LATE_VOLLEY_INTERVAL_TICKS = 8;
-export const LATE_VOLLEY_SPECIALS = 2;
+export const LATE_VOLLEY_SPECIALS = 5;
 /** Recorded: a special starts this long before her next attack would. */
 export const SPECIAL_LEAD_TICKS = 1;
 /** Recorded: she emerges with the Odd Figure's model, and takes her own as the clip ends. */
@@ -88,10 +89,10 @@ export const MELEE_PROTECTED_DAMAGE = [37, 52] as const;
 /** UNVERIFIED (question 5): from a melee to her next action. */
 export const MELEE_RECOVERY_TICKS = 5;
 
-/**
- * From a volley's last shot to its tentacles' rise, so that they lash as that shot lands. Recorded after the regular three shots. UNVERIFIED (question 4) after Awakened's five, where they wait for the last one too.
- */
+/** Recorded in both fights: from a volley's last shot to its tentacles' rise, so that they lash as that shot lands. */
 export const TENTACLE_DELAY_TICKS = 2;
+/** Recorded in Awakened: from the fourth special on, a volley's tentacles can be three abreast on two opposite sides. They were in 10 of the 25 waves seen, taken as a coin flip. */
+export const ROW_TENTACLE_SPECIALS = 4;
 /** Wiki, Fight overview: they surface four tiles from the player. */
 export const TENTACLE_DISTANCE = 4;
 /** Recorded: the lash starts a tick after the rise, its splashes another tick later. */
@@ -171,23 +172,25 @@ export const SHADOW_REALM_DRAIN = 4;
 export const SHADOW_REALM_DRAIN_TICKS = 4;
 /** Recorded: from the click on the fragment, or the end of a special, to the crossing. */
 export const CROSSING_TICKS = 1;
-/** Wiki, Sanity: 5 damage every 2 ticks at no sanity, doubling up to the sixth hit's 160. */
+/** Recorded in Awakened, once: the first hit 3 ticks after the sanity runs out, 10, then double every 2 ticks. The Wiki starts at 5 and has the sixth hit at 160, the most. */
+export const INSANITY_FIRST_TICKS = 3;
 export const INSANITY_TICKS = 2;
-export const INSANITY_FIRST_DAMAGE = 5;
+export const INSANITY_FIRST_DAMAGE = 10;
 export const INSANITY_MAX_DAMAGE = 160;
 
-/** Wiki, Awakened mode: 26 ticks. UNVERIFIED (question 8): read from the pulse, from which the regular fight's charge bar counts 40 (recorded). A clean finish restores 15 sanity. */
-export const SEEDS_TICKS = 26;
+/** Recorded in Awakened: from the pulse, as the charge bar counts (the Wiki has 26). A clean finish restores 15 sanity. */
+export const SEEDS_TICKS = 27;
 /** Wiki, Corrupted seed: 55-65 in Awakened, and "up to 65" in its strategy guide until April 2026, which has 60-75 since. UNVERIFIED (question 8). */
 export const DARK_SEED_DAMAGE = [55, 65] as const;
 export const SEEDS_CLEAN_SANITY = 15;
 /**
- * Damage and sanity for each leech that hatches, one from every light seed left, and the most they take together. The Wiki gives a failure both 15 ("increased from 15 to 20" in Awakened) and 75; read as 15 a leech and 75 for ignoring the special, both hold. UNVERIFIED (question 8).
+ * Damage and sanity for each leech that hatches, one from every light seed left, and the most they take together. Recorded in Awakened: 15 and 15 for a single seed left. That more seeds add up, to the Wiki's 75, is UNVERIFIED (question 8).
  */
-export const LEECH_DAMAGE = 20;
+export const LEECH_DAMAGE = 15;
 export const SEEDS_FAIL_MAX_DAMAGE = 75;
-/** From the timer running out to the hit, once the leeches have landed: a leech's recorded flight is 70 cycles, the first tick after it is this one. The hit's own tick is UNVERIFIED (question 8). */
-export const SEEDS_FAIL_HIT_TICKS = 3;
+/** Recorded in Awakened: the hit comes a tick after the timer runs out, ahead of the leech's own flight, and the bind two ticks later than after a success. */
+export const SEEDS_FAIL_HIT_TICKS = 1;
+export const SEEDS_FAIL_BIND_TICKS = 6;
 /** CACHE objects: a light and a dark seed in the Shadow Realm, one look for both outside it. */
 export const LIGHT_SEED_LOC_ID = 47573;
 export const DARK_SEED_LOC_ID = 47574;
@@ -206,10 +209,19 @@ export const COLUMN_TILES: readonly Coordinate[] = [
   [39, 25],
   [41, 29],
 ];
-/** Wiki, Awakened mode: five blasts of 70; one column each of 100 and 80 beside the ordinary 60 and 40, the rest 20. */
+/** Wiki and recorded, Awakened: five blasts of 70 and columns of up to 100 hitpoints, each losing 20 a blast (`COLUMN_LAYOUTS`). */
 export const SCREECH_BLASTS = 5;
 export const SCREECH_DAMAGE = 70;
-export const COLUMN_HITPOINTS = [100, 80, 60, 40] as const;
+/**
+ * The columns' hitpoints from the west, as the three Screeches of the Awakened recording dealt them. The first two mirror each other; the last, the third's mirror, is UNVERIFIED (question 8), as is whether there are more.
+ */
+export const COLUMN_LAYOUTS: readonly (readonly number[])[] = [
+  [20, 20, 40, 60, 20, 80, 20, 100],
+  [100, 20, 80, 20, 60, 40, 20, 20],
+  [20, 20, 20, 40, 80, 60, 100, 20],
+  [20, 100, 60, 80, 40, 20, 20, 20],
+];
+export const COLUMN_MAX_HITPOINTS = 100;
 export const COLUMN_BLAST_DAMAGE = 20;
 /** Recorded: first blast after the pulse, then the gap between blasts, and from a blast to the columns' hit and to her next breath. */
 export const SCREECH_FIRST_TICKS = 12;
@@ -228,11 +240,8 @@ export const SCREECH_WAVE_STEPS = 19;
 export const SCREECH_FRAGMENT_CLOSES_TICKS = 14;
 export const SCREECH_END_TICKS = 8;
 
-/**
- * Wiki, Awakened mode: 35 ticks, one soul more in every set. The regular fight's 20 count from the special's message
- * (recorded). The first twelve tiles are recorded; the last four, OpenScim's guess.
- */
-export const SOULS_TICKS = 35;
+/** Recorded in Awakened, three times: 36 ticks from the special's message (the Wiki has 35), and the sixteen tiles. */
+export const SOULS_TICKS = 36;
 export const SOUL_TILES: readonly Coordinate[] = [
   [26, 39],
   [26, 37],
@@ -246,16 +255,15 @@ export const SOUL_TILES: readonly Coordinate[] = [
   [38, 28],
   [40, 28],
   [40, 35],
-  [32, 40],
-  [39, 33],
-  [32, 26],
-  [25, 33],
+  [42, 31],
+  [33, 24],
+  [23, 33],
+  [31, 40],
 ];
 /**
- * Wiki: her infobox gives the Awakened chant 75 damage; a failed chant heals her 100; Mors deals 50 to her, 75 with
- * every soul dead.
+ * Recorded in Awakened, with only the Sanitas souls killed: 67, 67 and 62, and she heals 100. The Wiki's infobox has 75, taken as the most; the least is UNVERIFIED (question 8). Mors deals 50 to her, 75 with every soul dead (Wiki).
  */
-export const SOULS_FAIL_DAMAGE = 75;
+export const SOULS_FAIL_DAMAGE = [60, 75] as const;
 export const SOULS_FAIL_HEAL = 100;
 export const SOULS_REWARD_PERCENT = 20;
 export const SOULS_REWARD_SANITY = 15;
@@ -282,27 +290,29 @@ export const SPECIAL_END_TICKS: Readonly<Record<SpecialKind, { readonly exit: nu
   souls: { exit: 3, bind: 5 },
 };
 
-/** Recorded: the bind's flight, its hold counted from the cast, and the cast to her next volley. */
+/** Recorded in Awakened, eight times: the bind's flight and landing, a tick sooner than the regular fight's. The hold, counted from the cast, and the next volley of an unfrozen chase are the regular fight's. */
 export const BIND_PROJECTILE = {
   startDelayCycles: 80,
-  endDelayCycles: 170,
+  endDelayCycles: 140,
   slope: 16,
   startOffset: 150,
   startHeight: 580,
   endHeight: 0,
 } as const;
-export const BIND_LAND_TICKS = 6;
+export const BIND_LAND_TICKS = 5;
 export const BIND_HOLD_TICKS = 13;
 export const BIND_NEXT_VOLLEY_TICKS = 17;
-/**
- * Recorded: she walks from 5 ticks after the cast, as its clip ends, a tile a tick for ten. UNVERIFIED (question 9): the Wiki has her run the first 2 ticks in Awakened and walk 6, the same ten tiles.
- */
-export const CHASE_DELAY_TICKS = 5;
+/** Recorded in Awakened, eight times: from the cast of a freeze on her to her next volley. */
+export const FREEZE_NEXT_VOLLEY_TICKS = 6;
+/** Recorded in Awakened, eight times: she sets out 3 ticks after the cast, a tile a tick. All eight chases ended in a freeze, the longest after 8 tiles, so their length is the regular fight's. No run was seen, which the Wiki has. */
+export const CHASE_DELAY_TICKS = 3;
 export const CHASE_TICKS = 10;
 
-/** Wiki, Enrage phase: a heal of 250, an attack every 2 ticks, magic first, two or three tentacles every two attacks. */
+/** Wiki, Enrage phase, and recorded in Awakened: a heal of 250, an attack every 2 ticks, magic first, tentacles with every second one. */
 export const ENRAGE_HP = 250;
 export const ENRAGE_ATTACK_TICKS = 2;
+/** Recorded in Awakened: each wave draws three of the eight directions, and the same one can come twice. */
+export const ENRAGE_TENTACLE_DRAWS = 3;
 /** Recorded: from 0 hitpoints to the pull into the Shadow Realm, and to her first shot. */
 export const ENRAGE_PULL_TICKS = 5;
 export const ENRAGE_FIRST_SHOT_TICKS = 8;
@@ -322,6 +332,10 @@ export const WHISPERER_MESSAGES = {
   souls: { text: 'The Whisperer begins to call upon the lost...', color: '#a53fff' },
   soulsFull: { text: "You fully disturb the Whisperer's chant.", color: '#229628' },
   soulsFailed: { text: "You fail to disrupt the Whisperer's chant.", color: '#ff3045' },
+  soulsPartial: {
+    text: "You manipulated the Whisperer's chant, but she takes advantage of the souls you left behind.",
+    color: '#ff3045',
+  },
   bind: { text: 'The Whisperer binds you in place!', color: '#ff3045' },
   enrage: { text: 'The Whisperer pulls you into the Shadow Realm...', color: '#ff289d' },
   insanity: { text: 'The darkness of the Shadow Realm begins to consume your mind!', color: '#ef1020' },

@@ -17,9 +17,25 @@ import * as C from '../constants';
 import { WHISPERER_START_PHASE_KEY } from '../controls';
 import { WHISPERER_RENDER_CONFIG } from '../renderConfig';
 import { SEED_PATTERNS } from '../specials/seeds';
+import { rowSpots } from '../tentacles';
+import { volleyPattern, volleyStyles } from '../volley';
+import {
+  AWAKENED_BINDS,
+  AWAKENED_ENRAGE,
+  AWAKENED_ENRAGE_FRAMES,
+  AWAKENED_FAILED_SEEDS_FRAMES,
+  AWAKENED_LEECH,
+  AWAKENED_ROWS,
+  AWAKENED_SEEDS,
+  AWAKENED_SOUL_TILES,
+  AWAKENED_SOULS_DAMAGE,
+  AWAKENED_SPECIALS,
+  AWAKENED_TENTACLE_RISE,
+  AWAKENED_VOLLEY_FRAMES,
+  AWAKENED_VOLLEYS,
+} from './fixtures/awakenedCapture';
 import { RisingWhisperer } from './fixtures/risingWhisperer';
 import {
-  CAPTURE_BIND,
   CAPTURE_CLIP_FRAMES,
   CAPTURE_CROSSINGS,
   CAPTURE_ENRAGE,
@@ -45,10 +61,11 @@ afterEach(() => {
 });
 
 /** Every cue of a run started at `phase`, with ticks counted from its start. */
-function cuesOf(phase: string, ticks: number) {
+function cuesOf(phase: string, ticks: number, startPos?: Coordinate) {
   const engine = new SimulationEngine({
     encounter: new RisingWhisperer(7),
     mechanics: { infiniteHealth: true, [WHISPERER_START_PHASE_KEY]: phase },
+    ...(startPos ? { startPos } : {}),
   });
   const started = engine.getState().currentTick;
   const cues: { tick: number; cue: EncounterVisualEvent }[] = [];
@@ -160,7 +177,8 @@ describe('recorded facts of the regular fight', () => {
     CAPTURE_CLIP_FRAMES,
   )('shows her recorded clip and frame on every tick: $special, from its $from', (capture) => {
     const { special, from, frames } = capture;
-    const cues = cuesOf(special, 75);
+    // Far enough that her chase does not reach the player within the frames.
+    const cues = cuesOf(special, 75, [32, 45]);
     // Awakened only lengthens the middle: a special's start and its end each keep the recorded ticks.
     const start = {
       teleport: clipTicks(cues, 'teleport')[0],
@@ -168,6 +186,8 @@ describe('recorded facts of the regular fight', () => {
       end: special === 'souls' ? clipTicks(cues, 'fade')[0] : (clipTicks(cues, 'screechBlast').at(-1) ?? 0),
     }[from];
     const shown = bossFrames(cues, start + frames.length);
+    // Nobody steps on the seeds here, and failed ones have their own ending (`AWAKENED_FAILED_SEEDS_FRAMES`).
+    if (special === 'seeds' && from === 'end') return;
     for (const [index, recorded] of frames.entries()) {
       const ours = shown[start + index];
       if (recorded?.[1] === 0) {
@@ -193,8 +213,10 @@ describe('recorded facts of the regular fight', () => {
     for (let i = 1; i < CAPTURE_VOLLEYS.length; i++) {
       const [before, volley] = [CAPTURE_VOLLEYS[i - 1], CAPTURE_VOLLEYS[i]];
       if (before.specials !== volley.specials) continue;
-      const late = volley.specials >= C.LATE_VOLLEY_SPECIALS;
-      expect(volley.tick - before.tick).toBe(late ? C.LATE_VOLLEY_INTERVAL_TICKS : C.VOLLEY_INTERVAL_TICKS);
+      // The regular fight quickens after two specials, Awakened after five.
+      expect(volley.tick - before.tick).toBe(
+        volley.specials >= 2 ? C.LATE_VOLLEY_INTERVAL_TICKS : C.VOLLEY_INTERVAL_TICKS,
+      );
     }
     const fired = cuesOf('opening', 20).filter(({ cue }) => cue.projectiles.length > 0);
     expect(fired[0].tick).toBe(CAPTURE_VOLLEYS[0].tick);
@@ -236,11 +258,6 @@ describe('recorded facts of the regular fight', () => {
     expect(screech.nextVolley - screech.bind).toBe(C.BIND_NEXT_VOLLEY_TICKS);
     expect(souls.nextVolley - souls.bind).toBe(C.BIND_NEXT_VOLLEY_TICKS);
     expect(souls.end - souls.chantEnd).toBe(C.SOULS_PAYOUT_TICKS);
-    expect([C.BIND_LAND_TICKS, C.CHASE_DELAY_TICKS, C.CHASE_TICKS]).toEqual([
-      CAPTURE_BIND.land,
-      CAPTURE_BIND.chase,
-      CAPTURE_BIND.steps,
-    ]);
 
     const cues = cuesOf('screech', 60);
     const [teleport] = clipTicks(cues, 'teleport');
@@ -278,5 +295,174 @@ describe('recorded facts of the regular fight', () => {
     }
     expect(wave.get('32,21')).toBe(5);
     expect(wave.get('32,40')).toBe(56);
+  });
+});
+
+describe('recorded facts of the Awakened fight', () => {
+  it('quickens its volleys after the fifth special and mixes them as recorded', () => {
+    const letters = (specials: number, first: 'range' | 'magic') =>
+      volleyStyles(volleyPattern(specials), first)
+        .map((style) => (style === 'range' ? 'R' : 'M'))
+        .join('');
+    for (const { specials, ticks, styles } of AWAKENED_VOLLEYS) {
+      const interval = specials >= C.LATE_VOLLEY_SPECIALS ? C.LATE_VOLLEY_INTERVAL_TICKS : C.VOLLEY_INTERVAL_TICKS;
+      for (let i = 1; i < ticks.length; i++) expect(ticks[i] - ticks[i - 1], `${specials} specials`).toBe(interval);
+      for (const mix of styles) expect([letters(specials, 'range'), letters(specials, 'magic')]).toContain(mix);
+    }
+    const cues = cuesOf('opening', 18);
+    const shots = cues.filter(({ cue }) => cue.projectiles.length > 0).map(({ tick }) => tick);
+    const wave = cues.find(({ cue }) =>
+      cue.graphics.some(({ spotAnimId }) => spotAnimId === C.WHISPERER_SPOTANIMS.tentacleRise),
+    );
+    expect(wave?.tick).toBe(shots[0] + AWAKENED_TENTACLE_RISE);
+  });
+
+  const expectFrames = (
+    cues: ReturnType<typeof cuesOf>,
+    start: number,
+    frames: readonly (readonly [number, number] | null)[],
+  ) => {
+    const shown = bossFrames(cues, start + frames.length);
+    for (const [index, recorded] of frames.entries()) {
+      const ours = shown[start + index];
+      expect(ours?.[0] ?? null, `tick ${index}`).toBe(recorded?.[0] ?? null);
+      if (ours && recorded) expect(Math.abs(ours[1] - recorded[1]), `tick ${index}`).toBeLessThanOrEqual(3);
+    }
+  };
+
+  it('shows her recorded clips through failed seeds, every volley mix and the enrage', () => {
+    const seeds = cuesOf('seeds', 75, [32, 45]);
+    expectFrames(seeds, clipTicks(seeds, 'screechBlast')[0], AWAKENED_FAILED_SEEDS_FRAMES);
+    const enrage = cuesOf('enrage', 40, [32, 45]);
+    expectFrames(enrage, clipTicks(enrage, 'appear')[0], AWAKENED_ENRAGE_FRAMES);
+    // The clips of a volley by its mix: A on the even shots, B on the odd.
+    for (const [mix, frames] of Object.entries(AWAKENED_VOLLEY_FRAMES)) {
+      const clips = [...mix].map(
+        (style, index) => `${style === 'M' ? 'magic' : 'ranged'}${index % 2 === 0 ? 'A' : 'B'}`,
+      );
+      const cues = clips.map((clipId, tick) => ({
+        tick,
+        cue: {
+          type: ENCOUNTER_VISUAL_EVENT,
+          animations: [{ actorId: WHISPERER_ID, clipId, delayCycles: 0 }],
+          projectiles: [],
+          graphics: [],
+        } as unknown as EncounterVisualEvent,
+      }));
+      expectFrames(cues, 0, frames);
+    }
+    const volley = cuesOf('opening', 14);
+    const shown = volley.flatMap(({ cue }) => (cue.projectiles.length > 0 ? cue.animations : []));
+    expect(shown.map(({ clipId }) => clipId.at(-1))).toEqual(['A', 'B', 'A', 'B', 'A']);
+  });
+
+  it('stands three tentacles abreast on two sides, each lashing down its own lane', () => {
+    for (const [index, { player, tentacles, lanes }] of AWAKENED_ROWS.entries()) {
+      const spots = rowSpots(player, index === 0);
+      for (const [x, y, angle] of tentacles) {
+        const spot = spots.find(({ center }) => String(center) === String([x, y]));
+        expect(Math.abs((spot?.facing ?? -9) - angle), `${x},${y}`).toBeLessThanOrEqual(1);
+      }
+      expect(new Set(spots.map(({ path }) => String(path.at(-1))))).toEqual(new Set(lanes.map(String)));
+    }
+  });
+
+  it('times each special and its bind as recorded', () => {
+    for (const special of AWAKENED_SPECIALS) {
+      const { kind, teleport, pulse, end, bind } = special;
+      expect(pulse - teleport, kind).toBe(C.SPECIAL_ACTIVATION_TICKS[kind]);
+      const failed = kind === 'seeds' && special.seedsLeft > 0;
+      expect(bind - end, kind).toBe(failed ? C.SEEDS_FAIL_BIND_TICKS : C.SPECIAL_END_TICKS[kind].bind);
+      if (failed) expect(end - pulse).toBe(C.SEEDS_TICKS);
+      if (kind === 'souls') {
+        // From the message, a tick after the teleport.
+        expect(special.chantEnd - teleport - 1).toBe(C.SOULS_TICKS);
+        expect(end - special.chantEnd).toBe(C.SOULS_PAYOUT_TICKS);
+      }
+    }
+    for (const kind of ['screech', 'souls', 'seeds'] as const) {
+      const cues = cuesOf(kind, 75);
+      const [teleport] = clipTicks(cues, 'teleport');
+      const recorded = AWAKENED_SPECIALS.find((special) => special.kind === kind);
+      if (!recorded) throw new Error(kind);
+      if (recorded.kind === 'screech') {
+        expect(clipTicks(cues, 'screechBlast').map((tick) => tick - teleport)).toEqual(
+          recorded.blasts.map((tick) => tick - recorded.teleport),
+        );
+      }
+      const bound = cues.find(({ cue }) =>
+        cue.projectiles.some(({ spotAnimId }) => spotAnimId === C.SPECIAL_SPOTANIMS.bind),
+      );
+      expect((bound?.tick ?? 0) - teleport, kind).toBe(recorded.bind - recorded.teleport);
+    }
+  });
+
+  it('chases and resumes after a freeze as recorded', () => {
+    expect([C.BIND_LAND_TICKS, C.CHASE_DELAY_TICKS]).toEqual([AWAKENED_BINDS.land, AWAKENED_BINDS.chase]);
+    for (const [freeze, volley] of AWAKENED_BINDS.freezes) {
+      expect(volley - freeze).toBe(C.FREEZE_NEXT_VOLLEY_TICKS);
+      const encounter = new RisingWhisperer(7);
+      const engine = new SimulationEngine({
+        encounter,
+        mechanics: { infiniteHealth: true, [WHISPERER_START_PHASE_KEY]: 'screech' },
+      });
+      // A freeze cast on one tick holds her from the next (`postHitEffects`).
+      let freezeTick = Number.POSITIVE_INFINITY;
+      const act = encounter.processNpcTick.bind(encounter);
+      encounter.processNpcTick = (actor, ctx, mechanics) => {
+        if (actor.id === WHISPERER_ID && ctx.tick > freezeTick) {
+          actor.debuffs = { ...actor.debuffs, boundFromTick: freezeTick + 1, boundUntilTick: freezeTick + 33 };
+        }
+        return act(actor, ctx, mechanics);
+      };
+      const boss = () => engine.getState().npcs.find(({ id }) => id === WHISPERER_ID);
+      const step = (walk: Coordinate = [32, 40]) => {
+        engine.advanceTick(walk);
+        return engine
+          .getLastTickEvents()
+          .filter(isEncounterVisualEvent)
+          .flatMap(({ projectiles }) => projectiles.map(({ spotAnimId }) => spotAnimId));
+      };
+      while (!step().includes(C.SPECIAL_SPOTANIMS.bind));
+      const cast = engine.getState().currentTick;
+      freezeTick = cast + freeze;
+      let moved: number | null = null;
+      let fired: number | null = null;
+      const stand = boss()?.position.join();
+      while (fired === null && engine.getState().currentTick < cast + 30) {
+        const shot = step();
+        const { currentTick } = engine.getState();
+        if (moved === null && boss()?.position.join() !== stand) moved = currentTick - cast;
+        if (shot.some((id) => id === C.WHISPERER_SPOTANIMS.ranged || id === C.WHISPERER_SPOTANIMS.magic)) {
+          fired = currentTick - cast;
+        }
+      }
+      expect([moved, fired]).toEqual([AWAKENED_BINDS.chase, volley]);
+    }
+  });
+
+  it('keeps her souls, seeds and their damage as recorded', () => {
+    const sorted = (tiles: readonly Coordinate[]) => tiles.map(String).sort();
+    expect(sorted(C.SOUL_TILES)).toEqual(sorted(AWAKENED_SOUL_TILES));
+    for (const damage of AWAKENED_SOULS_DAMAGE) {
+      expect(damage).toBeGreaterThanOrEqual(C.SOULS_FAIL_DAMAGE[0]);
+      expect(damage).toBeLessThanOrEqual(C.SOULS_FAIL_DAMAGE[1]);
+    }
+    expect([C.LEECH_DAMAGE, C.SEEDS_FAIL_HIT_TICKS]).toEqual([AWAKENED_LEECH.damage, AWAKENED_LEECH.hitTicks]);
+    const patterns = SEED_PATTERNS.map((seeds) =>
+      [true, false].map((lit) => sorted(seeds.filter(({ light }) => light === lit).map(({ tile }) => tile))),
+    );
+    for (const { light, dark } of AWAKENED_SEEDS) expect(patterns).toContainEqual([sorted(light), sorted(dark)]);
+  });
+
+  it('fires through the enrage on the recorded ticks', () => {
+    const cues = cuesOf('enrage', 30);
+    const shots = cues.filter(({ cue }) => cue.projectiles.length > 0);
+    const waves = cues.filter(({ cue }) =>
+      cue.graphics.some(({ spotAnimId }) => spotAnimId === C.WHISPERER_SPOTANIMS.tentacleRise),
+    );
+    expect(shots[1].tick - shots[0].tick).toBe(AWAKENED_ENRAGE.shotEvery);
+    expect(waves[0].tick - shots[0].tick).toBe(AWAKENED_ENRAGE.firstWave - AWAKENED_ENRAGE.firstShot);
+    expect(waves[1].tick - waves[0].tick).toBe(AWAKENED_ENRAGE.waveEvery);
   });
 });

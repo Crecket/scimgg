@@ -2,8 +2,8 @@ export type ShotStyle = 'range' | 'magic';
 export type VolleyPattern = 'grouped' | 'sandwiched' | 'alternating';
 
 /**
- * How her five shots mix, by the specials she has used (Wiki, Awakened mode): R-R-R-M-M at first, R-M-M-R-R from the
- * second and R-M-R-M-R from the seventh.
+ * How her five shots mix, by the specials she has used: R-R-M-M-M at first (recorded in Awakened; the Wiki has
+ * R-R-R-M-M), R-M-M-R-R from the second and R-M-R-M-R from the seventh. Either style can open.
  */
 export function volleyPattern(specialsUsed: number): VolleyPattern {
   if (specialsUsed >= 7) return 'alternating';
@@ -11,7 +11,7 @@ export function volleyPattern(specialsUsed: number): VolleyPattern {
 }
 
 const SWAPPED: Readonly<Record<VolleyPattern, readonly boolean[]>> = {
-  grouped: [false, false, false, true, true],
+  grouped: [false, false, true, true, true],
   sandwiched: [false, true, true, false, false],
   alternating: [false, true, false, true, false],
 };

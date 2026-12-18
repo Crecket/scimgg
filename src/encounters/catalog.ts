@@ -133,9 +133,9 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     slug: 'awakened-whisperer',
     registered: true,
     unlisted: true,
-    // 9: her special's damage reduction goes by a hit's launch. 8: failed seeds hurt by the light seeds left, dark ones less, a blast keeps the column it left for, and she waits to be disturbed. 7: a Screech's strong columns stand side by side, and failed seeds hit as their leeches land. 6: tentacles follow a volley's last shot, a screech is settled a tick after its blast, the seeds count from the pulse, and she walks after a bind. 5: Infinite Health keeps sanity full. 4: timings fitted to a recorded regular kill. 3: the Blackstone fragment is an inventory item, used by its own click rather than a button's. 2: her
-    // specials, the Shadow Realm, sanity, the bind and the enrage. 1 to 8 play back only.
-    replayVersion: 9,
+    // 10: fitted to an Awakened recording: volleys quicken after five specials, the second tentacle formation, the columns, souls, seeds and bind. 9: her special's damage reduction goes by a hit's launch. 8: failed seeds hurt by the light seeds left, dark ones less, a blast keeps the column it left for, and she waits to be disturbed. 7: a Screech's strong columns stand side by side, and failed seeds hit as their leeches land. 6: tentacles follow a volley's last shot, a screech is settled a tick after its blast, the seeds count from the pulse, and she walks after a bind. 5: Infinite Health keeps sanity full. 4: timings fitted to a recorded regular kill. 3: the Blackstone fragment is an inventory item, used by its own click rather than a button's. 2: her
+    // specials, the Shadow Realm, sanity, the bind and the enrage. 1 to 9 play back only.
+    replayVersion: 10,
   },
 ];
 

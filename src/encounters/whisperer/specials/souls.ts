@@ -23,12 +23,12 @@ import {
 import type { RealmChangeContext, Special, SpecialFight } from './special';
 
 export type SoulSet = 'vita' | 'oratio' | 'sanitas' | 'mors';
-/** Wiki, Lost Soul: the four sets, each one soul larger in Awakened mode. `SOUL_SET_COLORS` colors them in the Shadow Realm. */
+/** The four sets, four souls each in Awakened (recorded, three times). `SOUL_SET_COLORS` colors them in the Shadow Realm. */
 export const SOUL_SETS: Readonly<Record<SoulSet, { readonly phrase: string; readonly size: number }>> = {
-  vita: { phrase: 'Vita!', size: 3 },
+  vita: { phrase: 'Vita!', size: 4 },
   oratio: { phrase: 'Oratio!', size: 4 },
   sanitas: { phrase: 'Sanitas!', size: 4 },
-  mors: { phrase: 'Mors!', size: 5 },
+  mors: { phrase: 'Mors!', size: 4 },
 };
 
 /** The chant's end, counted from the special's message, a tick after her teleport. */
@@ -40,7 +40,7 @@ interface Soul {
   readonly set: SoulSet;
 }
 
-/** The sets dealt at random over the sixteen tiles. UNVERIFIED (question 8). */
+/** The sets dealt at random over the sixteen tiles: no two of the three deals recorded were alike. */
 export function dealSouls(random: () => number): SoulSet[] {
   const sets = (Object.keys(SOUL_SETS) as SoulSet[]).flatMap((set) => Array<SoulSet>(SOUL_SETS[set].size).fill(set));
   for (let index = sets.length - 1; index > 0; index--) {
@@ -186,9 +186,9 @@ export class SoulSiphon implements Special {
       fight.say('soulsFull');
       return;
     }
-    fight.damages.push({ source: 'Soul Siphon', attackType: 'typeless', baseDamage: SOULS_FAIL_DAMAGE });
+    fight.damages.push({ source: 'Soul Siphon', attackType: 'typeless', baseDamage: [...SOULS_FAIL_DAMAGE] });
     applyNpcHealing(boss, SOULS_FAIL_HEAL, ctx.tickEvents);
-    fight.say('soulsFailed');
+    fight.say(this.broken.length > 0 ? 'soulsPartial' : 'soulsFailed');
   }
 
   onNpcDefeated(npcId: string, { ctx }: SpecialFight): void {

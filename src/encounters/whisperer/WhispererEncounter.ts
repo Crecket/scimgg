@@ -60,7 +60,7 @@ import { SCREECH_SOURCE, Screech } from './specials/screech';
 import { CorruptedSeeds, LEECHES_SOURCE } from './specials/seeds';
 import { SoulSiphon } from './specials/souls';
 import type { RealmChangeContext, Special, SpecialFight } from './specials/special';
-import { type TentacleWave, tentacleSpots } from './tentacles';
+import { rowSpots, scatteredSpots, type TentacleSpot, type TentacleWave, tentacleSpots } from './tentacles';
 import { type ShotStyle, volleyPattern, volleyStyles } from './volley';
 
 const seedsSchema = z.object({ whispererSeed: z.number().int().min(0).max(0xffffffff) }).strict();
@@ -88,6 +88,10 @@ export function isInMeleeReach([x, y]: Coordinate, [bx, by]: Coordinate): boolea
   return dx + dy <= 1;
 }
 
+function isUnder([x, y]: Coordinate, { position: [bx, by] }: NpcActor): boolean {
+  return x >= bx && x < bx + WHISPERER_SIZE && y >= by && y < by + WHISPERER_SIZE;
+}
+
 const TENTACLE_SOURCE = 'Shadow tentacle';
 /** Wiki, Awakened mode: these take as much sanity as they deal damage. */
 const SANITY_SOURCES: ReadonlySet<string> = new Set([TENTACLE_SOURCE, SCREECH_SOURCE, LEECHES_SOURCE]);
@@ -100,8 +104,7 @@ const SPECIALS: Readonly<Record<C.SpecialKind, new () => Special>> = {
 
 /**
  * Awakened Whisperer, a test version: volleys, tentacles, melee, the three specials, the Shadow Realm and sanity, the
- * bind and the enrage. Its rules come from the Wiki and its timings from second-hand data; none was recorded from an
- * Awakened fight. See docs/encounters/whisperer-facts-spec.md and whisperer-open-questions.md.
+ * bind and the enrage. Its rules come from the Wiki, its timings from a recorded regular kill and an Awakened attempt. See docs/encounters/whisperer-facts-spec.md and whisperer-open-questions.md.
  */
 export class WhispererEncounter implements Encounter {
   readonly kind = WHISPERER_KIND;
@@ -439,9 +442,9 @@ export class WhispererEncounter implements Encounter {
       return;
     }
     if (this.insaneTicks === 0) this.say(ctx, 'insanity');
-    this.insaneTicks++;
-    if (this.insaneTicks % C.INSANITY_TICKS !== 0) return;
-    const damage = C.INSANITY_FIRST_DAMAGE * 2 ** (this.insaneTicks / C.INSANITY_TICKS - 1);
+    const since = this.insaneTicks++ - C.INSANITY_FIRST_TICKS;
+    if (since < 0 || since % C.INSANITY_TICKS !== 0) return;
+    const damage = C.INSANITY_FIRST_DAMAGE * 2 ** (since / C.INSANITY_TICKS);
     damages.push({ source: 'Insanity', attackType: 'typeless', baseDamage: Math.min(C.INSANITY_MAX_DAMAGE, damage) });
   }
 
@@ -493,7 +496,7 @@ export class WhispererEncounter implements Encounter {
     }
     if (this.tentaclesDueTick !== null && ctx.tick >= this.tentaclesDueTick) {
       this.tentaclesDueTick = null;
-      this.raiseTentacles(actor, ctx);
+      this.raiseTentacles(this.volleySpots(actor, ctx), actor, ctx);
     }
     if (this.enrage) return this.actEnraged(this.enrage, actor, ctx);
     if (this.special) return this.stepSpecial(actor, ctx);
@@ -582,7 +585,7 @@ export class WhispererEncounter implements Encounter {
   /** Debug: starts `attack` now, in place of whatever is under way. */
   private trigger(attack: WhispererCommand['attack'], actor: NpcActor, ctx: EncounterContext): void {
     if (attack === 'tentacles') {
-      this.raiseTentacles(actor, ctx);
+      this.raiseTentacles(this.volleySpots(actor, ctx), actor, ctx);
       return;
     }
     // Her clips are all on her own form.
@@ -675,7 +678,7 @@ export class WhispererEncounter implements Encounter {
     const end = C.SPECIAL_END_TICKS[special.kind];
     if (end.exit === 0) this.cross(false, ctx);
     else this.realmExitTick = ctx.tick + end.exit;
-    this.bindDueTick = ctx.tick + end.bind;
+    this.bindDueTick = ctx.tick + (special.run?.bindTicks ?? end.bind);
     this.schedule(actor, this.bindDueTick, C.BIND_NEXT_VOLLEY_TICKS);
   }
 
@@ -724,6 +727,8 @@ export class WhispererEncounter implements Encounter {
     if (isNpcBound(actor, ctx.tick)) {
       this.bindCastTick = null;
       ctx.releasePlayerMovementBind();
+      // Frozen on the player's turn, after hers: this is the tick after.
+      this.schedule(actor, ctx.tick - 1, C.FREEZE_NEXT_VOLLEY_TICKS);
       return false;
     }
     const chased = ctx.tick - castTick - C.CHASE_DELAY_TICKS;
@@ -751,8 +756,10 @@ export class WhispererEncounter implements Encounter {
     if (isInMeleeReach(ctx.playerPos, actor.position)) return this.melee(actor, ctx);
     const shot = enrage.shots++;
     this.schedule(actor, ctx.tick, C.ENRAGE_ATTACK_TICKS);
-    if (shot % 2 === 1) this.raiseTentacles(actor, ctx, 2 + Math.floor(this.random() * 2));
-    return this.shoot(shot % 2 === 0 ? 'magic' : 'range', shot >> 1, actor, ctx);
+    if (shot % 2 === 1) {
+      this.raiseTentacles(scatteredSpots(ctx.playerPos, this.random, C.ENRAGE_TENTACLE_DRAWS), actor, ctx);
+    }
+    return this.shoot(shot % 2 === 0 ? 'magic' : 'range', shot, actor, ctx);
   }
 
   private schedule(actor: NpcActor, tick: number, ticks: number): void {
@@ -841,14 +848,21 @@ export class WhispererEncounter implements Encounter {
     };
   }
 
-  private raiseTentacles(boss: NpcActor, ctx: EncounterContext, count?: number): void {
+  /** A volley's: the "X", or from the fourth special on, on a coin flip, the two rows. */
+  private volleySpots(boss: NpcActor, ctx: EncounterContext): TentacleSpot[] {
+    if (this.specialsUsed < C.ROW_TENTACLE_SPECIALS || this.random() < 0.5) {
+      return tentacleSpots(ctx.playerPos, this.random);
+    }
+    // North and south of the player, but for the two recorded waves where she stood on one of them.
+    const rows = rowSpots(ctx.playerPos, true);
+    return rows.some(({ center }) => isUnder(center, boss)) ? rowSpots(ctx.playerPos, false) : rows;
+  }
+
+  private raiseTentacles(candidates: readonly TentacleSpot[], boss: NpcActor, ctx: EncounterContext): void {
     const walkable = getArenaConfig().walkableTiles;
-    const [bx, by] = boss.position;
     // Not on the arena's edge, nor where she stands (Wiki, Fight overview).
-    const spots = tentacleSpots(ctx.playerPos, this.random, count).filter(
-      ({ center }) =>
-        (!walkable || walkable.has(coordToStr(center))) &&
-        !(center[0] >= bx && center[0] < bx + WHISPERER_SIZE && center[1] >= by && center[1] < by + WHISPERER_SIZE),
+    const spots = candidates.filter(
+      ({ center }) => (!walkable || walkable.has(coordToStr(center))) && !isUnder(center, boss),
     );
     if (spots.length === 0) return;
     const ids = spots.map((_, index) => `whisperer-tentacle-${ctx.tick}-${index}`);

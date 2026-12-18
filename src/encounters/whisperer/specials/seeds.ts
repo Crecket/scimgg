@@ -7,6 +7,7 @@ import {
   DARK_SEED_DAMAGE,
   LEECH_DAMAGE,
   SEEDS_CLEAN_SANITY,
+  SEEDS_FAIL_BIND_TICKS,
   SEEDS_FAIL_HIT_TICKS,
   SEEDS_FAIL_MAX_DAMAGE,
   SEEDS_TICKS,
@@ -17,9 +18,9 @@ import type { SeedVisual } from '../snapshot';
 import type { Special, SpecialFight } from './special';
 
 /**
- * The four seed patterns, north up, her centre tile in the middle: `o` a light seed, `x` a dark one. UNVERIFIED
- * (question 8): the Wiki's four route diagrams as OpenScim's data lists them. RuneLite's Awakened tile pack, made
- * apart from it, marks the same tiles.
+ * The four seed patterns, north up, her centre tile in the middle: `o` a light seed, `x` a dark one. The Wiki's
+ * four route diagrams as OpenScim's data lists them. The Awakened recording showed `DIAGONALS_MORE` and `TRIANGLES`,
+ * tile for tile; RuneLite's Awakened tile pack, made apart from it, marks the same tiles for all four.
  */
 const DIAGONALS = `
   . . o . x . o . .
@@ -108,6 +109,8 @@ export class CorruptedSeeds implements Special {
   readonly kind = 'seeds';
   private standing: SeedVisual[] = [];
   private clean = true;
+  /** Set once the time has run out on a light seed. */
+  bindTicks?: number;
 
   start({ ctx, random }: SpecialFight): void {
     this.standing = [...SEED_PATTERNS[Math.floor(random() * SEED_PATTERNS.length)]];
@@ -134,6 +137,7 @@ export class CorruptedSeeds implements Special {
       baseDamage: Math.min(SEEDS_FAIL_MAX_DAMAGE, LEECH_DAMAGE * this.standing.filter(({ light }) => light).length),
     });
     fight.say('seedsFailed');
+    this.bindTicks = SEEDS_FAIL_BIND_TICKS;
     this.end(fight);
     return true;
   }

@@ -11,6 +11,7 @@ import { createEmptyInventory } from '../../../types/inventory';
 import type { Coordinate } from '../../../types/simulation';
 import type { WhispererCommand } from '../commands';
 import {
+  COLUMN_LAYOUTS,
   COLUMN_TILES,
   DEATH_TICKS,
   ENRAGE_FIRST_SHOT_TICKS,
@@ -27,7 +28,6 @@ import {
   SEEDS_TICKS,
   SHOT_IMPACT_TICKS,
   SOULS_FAIL_DAMAGE,
-  SOULS_TICKS,
   SPECIAL_SPOTANIMS,
   TENTACLE_DAMAGE,
   TENTACLE_DISTANCE,
@@ -47,6 +47,7 @@ import type { SpecialFight } from '../specials/special';
 import { tentacleSpots } from '../tentacles';
 import { volleyPattern, volleyStyles } from '../volley';
 import { isInMeleeReach, protectedMeleeDamage, WhispererEncounter } from '../WhispererEncounter';
+import { AWAKENED_CHARGE, AWAKENED_COLUMNS, AWAKENED_INSANITY } from './fixtures/awakenedCapture';
 import { RisingWhisperer } from './fixtures/risingWhisperer';
 import { CAPTURE_CHARGE, CAPTURE_COVER } from './fixtures/whispererCapture';
 
@@ -144,33 +145,26 @@ describe('special layouts', () => {
       }
       return Number.POSITIVE_INFINITY;
     };
-    const dealt = new Set<string>();
-    const random = mulberry32(1);
-    for (let deal = 0; deal < 2000; deal++) {
-      const hp = columnHitpoints(random);
-      dealt.add(hp.join());
-      expect(hp.filter((value) => value === 100)).toHaveLength(1);
-      expect(hp.filter((value) => value === 80)).toHaveLength(1);
-      const route = [20, 40, 60, 80, 100].map((needed, blast) => {
-        const strongest = hp.indexOf(100);
-        const step = hp[strongest + 1] === 80 ? 1 : -1;
-        const index = strongest + step * (4 - blast);
-        expect(hp[index]).toBe(needed);
-        return COLUMN_TILES[index];
+    for (const hp of COLUMN_LAYOUTS) {
+      // The weakest column that outlasts each blast; every column of 20 is gone after the first.
+      const route = [40, 60, 80, 100].map((needed) => {
+        expect(hp.filter((value) => value === needed)).toHaveLength(1);
+        return COLUMN_TILES[hp.indexOf(needed)];
       });
       // Two tiles a tick, and a tick to react.
       for (const [index, tile] of route.slice(1).entries()) {
         expect(stepsBetween(route[index], tile)).toBeLessThanOrEqual(2 * (SCREECH_EVERY_TICKS - 1));
       }
     }
-    // Eight runs, each alone or with one more 40 on any of the other three columns.
-    expect(dealt.size).toBe(32);
+    expect(AWAKENED_COLUMNS.every((seen) => COLUMN_LAYOUTS.some((hp) => String(hp) === String(seen)))).toBe(true);
+    const dealt = new Set(Array.from({ length: 40 }, mulberry32(1)).map((roll) => String(columnHitpoints(() => roll))));
+    expect(dealt.size).toBe(COLUMN_LAYOUTS.length);
   });
 
-  it('deals sixteen souls, one more to each set than the ordinary fight', () => {
+  it('deals sixteen souls, four to each set', () => {
     const sets = dealSouls(() => 0.5);
     expect(['vita', 'oratio', 'sanitas', 'mors'].map((set) => sets.filter((dealt) => dealt === set).length)).toEqual([
-      3, 4, 4, 5,
+      4, 4, 4, 4,
     ]);
   });
 });
@@ -187,15 +181,15 @@ describe('volley patterns', () => {
     ]);
   });
 
-  it('mixes five shots as the Wiki lists them', () => {
+  it('mixes five shots by pattern, either style first', () => {
     const letters = (pattern: Parameters<typeof volleyStyles>[0]) =>
       volleyStyles(pattern, 'range')
         .map((style) => (style === 'range' ? 'R' : 'M'))
         .join('');
-    expect(letters('grouped')).toBe('RRRMM');
+    expect(letters('grouped')).toBe('RRMMM');
     expect(letters('sandwiched')).toBe('RMMRR');
     expect(letters('alternating')).toBe('RMRMR');
-    expect(volleyStyles('grouped', 'magic')).toEqual(['magic', 'magic', 'magic', 'range', 'range']);
+    expect(volleyStyles('grouped', 'magic')).toEqual(['magic', 'magic', 'range', 'range', 'range']);
   });
 });
 
@@ -211,6 +205,30 @@ describe('tentacles', () => {
     const south = spots.find(({ center }) => center[0] === 20 && center[1] === 26);
     expect(east?.facing).toBe(512);
     expect(south?.facing).toBe(1024);
+  });
+});
+
+describe('tentacle formations', () => {
+  it('raises the two rows only from the fourth special on, off the side she stands on', () => {
+    const shape = (phase: string, startPos?: Coordinate) => {
+      const { engine, encounter, advance } = start(phase, startPos);
+      const seen = new Set<string>();
+      for (let i = 0; i < 90; i++) {
+        // Held at its health: no special comes.
+        Object.assign(encounter, { specialsUsed: phase === 'opening' ? 3 : 4 });
+        const tentacles = advance(1).npcs.filter((npc) => npc.npcTypeId === WHISPERER_TENTACLE_NPC_ID);
+        if (tentacles.length === 0) continue;
+        const [px, py] = engine.getState().playerPosition;
+        const at = tentacles.map(({ position: [x, y] }) => [x + 1 - px, y + 1 - py]);
+        if (at.some(([x, y]) => Math.abs(x) === 1 || Math.abs(y) === 1)) {
+          seen.add(at.every(([, y]) => Math.abs(y) === 4) ? 'north-south' : 'east-west');
+        } else seen.add('ring');
+      }
+      return [...seen].sort();
+    };
+    expect(shape('opening', [32, 43])).toEqual(['ring']);
+    expect(shape('late', [32, 43])).toEqual(['north-south', 'ring']);
+    expect(shape('late', [32, 37])).toEqual(['east-west', 'ring']);
   });
 });
 
@@ -386,13 +404,16 @@ describe('WhispererEncounter', () => {
   });
 
   it('counts a special down on a charge bar, as recorded', () => {
-    for (const { total, left, fills } of Object.values(CAPTURE_CHARGE)) {
+    for (const { total, left, fills } of [...Object.values(CAPTURE_CHARGE), ...Object.values(AWAKENED_CHARGE)]) {
       for (const [index, fill] of fills.entries()) {
         expect(Math.abs((80 * (left - index)) / total - fill)).toBeLessThan(1);
       }
     }
-    // The regular screech's length, and Awakened's longer chant and shorter seeds.
-    const lengths = { seeds: SEEDS_TICKS, screech: CAPTURE_CHARGE.screech.total, souls: SOULS_TICKS - 3 };
+    const lengths = {
+      seeds: AWAKENED_CHARGE.seeds.total,
+      screech: CAPTURE_CHARGE.screech.total,
+      souls: AWAKENED_CHARGE.souls.total,
+    };
     for (const [phase, length] of Object.entries(lengths)) {
       const { engine, advance } = start(phase, [32, 45]);
       const bar = () => engine.getState().npcs.find(({ id }) => id === WHISPERER_ID)?.chargeBar;
@@ -413,7 +434,7 @@ describe('WhispererEncounter', () => {
     advance(FIRST_VOLLEY_DELAY_TICKS + 5);
     const souls = engine.getState().npcs.filter(({ id }) => id.startsWith('whisperer-soul'));
     const count = (variant: string) => souls.filter(({ modelVariant }) => modelVariant === variant).length;
-    expect(['vita', 'oratio', 'sanitas', 'mors'].map(count)).toEqual([3, 4, 4, 5]);
+    expect(['vita', 'oratio', 'sanitas', 'mors'].map(count)).toEqual([4, 4, 4, 4]);
     const recolored = WHISPERER_RENDER_CONFIG.preloadNpcTypes?.filter(({ recolors }) => recolors);
     expect(recolored?.map(({ npcTypeId }) => npcTypeId)).toEqual([SOUL_SHADOW_NPC_ID]);
   });
@@ -458,8 +479,8 @@ describe('WhispererEncounter', () => {
 
   it('never leaves the player behind when a special ends on the tick of the click', () => {
     const { engine, advance } = start('souls');
-    // The souls are cast a tick early and pulse 3 later; the chant ends 34 ticks after the cast.
-    advance(FIRST_VOLLEY_DELAY_TICKS + 3 + 30);
+    // The souls are cast a tick early and pulse 3 later; the chant ends 37 ticks after the cast.
+    advance(FIRST_VOLLEY_DELAY_TICKS + 3 + 31);
     while (whisperer(engine).fragmentReady) {
       clickFragment(engine);
       advance(1);
@@ -547,17 +568,17 @@ describe('WhispererEncounter', () => {
     }
   });
 
-  it('wears the player down at no sanity, 5 doubling to 160 every 2 ticks, never at once', () => {
+  it('wears the player down at no sanity, doubling every 2 ticks up to 160, never at once', () => {
     const { encounter, hits, advance } = start('opening', [32, 45], false);
     Object.assign(encounter, { sanity: 0 });
     advance(10);
     const insanity = hits.filter(({ source }) => source === 'Insanity');
-    expect(insanity.map(({ tick, damage }) => [tick, damage])).toEqual([
-      [2, 5],
-      [4, 10],
-      [6, 20],
-      [8, 40],
-      [10, 80],
+    // The run's first tick finds it empty.
+    const seen = insanity.map(({ tick, damage }) => [tick - 1, damage]);
+    expect(seen.slice(0, 2)).toEqual(AWAKENED_INSANITY);
+    expect(seen.slice(2)).toEqual([
+      [7, 40],
+      [9, 80],
     ]);
   });
 
@@ -650,14 +671,12 @@ describe('WhispererEncounter', () => {
     }
   });
 
-  it('hits for failed seeds only once the leeches have reached the player', () => {
+  it('hits for failed seeds a tick after the time runs out', () => {
     const { cues, hits, advance } = start('seeds', [32, 45], false);
     advance(FIRST_VOLLEY_DELAY_TICKS + 40);
     const leeches = cues.find(({ cue }) =>
       cue.projectiles.some(({ spotAnimId }) => spotAnimId === SPECIAL_SPOTANIMS.leech),
     );
-    const landing = leeches!.cue.projectiles[0].endDelayCycles;
-    expect(landing).toBeLessThan(30 * SEEDS_FAIL_HIT_TICKS);
     expect(hits.filter(({ source }) => source === 'Shadow leeches')).toMatchObject([
       { tick: leeches!.tick + SEEDS_FAIL_HIT_TICKS, damage: SEEDS_FAIL_MAX_DAMAGE },
     ]);
@@ -732,14 +751,16 @@ describe('WhispererEncounter', () => {
       true,
     );
     advance(37);
-    expect(hits).toMatchObject([{ source: 'Soul Siphon', damage: SOULS_FAIL_DAMAGE }]);
+    expect(hits).toMatchObject([{ source: 'Soul Siphon' }]);
+    expect(hits[0].damage).toBeGreaterThanOrEqual(SOULS_FAIL_DAMAGE[0]);
+    expect(hits[0].damage).toBeLessThanOrEqual(SOULS_FAIL_DAMAGE[1]);
     expect(souls()).toEqual([]);
     expect(whisperer(engine).shadowRealm).toBe(false);
   });
 
   it('binds the player after a special and chases them into a melee', () => {
     const { engine, hits, advance } = start('souls', [32, 42]);
-    advance(FIRST_VOLLEY_DELAY_TICKS + 3 + 35);
+    advance(FIRST_VOLLEY_DELAY_TICKS + 3 + 37);
     expect(whisperer(engine).special).toBeNull();
     advance(18);
     expect(hits.some(({ style }) => style === 'melee')).toBe(true);

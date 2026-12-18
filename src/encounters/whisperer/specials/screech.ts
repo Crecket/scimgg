@@ -9,7 +9,8 @@ import { emitWhispererAudio } from '../audioCues';
 import {
   COLUMN_BLAST_DAMAGE,
   COLUMN_FALL_TICKS,
-  COLUMN_HITPOINTS,
+  COLUMN_LAYOUTS,
+  COLUMN_MAX_HITPOINTS,
   COLUMN_TILES,
   SCREECH_BLASTS,
   SCREECH_BREATH_TICKS,
@@ -34,25 +35,9 @@ interface Column {
   hp: number;
 }
 
-/** The weakest column that outlasts each blast, the last blast's first. */
-const COLUMN_ROUTE = [...COLUMN_HITPOINTS, COLUMN_BLAST_DAMAGE] as const;
-
-/**
- * A run of columns side by side outlasts the five blasts, its strongest at one end: 100, 80, 60, 40, 20 from a random column, either way along the arc. So every next column is beside the last, and the run never wraps from one end of the arc to the other. The regular fight's recorded one: 60, 40, 40, then 20 five times, from the west. Perhaps one more 40 among the other three. Awakened's own rule is UNVERIFIED (question 8).
- */
-export function columnHitpoints(random: () => number): number[] {
-  const hitpoints: number[] = COLUMN_TILES.map(() => COLUMN_BLAST_DAMAGE);
-  const others = COLUMN_TILES.length - COLUMN_ROUTE.length;
-  const first = Math.floor(random() * (others + 1));
-  const strongestFirst = random() < 0.5;
-  COLUMN_ROUTE.forEach((hp, place) => {
-    hitpoints[first + (strongestFirst ? place : COLUMN_ROUTE.length - 1 - place)] = hp;
-  });
-  if (random() < 0.5) {
-    const other = Math.floor(random() * others);
-    hitpoints[other < first ? other : other + COLUMN_ROUTE.length] = 40;
-  }
-  return hitpoints;
+/** One of the layouts she deals the columns' hitpoints in, from the west. */
+export function columnHitpoints(random: () => number): readonly number[] {
+  return COLUMN_LAYOUTS[Math.floor(random() * COLUMN_LAYOUTS.length)];
 }
 
 /** The 2×2 right behind a column; she screeches from the south. Inside the column is no cover (Wiki). */
@@ -93,7 +78,7 @@ export class Screech implements Special {
       hp,
     }));
     for (const { id, tile, hp } of this.columns) {
-      ctx.spawnNpc(createColumn(id, tile, hp, COLUMN_HITPOINTS[0], shadowRealm, ctx.tick));
+      ctx.spawnNpc(createColumn(id, tile, hp, COLUMN_MAX_HITPOINTS, shadowRealm, ctx.tick));
     }
     emitEncounterVisual(ctx.tickEvents, {
       animations: [{ actorId: boss.id, clipId: 'screechHold', delayCycles: 0 }],

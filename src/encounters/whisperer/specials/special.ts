@@ -26,6 +26,8 @@ export interface SpecialFight {
  */
 export interface Special {
   readonly kind: SpecialKind;
+  /** From its end to her bind, where that differs from `SPECIAL_END_TICKS`. */
+  readonly bindTicks?: number;
   start(fight: SpecialFight): void;
   /** Her turn, `age` ticks after the pulse. */
   step(age: number, fight: SpecialFight): boolean;
