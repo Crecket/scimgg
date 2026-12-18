@@ -40,7 +40,7 @@ One full kill is recorded. Another one or two would add the other rotation and w
 3. **Tentacles.** Take two hits while standing still, then dodge normally. Keep going past the second special for the "+". (4)
 4. **Melee.** Step beside her during a volley, once straight beside and once at a corner. (5)
 5. **Each special once from inside.** Stay in the Shadow Realm from the pulse to the end for one screech, one Soul Siphon and one Corrupted Seeds, and do the others as usual. (7, 8)
-6. **Full damage after a special.** Attack her through the end of every special, with attacks launched from 5 ticks before it to 10 after it. Only a hit above the reduced maximum (30% of your max hit outside the Shadow Realm, 40% inside) proves anything, so a weapon whose hits start high is best: a Voidwaker special deals 50% to 150% of the max hit, so reduced from outside it is always below 50% and full never is. Note the weapon and its max hit, and aim for a different tick each time. (8)
+6. **Full damage after a special.** Fight with the usual gear and keep attacking as each special ends and for 10 ticks after. Only a hit above the reduced maximum (30% of the max hit outside the Shadow Realm, 40% inside) proves anything, so this takes several kills. (8)
 7. **Bind.** Let it land once without freezing her, and freeze her another time. (9)
 8. **Enrage and the kill.** At least one, with the few seconds after her death. (10)
 9. **Bursts**, 10 seconds each, with a screenshot: her idling, a full volley with its tentacles, and one inside the Shadow Realm.
