@@ -68,7 +68,7 @@ The recorded kill also agreed with every special tile in use that it could show:
 | Tentacles | seven for the "X", four tiles from the player, converging on the player's tile at the moment they rise; 30 damage, one hit a wave; none on blocked tiles or under her |
 | Special marks | about 2,400, 2,120, 1,820, 1,600, 1,310, 1,050, 800 and 500 hitpoints |
 | Elemental weakness | earth, 60% |
-| Damage during a special | 30% outside the Shadow Realm, 40% inside; thralls are exempt |
+| Damage during a special | 30% outside the Shadow Realm, 40% inside, by the tick a hit is launched; thralls are exempt |
 | Rotations | Screech, Soul Siphon, Corrupted Seeds; or Corrupted Seeds, Screech, Soul Siphon; either repeats over the eight marks |
 | Shadow Realm | 4 sanity and 4 prayer a drain; no sanity comes back outside |
 | No sanity left | 5 damage every 2 ticks, doubling to 160 |

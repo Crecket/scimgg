@@ -126,6 +126,8 @@ export class WhispererEncounter implements Encounter {
   private specialsUsed = 0;
   /** The special under way; `run` is null until the fragment pulses. */
   private special: { readonly kind: C.SpecialKind; readonly startTick: number; run: Special | null } | null = null;
+  /** The share of a hit she takes, from each tick it changed on. A hit goes by the tick it was launched. */
+  private damageShares: { readonly tick: number; readonly percent: number }[] = [];
   private fragmentReady = false;
   private shadowRealm = false;
   /** When a finished special lets the player out of the Shadow Realm, and when she casts the bind. */
@@ -196,6 +198,7 @@ export class WhispererEncounter implements Encounter {
     this.rotation = this.startPhase.rotation ?? rotation;
     this.specialsUsed = specialsPassed(this.startPhase.hp);
     this.special = null;
+    this.damageShares = [];
     this.fragmentReady = false;
     this.shadowRealm = false;
     this.realmExitTick = null;
@@ -279,7 +282,13 @@ export class WhispererEncounter implements Encounter {
     if (boss) boss.combat.nextActionTick = ctx.tick + 1;
   }
 
-  private clearSpecial(ctx: Pick<EncounterContext, 'despawnNpc'>): void {
+  /** Notes what she takes from this tick on, as a special starts or ends or the player crosses. */
+  private noteDamageShare(tick: number): void {
+    const { shadowRealm, outside } = C.SPECIAL_DAMAGE_PERCENT;
+    this.damageShares.push({ tick, percent: this.special ? (this.shadowRealm ? shadowRealm : outside) : 100 });
+  }
+
+  private clearSpecial(ctx: Pick<EncounterContext, 'despawnNpc' | 'tick'>): void {
     this.special?.run?.clear(ctx);
     this.laterHits = [];
     this.special = null;
@@ -289,6 +298,7 @@ export class WhispererEncounter implements Encounter {
     this.crossing = null;
     this.bindDueTick = null;
     this.bindCastTick = null;
+    this.noteDamageShare(ctx.tick);
     this.installArena();
   }
 
@@ -331,13 +341,9 @@ export class WhispererEncounter implements Encounter {
         const lost = SANITY_SOURCES.has(source) ? -this.changeSanity(-baseDamage) : 0;
         return lost > 0 ? { playerHitsplats: [{ amount: lost, hitsplatType: 'sanity_drain' }] } : null;
       },
-      resolveTargetHitDamage: ({ target, damage }) => {
+      resolveTargetHitDamage: ({ target, damage, launchTick }) => {
         if (target.id !== WHISPERER_ID) return { kind: 'damage', damage };
-        const percent = this.special
-          ? this.shadowRealm
-            ? C.SPECIAL_DAMAGE_PERCENT.shadowRealm
-            : C.SPECIAL_DAMAGE_PERCENT.outside
-          : 100;
+        const percent = this.damageShares.filter(({ tick }) => tick <= launchTick).at(-1)?.percent ?? 100;
         // Awakened: "immune to stat drains" (Wiki, Awakened mode).
         return { kind: 'damage', damage: Math.floor((damage * percent) / 100), blockStatDrains: true };
       },
@@ -380,6 +386,7 @@ export class WhispererEncounter implements Encounter {
 
   private enterRealm(shadowRealm: boolean, ctx: RealmChangeContext): void {
     this.shadowRealm = shadowRealm;
+    this.noteDamageShare(ctx.tick);
     this.special?.run?.onRealmChange?.(shadowRealm, ctx);
   }
 
@@ -602,6 +609,7 @@ export class WhispererEncounter implements Encounter {
   private beginSpecial(kind: C.SpecialKind, actor: NpcActor, ctx: EncounterContext): void {
     this.clearAttacks();
     this.special = { kind, startTick: ctx.tick, run: null };
+    this.noteDamageShare(ctx.tick);
     actor.combat.lastAttackTick = ctx.tick;
     this.clip(ctx, 'teleport');
   }
@@ -662,6 +670,7 @@ export class WhispererEncounter implements Encounter {
     this.closeFragment(ctx);
     special.run?.clear(ctx);
     this.special = null;
+    this.noteDamageShare(ctx.tick);
     this.installArena();
     const end = C.SPECIAL_END_TICKS[special.kind];
     if (end.exit === 0) this.cross(false, ctx);

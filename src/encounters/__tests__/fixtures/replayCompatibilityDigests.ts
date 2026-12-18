@@ -376,5 +376,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=28,whisperer=7': '3e475310',
     // The scenario now disturbs the Odd Figure first, so the whole fight comes later.
     'engine=28,whisperer=8': 'ead25b49',
+    // The damage reduction of her specials, none of which this scenario reaches.
+    'engine=28,whisperer=9': 'ead25b49',
   },
 };

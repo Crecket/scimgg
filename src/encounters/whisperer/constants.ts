@@ -119,7 +119,9 @@ export const SPECIAL_ROTATIONS: readonly (readonly SpecialKind[])[] = [
   ['screech', 'souls', 'seeds'],
   ['seeds', 'screech', 'souls'],
 ];
-/** Wiki, Special attacks: 70% less damage during a special, 60% less from within the Shadow Realm. */
+/**
+ * Wiki, Special attacks: 70% less damage during a special, 60% less from within the Shadow Realm. Recorded: it goes by the tick a hit is launched, not the one it lands on. A Tumeken's shadow hit fired a tick before her teleport dealt 31 to her 4 ticks into the special, where 30% of its highest hit is 22. UNVERIFIED (question 8): the exact tick it ends; in use, hits launched from the tick the special ends are full.
+ */
 export const SPECIAL_DAMAGE_PERCENT = { outside: 30, shadowRealm: 40 } as const;
 /** Recorded: ticks from her teleport to the fragment's pulse, when the special starts. The message comes a tick after the teleport. */
 export const SPECIAL_ACTIVATION_TICKS: Readonly<Record<SpecialKind, number>> = { seeds: 6, screech: 5, souls: 3 };

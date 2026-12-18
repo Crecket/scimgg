@@ -18,6 +18,7 @@ One regular kill is recorded and its answers are in [whisperer-facts-spec.md](./
    - Screech: the tick an uncovered player is hit. In use: 1 after the blast, as cover is read. Also how the column hitpoints are dealt with 100 and 80 among them (in use: 100, 80, 60, 40 and 20 side by side, either way along the arc, as the recorded regular ones were 60, 40, 40 and five 20s from the west), and the gaps between five blasts.
    - Soul Siphon: the four extra souls' tiles (a guess), how sets are dealt, whether the 35 ticks run from the message as the regular 20 do, whether the last soul's death ends the chant at once, and whether the failed chant's 75 is right.
    - Corrupted Seeds: whether the 26 ticks run from the pulse (in use: the regular charge bar counts 40 from there) or the message, and the damage when they run out. The Wiki has both 75 and, for Awakened, "from 15 to 20". In use: 20 a leech, one from each light seed left, up to 75 together. A dark seed's hit is 55 to 65 on one Wiki page and 60 to 75 on another; in use: 55 to 65. Also the tick of that hit: in use 3 after the timer runs out, the first once a leech's recorded 70 cycles of flight are over.
+   - **The exact tick her damage is full again. Needs a recording, per special.** Known: it goes by the tick a hit is launched, and the tick before her teleport is still full. In use: full for hits launched from the tick a special ends on: the tick the last light seed is stepped on or the time runs out, 8 ticks after the last blast, and the souls' payout 3 ticks after the chant (the player leaves the Shadow Realm 3, 1 and 4 ticks after those). The regular kill only shows it full for hits launched 11 ticks after the seeds' end and 6 after the souls'; nothing after the screech.
 9. **The bind.** Its flight by distance, whether a spell on her always lands then, and how often she skips it. In use: the regular chase, ten tiles at a walk. The Wiki has her run 2 ticks and walk 6 in Awakened.
 10. **Enrage.** Which directions the Awakened tentacles take.
 11. **Regeneration.** Whether her hitpoints ever rise on their own.
@@ -39,9 +40,10 @@ One full kill is recorded. Another one or two would add the other rotation and w
 3. **Tentacles.** Take two hits while standing still, then dodge normally. Keep going past the second special for the "+". (4)
 4. **Melee.** Step beside her during a volley, once straight beside and once at a corner. (5)
 5. **Each special once from inside.** Stay in the Shadow Realm from the pulse to the end for one screech, one Soul Siphon and one Corrupted Seeds, and do the others as usual. (7, 8)
-6. **Bind.** Let it land once without freezing her, and freeze her another time. (9)
-7. **Enrage and the kill.** At least one, with the few seconds after her death. (10)
-8. **Bursts**, 10 seconds each, with a screenshot: her idling, a full volley with its tentacles, and one inside the Shadow Realm.
+6. **Full damage after a special.** Attack her through the end of every special, with attacks launched from 5 ticks before it to 10 after it. Only a hit above the reduced maximum (30% of your max hit outside the Shadow Realm, 40% inside) proves anything, so a weapon whose hits start high is best: a Voidwaker special deals 50% to 150% of the max hit, so reduced from outside it is always below 50% and full never is. Note the weapon and its max hit, and aim for a different tick each time. (8)
+7. **Bind.** Let it land once without freezing her, and freeze her another time. (9)
+8. **Enrage and the kill.** At least one, with the few seconds after her death. (10)
+9. **Bursts**, 10 seconds each, with a screenshot: her idling, a full volley with its tentacles, and one inside the Shadow Realm.
 
 ### Awakened afterwards
 
@@ -50,8 +52,9 @@ Only what the regular fight cannot show. Failed attempts are useful.
 1. **Five-shot volleys.** Four or more full volleys before the first special: spacing, interval, the rise of the tentacles after the fifth shot, and the tiles of the seven tentacles and their gap. (3, 4, 6)
 2. **Past the fourth special.** The six-tentacle "+", and the volleys after the second and seventh specials. (4)
 3. **Specials.** Five blasts and their columns, one of them taken without cover, the four extra souls and how the sets are dealt, the 26-tick seeds and what a failure deals. (8)
-4. **Bind.** Whether she runs the first 2 ticks before walking. (9)
-5. **Enrage.** The magic opening, the swap each attack, and the two or three tentacles. (10)
-6. **Damage.** Unprayed shots, melee with and without Protect from Melee, and whether her hitpoints ever rise. (5, 11)
+4. **Full damage after a special**, as in the regular fight, in case Awakened differs. (8)
+5. **Bind.** Whether she runs the first 2 ticks before walking. (9)
+6. **Enrage.** The magic opening, the swap each attack, and the two or three tentacles. (10)
+7. **Damage.** Unprayed shots, melee with and without Protect from Melee, and whether her hitpoints ever rise. (5, 11)
 
 Keep the files outside this repository; only the derived facts are committed, as fixtures.

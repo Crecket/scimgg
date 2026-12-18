@@ -468,6 +468,43 @@ describe('WhispererEncounter', () => {
     expect(whisperer(engine)).toMatchObject({ special: null, shadowRealm: false });
   });
 
+  it('takes less during a special, by the tick a hit was launched and the realm the player was in then', () => {
+    const { engine, encounter, advance } = start('seeds');
+    const tick = () => engine.getState().currentTick;
+    const target = encounter.createNpcs()[0];
+    const dealt = (launchTick: number) => {
+      const hit = {
+        target,
+        style: 'magic',
+        attackKind: 'magic_shadow',
+        damage: 100,
+        accurate: true,
+        launchTick,
+      } as const;
+      return encounter.getEngineRules().resolveTargetHitDamage?.(hit, {} as never);
+    };
+    while (!whisperer(engine).special) advance(1);
+    const began = tick();
+    while (!whisperer(engine).fragmentReady) advance(1);
+    clickFragment(engine);
+    advance(2);
+    const crossed = tick();
+    expect(whisperer(engine).shadowRealm).toBe(true);
+    while (whisperer(engine).special) advance(1);
+    const ended = tick();
+    // Recorded: a hit fired before her teleport and landing in the special is full. The end's tick is question 8's.
+    for (const [launchTick, damage] of [
+      [began - 1, 100],
+      [began, 30],
+      [crossed - 1, 30],
+      [crossed, 40],
+      [ended - 1, 40],
+      [ended, 100],
+    ]) {
+      expect(dealt(launchTick), `launched on ${launchTick}`).toMatchObject({ kind: 'damage', damage });
+    }
+  });
+
   it('shows the column hitpoints only in the Shadow Realm', () => {
     const { engine, advance } = start('screech');
     const bars = () =>

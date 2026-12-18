@@ -3,7 +3,7 @@ import type { EncounterContext, EnvironmentalDamage } from '../../../core/encoun
 import type { SpecialKind, WHISPERER_MESSAGES } from '../constants';
 import type { SeedVisual } from '../snapshot';
 
-export type RealmChangeContext = { readonly world: Pick<EncounterContext['world'], 'getNpc'> };
+export type RealmChangeContext = { readonly tick: number; readonly world: Pick<EncounterContext['world'], 'getNpc'> };
 
 /** What a special reads and changes in the fight around it. */
 export interface SpecialFight {
