@@ -23,7 +23,9 @@ export type WhispererAudioCue =
   | 'soulDeath'
   | 'soulsEnd'
   | 'soulsReward'
-  | 'bindLand';
+  | 'bindCast'
+  | 'bindLand'
+  | 'enrageHeal';
 
 /** `position` places the cue's area sounds; the bare sounds ignore it. */
 export function emitWhispererAudio(

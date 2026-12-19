@@ -380,5 +380,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=28,whisperer=9': 'ead25b49',
     // The Awakened recording: the opening volleys mix two and three.
     'engine=28,whisperer=10': '754c26b2',
+    // A second pass over both recordings: the specials, the enrage's heal and her death, none of which this scenario reaches.
+    'engine=28,whisperer=11': '754c26b2',
   },
 };

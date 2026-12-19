@@ -64,17 +64,15 @@ export const CAPTURE_CHARGE = {
 /** The bind from its cast: its landing, her first step, and the steps after both binds seen, each of one tile. */
 export const CAPTURE_BIND = { land: 6, chase: 5, steps: 10 } as const;
 
-/**
- * The player's tile on the tick of each screech blast and on the next, with the south-west tile of the column that took it. Twice they were in cover only on the second.
- */
+/** The player's server tile as the tick of each screech blast ended and as the next one did, with the south-west tile of the column that took it. */
 export const CAPTURE_COVER: readonly {
   readonly blast: Coordinate;
   readonly next: Coordinate;
   readonly column: Coordinate;
 }[] = [
   { blast: [36, 29], next: [36, 29], column: [36, 27] },
-  { blast: [29, 30], next: [28, 30], column: [27, 27] },
-  { blast: [24, 31], next: [23, 31], column: [22, 29] },
+  { blast: [27, 29], next: [26, 28], column: [27, 27] },
+  { blast: [23, 31], next: [24, 30], column: [22, 29] },
 ];
 
 /** The light seeds of the one pattern seen, as they were stepped on. */

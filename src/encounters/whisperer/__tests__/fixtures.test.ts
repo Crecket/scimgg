@@ -26,9 +26,11 @@ import {
   AWAKENED_FAILED_SEEDS_FRAMES,
   AWAKENED_LEECH,
   AWAKENED_ROWS,
+  AWAKENED_SCREECH_CLOSES,
   AWAKENED_SEEDS,
   AWAKENED_SOUL_TILES,
   AWAKENED_SOULS_DAMAGE,
+  AWAKENED_SOULS_PRAYER,
   AWAKENED_SPECIALS,
   AWAKENED_TENTACLE_RISE,
   AWAKENED_VOLLEY_FRAMES,
@@ -453,6 +455,12 @@ describe('recorded facts of the Awakened fight', () => {
       [true, false].map((lit) => sorted(seeds.filter(({ light }) => light === lit).map(({ tile }) => tile))),
     );
     for (const { light, dark } of AWAKENED_SEEDS) expect(patterns).toContainEqual([sorted(light), sorted(dark)]);
+  });
+
+  it('closes the fragment, heals and drains prayer as recorded', () => {
+    expect(AWAKENED_SCREECH_CLOSES.every((ticks) => ticks === C.SCREECH_FRAGMENT_CLOSES_TICKS)).toBe(true);
+    expect([C.ENRAGE_HEAL_TICKS, C.ENRAGE_PULL_TICKS]).toEqual([AWAKENED_ENRAGE.heal, AWAKENED_ENRAGE.pull]);
+    for (const points of AWAKENED_SOULS_PRAYER) expect(points - C.SOULS_FAIL_PRAYER).toBeLessThanOrEqual(1);
   });
 
   it('fires through the enrage on the recorded ticks', () => {

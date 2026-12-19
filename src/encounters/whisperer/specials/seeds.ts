@@ -130,6 +130,7 @@ export class CorruptedSeeds implements Special {
         graphics: [],
       });
     }
+    if (this.squash(fight)) return true;
     if (age < SEEDS_TICKS) return false;
     fight.hitLater(SEEDS_FAIL_HIT_TICKS, {
       source: LEECHES_SOURCE,
@@ -142,12 +143,14 @@ export class CorruptedSeeds implements Special {
     return true;
   }
 
-  /** The tile the player ends the tick on; one run over is left standing (OpenScim, from play). */
   charge(age: number) {
     return { remaining: SEEDS_TICKS - age, total: SEEDS_TICKS };
   }
 
-  afterPlayer(fight: SpecialFight): boolean {
+  /**
+   * The seed the player stands on, true for the last light one. It is read on her turn, so a seed goes the tick after the step onto it (recorded on every one), and one run over is left standing (OpenScim, from play).
+   */
+  private squash(fight: SpecialFight): boolean {
     const under = coordToStr(fight.ctx.playerPos);
     const seed = this.standing.find(({ tile }) => coordToStr(tile) === under);
     if (!seed) return false;

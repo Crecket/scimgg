@@ -31,6 +31,9 @@ export const SOUL_SETS: Readonly<Record<SoulSet, { readonly phrase: string; read
   mors: { phrase: 'Mors!', size: 4 },
 };
 
+export const SOULS_SOURCE = 'Soul Siphon';
+const STRANGE_WHISPER_ORDER: readonly SoulSet[] = ['sanitas', 'mors', 'vita', 'oratio'];
+
 /** The chant's end, counted from the special's message, a tick after her teleport. */
 const CHANT_END_AGE = SOULS_TICKS - SPECIAL_ACTIVATION_TICKS.souls + 1;
 
@@ -57,6 +60,10 @@ export class SoulSiphon implements Special {
   private spawned = false;
   /** The whole sets killed, in order. */
   private readonly broken: SoulSet[] = [];
+  /** Killed while the player was already outside the Shadow Realm: gone on the next tick, without a death clip (recorded, three times). */
+  private unseen: string[] = [];
+  /** The phrases since the player last crossed over. */
+  private phrases = 0;
   /** The chant's end, in ticks after the pulse. */
   private endedAge: number | null = null;
 
@@ -86,6 +93,7 @@ export class SoulSiphon implements Special {
 
   step(age: number, fight: SpecialFight): boolean {
     const { ctx, boss, shadowRealm } = fight;
+    this.dropUnseen(ctx);
     if (age === 1) {
       const center: Coordinate = [boss.position[0] + 1, boss.position[1] + 1];
       emitWhispererAudio(ctx.tickEvents, 'soulsLand');
@@ -94,9 +102,11 @@ export class SoulSiphon implements Special {
         ctx.spawnNpc(createSoul(id, tile, center, set, shadowRealm, ctx.tick));
       }
     }
-    if (this.endedAge === null && shadowRealm && age >= 2 && age % SOUL_CHANT_TICKS === 1) {
-      // They raise their arms on every other phrase (recorded).
-      if (age % (2 * SOUL_CHANT_TICKS) === 4) {
+    // None on the tick the chant ends (recorded).
+    const chanting = this.endedAge === null && shadowRealm && age >= 2 && age < CHANT_END_AGE;
+    if (chanting && age % SOUL_CHANT_TICKS === 1) {
+      // They raise their arms on the first phrase after the player crosses over, then on every other one (recorded).
+      if (this.phrases++ % 2 === 0) {
         emitEncounterVisual(ctx.tickEvents, {
           animations: this.souls.map(({ id }) => ({ actorId: id, clipId: 'chant', delayCycles: 0 })),
           projectiles: [],
@@ -161,38 +171,44 @@ export class SoulSiphon implements Special {
     });
   }
 
-  /** Awakened: every set killed takes effect, and a soul left standing still brings the full attack (Wiki). */
+  /** Awakened: every set killed takes effect, and a soul left standing still brings the full attack (Wiki). The graphic is on the player, and on her too when she heals (recorded with the player outside, inside only without the heal). */
   private payOut(fight: SpecialFight): void {
     const { ctx, boss } = fight;
     const player = ctx.world.getPlayer();
     emitWhispererAudio(ctx.tickEvents, 'soulsReward', [boss.position[0] + 1, boss.position[1] + 1]);
     for (const set of this.broken) this.reward(set, fight);
-    if (player && this.broken.length > 0) {
-      emitEncounterVisual(ctx.tickEvents, {
-        animations: [],
-        projectiles: [],
-        graphics: [
-          {
-            spotAnimId: SPECIAL_SPOTANIMS.soulRewardShadow,
-            target: actorVisualTarget(player),
-            delayCycles: 0,
-            height: 0,
-          },
-        ],
-      });
-    }
+    const struck = [...(player && this.broken.length > 0 ? [player] : []), ...(this.souls.length > 0 ? [boss] : [])];
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [],
+      projectiles: [],
+      graphics: struck.map((actor) => ({
+        spotAnimId: fight.shadowRealm ? SPECIAL_SPOTANIMS.soulRewardShadow : SPECIAL_SPOTANIMS.soulReward,
+        target: actorVisualTarget(actor),
+        delayCycles: 0,
+        height: 0,
+      })),
+    });
     if (this.souls.length === 0) {
       this.hurt(SOULS_ALL_DAMAGE, fight);
       fight.say('soulsFull');
       return;
     }
-    fight.damages.push({ source: 'Soul Siphon', attackType: 'typeless', baseDamage: [...SOULS_FAIL_DAMAGE] });
+    fight.damages.push({ source: SOULS_SOURCE, attackType: 'typeless', baseDamage: [...SOULS_FAIL_DAMAGE] });
     applyNpcHealing(boss, SOULS_FAIL_HEAL, ctx.tickEvents);
     fight.say(this.broken.length > 0 ? 'soulsPartial' : 'soulsFailed');
+    // It names the sets left, in this order (recorded).
+    const left = STRANGE_WHISPER_ORDER.filter((set) => this.souls.some((soul) => soul.set === set));
+    ctx.tickEvents.emit({
+      type: 'game_message',
+      kind: 'public',
+      speaker: 'Strange Whisper',
+      segments: [{ text: `${left.map((set) => SOUL_SETS[set].phrase.replace('!', '')).join(' ')}.` }],
+    });
   }
 
-  onNpcDefeated(npcId: string, { ctx }: SpecialFight): void {
+  onNpcDefeated(npcId: string, { ctx, shadowRealm }: SpecialFight): void {
     const soul = this.souls.find(({ id }) => id === npcId);
+    if (soul && !shadowRealm) this.unseen.push(npcId);
     if (!soul || this.endedAge !== null) return;
     emitWhispererAudio(ctx.tickEvents, 'soulDeath');
     this.souls = this.souls.filter((other) => other !== soul);
@@ -224,6 +240,7 @@ export class SoulSiphon implements Special {
   }
 
   onRealmChange(shadowRealm: boolean, ctx: RealmChangeContext): void {
+    this.phrases = 0;
     for (const { id } of this.souls) {
       const actor = ctx.world.getNpc(id);
       if (!actor) continue;
@@ -233,7 +250,13 @@ export class SoulSiphon implements Special {
     }
   }
 
+  private dropUnseen(ctx: Pick<EncounterContext, 'despawnNpc'>): void {
+    for (const id of this.unseen) ctx.despawnNpc(id);
+    this.unseen = [];
+  }
+
   clear(ctx: Pick<EncounterContext, 'despawnNpc'>): void {
+    this.dropUnseen(ctx);
     if (this.spawned) for (const { id } of this.souls) ctx.despawnNpc(id);
     this.souls = [];
   }

@@ -15,12 +15,12 @@ One regular kill and one Awakened attempt, through all eight specials and into t
 
 7. **Sanity.** Whether the damage at no sanity always starts at 10, 3 ticks after it runs out. Seen once; the Wiki starts at 5.
 8. **Specials.**
-   - Screech: the tick an uncovered player is hit. In use: 1 after the blast, as cover is read. Whether there are more column layouts than the three seen and the mirror of the third.
-   - Soul Siphon: what sets the damage of a failed chant. Seen: 67, 67 and 62 with one set killed. In use: 60 to 75, the Wiki's 75 as the most. Whether the last soul's death ends the chant at once.
+   - Screech: the tick an uncovered player is hit. In use: 1 after the blast, as the shot at a column leaves. Where exactly the shot leaves a tick sooner: seen at 6 tiles from her, not at 7. Whether there are more column layouts than the three seen and the mirror of the third.
+   - Soul Siphon: what sets the damage of a failed chant. Seen: 67, 67 and 62 with one set killed. In use: 60 to 75, the Wiki's 75 as the most. Whether the last soul's death ends the chant at once. Whether a failed chant takes sanity too when the Sanitas souls are left: they were killed all three times.
    - Corrupted Seeds: whether several light seeds left add up, 15 each to the Wiki's 75, as in use. A dark seed's hit is 55 to 65 on one Wiki page and 60 to 75 on another; in use: 55 to 65.
    - The exact tick her damage is full again. It goes by the tick a hit is launched. In use: from the tick a special ends on. Seen full for hits launched 4 ticks after the seeds, 6 after the screech and 6 after the souls; nothing sooner.
 9. **The bind.** An unfrozen chase in Awakened: its length, the hold, and the volley after it. In use: the regular ones, 10 tiles, 13 and 17 ticks.
-10. **Enrage.** Her second death.
+10. **Enrage.** Her second death in Awakened. In use: the regular fight's.
 11. **Regeneration.** Whether her hitpoints ever rise on their own.
 
 ## Ideas

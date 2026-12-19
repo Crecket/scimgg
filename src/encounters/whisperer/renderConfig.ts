@@ -13,6 +13,9 @@ import { LocModelType } from '../../rs/config/loctype/LocModelType';
 import { PROJECTILE_REPLACEMENT_SPOT_ANIM_IDS } from '../../types/projectileStyles';
 import { WHISPERER_KIND } from '../catalog';
 import {
+  BARRIER_LOC_ID,
+  BARRIER_SHADOW_LOC_ID,
+  BARRIER_TILES,
   COLUMN_SEQS,
   DARK_SEED_LOC_ID,
   LIGHT_SEED_LOC_ID,
@@ -29,6 +32,26 @@ import {
 } from './constants';
 
 const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+
+/** An object with its own idle sequence, the one its cache definition names. */
+function loc(
+  name: string,
+  locId: number,
+  localX: number,
+  localY: number,
+  rotation: number,
+): SceneObjectSpec<SceneObjectLocData> {
+  const id = `whisperer-${name}-${localX}-${localY}-${locId}`;
+  return {
+    id,
+    meshId: id,
+    materialId: 'osrs-npc',
+    modelMatrix: IDENTITY,
+    lifecycle: { kind: 'sync' },
+    classification: 'sceneMesh',
+    data: { kind: 'loc', locId, modelType: LocModelType.NORMAL, rotation, seqId: -1, localX, localY },
+  };
+}
 
 export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
   // The cathedral's walls stand on levels 0 and 1 in the cache.
@@ -125,27 +148,14 @@ export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
     update({ state }) {
       if (state.encounter.kind !== WHISPERER_KIND) return [];
       const { shadowRealm } = state.encounter.state;
-      return state.encounter.visuals.seeds.map(({ tile: [x, y], light }): SceneObjectSpec<SceneObjectLocData> => {
-        const locId = shadowRealm ? (light ? LIGHT_SEED_LOC_ID : DARK_SEED_LOC_ID) : PLAIN_SEED_LOC_ID;
-        const id = `whisperer-seed-${x}-${y}-${locId}`;
-        return {
-          id,
-          meshId: id,
-          materialId: 'osrs-npc',
-          modelMatrix: IDENTITY,
-          lifecycle: { kind: 'sync' },
-          classification: 'sceneMesh',
-          data: {
-            kind: 'loc',
-            locId,
-            modelType: LocModelType.NORMAL,
-            rotation: 0,
-            seqId: -1,
-            localX: x,
-            localY: y,
-          },
-        };
-      });
+      return [
+        ...BARRIER_TILES.map(([x, y, rotation]) =>
+          loc('barrier', shadowRealm ? BARRIER_SHADOW_LOC_ID : BARRIER_LOC_ID, x, y, rotation),
+        ),
+        ...state.encounter.visuals.seeds.map(({ tile: [x, y], light }) =>
+          loc('seed', shadowRealm ? (light ? LIGHT_SEED_LOC_ID : DARK_SEED_LOC_ID) : PLAIN_SEED_LOC_ID, x, y, 0),
+        ),
+      ];
     },
   }),
 };

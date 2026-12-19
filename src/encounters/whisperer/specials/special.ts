@@ -22,19 +22,17 @@ export interface SpecialFight {
 
 /**
  * One of her three specials from the fragment's pulse on (`WhispererEncounter` owns her teleport before it, and the
- * bind after). Each hook returns true once the special is over.
+ * bind after).
  */
 export interface Special {
   readonly kind: SpecialKind;
   /** From its end to her bind, where that differs from `SPECIAL_END_TICKS`. */
   readonly bindTicks?: number;
   start(fight: SpecialFight): void;
-  /** Her turn, `age` ticks after the pulse. */
+  /** Her turn, `age` ticks after the pulse, before the player moves. True once the special is over. */
   step(age: number, fight: SpecialFight): boolean;
   /** What her charge bar shows, `age` ticks after the pulse: the ticks left of the time the player has. */
   charge(age: number): { readonly remaining: number; readonly total: number } | null;
-  /** After the player has moved. */
-  afterPlayer?(fight: SpecialFight): boolean;
   onNpcDefeated?(npcId: string, fight: SpecialFight): void;
   /** The player crossed between the realms. */
   onRealmChange?(shadowRealm: boolean, ctx: RealmChangeContext): void;

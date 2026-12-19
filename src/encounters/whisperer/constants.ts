@@ -12,6 +12,22 @@ import type { Coordinate } from '../../types/simulation';
 export const WHISPERER_MAP_SQUARE = { x: 41, y: 99 } as const;
 /** South-west tile of her 3×3 (recorded; the Wiki's map pin, 2656,6369, is her centre). */
 export const WHISPERER_TILE: Coordinate = [31, 32];
+/**
+ * Recorded: the nine tentacles across the arena's entrance, each with its rotation, there before the fight and through it, and drawn as another object in the Shadow Realm. None is in the map's own scenery. The object blocks its tile (CACHE).
+ */
+export const BARRIER_TILES: readonly (readonly [x: number, y: number, rotation: number])[] = [
+  [28, 48, 0],
+  [29, 48, 1],
+  [30, 48, 0],
+  [31, 48, 2],
+  [32, 48, 3],
+  [33, 48, 1],
+  [34, 48, 2],
+  [35, 48, 0],
+  [36, 48, 3],
+];
+export const BARRIER_LOC_ID = 47584;
+export const BARRIER_SHADOW_LOC_ID = 47585;
 /** Where disturbing the Odd Figure knocks the player back to, five tiles north of her centre (recorded). */
 export const START_TILE: Coordinate = [32, 38];
 /** Where the player enters, the Odd Figure still undisturbed (recorded). */
@@ -106,6 +122,8 @@ export const TENTACLE_DAMAGE = 30;
 
 /** Ticks of her death clip (180 cycles), after which the fight is won. */
 export const DEATH_TICKS = 6;
+/** Recorded: the player stays in the Shadow Realm as she dies, and starts back this long after, to arrive as she goes. */
+export const DEATH_REALM_EXIT_TICKS = 5;
 
 /*
  * The specials, the Shadow Realm and the enrage. OpenScim means the data of its unmerged Whisperer
@@ -161,6 +179,7 @@ export const SPECIAL_SPOTANIMS = {
   screech: 2470, // VFX_WHISPERER_01_ATTACK_SCREECH_01_END
   screechColumn: 2471,
   screechWave: 2451, // SPOTANIM_WATER_SPLASH_05
+  soulReward: 2468, // WHISPERER_IMPACT_SOUL_SPOTANIM
   soulRewardShadow: 2469, // WHISPERER_IMPACT_SOUL_SPOTANIM_SHADOW
   soulSpawn: 668,
 } as const;
@@ -223,21 +242,27 @@ export const COLUMN_LAYOUTS: readonly (readonly number[])[] = [
 ];
 export const COLUMN_MAX_HITPOINTS = 100;
 export const COLUMN_BLAST_DAMAGE = 20;
-/** Recorded: first blast after the pulse, then the gap between blasts, and from a blast to the columns' hit and to her next breath. */
+/** Recorded: first blast after the pulse, then the gap between blasts. */
 export const SCREECH_FIRST_TICKS = 12;
 export const SCREECH_EVERY_TICKS = 6;
-export const SCREECH_HIT_TICKS = 2;
 /**
- * From a blast to the last tick a player can still step into cover. Recorded: twice the player stepped behind a column that tick, a tile short of it on the blast's own, and the column took the blast. A player in cover on the blast's own tick keeps that column, even if they leave it. UNVERIFIED (question 8): an uncovered player is hit that same tick.
+ * From a blast to the shot at the column that covers the player, read off where they stood as the blast's own tick ended: in all 18 blasts recorded they were behind it by then, once having just arrived, and more than once leaving on the next tick. UNVERIFIED (question 8): an uncovered player is hit on the tick of that shot.
  */
 export const SCREECH_REACH_TICKS = 1;
-/** Recorded: a broken column stands another tick, its bar empty. */
+/** Recorded twice, both from one tile 6 from her: the shot leaves with the blast itself, and the rest follows a tick sooner too. The 16 blasts seen from 7 tiles or more all took the usual time, so the line is drawn between the two. */
+export const SCREECH_NEAR_TILES = 6;
+/** Recorded: from that shot to the columns' hit. */
+export const SCREECH_SHOT_TICKS = 1;
+/** Recorded: a broken column stands another tick, its bar empty, and blocks its tiles as long. */
 export const COLUMN_FALL_TICKS = 1;
+/** Recorded: from a blast to her next breath. */
 export const SCREECH_BREATH_TICKS = 4;
+/** Recorded in Awakened, on all 15 blasts: the height of the blast's graphic on her (the regular fight's is 125). */
+export const SCREECH_BLAST_HEIGHT = 140;
 /** Recorded: the wave runs over the water up to this many steps from her centre, 3 cycles a step. */
 export const SCREECH_WAVE_STEPS = 19;
-/** Recorded: ticks from her teleport to the fragment closing, and from the last blast to the special's end. */
-export const SCREECH_FRAGMENT_CLOSES_TICKS = 14;
+/** Recorded in Awakened, three times: ticks from her teleport to the fragment closing, one more than in the regular fight. Then from the last blast to the special's end. */
+export const SCREECH_FRAGMENT_CLOSES_TICKS = 15;
 export const SCREECH_END_TICKS = 8;
 
 /** Recorded in Awakened, three times: 36 ticks from the special's message (the Wiki has 35), and the sixteen tiles. */
@@ -265,6 +290,8 @@ export const SOUL_TILES: readonly Coordinate[] = [
  */
 export const SOULS_FAIL_DAMAGE = [60, 75] as const;
 export const SOULS_FAIL_HEAL = 100;
+/** Recorded in Awakened, three times: a failed chant takes this many prayer points too. The drops were 41, 40 and 40, the other drains of the tick included. */
+export const SOULS_FAIL_PRAYER = 40;
 export const SOULS_REWARD_PERCENT = 20;
 export const SOULS_REWARD_SANITY = 15;
 export const SOULS_REWARD_DAMAGE = 50;
@@ -300,6 +327,8 @@ export const BIND_PROJECTILE = {
   endHeight: 0,
 } as const;
 export const BIND_LAND_TICKS = 5;
+/** Recorded: its graphic on the player comes as it takes hold, a little after the flight ends. */
+export const BIND_IMPACT_DELAY_CYCLES = BIND_LAND_TICKS * 30;
 export const BIND_HOLD_TICKS = 13;
 export const BIND_NEXT_VOLLEY_TICKS = 17;
 /** Recorded in Awakened, eight times: from the cast of a freeze on her to her next volley. */
@@ -313,6 +342,8 @@ export const ENRAGE_HP = 250;
 export const ENRAGE_ATTACK_TICKS = 2;
 /** Recorded in Awakened: each wave draws three of the eight directions, and the same one can come twice. */
 export const ENRAGE_TENTACLE_DRAWS = 3;
+/** Recorded: from 0 hitpoints to the heal. */
+export const ENRAGE_HEAL_TICKS = 1;
 /** Recorded: from 0 hitpoints to the pull into the Shadow Realm, and to her first shot. */
 export const ENRAGE_PULL_TICKS = 5;
 export const ENRAGE_FIRST_SHOT_TICKS = 8;

@@ -1,3 +1,4 @@
+import type { NpcActor } from '../../../core/actors/NpcActor';
 import { getArenaConfig } from '../../../core/constants';
 import { coordToStr } from '../../../core/coordinates';
 import type { EncounterContext } from '../../../core/encounters/types';
@@ -12,6 +13,7 @@ import {
   COLUMN_LAYOUTS,
   COLUMN_MAX_HITPOINTS,
   COLUMN_TILES,
+  SCREECH_BLAST_HEIGHT,
   SCREECH_BLASTS,
   SCREECH_BREATH_TICKS,
   SCREECH_DAMAGE,
@@ -19,8 +21,9 @@ import {
   SCREECH_EVERY_TICKS,
   SCREECH_FIRST_TICKS,
   SCREECH_FRAGMENT_CLOSES_TICKS,
-  SCREECH_HIT_TICKS,
+  SCREECH_NEAR_TILES,
   SCREECH_REACH_TICKS,
+  SCREECH_SHOT_TICKS,
   SCREECH_WAVE_STEPS,
   SPECIAL_ACTIVATION_TICKS,
   SPECIAL_SPOTANIMS,
@@ -45,6 +48,11 @@ export function isBehindColumn([x, y]: Coordinate, [cx, cy]: Coordinate): boolea
   return (x === cx || x === cx + 1) && (y === cy + 2 || y === cy + 3);
 }
 
+/** How far a tile is from her footprint. */
+function tilesFrom({ position: [bx, by], size }: NpcActor, [x, y]: Coordinate): number {
+  return Math.max(bx - x, x - (bx + size - 1), by - y, y - (by + size - 1), 0);
+}
+
 /** Where a blast's wave runs over the water (recorded): every open tile within reach of her centre, counted in steps. */
 function waveTiles([bx, by]: Coordinate): { readonly tile: Coordinate; readonly steps: number }[] {
   const walkable = getArenaConfig().walkableTiles;
@@ -64,12 +72,10 @@ function waveTiles([bx, by]: Coordinate): { readonly tile: Coordinate; readonly 
 export class Screech implements Special {
   readonly kind = 'screech';
   private columns: Column[] = [];
-  /** The column covering the player from the blast under way. */
-  private cover: string | null = null;
-  /** Ticks since the blast under way, until it has reached the player. */
-  private sinceBlast: number | null = null;
+  /** The blast under way, once it has been read: the special's age then, and the column that covered the player. */
+  private shot: { readonly age: number; readonly cover: string | null } | null = null;
   /** Broken on the last hit, standing until `COLUMN_FALL_TICKS` later. */
-  private broken: string[] = [];
+  private broken: Column[] = [];
 
   start({ ctx, boss, random, shadowRealm }: SpecialFight): void {
     this.columns = columnHitpoints(random).map((hp, index) => ({
@@ -99,15 +105,19 @@ export class Screech implements Special {
     const sinceFirst = age - SCREECH_FIRST_TICKS;
     const lastBlast = (SCREECH_BLASTS - 1) * SCREECH_EVERY_TICKS;
     if (sinceFirst < 0) return false;
-    if (sinceFirst <= lastBlast + SCREECH_HIT_TICKS + COLUMN_FALL_TICKS) {
-      const sinceBlast = sinceFirst % SCREECH_EVERY_TICKS;
-      if (sinceBlast === 0 && sinceFirst <= lastBlast) this.blast(fight);
-      this.sinceBlast =
-        sinceFirst <= lastBlast + SCREECH_REACH_TICKS && sinceBlast <= SCREECH_REACH_TICKS ? sinceBlast : null;
-      if (sinceBlast === SCREECH_HIT_TICKS) this.land(fight.ctx);
-      if (sinceBlast === SCREECH_HIT_TICKS + COLUMN_FALL_TICKS) this.dropBroken(fight.ctx);
+    const sinceBlast = sinceFirst % SCREECH_EVERY_TICKS;
+    if (sinceFirst <= lastBlast + SCREECH_REACH_TICKS) {
+      if (sinceBlast === 0) {
+        this.shot = null;
+        this.blast(fight);
+        if (this.coverOf(fight.ctx.playerPos) && tilesFrom(fight.boss, fight.ctx.playerPos) <= SCREECH_NEAR_TILES) {
+          this.shoot(age, fight);
+        }
+      } else if (sinceBlast === SCREECH_REACH_TICKS && !this.shot) this.shoot(age, fight);
     }
-    if (sinceFirst % SCREECH_EVERY_TICKS === SCREECH_BREATH_TICKS) {
+    if (this.shot && age === this.shot.age + SCREECH_SHOT_TICKS) this.land(this.shot.cover, fight.ctx);
+    if (this.shot && age === this.shot.age + SCREECH_SHOT_TICKS + COLUMN_FALL_TICKS) this.dropBroken(fight.ctx);
+    if (sinceBlast === SCREECH_BREATH_TICKS) {
       // Her next breath, and after the last blast the cast that ends it.
       const last = sinceFirst > lastBlast;
       emitEncounterVisual(fight.ctx.tickEvents, {
@@ -132,7 +142,12 @@ export class Screech implements Special {
       animations: [{ actorId: boss.id, clipId: 'screechBlast', delayCycles: 0 }],
       projectiles: [],
       graphics: [
-        { spotAnimId: SPECIAL_SPOTANIMS.screech, target: actorVisualTarget(boss), delayCycles: 0, height: 125 },
+        {
+          spotAnimId: SPECIAL_SPOTANIMS.screech,
+          target: actorVisualTarget(boss),
+          delayCycles: 0,
+          height: SCREECH_BLAST_HEIGHT,
+        },
         ...waveTiles(boss.position)
           .filter(({ tile }) => !sheltered(tile))
           .map(({ tile, steps }) => ({
@@ -145,18 +160,17 @@ export class Screech implements Special {
     });
   }
 
-  /**
-   * The blast takes the column the player is behind as it leaves, wherever they go next. A player not behind one yet has until it reaches them (recorded, twice); then it hits them there and then.
-   */
-  afterPlayer({ ctx, boss, damages }: SpecialFight): boolean {
-    if (this.sinceBlast === null) return false;
-    this.cover ??= this.columns.find(({ tile }) => isBehindColumn(ctx.playerPos, tile))?.id ?? null;
-    if (this.sinceBlast < SCREECH_REACH_TICKS) return false;
-    this.sinceBlast = null;
-    const covering = this.columns.find(({ id }) => id === this.cover);
+  private coverOf(player: Coordinate): Column | undefined {
+    return this.columns.find(({ tile }) => isBehindColumn(player, tile));
+  }
+
+  /** Read once, on her turn and so before the player's step: the column they stand behind takes it, wherever they go next. */
+  private shoot(age: number, { ctx, boss, damages }: SpecialFight): void {
+    const covering = this.coverOf(ctx.playerPos);
+    this.shot = { age, cover: covering?.id ?? null };
     if (!covering) {
       damages.push({ source: SCREECH_SOURCE, attackType: 'typeless', baseDamage: SCREECH_DAMAGE });
-      return false;
+      return;
     }
     emitEncounterVisual(ctx.tickEvents, {
       animations: [],
@@ -175,33 +189,31 @@ export class Screech implements Special {
       ],
       graphics: [],
     });
-    return false;
   }
 
   /** The columns lose their hitpoints, the covering one all of them. */
-  private land(ctx: SpecialFight['ctx']): void {
+  private land(cover: string | null, ctx: SpecialFight['ctx']): void {
     for (const column of this.columns) {
-      const lost = column.id === this.cover ? column.hp : Math.min(column.hp, COLUMN_BLAST_DAMAGE);
+      const lost = column.id === cover ? column.hp : Math.min(column.hp, COLUMN_BLAST_DAMAGE);
       column.hp -= lost;
-      if (column.hp === 0) this.broken.push(column.id);
+      if (column.hp === 0) this.broken.push(column);
       const actor = ctx.world.getNpc(column.id);
       if (actor) actor.vitals = { ...actor.vitals, hp: column.hp };
       // Seen in both realms (Wiki, "The Whisperer - screech dodging").
       ctx.tickEvents.emit({ type: 'hitsplat_spawned', targetId: column.id, amount: lost, hitsplatType: 'damage' });
     }
     this.columns = this.columns.filter(({ hp }) => hp > 0);
-    this.cover = null;
   }
 
   onRealmChange(shadowRealm: boolean, ctx: RealmChangeContext): void {
-    for (const { id } of this.columns) {
+    for (const { id } of [...this.columns, ...this.broken]) {
       const actor = ctx.world.getNpc(id);
       if (actor) showColumn(actor, shadowRealm);
     }
   }
 
   private dropBroken(ctx: Pick<EncounterContext, 'despawnNpc'>): void {
-    for (const id of this.broken) ctx.despawnNpc(id);
+    for (const { id } of this.broken) ctx.despawnNpc(id);
     this.broken = [];
   }
 
@@ -212,6 +224,6 @@ export class Screech implements Special {
   }
 
   blockers(): readonly Coordinate[] {
-    return this.columns.map(({ tile }) => tile);
+    return [...this.columns, ...this.broken].map(({ tile }) => tile);
   }
 }

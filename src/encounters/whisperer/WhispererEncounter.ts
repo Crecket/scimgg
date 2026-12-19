@@ -58,7 +58,7 @@ import { ENRAGE_PHASE, WHISPERER_CONTROLS, WHISPERER_START_PHASE_KEY, whispererS
 import { isFragment, withFragment } from './fragment';
 import { SCREECH_SOURCE, Screech } from './specials/screech';
 import { CorruptedSeeds, LEECHES_SOURCE } from './specials/seeds';
-import { SoulSiphon } from './specials/souls';
+import { SOULS_SOURCE, SoulSiphon } from './specials/souls';
 import type { RealmChangeContext, Special, SpecialFight } from './specials/special';
 import { rowSpots, scatteredSpots, type TentacleSpot, type TentacleWave, tentacleSpots } from './tentacles';
 import { type ShotStyle, volleyPattern, volleyStyles } from './volley';
@@ -151,6 +151,8 @@ export class WhispererEncounter implements Encounter {
   private realmClock = 0;
   private insaneTicks = 0;
   private enrage: { readonly startTick: number; shots: number } | null = null;
+  /** When she rises again, healed, from her first 0 hitpoints. */
+  private healTick: number | null = null;
 
   constructor(private seed = newSeed()) {
     this.random = mulberry32(seed);
@@ -213,6 +215,7 @@ export class WhispererEncounter implements Encounter {
     this.realmClock = 0;
     this.insaneTicks = 0;
     this.lastHitSoundTick = null;
+    this.healTick = null;
     this.enrage = this.startPhase.value === ENRAGE_PHASE ? { startTick: SIMULATION_START_TICK, shots: 0 } : null;
     this.riseTick = this.opensUndisturbed() ? null : SIMULATION_START_TICK;
   }
@@ -228,20 +231,21 @@ export class WhispererEncounter implements Encounter {
   }
 
   private blockedArena(base: ArenaConfig): ArenaConfig {
-    const blockers = this.special?.run?.blockers?.() ?? [];
-    if (blockers.length === 0) return base;
-    const collisionMap = base.collisionMap ? overlayCollisionMap(base.collisionMap) : null;
-    const walkableTiles = base.walkableTiles ? new Set(base.walkableTiles) : null;
-    for (const [x, y] of blockers) {
-      for (const tile of [
+    const columns = this.special?.run?.blockers?.() ?? [];
+    const blocked = [
+      ...C.BARRIER_TILES,
+      ...columns.flatMap(([x, y]) => [
         [x, y],
         [x + 1, y],
         [x, y + 1],
         [x + 1, y + 1],
-      ] as const) {
-        collisionMap?.flag(tile[0], tile[1], CollisionFlag.OBJECT);
-        walkableTiles?.delete(`${tile[0]},${tile[1]}`);
-      }
+      ]),
+    ];
+    const collisionMap = base.collisionMap ? overlayCollisionMap(base.collisionMap) : null;
+    const walkableTiles = base.walkableTiles ? new Set(base.walkableTiles) : null;
+    for (const [x, y] of blocked) {
+      collisionMap?.flag(x, y, CollisionFlag.OBJECT);
+      walkableTiles?.delete(`${x},${y}`);
     }
     return { bounds: base.bounds, walkableTiles, collisionMap };
   }
@@ -341,6 +345,7 @@ export class WhispererEncounter implements Encounter {
         return { prayerPointsDelta: -C.SHADOW_REALM_DRAIN };
       },
       onPlayerDamageTaken: ({ source, baseDamage }) => {
+        if (source === SOULS_SOURCE) return { prayerPointsDelta: -C.SOULS_FAIL_PRAYER };
         const lost = SANITY_SOURCES.has(source) ? -this.changeSanity(-baseDamage) : 0;
         return lost > 0 ? { playerHitsplats: [{ amount: lost, hitsplatType: 'sanity_drain' }] } : null;
       },
@@ -399,6 +404,7 @@ export class WhispererEncounter implements Encounter {
 
   resolveHazards(ctx: EncounterContext): EnvironmentalDamage[] {
     const damages: EnvironmentalDamage[] = [];
+    this.healIntoEnrage(ctx);
     for (const { tick, magic } of this.impacts) {
       if (tick === ctx.tick) emitWhispererAudio(ctx.tickEvents, magic ? 'magicImpact' : 'rangedImpact');
     }
@@ -434,6 +440,17 @@ export class WhispererEncounter implements Encounter {
     }
     this.waves = this.waves.filter((wave) => ctx.tick < wave.spawnTick + C.TENTACLE_LIFE_TICKS);
     return damages;
+  }
+
+  /** "Upon reaching 0 health, the Whisperer will heal" (Wiki, Enrage phase), a tick later (recorded). */
+  private healIntoEnrage(ctx: EncounterContext): void {
+    if (this.healTick === null || ctx.tick < this.healTick) return;
+    this.healTick = null;
+    const boss = ctx.world.getNpc(WHISPERER_ID);
+    if (!boss) return;
+    reviveNpc(boss);
+    applyNpcHealing(boss, C.ENRAGE_HP, ctx.tickEvents);
+    emitWhispererAudio(ctx.tickEvents, 'enrageHeal');
   }
 
   private resolveInsanity(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
@@ -694,6 +711,7 @@ export class WhispererEncounter implements Encounter {
     if (!player) return;
     this.bindCastTick = ctx.tick;
     this.schedule(actor, ctx.tick, C.BIND_NEXT_VOLLEY_TICKS);
+    emitWhispererAudio(ctx.tickEvents, 'bindCast');
     const target = actorVisualTarget(player);
     emitEncounterVisual(ctx.tickEvents, {
       animations: [{ actorId: WHISPERER_ID, clipId: 'bind', delayCycles: 0 }],
@@ -715,7 +733,7 @@ export class WhispererEncounter implements Encounter {
         {
           spotAnimId: C.SPECIAL_SPOTANIMS.bindImpact,
           target,
-          delayCycles: C.BIND_PROJECTILE.endDelayCycles,
+          delayCycles: C.BIND_IMPACT_DELAY_CYCLES,
           height: 100,
         },
       ],
@@ -916,12 +934,8 @@ export class WhispererEncounter implements Encounter {
   }
 
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
-    const damages: EnvironmentalDamage[] = [];
     const boss = ctx.world.getNpc(WHISPERER_ID);
-    if (boss) boss.combat.targetId = ctx.tick < this.turnsFromTick ? null : 'player';
-    if (boss?.alive && this.special?.run?.afterPlayer?.(this.specialFight(boss, ctx, damages))) {
-      this.finishSpecial(boss, ctx);
-    }
+    if (boss) boss.combat.targetId = ctx.tick < this.turnsFromTick || !boss.alive ? null : 'player';
     if (boss) boss.chargeBar = this.charge(ctx.tick);
     if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick && ctx.world.getPlayer()?.alive) {
       this.outcome = { ...this.outcome, phase: 'victory' };
@@ -930,7 +944,7 @@ export class WhispererEncounter implements Encounter {
     if (this.fragmentReady) {
       ctx.replaceInventoryItem?.(BLACKSTONE_FRAGMENT_ITEM_ID, GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID);
     } else ctx.replaceInventoryItem?.(GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID, BLACKSTONE_FRAGMENT_ITEM_ID);
-    return damages;
+    return [];
   }
 
   onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
@@ -941,20 +955,23 @@ export class WhispererEncounter implements Encounter {
       if (boss?.alive) this.special?.run?.onNpcDefeated?.(defeat.npcId, this.specialFight(boss, ctx, []));
       return;
     }
+    const { shadowRealm } = this;
     this.clearAttacks();
     this.clearSpecial(ctx);
     ctx.releasePlayerMovementBind();
-    for (const { ids } of this.waves) for (const id of ids) ctx.despawnNpc(id);
-    this.waves = [];
+    // The tentacles already up finish their lash (recorded), but "any attacks launched in transition will not cause damage" (Wiki, Enrage phase).
+    this.waves = this.waves.map((wave) => ({ ...wave, tiles: new Set() }));
+    if (boss) boss.deathAnimationTick ??= defeat.tick + C.DEATH_CLIP_DELAY_TICKS;
     if (!this.enrage && boss) {
-      // "Upon reaching 0 health, the Whisperer will heal" and pull the player in (Wiki, Enrage phase).
-      reviveNpc(boss);
-      applyNpcHealing(boss, C.ENRAGE_HP, ctx.tickEvents);
       this.specialsUsed = C.SPECIAL_HP.length;
       this.enrage = { startTick: defeat.tick, shots: 0 };
+      this.healTick = defeat.tick + C.ENRAGE_HEAL_TICKS;
       return;
     }
-    if (boss) boss.deathAnimationTick ??= defeat.tick + C.DEATH_CLIP_DELAY_TICKS;
+    if (shadowRealm) {
+      this.shadowRealm = true;
+      this.realmExitTick = defeat.tick + C.DEATH_REALM_EXIT_TICKS;
+    }
     this.sanity = C.MAX_SANITY;
     if (ownership !== 'encounter-owned') return;
     this.outcome = {

@@ -49,8 +49,11 @@ const CUE_SOUNDS: Record<WhispererAudioCue, readonly TimedSound[]> = {
   // DT2_WHISPERER_SOUL_PROJECTILE_TO_WHISPERER_05, _ATTACK_SCREECH_04, _SUMMON_SOULS_END_RELAX_01, then _NIGHTMARE_01 on her centre.
   soulsEnd: [{ id: 7297 }, { id: 7415 }, { id: 7312, delayCycles: 76 }],
   soulsReward: [{ id: 7310, range: 15 }],
-  // DT2_WHISPERER_GREEN_BIND_04.
+  // ENTANGLE_CAST_AND_FIRE as she casts the bind, and as it lands DT2_WHISPERER_GREEN_BIND_04.
+  bindCast: [{ id: 151 }],
   bindLand: [{ id: 7461 }],
+  // SELFHEAL as she heals into the enrage.
+  enrageHeal: [{ id: 167 }],
 };
 
 function isCue(value: unknown): value is WhispererAudioCue {

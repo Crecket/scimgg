@@ -448,7 +448,7 @@ Live in [`leviathanAudioRules.ts`](../../src/audio/leviathanAudioRules.ts), thro
 
 ## 8b. The Whisperer
 
-Live in [`whispererAudioRules.ts`](../../src/audio/whispererAudioRules.ts), through the encounter's `whisperer_audio` cues ([`audioCues.ts`](../../src/encounters/whisperer/audioCues.ts)). Read off one recorded kill of the regular fight (Scim recorder, schema 8, 2026-12-15). Awakened is assumed to sound the same.
+Live in [`whispererAudioRules.ts`](../../src/audio/whispererAudioRules.ts), through the encounter's `whisperer_audio` cues ([`audioCues.ts`](../../src/encounters/whisperer/audioCues.ts)). Read off one recorded kill of the regular fight (Scim recorder, schema 8, 2026-12-15); an Awakened attempt recorded on 2026-12-18 sounded the same, and added the bind's cast and the heal to this table. The counts are the regular kill's unless they say otherwise.
 
 | Cause | Sound | Shape | Seen |
 |---|---|---|---|
@@ -465,9 +465,11 @@ Live in [`whispererAudioRules.ts`](../../src/audio/whispererAudioRules.ts), thro
 | Screech, each blast | 7437, 7325, 7415 `delay=2`, 7293 `delay=5`, 7459 `delay=15` | synth | 3 |
 | Soul Siphon: pulse / souls land / a soul dies | 7412 / 7406 / 439 `GHOST_HIT` | synth | 1 / 1 / 9 |
 | Soul Siphon: chant ends / result | 7297, 7415, 7312 `delay=76` / 7310 `NIGHTMARE_01` (area, range 15, her centre) | synth | 1 / 1 |
+| The bind is cast | 151 `ENTANGLE_CAST_AND_FIRE` | synth | 3, and 8 in Awakened |
+| She heals into the enrage | 167 `SELFHEAL` | synth | 1 in each |
 | The bind lands | 7461 `GREEN_BIND_04` | synth | 3 |
 
-The bind's cast plays 151, which is not reproduced. The sounds on her clips are frame sounds.
+The sounds on her clips are frame sounds.
 
 ## 9. Deliberately silent
 

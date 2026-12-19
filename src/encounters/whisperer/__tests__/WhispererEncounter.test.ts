@@ -11,6 +11,9 @@ import { createEmptyInventory } from '../../../types/inventory';
 import type { Coordinate } from '../../../types/simulation';
 import type { WhispererCommand } from '../commands';
 import {
+  BARRIER_LOC_ID,
+  BARRIER_SHADOW_LOC_ID,
+  BARRIER_TILES,
   COLUMN_LAYOUTS,
   COLUMN_TILES,
   DEATH_TICKS,
@@ -20,8 +23,9 @@ import {
   LEECH_DAMAGE,
   SCREECH_DAMAGE,
   SCREECH_EVERY_TICKS,
-  SCREECH_HIT_TICKS,
+  SCREECH_FIRST_TICKS,
   SCREECH_REACH_TICKS,
+  SCREECH_SHOT_TICKS,
   SCREECH_TILE,
   SEEDS_FAIL_HIT_TICKS,
   SEEDS_FAIL_MAX_DAMAGE,
@@ -40,14 +44,14 @@ import {
 import { WHISPERER_START_PHASE_KEY } from '../controls';
 import { WHISPERER_SETUP_NOTES, withFragment } from '../fragment';
 import { WHISPERER_RENDER_CONFIG } from '../renderConfig';
-import { columnHitpoints, isBehindColumn } from '../specials/screech';
+import { columnHitpoints, isBehindColumn, Screech } from '../specials/screech';
 import { CorruptedSeeds, SEED_PATTERNS } from '../specials/seeds';
 import { dealSouls } from '../specials/souls';
 import type { SpecialFight } from '../specials/special';
 import { tentacleSpots } from '../tentacles';
 import { volleyPattern, volleyStyles } from '../volley';
 import { isInMeleeReach, protectedMeleeDamage, WhispererEncounter } from '../WhispererEncounter';
-import { AWAKENED_CHARGE, AWAKENED_COLUMNS, AWAKENED_INSANITY } from './fixtures/awakenedCapture';
+import { AWAKENED_CHARGE, AWAKENED_COLUMNS, AWAKENED_COVER, AWAKENED_INSANITY } from './fixtures/awakenedCapture';
 import { RisingWhisperer } from './fixtures/risingWhisperer';
 import { CAPTURE_CHARGE, CAPTURE_COVER } from './fixtures/whispererCapture';
 
@@ -91,6 +95,16 @@ function start(phase = 'opening', startPos?: Coordinate, infiniteHealth = true, 
 
 const shots = (cues: ReturnType<typeof start>['cues']) =>
   cues.flatMap(({ tick, cue }) => cue.projectiles.map(({ spotAnimId }) => ({ tick, spotAnimId })));
+
+/** Ticks from a run's start to its first Screech blast. */
+function blastTick(): number {
+  const run = start('screech');
+  let ticks = 0;
+  for (; !run.cues.some(({ cue }) => cue.animations.some(({ clipId }) => clipId === 'screechBlast')); ticks++) {
+    run.advance(1);
+  }
+  return ticks;
+}
 
 function snapshot(engine: SimulationEngine) {
   const encounter = engine.getState().encounter;
@@ -307,10 +321,16 @@ describe('WhispererEncounter', () => {
   });
 
   it('heals at 0 into the enrage, and wins after the second kill', () => {
-    const { engine, cues, advance } = start();
+    const { engine, cues, hits, advance } = start();
     advance(12);
     engine.setBossHp(0);
-    const pulled = advance(6);
+    const boss = () => engine.getState().npcs.find(({ id }) => id === WHISPERER_ID);
+    advance(1);
+    expect(boss()).toMatchObject({ alive: false, hp: 0 });
+    advance(1);
+    expect(boss()).toMatchObject({ alive: true, hp: ENRAGE_HP });
+    expect(engine.getLastTickEvents()).toContainEqual(expect.objectContaining({ cue: 'enrageHeal' }));
+    const pulled = advance(4);
     expect(whisperer(engine)).toMatchObject({ enraged: true, shadowRealm: true });
     expect(pulled.npcs.find(({ id }) => id === WHISPERER_ID)).toMatchObject({ alive: true, hp: ENRAGE_HP });
     cues.length = 0;
@@ -323,10 +343,28 @@ describe('WhispererEncounter', () => {
       WHISPERER_SPOTANIMS.ranged,
     ]);
     expect(fired[1].tick - fired[0].tick).toBe(2);
+    const tentacles = () => engine.getState().npcs.filter((npc) => npc.npcTypeId === WHISPERER_TENTACLE_NPC_ID).length;
+    expect(tentacles()).toBeGreaterThan(0);
     engine.setBossHp(0);
-    const dead = advance(1);
-    expect(dead.npcs.filter((npc) => npc.npcTypeId === WHISPERER_TENTACLE_NPC_ID)).toEqual([]);
-    expect(advance(DEATH_TICKS + 1).encounterOutcome?.phase).toBe('victory');
+    const died = engine.getState().currentTick;
+    hits.length = 0;
+    // The tentacles already up finish, harmless, and the player leaves the Shadow Realm as she goes.
+    advance(1);
+    expect(tentacles()).toBeGreaterThan(0);
+    const realms: [number, boolean, boolean][] = [];
+    while (engine.getState().currentTick < died + DEATH_TICKS) {
+      advance(1);
+      const { shadowRealm, crossing } = whisperer(engine);
+      realms.push([engine.getState().currentTick - died, shadowRealm, crossing]);
+    }
+    expect(realms.slice(-3)).toEqual([
+      [DEATH_TICKS - 2, true, false],
+      [DEATH_TICKS - 1, true, true],
+      [DEATH_TICKS, false, false],
+    ]);
+    expect(tentacles()).toBe(0);
+    expect(hits.filter(({ source }) => source === 'Shadow tentacle')).toEqual([]);
+    expect(advance(1).encounterOutcome?.phase).toBe('victory');
   });
 
   it('opens in the enrage when asked', () => {
@@ -357,7 +395,7 @@ describe('WhispererEncounter', () => {
     expect(whisperer(engine).special).toBeNull();
   });
 
-  it('settles a blast a tick after it, with one check for the player and the columns', () => {
+  it('breaks the column the player stood behind as the blast’s tick ended, as recorded', () => {
     const tiles = (engine: SimulationEngine) =>
       engine
         .getState()
@@ -367,19 +405,64 @@ describe('WhispererEncounter', () => {
       while (!run.cues.some(({ cue }) => cue.animations.some(({ clipId }) => clipId === 'screechBlast')))
         run.advance(1);
     };
-    for (const { blast, next, column } of CAPTURE_COVER) {
-      const run = start('screech', [...blast], false);
-      toBlast(run);
+    const blastAge = blastTick();
+    const recorded = [...CAPTURE_COVER.map((seen) => ({ ...seen, before: seen.blast, shot: 1 })), ...AWAKENED_COVER];
+    for (const { before, blast, next, column, shot } of recorded) {
+      const run = start('screech', [...before], false);
+      run.advance(blastAge - 1);
+      run.advance(1, [...blast]);
+      const tick = run.engine.getState().currentTick;
+      expect(run.cues.at(-1)).toMatchObject({ tick });
+      run.advance(shot, [...next]);
+      const aimed = run.cues.filter(({ cue }) => cue.projectiles.some(({ spotAnimId }) => spotAnimId === 2471));
+      expect(aimed).toMatchObject([
+        { tick: tick + shot, cue: { projectiles: [{ target: { kind: 'tile', position: column } }] } },
+      ]);
       expect(tiles(run.engine)).toContain(String(column));
-      run.advance(SCREECH_HIT_TICKS, [...next]);
-      expect(run.hits).toEqual([]);
+      run.advance(SCREECH_SHOT_TICKS, [...next]);
       expect(tiles(run.engine)).not.toContain(String(column));
+      expect(run.hits).toEqual([]);
     }
     const run = start('screech', undefined, false);
     toBlast(run);
     const tick = run.engine.getState().currentTick;
-    run.advance(SCREECH_HIT_TICKS);
+    run.advance(SCREECH_REACH_TICKS + SCREECH_SHOT_TICKS);
     expect(run.hits).toMatchObject([{ tick: tick + SCREECH_REACH_TICKS, damage: SCREECH_DAMAGE }]);
+  });
+
+  it('hits a player who steps into cover only after the blast’s tick', () => {
+    const run = start('screech', [35, 29], false);
+    run.advance(blastTick());
+    run.advance(3, [36, 29]);
+    expect(run.engine.getState().playerPosition).toEqual([36, 29]);
+    expect(run.hits).toMatchObject([{ source: 'Screech', damage: SCREECH_DAMAGE }]);
+  });
+
+  it('keeps a broken column’s tiles blocked until it is gone', () => {
+    const special = new Screech();
+    const at = (tick: number) =>
+      ({
+        ctx: {
+          tick,
+          playerPos: [33, 30],
+          spawnNpc() {},
+          despawnNpc() {},
+          tickEvents: { emit() {} },
+          world: { getNpc: () => null },
+        },
+        boss: { id: WHISPERER_ID, position: [...SCREECH_TILE], size: 3 },
+        random: () => 0,
+        shadowRealm: false,
+        damages: [],
+        closeFragment() {},
+      }) as unknown as SpecialFight;
+    special.start(at(0));
+    const blocked: boolean[] = [];
+    for (let age = 1; age <= SCREECH_FIRST_TICKS + 3; age++) {
+      special.step(age, at(age));
+      blocked.push(special.blockers().some((tile) => String(tile) === '33,28'));
+    }
+    expect(blocked.slice(-4)).toEqual([true, true, true, false]);
   });
 
   it('breaks the column the player was behind as the blast left, not the one they run to', () => {
@@ -599,7 +682,7 @@ describe('WhispererEncounter', () => {
         ({ ...fight, ctx: { ...fight.ctx, playerPos } }) as unknown as SpecialFight;
       special.start(as([0, 0]));
       const light = special.seeds().filter((seed) => seed.light);
-      for (const { tile } of light.slice(left)) special.afterPlayer(as(tile));
+      for (const { tile } of light.slice(left)) special.step(1, as(tile));
       expect(special.step(SEEDS_TICKS, as([0, 0]))).toBe(true);
       return later;
     };
@@ -652,7 +735,7 @@ describe('WhispererEncounter', () => {
     expect(engine.getState().npcs.find(({ id }) => id === WHISPERER_ID)?.npcTypeId).toBe(12204);
   });
 
-  it('settles a seed that comes up under the player on that very tick', () => {
+  it('settles a seed that comes up under the player on the next tick, as any step onto one', () => {
     const seedsUp = FIRST_VOLLEY_DELAY_TICKS + 20;
     const { dark, light } = (() => {
       const { engine, advance } = start('seeds', [32, 45], false);
@@ -664,9 +747,12 @@ describe('WhispererEncounter', () => {
       const { engine, hits, advance } = start('seeds', [...tile], false);
       for (let i = 0; i < seedsUp && seeds(engine).length === 0; i++) advance(1);
       const { currentTick } = engine.getState();
-      expect(seeds(engine).some((seed) => String(seed.tile) === String(tile))).toBe(false);
+      const stands = () => seeds(engine).some((seed) => String(seed.tile) === String(tile));
+      expect(stands()).toBe(true);
+      advance(1);
+      expect(stands()).toBe(false);
       expect(hits.filter(({ source }) => source === 'Corrupted seed').map(({ tick }) => tick)).toEqual(
-        tile === dark ? [currentTick] : [],
+        tile === dark ? [currentTick + 1] : [],
       );
     }
   });
@@ -756,6 +842,53 @@ describe('WhispererEncounter', () => {
     expect(hits[0].damage).toBeLessThanOrEqual(SOULS_FAIL_DAMAGE[1]);
     expect(souls()).toEqual([]);
     expect(whisperer(engine).shadowRealm).toBe(false);
+  });
+
+  it('pays a failed chant out on both, takes 40 prayer and names the sets left', () => {
+    const { engine, cues, advance } = start('souls', undefined, false);
+    advance(FIRST_VOLLEY_DELAY_TICKS + 5);
+    clickFragment(engine);
+    advance(2);
+    const chants = () => cues.filter(({ cue }) => cue.animations.some(({ clipId }) => clipId === 'chant'));
+    while (chants().length < 3) advance(1);
+    // Every other phrase from the first one heard.
+    expect(chants()[1].tick - chants()[0].tick).toBe(6);
+    clickFragment(engine);
+    let prayer = engine.getState().prayerState.points;
+    let left: number | null = null;
+    let said: unknown;
+    while (left === null) {
+      advance(1);
+      for (const event of engine.getLastTickEvents()) {
+        if (event.type === 'game_message' && event.kind === 'public')
+          said = [event.speaker, (event.segments as { text: string }[])[0].text];
+      }
+      if (said) left = engine.getState().prayerState.points;
+      else prayer = engine.getState().prayerState.points;
+    }
+    expect(prayer - left).toBe(40);
+    expect(said).toEqual(['Strange Whisper', 'Sanitas Mors Vita Oratio.']);
+    expect(cues.at(-1)?.cue.graphics).toMatchObject([{ spotAnimId: SPECIAL_SPOTANIMS.soulReward }]);
+  });
+
+  it('stands the nine tentacles across the entrance, blocking it, in each realm’s own object', () => {
+    const open = new Set(BARRIER_TILES.map(([x, y]) => `${x},${y}`));
+    const refined = new WhispererEncounter(7).refineArenaConfig({
+      bounds: null,
+      collisionMap: null,
+      walkableTiles: open,
+    });
+    expect(refined.walkableTiles?.size).toBe(0);
+    const { engine } = start();
+    const controller = WHISPERER_RENDER_CONFIG.createSceneObjectController?.();
+    const state = engine.getState();
+    const drawn = (shadowRealm: boolean) => {
+      const encounter = snapshot(engine);
+      const shown = { ...state, encounter: { ...encounter, state: { ...encounter.state, shadowRealm } } };
+      return controller?.update({ state: shown } as never).map(({ data }) => (data as { locId: number }).locId);
+    };
+    expect(drawn(false)).toEqual(Array(9).fill(BARRIER_LOC_ID));
+    expect(drawn(true)).toEqual(Array(9).fill(BARRIER_SHADOW_LOC_ID));
   });
 
   it('binds the player after a special and chases them into a melee', () => {

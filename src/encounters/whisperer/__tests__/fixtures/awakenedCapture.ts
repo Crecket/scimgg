@@ -101,6 +101,34 @@ export const AWAKENED_BINDS = {
   ],
 } as const;
 
+/** Every Screech blast: the player's server tile as the tick before it ended, as its own did and as the next did, the south-west tile of the column that took it, and the tick of the shot at that column. The columns' hit came a tick after the shot, and the broken ones went a tick after that, with the object that blocks their tiles. */
+export const AWAKENED_COVER: readonly {
+  readonly before: Coordinate;
+  readonly blast: Coordinate;
+  readonly next: Coordinate;
+  readonly column: Coordinate;
+  readonly shot: number;
+}[] = [
+  { before: [33, 30], blast: [33, 30], next: [33, 30], column: [33, 28], shot: 1 },
+  { before: [28, 29], blast: [28, 29], next: [29, 28], column: [27, 27], shot: 1 },
+  { before: [31, 30], blast: [31, 30], next: [32, 29], column: [30, 28], shot: 1 },
+  { before: [37, 29], blast: [37, 29], next: [35, 29], column: [36, 27], shot: 1 },
+  { before: [41, 31], blast: [41, 31], next: [40, 30], column: [41, 29], shot: 1 },
+  { before: [29, 30], blast: [28, 29], next: [28, 29], column: [27, 27], shot: 1 },
+  { before: [31, 30], blast: [31, 30], next: [31, 30], column: [30, 28], shot: 1 },
+  { before: [36, 29], blast: [36, 29], next: [34, 30], column: [36, 27], shot: 1 },
+  { before: [34, 30], blast: [34, 30], next: [35, 29], column: [33, 28], shot: 1 },
+  { before: [39, 27], blast: [39, 27], next: [39, 27], column: [39, 25], shot: 0 },
+  { before: [39, 27], blast: [39, 27], next: [38, 29], column: [39, 25], shot: 0 },
+  { before: [36, 29], blast: [36, 29], next: [34, 30], column: [36, 27], shot: 1 },
+  { before: [33, 30], blast: [33, 30], next: [32, 29], column: [33, 28], shot: 1 },
+  { before: [27, 29], blast: [27, 29], next: [26, 28], column: [27, 27], shot: 1 },
+  { before: [22, 31], blast: [22, 31], next: [22, 31], column: [22, 29], shot: 1 },
+];
+
+/** Ticks from each Screech's teleport to the fragment closing. */
+export const AWAKENED_SCREECH_CLOSES: readonly number[] = [15, 15, 15];
+
 /** The columns' hitpoints from the west, in each Screech. */
 export const AWAKENED_COLUMNS: readonly (readonly number[])[] = [
   [20, 20, 40, 60, 20, 80, 20, 100],
@@ -130,6 +158,9 @@ export const AWAKENED_SOUL_TILES: readonly Coordinate[] = [
 
 /** Damage from each Soul Siphon, the Sanitas souls killed and the rest left. */
 export const AWAKENED_SOULS_DAMAGE: readonly number[] = [67, 67, 62];
+
+/** The prayer points each took, the tick's other drains included. */
+export const AWAKENED_SOULS_PRAYER: readonly number[] = [41, 40, 40];
 
 /** The damage and sanity one light seed left cost, and the hit's tick counted from the end. */
 export const AWAKENED_LEECH = { damage: 15, sanity: 15, hitTicks: 1 } as const;
@@ -222,8 +253,8 @@ export const AWAKENED_SEEDS: readonly {
   },
 ];
 
-/** From her 0 hitpoints: the pull, her shots' styles every 2 ticks, and the waves with every second one. */
-export const AWAKENED_ENRAGE = { pull: 5, firstShot: 8, shotEvery: 2, firstWave: 10, waveEvery: 4 } as const;
+/** From her 0 hitpoints: the heal, the pull, her shots' styles every 2 ticks, and the waves with every second one. */
+export const AWAKENED_ENRAGE = { heal: 1, pull: 5, firstShot: 8, shotEvery: 2, firstWave: 10, waveEvery: 4 } as const;
 
 /** No sanity left, from the tick it ran out: each hit's tick and damage. The player died on the next. */
 export const AWAKENED_INSANITY: readonly (readonly [tick: number, damage: number])[] = [
