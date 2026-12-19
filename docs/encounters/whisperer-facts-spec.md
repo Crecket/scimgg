@@ -6,7 +6,7 @@ A local test version of the whole fight, from her opening volleys to the enrage.
 - **Recorded in Awakened**: read from an attempt of 2026-12-18 (`20261218-172813-manual.jsonl`, private), through all eight specials. Its facts are in [`awakenedCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/awakenedCapture.ts).
 - **Cache**: read from the pinned cache 2772, with names from RuneLite gameval at `5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4`. The asset exists; how the game uses it is a separate claim.
 - **Wiki**: [The Whisperer](https://oldschool.runescape.wiki/w/The_Whisperer) and [its strategies](https://oldschool.runescape.wiki/w/The_Whisperer/Strategies), read 2026-12-13.
-- **Placeholder**: a guess that puts something on screen. Each one has a question in [whisperer-open-questions.md](./whisperer-open-questions.md).
+- **Placeholder**: a guess that puts something on screen. Each one has a question in [whisperer-open-questions.md](./whisperer-open-questions.md), and the rules chosen or fitted are in [whisperer-policy.md](./whisperer-policy.md).
 
 ## Arena and models (Cache)
 
@@ -45,7 +45,7 @@ A local test version of the whole fight, from her opening volleys to the enrage.
 | Sanity | one clock through the whole fight, every 4 ticks |
 | Corrupted Seeds | each seed goes the tick after the step onto it, on every one in both recordings; the last light one then ends the special, and hatches instead of being squashed |
 | Screech | blasts 12 ticks after the pulse, then every 6; the column the player is behind as the blast's tick ends takes it, even if they leave or run behind another on the next (all 18 blasts of both recordings, by the player's server tile); the shot at it leaves 1 tick after the blast, and the columns are hit 1 after the shot. Both came a tick sooner the two times the player stood 6 tiles from her, where the other 16 blasts were from 7 or more; next breath 4 after each blast; over 8 after the last |
-| Columns | in the Shadow Realm a health bar over each; a splat for every blast, in both realms (the Wiki's screech clip shows it in the normal one); a broken one stands a tick longer, and blocks its tiles as long |
+| Columns | in the Shadow Realm a health bar over each, 40 wide (hers is 100); a splat for every blast, dimmed as another's damage (type 17), in both realms (the Wiki's screech clip shows it in the normal one); a broken one stands a tick longer, and blocks its tiles as long |
 | Column hitpoints | from the west 60, 40, 40, 20, 20, 20, 20, 20 in the one regular Screech |
 | Charge bar | in place of her health bar, 80 wide, draining evenly: Corrupted Seeds 40 ticks from the pulse, Screech 11 from the pulse and none between blasts, Soul Siphon 17 from the souls' appearance to the chant's end. Yellow on dark ([Wiki clips](https://oldschool.runescape.wiki/w/The_Whisperer/Strategies) of the Screech and the Lost Souls) |
 | Soul colors | all light blue outside the Shadow Realm; inside, type 12212 in its own yellow for Vita and recolored by the server for Oratio (blue), Sanitas (cyan) and Mors (green) (`SOUL_SET_COLORS`); the chant is plain yellow text |
@@ -116,7 +116,6 @@ One independent check exists: RuneLite's "Awakened Whisperer" tile pack, made by
 
 - The swap to type 12205 while she chases (recorded, same model) and her clip as the arena loads (10228).
 - The sway of the entrance's tentacles. Their idle 10265 is a skeletal sequence, which scene objects draw in its rest pose (`LocModelLoader`), so they stand still.
-- The dimmer splat on a column for a hit that is not the player's own (recorded, type 17). They show the ordinary red one.
 
 ## Plugins
 

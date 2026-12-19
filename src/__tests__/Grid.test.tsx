@@ -42,7 +42,7 @@ import {
   createDefaultStats,
   createDefaultTimers,
 } from '../types/playerState';
-import type { NpcState, SimulationState } from '../types/simulation';
+import type { Coordinate, NpcState, SimulationState } from '../types/simulation';
 
 const WATCH_GATE_ATTR = 'data-tutorial-watch-input-gated';
 
@@ -249,6 +249,24 @@ describe('Grid', () => {
     expect(viewportProps.current?.ghostActor).toBeNull();
     rerender(<Grid {...props} ghostActor={ghostActor} />);
     expect(viewportProps.current?.ghostActor).toBe(ghostActor);
+  });
+
+  it('frames the lobby from the measured scene on entry without resetting the camera when the scene narrows', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1280);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(720);
+    const props = { ...gridProps, rendererType: 'webgl' as const, simulationState: { ...mockState, currentTick: 0 } };
+    const { rerender } = render(<Grid {...props} encounterKind="lobby" />);
+    const projection = viewportProps.current?.projection3D;
+    if (!projection) throw new Error('Expected the 3D viewport props');
+    const zoom = (width: number) => encounterDefaultCamera('lobby', {}, undefined, { width, height: 720 }).zoom;
+    expect(projection.getCameraState().fovScale).toBe(zoom(1280));
+    projection.updateCamera({ yaw: 77, fovScale: 300 });
+    const narrow = { ...props, viewportInsets: { left: 320, top: 0, right: 0, bottom: 0 } };
+    rerender(<Grid {...narrow} encounterKind="lobby" />);
+    expect(projection.getCameraState()).toMatchObject({ yaw: 77, fovScale: 300 });
+    rerender(<Grid {...narrow} encounterKind="inferno" />);
+    rerender(<Grid {...narrow} encounterKind="lobby" />);
+    expect(projection.getCameraState().fovScale).toBe(zoom(960));
   });
 
   it('keeps the player’s camera over restarts, and opens a restart onto a different opening view on that view', () => {
@@ -1034,6 +1052,29 @@ describe('Grid', () => {
       // The viewport's walk, as RenderViewport3D sends it when the void click declines.
       underwater.onTileClick(YAMA_START_POS, false);
       expect(onTileClick).toHaveBeenCalledExactlyOnceWith(YAMA_START_POS, false, null);
+    });
+
+    it.each<{ actions: string[]; carried: string | undefined }>([
+      { actions: ['Douse'], carried: 'Douse' },
+      { actions: ['Attack'], carried: undefined },
+      { actions: ['Feed'], carried: undefined },
+    ])('carries $carried on an ordinary click on an NPC offering $actions, through the pick and the hover', ({
+      actions,
+      carried,
+    }) => {
+      const typeLoader = { load: () => ({ name: 'Test NPC', combatLevel: 0, actions }) } as unknown as NpcTypeLoader;
+      const { props, onTileClick, screenPx } = renderBossGrid(null, {}, { npcTypeLoader: typeLoader });
+      const withAction = (position: Coordinate) =>
+        carried ? [position, false, 'boss', carried] : [position, false, 'boss'];
+
+      expect(props.onVoidClick?.(screenPx, false)).toBe(true);
+      expect(onTileClick.mock.calls).toEqual([withAction(boss.position)]);
+      onTileClick.mockClear();
+      act(() => {
+        props.onHoveredTileChange?.(YAMA_START_POS, screenPx);
+      });
+      props.onTileClick(YAMA_START_POS, false);
+      expect(onTileClick.mock.calls).toEqual([withAction(YAMA_START_POS)]);
     });
   });
 

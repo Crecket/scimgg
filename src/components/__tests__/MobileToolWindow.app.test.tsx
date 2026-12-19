@@ -4,24 +4,21 @@
 // without the app in MobileToolWindow.test.tsx.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { waitForHarnessBoot } from '../../harness/ui/__tests__/mountedAppEnvironment';
+import { registerMountedAppEnvironment, waitForHarnessBoot } from '../../harness/ui/__tests__/mountedAppEnvironment';
 import { installHarnessEnvironment, uninstallHarnessEnvironment } from '../../harness/ui/harnessEnvironment';
 import { HARNESS_DEFAULT_OPTIONS } from '../../harness/ui/harnessOptions';
 import { UiHarnessApp } from '../../harness/ui/UiHarnessApp';
 import { resetDeviceModeForTests, setDeviceMode } from '../../util/deviceMode';
 import { loadSetting, saveSetting } from '../../util/storage';
 
+// Registered first, so it runs after the shared environment has unmounted the app.
 afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  localStorage.clear();
-  delete document.body.dataset.harnessReady;
-  delete document.body.dataset.harnessError;
-  delete window.uiHarness;
-  uninstallHarnessEnvironment();
   resetDeviceModeForTests();
 });
+// Unmounts, restores and clears the spies, the harness globals and the image cache; mountMobile
+// replaces its frame measurements with this suite's fixed viewport.
+registerMountedAppEnvironment();
 
 async function mountMobile(
   ticks: number,
@@ -54,6 +51,15 @@ async function mountMobile(
 }
 
 describe('MobileToolWindow in the app', () => {
+  it('opens the current course from the Lessons shortcut with Tools closed', async () => {
+    await mountMobile(0);
+    const shortcut = document.querySelector('.osm-tools__training') ?? expect.fail('Missing Lessons shortcut');
+    expect(shortcut).toHaveAccessibleName('Lessons');
+    fireEvent.click(shortcut);
+    expect(screen.getByRole('heading', { name: 'Yama lessons' })).toBeInTheDocument();
+    expect(document.querySelector('.osm-tools__window')).toHaveAttribute('hidden');
+  }, 30_000);
+
   it.each([false, true])('keeps every tab in the aligned left slot with left panels %s', async (left) => {
     vi.stubGlobal('innerWidth', 844);
     vi.stubGlobal('innerHeight', 390);
@@ -104,13 +110,13 @@ describe('MobileToolWindow in the app', () => {
       expect(toggle.getAttribute('style')).toBe(dockBefore);
     }
   });
-  it('opens Training from the main Menu, relinquishing the tool window on that press', async () => {
+  it('opens Lessons from the main Menu, relinquishing the tool window on that press', async () => {
     const { toolTab } = await mountMobile(1);
     fireEvent.click(screen.getByRole('button', { name: 'Open tools' }));
     fireEvent.click(toolTab('menu'));
     const menu = document.querySelector<HTMLElement>('.osm-tools__menu')!;
     expect(menu).not.toHaveClass('osm-tools__menu--browse');
-    const training = within(menu).getByRole('button', { name: 'Training Start here' });
+    const training = within(menu).getByRole('button', { name: 'Lessons Start here' });
     expect(training.querySelector('[data-glyph="training"]')).not.toBeNull();
     fireEvent.click(training);
     await waitFor(() => expect(document.querySelector('[data-training-menu]')).not.toBeNull());
@@ -206,7 +212,7 @@ describe('MobileToolWindow in the app', () => {
           !button.classList.contains('osm-tools__browse'),
       )
       .map((button) => button.querySelector('span')?.textContent ?? button.textContent);
-    expect(entries.sort()).toEqual(['Encounters', 'Plugins', 'Settings', 'Training']);
+    expect(entries.sort()).toEqual(['Encounters', 'Lessons', 'Plugins', 'Settings']);
     // The community links are one tap from the Menu, opening outside the app, marks only.
     const discord = within(menu).getByRole('link', { name: 'Join the Scim.GG Discord' });
     const github = within(menu).getByRole('link', { name: 'View the Scim.GG source on GitHub' });

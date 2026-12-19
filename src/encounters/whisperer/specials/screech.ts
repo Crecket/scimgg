@@ -200,7 +200,13 @@ export class Screech implements Special {
       const actor = ctx.world.getNpc(column.id);
       if (actor) actor.vitals = { ...actor.vitals, hp: column.hp };
       // Seen in both realms (Wiki, "The Whisperer - screech dodging").
-      ctx.tickEvents.emit({ type: 'hitsplat_spawned', targetId: column.id, amount: lost, hitsplatType: 'damage' });
+      ctx.tickEvents.emit({
+        type: 'hitsplat_spawned',
+        targetId: column.id,
+        amount: lost,
+        hitsplatType: 'damage',
+        otherSource: true,
+      });
     }
     this.columns = this.columns.filter(({ hp }) => hp > 0);
   }

@@ -1727,6 +1727,47 @@ describe('RenderViewport3D mouse input', () => {
     expect(onContextMenu.mock.calls[2][4]).toBe(true);
   });
 
+  // macOS Firefox reports Ctrl+left-click as button 2 with only the left bit set in `buttons`
+  // (Mozilla bug 1837973); Chrome and Safari report button 0. Either way it walks, and the native
+  // contextmenu that follows opens no game menu.
+  it.each([
+    ['Chrome/Safari Ctrl+left-click', 'left', { button: 0, buttons: 1, ctrlKey: true }],
+    ['macOS Firefox Ctrl+left-click', 'left', { button: 2, buttons: 1, ctrlKey: true }],
+    ['macOS Firefox Ctrl+left-click during a middle drag', 'left', { button: 2, buttons: 5, ctrlKey: true }],
+    ['Ctrl+right-click with left held', 'menu', { button: 2, buttons: 3, ctrlKey: true }],
+    ['Ctrl+right-click with an empty buttons mask', 'menu', { button: 2, buttons: 0, ctrlKey: true }],
+    ['a right press reporting only left, without Ctrl', 'menu', { button: 2, buttons: 1, ctrlKey: false }],
+  ] as const)('routes %s as a %s press', (_label, expected, press) => {
+    const onVoidClick = vi.fn(() => true);
+    const onContextMenu = vi.fn();
+    render(
+      <RenderViewport3D
+        simulationState={makeSimulationState()}
+        onTileClick={vi.fn()}
+        showCoordinates={false}
+        renderer={makeRenderer()}
+        sceneBuilder={makeSceneBuilder()}
+        onVoidClick={onVoidClick}
+        onContextMenu={onContextMenu}
+      />,
+    );
+    const canvas = screen.getByLabelText('3D Game Grid');
+    stubCanvasRect(canvas);
+
+    fireEvent.mouseDown(canvas, { ...press, clientX: 100, clientY: 100 });
+    fireEvent.contextMenu(canvas, { clientX: 100, clientY: 100 });
+
+    if (expected === 'left') {
+      expect(onVoidClick).toHaveBeenCalledExactlyOnceWith({ x: 100, y: 100 }, true);
+      expect(onContextMenu).not.toHaveBeenCalled();
+    } else {
+      expect(onVoidClick).not.toHaveBeenCalled();
+      expect(onContextMenu).toHaveBeenCalledTimes(1);
+      // 5th argument (index 4) is the extras flag; Ctrl stands in for Shift.
+      expect(onContextMenu.mock.calls[0][4]).toBe(press.ctrlKey);
+    }
+  });
+
   it('starts middle-mouse camera rotation when the press lands off-canvas (over UI)', () => {
     const onCameraChange = vi.fn();
     const projection3D = makeProjection3D();
@@ -4287,7 +4328,19 @@ describe('RenderViewport3D teleports and cutscenes', () => {
           fontSize: 11,
         },
       ],
-      healthBars: [{ screenX: 400, screenY: 298, ratio: 0.6, width: 40, height: 5, key: 'hp', progress: 0.2 }],
+      healthBars: [
+        {
+          screenX: 400,
+          screenY: 298,
+          ratio: 0.6,
+          width: 40,
+          height: 5,
+          frontUrl: '/assets/ui/healthbar/default_front_40px.png',
+          backUrl: '/assets/ui/healthbar/default_back_40px.png',
+          key: 'hp',
+          progress: 0.2,
+        },
+      ],
       timerBars: [{ screenX: 400, screenY: 292, ratio: 0.5, width: 40, height: 5, key: 'timer' }],
     });
     const view = liveView({ ...makeSceneBuilder(), build, getCutsceneFrame }, at(30, [31, 44]));

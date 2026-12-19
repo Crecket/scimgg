@@ -35,9 +35,10 @@ import { CUSTOMIZABLE_GEAR_SLOTS, getAmmoCatalog, getGearCatalog } from '../src/
 import { findEquipmentCatalogItem } from '../src/data/equipmentCatalog';
 import { getItemAction, ITEM_ACTIONS, type ItemActionOption } from '../src/data/itemEffects';
 import { collectItemIconIds } from '../src/data/itemIconIds';
+import { WATERING_CAN_DOSE_ITEM_IDS } from '../src/data/itemIds';
 import { EQUIPMENT_PRESETS } from '../src/data/playerPresets';
 import { getAutocastableSpells } from '../src/data/spellCatalog';
-import { DEATH_CHARGE_SPELL, getSpellRuneRequirement } from '../src/data/spellRunes';
+import { DEATH_CHARGE_SPELL, getSpellRuneRequirement, RUNE } from '../src/data/spellRunes';
 import { getMeleeSweep, getWeaponCombatVisuals } from '../src/data/weaponCombatVisuals';
 import {
   DUKE_KIND,
@@ -48,6 +49,13 @@ import {
 } from '../src/encounters/catalog';
 import { DUKE_BILE_POOL_LOC_ID } from '../src/encounters/duke/constants';
 import { ENRAGE_HP } from '../src/encounters/duke/controls';
+import {
+  hasOlmFlameWallRoom,
+  OLM_DOUSE_ITEM_METHOD,
+  OLM_FIRE_DOUSED_EVENT,
+  OLM_FLAME_WALL_MAX_CORRIDOR_Y,
+  OLM_FLAME_WALL_MIN_CORRIDOR_Y,
+} from '../src/encounters/greatOlm/constants';
 import { LEVIATHAN_START_PHASE_KEY } from '../src/encounters/leviathan/controls';
 import { PATHFINDER_ID } from '../src/encounters/leviathan/pathfinder';
 import { TORNADO_ID } from '../src/encounters/leviathan/tornado';
@@ -60,6 +68,7 @@ import { WHISPERER_START_PHASE_KEY } from '../src/encounters/whisperer/controls'
 import { isFragment } from '../src/encounters/whisperer/fragment';
 import { COLOSSEUM_SPOTANIMS } from '../src/npcs/colosseum/constants';
 import { DUKE_NPC_ID, WARDEN_ID } from '../src/npcs/duke/duke';
+import { OLM_CRYSTAL_BOMB_LOC_ID, OLM_FIRE_WALL_NPC_ID, OLM_HEAD_ACTOR_ID } from '../src/npcs/olm/constants';
 import type { AnimationSequence } from '../src/render/core/animation';
 import type { RenderQueue } from '../src/render/core/commands';
 import { sharedModelTextureIndex } from '../src/render/core/modelTextures';
@@ -140,7 +149,9 @@ const ENCOUNTER_DYNAMIC_COVERAGE: Readonly<Record<string, readonly string[]>> = 
   zulrah: fightAndDeath('zulrah'),
   // The fight from the opening, then a run started at the enrage for the tornado and the pathfinder.
   [LEVIATHAN_KIND]: [...fightAndDeath(LEVIATHAN_KIND), 'leviathan enrage start'],
-  great_olm: [...fightAndDeath('great_olm'), 'great_olm commands'],
+  great_olm: [...fightAndDeath('great_olm'), 'great_olm commands', 'great_olm douse'],
+  // The respawn preset: Graardor appears after the lead-in and the sergeants attack within the fight.
+  bandos: fightAndDeath('bandos'),
   [WHISPERER_KIND]: [...fightAndDeath(WHISPERER_KIND), 'whisperer specials'],
 };
 
@@ -445,6 +456,7 @@ it('serves every archive the production runtime reads from the trimmed cache', a
 
     await runEncounterStartups();
     await runDuke();
+    await runOlmDouse();
     await runLeviathanEnrage();
     await runWhispererSpecials();
     await runItemActions();
@@ -1262,6 +1274,8 @@ interface CommandCase {
   /** What the command must visibly produce. */
   readonly outcome: string;
   readonly produced: (session: EncounterSession, countBefore: (archetype: string) => number) => boolean;
+  /** A state the command needs before it is queued, checked so a shifted run fails here rather than as a missing outcome. */
+  readonly requires?: { readonly met: (session: EncounterSession) => boolean; readonly evidence: string };
 }
 
 const archetypeAdded =
@@ -1339,6 +1353,17 @@ const ENCOUNTER_COMMANDS: Readonly<Record<string, readonly CommandCase[]>> = {
         return isGreatOlmSnapshot(snap) && snap.state.lightningBolts.length > 0;
       },
     },
+    // Before the portal, the one command that moves the player: on a row outside the corridor range the
+    // wall is a Flame Skip and spawns nothing.
+    {
+      command: { encounter: 'great_olm', type: 'trigger-flame-wall' },
+      outcome: 'flame wall fire NPCs spawned',
+      produced: archetypeAdded('olm_fire_wall'),
+      requires: {
+        met: (session) => hasOlmFlameWallRoom(session.engine.getState().playerPosition),
+        evidence: `player on rows ${OLM_FLAME_WALL_MIN_CORRIDOR_Y}-${OLM_FLAME_WALL_MAX_CORRIDOR_Y}, where a Flame Wall fits`,
+      },
+    },
     {
       command: { encounter: 'great_olm', type: 'trigger-portal' },
       outcome: 'teleport portal spawned',
@@ -1358,6 +1383,21 @@ const ENCOUNTER_COMMANDS: Readonly<Record<string, readonly CommandCase[]>> = {
       produced: (session) => {
         const snap = session.engine.getEncounterSnapshot();
         return isGreatOlmSnapshot(snap) && (snap.state.acidPools?.length ?? 0) > 0;
+      },
+    },
+    {
+      command: { encounter: 'great_olm', type: 'trigger-crystal-bomb' },
+      outcome: 'crystal bomb landed and its LOC drawn',
+      produced: (session) => {
+        const snap = session.engine.getEncounterSnapshot();
+        return (
+          isGreatOlmSnapshot(snap) &&
+          (snap.state.crystalBombs ?? []).length > 0 &&
+          (session.lastQueue?.commands ?? []).some(
+            (command) =>
+              command.kind === 'mesh3d' && command.meshId.startsWith(`scene-object-loc:${OLM_CRYSTAL_BOMB_LOC_ID}:`),
+          )
+        );
       },
     },
     {
@@ -1382,6 +1422,8 @@ const ENCOUNTER_COMMANDS: Readonly<Record<string, readonly CommandCase[]>> = {
 /** Natural mechanics switched off while commands run, so each outcome is the command's own. */
 const QUIET_FOR_COMMANDS: Readonly<Record<string, Partial<MechanicsConfig>>> = {
   yama_p3: { fireballs: false, voidFlares: false },
+  // The debug triggers ignore it; Olm's own specials and elemental casts (a Crystal Bomb among them) stop.
+  great_olm: { olmSpecials: false },
 };
 
 /** The retired kind whose entry an encounter's dynamics start from: the Inferno's boss is on Zuk's wave. */
@@ -1414,8 +1456,9 @@ async function runEncounterDynamics(): Promise<void> {
     if (commands) {
       await runner.run('encounter dynamics', `${kind} commands`, (scenario) => {
         engine.setMechanicsConfig({ ...engine.getMechanicsConfig(), ...QUIET_FOR_COMMANDS[kind] });
-        for (const { command, outcome, produced } of commands) {
+        for (const { command, outcome, produced, requires } of commands) {
           scenario.require(livingBoss(engine), `${command.type} on a live boss`);
+          if (requires) scenario.require(requires.met(session), `${command.type}: ${requires.evidence}`);
           const counts = new Map<string, number>();
           for (const npc of engine.getState().npcs) counts.set(npc.archetypeId, (counts.get(npc.archetypeId) ?? 0) + 1);
           const before = (archetype: string) => counts.get(archetype) ?? 0;
@@ -1480,6 +1523,72 @@ async function runDuke(): Promise<void> {
       engine.setBossHp(0);
       play(session, 20);
       scenario.require(engine.getState().encounterOutcome.phase === 'victory', 'the fight resolved after Duke died');
+    } finally {
+      scene.dispose?.();
+    }
+  });
+}
+
+/**
+ * Great Olm Fires doused from the start tile, once with Water Strike and once with a watering can: each
+ * method's cast seq, graphics, projectile and sounds, read through the Olm sound rules.
+ */
+async function runOlmDouse(): Promise<void> {
+  await runner.run('encounter dynamics', 'great_olm douse', async (scenario) => {
+    const session = await openArmed('great_olm', {
+      mechanics: { ...fightMechanicsFor('great_olm'), olmAttacks: false },
+    });
+    const { engine, scene, compositor } = session;
+    try {
+      const rules = need(encounterPresentationModuleForKind(session.kind)?.audioRules, 'Great Olm sound rules');
+      compositor.setEventAudioPlayer(new EventAudioPlayer(soundReadingEngine, rules));
+      const [x, y] = engine.getState().playerPosition;
+      scenario.require(
+        hasOlmFlameWallRoom([x, y]),
+        `player on rows ${OLM_FLAME_WALL_MIN_CORRIDOR_Y}-${OLM_FLAME_WALL_MAX_CORRIDOR_Y}`,
+      );
+      const fireOn = (row: number) =>
+        engine
+          .getState()
+          .npcs.find(
+            (npc) => npc.npcTypeId === OLM_FIRE_WALL_NPC_ID && npc.position[0] === x && npc.position[1] === row,
+          );
+      // A P1 start opens with empty wall pockets and Olm rises on tick 1; Flame Wall needs the head.
+      const headUp = () => engine.getState().npcs.some((npc) => npc.id === OLM_HEAD_ACTOR_ID);
+      for (let tick = 0; tick < 10 && !headUp(); tick++) play(session, 1);
+      scenario.require(headUp(), 'the Great Olm rose');
+      engine.queueEncounterCommand({ encounter: 'great_olm', type: 'trigger-flame-wall' });
+      for (let tick = 0; tick < 10 && !fireOn(y + 1); tick++) play(session, 1);
+      // The walls stand on the rows either side of the player: one Fire each way.
+      const douse = (row: number, inventory: readonly number[], spellbook: SpellbookType, method: string): boolean => {
+        const fire = fireOn(row);
+        if (!fire) return false;
+        const carried = createEmptyInventory();
+        inventory.forEach((id, slot) => {
+          carried[slot] = { id };
+        });
+        engine.setInventory(carried);
+        engine.setCombatSupplies({ ...engine.getCombatSupplies(), spellbook });
+        // Both Fires go with their wall: the second douse follows the first without playing it out.
+        engine.applyAction({ type: 'npcInteraction', targetId: fire.id });
+        for (let tick = 0; tick < 4; tick++) {
+          play(session, 1);
+          if (session.events.some((event) => event.type === OLM_FIRE_DOUSED_EVENT && event.method === method)) {
+            return true;
+          }
+        }
+        return false;
+      };
+      scenario.require(
+        douse(y + 1, [RUNE.air, RUNE.water, RUNE.mind], 'standard', 'Water Strike'),
+        'a Fire doused with Water Strike',
+      );
+      scenario.require(
+        douse(y - 1, [WATERING_CAN_DOSE_ITEM_IDS[7]], 'arceuus', OLM_DOUSE_ITEM_METHOD),
+        'a Fire doused with a watering can',
+      );
+      play(session, 10);
+      for (const id of [211, 212, 2401, 1876]) scenario.require(playedSounds.has(id), `douse sound ${id} played`);
     } finally {
       scene.dispose?.();
     }

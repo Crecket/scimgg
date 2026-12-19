@@ -89,7 +89,7 @@ import {
 import { replayViewportStateToOrbitCameraState } from '../projections/replayViewportMapper';
 import type { RenderContext, SceneBuilderLike, TextureIndexMapper } from '../scene/types';
 import { didOrbitCameraStateChange } from './cameraChangeDetection';
-import { HITSPLAT_SPRITE_BY_TYPE } from './hitsplatSprites';
+import { HITSPLAT_SPRITE_BY_TYPE, HITSPLAT_TEXT_OFFSET_Y_BY_TYPE } from './hitsplatSprites';
 import { canvasPointToClient, type WorldToClient } from './worldToClient';
 
 // Camera follow constants. Unsourced and unmeasured — chosen to look right here.
@@ -99,6 +99,7 @@ const MAX_3D_DEVICE_PIXEL_RATIO = 2;
 const FOLLOW_RETAIN = 15 / 16; // fraction of gap retained per OSRS frame
 const FOLLOW_SNAP_TILES = 500 / 128; // ~3.9 tiles
 
+const LEFT_MOUSE_BUTTON_MASK = 1;
 const MIDDLE_MOUSE_BUTTON_MASK = 4;
 const RIGHT_MOUSE_BUTTON_MASK = 2;
 /**
@@ -1429,10 +1430,6 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         img.src = spritePath;
         img.setAttribute('data-sprite', spritePath);
       }
-      if (img) {
-        const filter = h.type === 'venom' ? 'brightness(0.55) saturate(1.15)' : 'none';
-        if (img.style.filter !== filter) img.style.filter = filter;
-      }
 
       // width/height DO affect layout, so they are written only when they change;
       // for a given hitsplat type they are constant, and an unconditional rewrite
@@ -1448,6 +1445,8 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         if (text.textContent !== amount) text.textContent = amount;
         const fontSize = `${h.fontSize}px`;
         if (text.style.fontSize !== fontSize) text.style.fontSize = fontSize;
+        const top = `${HITSPLAT_TEXT_OFFSET_Y_BY_TYPE[h.type]}px`;
+        if (text.style.top !== top) text.style.top = top;
       }
 
       // translate3d instead of left/top: transforms are composited and do not
@@ -1595,7 +1594,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       // Fixed child order (bg, fg-clip > fg), so index access replaces three
       // per-bar selector queries on every frame.
       const bgImg = wrapper.children[0] as HTMLImageElement | undefined;
-      const bgUrl = `/assets/ui/healthbar/default_back_${barW}px.png`;
+      const bgUrl = bar.backUrl;
       // Compared through a data attribute, not `img.src`: the getter returns the
       // resolved absolute URL, so comparing it against this relative path would
       // never match and would re-assign `src` on every bar on every frame.
@@ -1607,7 +1606,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       const fgClip = wrapper.children[1] as HTMLDivElement | undefined;
       const fgImg = fgClip?.children[0] as HTMLImageElement | undefined;
       if (fgClip && fgImg) {
-        const fgUrl = `/assets/ui/healthbar/default_front_${barW}px.png`;
+        const fgUrl = bar.frontUrl;
         if (fgImg.getAttribute('data-src') !== fgUrl) {
           fgImg.src = fgUrl;
           fgImg.setAttribute('data-src', fgUrl);
@@ -2348,14 +2347,23 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   const handleMouseDown = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
       if (isWatchInputGated()) return;
+      // macOS Firefox reports Ctrl+left-click as button 2 with only the left bit set in `buttons`
+      // (Mozilla bug 1837973); Chrome and Safari already report button 0. Treat it as the left press
+      // it is, ignoring other held buttons such as a middle drag.
+      const physicalButton =
+        e.button === 2 &&
+        e.ctrlKey &&
+        (e.buttons & (LEFT_MOUSE_BUTTON_MASK | RIGHT_MOUSE_BUTTON_MASK)) === LEFT_MOUSE_BUTTON_MASK
+          ? 0
+          : e.button;
       // A blocking interface takes the press: no walk, attack, click cross or menu. The view behind it has no menu entries, so a right press can only turn the camera, as it does over a view without any.
-      if (sceneInputBlockedRef.current && e.button === 0) return;
-      if (sceneInputBlockedRef.current && e.button === 2) {
+      if (sceneInputBlockedRef.current && physicalButton === 0) return;
+      if (sceneInputBlockedRef.current && physicalButton === 2) {
         if (!e.altKey && rightClickMovesCameraRef.current) startRightDrag(e.clientX, e.clientY);
         return;
       }
 
-      if (e.button === 0) {
+      if (physicalButton === 0) {
         const canvas = canvasRef.current;
         if (!canvas) return;
         const { x, y } = toElementLocalPoint(canvas, e.clientX, e.clientY);
@@ -2373,12 +2381,11 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
             triggerClickAnim(e.clientX, e.clientY, clickType);
           }
         }
-      } else if (e.button === 2) {
+      } else if (physicalButton === 2) {
         if (e.altKey) return;
         // Firefox reserves Shift+right-click for its own native menu (the contextmenu
         // event never fires), so Ctrl+right-click is offered as an equivalent trigger
-        // for the shift-gated extras (tile markers / NPC highlights). Gated on button 2,
-        // so macOS ctrl+left-click (button 0) is unaffected.
+        // for the shift-gated extras (tile markers / NPC highlights).
         const ownership = requestContextMenu(e.clientX, e.clientY, e.shiftKey || e.ctrlKey);
         switch (ownership.kind) {
           case 'camera-drag':

@@ -38,6 +38,8 @@ export interface GhostActorInput {
   readonly appearance?: PlayerAppearance;
   /** Tiles to mark as the ghost's upcoming steps. */
   readonly footprints?: readonly GhostTile[];
+  /** False draws no click crosses for the frames' `clicks`: a body shown for reference, not to copy. */
+  readonly clickCrosses?: false;
   /**
    * What the ghost says over its head, like an actor's overhead chat, in the frames' ticks: the line
    * `speechLineAt` picks for the displayed ghost tick (the one that picks the frame). Presentation
@@ -76,7 +78,7 @@ export interface GhostFrame {
 
 /** One animation the tick starts: the cue the replay plays for the player, with its candidate sequences. */
 export interface GhostAnimationCue {
-  readonly kind: 'attack' | 'consume' | 'block' | 'forced_move' | 'stumble';
+  readonly kind: 'attack' | 'consume' | 'block' | 'forced_move' | 'stumble' | 'graphic';
   /** Candidate sequence ids, most specific first; the first frame-based one in the cache plays. */
   readonly sequenceIds: readonly number[];
 }

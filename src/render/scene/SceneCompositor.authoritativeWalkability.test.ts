@@ -822,6 +822,19 @@ describe('SceneCompositor player shot rendering', () => {
     );
     if (!projectile || projectile.kind !== 'mesh3d') expect.fail('Expected Ancient projectile');
     expect(Array.from(projectile.modelMatrix).slice(12, 15)).toEqual([7.5, 2.5, 172 / 128]);
+
+    // Mid-flight it falls straight down, and its model stays upright: the matrix's model-up column
+    // stays vertical, so a model drawn high above its origin stays above the target.
+    const falling = draw(80 / 30).commands.find(
+      (command) => command.kind === 'mesh3d' && command.meshId === `spotanim-${projectileId}-opaque`,
+    );
+    if (!falling || falling.kind !== 'mesh3d') expect.fail('Expected Ancient projectile mid-flight');
+    const m = falling.modelMatrix;
+    expect([m[12], m[13]]).toEqual([7.5, 2.5]);
+    expect(m[14]).toBeLessThan(172 / 128);
+    expect(m[4]).toBeCloseTo(0, 9);
+    expect(m[5]).toBeCloseTo(0, 9);
+    expect(m[6]).toBeLessThan(0);
   });
 
   it.each([
@@ -1104,6 +1117,24 @@ describe('SceneCompositor surface loading', () => {
     expect(getTerrainHeightInterpolated(heights, 64.5, 10.5)).toBe(-384);
     expect(scene['isInArenaFootprint']([64, 10])).toBe(true);
     expect(scene['isInArenaFootprint']([-1, 10])).toBe(false);
+  });
+
+  it('stands actors and flies projectiles on the level the encounter declares', async () => {
+    const { scene, mapLoader } = terrainFixture();
+    scene.setEncounterRenderConfig({
+      terrainMapSquare: { x: 0, y: 0 },
+      mapSquareOffsets: [{ dx: 0, dy: 0 }],
+      // An upper-floor room (General Graardor's is on level 2): level 0 lies two storeys below it.
+      arenaLevel: 2,
+      locRender: { levels: [2] },
+    });
+
+    await scene.buildTerrainMeshes3D(mapLoader);
+
+    // The fixture's origin square sits at -128 * (2 + level): -256 on level 0, -512 on level 2.
+    expect(getTerrainHeightInterpolated(scene.getTerrainHeights(), 10.5, 10.5)).toBe(-512);
+    // A projectile or cue resolves its ground on the same level as the actors it flies between.
+    expect(scene['resolveSurfaceHeight'](10.5, 10.5)).toBe(-512);
   });
 
   it('keeps the origin square as the height grid when it is the only arena square', async () => {

@@ -14,6 +14,7 @@ import { YamaSceneCompositor } from '../../render/scene/YamaSceneCompositor';
 import { encounterScene, UNBOOTSTRAPPED_CACHE_MANAGER } from '../../test/helpers/encounterScene';
 import { BOOLEAN_MECHANICS_KEY_SET, type MechanicsConfig, mergeMechanicsConfig } from '../../types/simulation';
 import {
+  BANDOS_KIND,
   baseEncounterKind,
   canonicalEncounterKind,
   ENCOUNTER_CATALOG,
@@ -77,8 +78,12 @@ const BASE_KINDS = [
   'vardorvis',
   'great_olm',
   'whisperer',
+  'bandos',
 ] as const;
-const BETA_ENCOUNTERS = [{ kind: 'sol_heredit', displayName: 'Fortis Colosseum', actorId: 'lobby-npc-2' }] as const;
+const BETA_ENCOUNTERS = [
+  { kind: 'sol_heredit', displayName: 'Fortis Colosseum', actorId: 'lobby-npc-2' },
+  { kind: 'great_olm', displayName: 'Great Olm', actorId: 'lobby-npc-8' },
+] as const;
 
 describe('encounter registration invariants', () => {
   it('registers exactly the expected kinds, with no duplicates', () => {
@@ -126,7 +131,16 @@ describe('encounter registration invariants', () => {
     const beta = ENCOUNTER_CORE_MODULES.flatMap((module) =>
       module.descriptor.isWorkInProgress ? [module.kind] : [],
     ).sort();
-    expect(beta).toEqual(['duke', 'great_olm', 'leviathan', 'sol_heredit', 'vardorvis', 'whisperer', 'zulrah']);
+    expect(beta).toEqual([
+      'bandos',
+      'duke',
+      'great_olm',
+      'leviathan',
+      'sol_heredit',
+      'vardorvis',
+      'whisperer',
+      'zulrah',
+    ]);
     for (const variant of encounterRegistry.getDescriptor(YAMA_BASE_KIND)?.variants ?? []) {
       expect(variant.isWorkInProgress, variant.encounterKind).toBeUndefined();
     }
@@ -162,14 +176,65 @@ describe('encounter registration invariants', () => {
     }
   });
 
-  it('registers Great Olm as an unlisted beta encounter routed at /olm', () => {
-    // Unlisted until release: /olm enters it, but no picker, search, lesson or statue offers it.
-    expect(ENCOUNTER_CATALOG.find((entry) => entry.kind === 'great_olm')).toMatchObject({
+  it('registers General Graardor as a listed beta encounter routed at /bandos, on plane 2 of its square', () => {
+    expect(ENCOUNTER_CATALOG.find((entry) => entry.kind === 'bandos')).toEqual({
+      kind: 'bandos',
+      variantKinds: [],
+      slug: 'bandos',
       registered: true,
-      unlisted: true,
-      slug: 'olm',
+      replayVersion: 2,
     });
-    expect(isEncounterListed('great_olm')).toBe(false);
+    // Listed: the picker offers it. It has no lobby statue.
+    expect(isEncounterListed('bandos')).toBe(true);
+    expect(encounterRegistry.getDescriptor('bandos')).toMatchObject({
+      displayName: 'General Graardor',
+      mapSquare: { x: 44, y: 83 },
+      mapLevel: 2,
+      playerStart: [54, 42],
+      loadsMapLocs: true,
+      isWorkInProgress: true,
+      collision: { mode: 'auto', seed: [54, 46] },
+      victory: { narrative: 'GENERAL GRAARDOR DEFEATED' },
+    });
+    // The renderer stands actors and flies projectiles on the same level as the collision bake.
+    expect(getEncounterRenderConfig('bandos')?.arenaLevel).toBe(2);
+    // "Built by Mango" under the title: the same display name and profile as the Great Olm credit.
+    expect(encounterRegistry.getDescriptor('bandos')?.credits).toEqual({
+      authors: [{ name: 'Mango', github: 'Mangodrink' }],
+    });
+    expect(encounterRegistry.getDescriptor('great_olm')?.credits?.authors).toContainEqual({
+      name: 'Mango',
+      github: 'Mangodrink',
+    });
+    expect(SLUG_TO_KIND.get('bandos')).toBe('bandos');
+    expect(LOBBY_PORTALS.filter((portal) => portal.encounterKind === 'bandos')).toEqual([]);
+    expect(encounterRegistry.getDescriptor('bandos')?.description).not.toMatch(
+      /evidence|incomplete|capture|packet|provisional|bug/i,
+    );
+  });
+
+  it('declares the same usable objects on a descriptor as the live encounter answers with', () => {
+    // The viewport reads the descriptor (before and without a fight); the engine reads the encounter.
+    const kinds = encounterRegistry.getRegisteredKinds();
+    expect(kinds.filter((kind) => encounterRegistry.getDescriptorForKind(kind)?.locInteractions)).toEqual(['bandos']);
+    for (const kind of kinds) {
+      const live = encounterRegistry.create(kind).getLocInteractionTargets?.() ?? [];
+      expect(encounterRegistry.getDescriptorForKind(kind)?.locInteractions ?? [], kind).toEqual(live);
+    }
+    // Each object is a click target with a menu action and at least one tile to use it from.
+    for (const target of encounterRegistry.getDescriptor('bandos')?.locInteractions ?? []) {
+      expect(target.name.length, target.key).toBeGreaterThan(0);
+      expect(target.option.length, target.key).toBeGreaterThan(0);
+      expect(target.approachTiles.length, target.key).toBeGreaterThan(0);
+    }
+  });
+
+  it('registers Great Olm as a listed beta encounter routed at /olm', () => {
+    // Listed in Beta: the picker and search offer it with the Beta badge (`isWorkInProgress`).
+    const entry = ENCOUNTER_CATALOG.find((candidate) => candidate.kind === 'great_olm');
+    expect(entry).toMatchObject({ registered: true, slug: 'olm' });
+    expect(entry?.unlisted).toBeUndefined();
+    expect(isEncounterListed('great_olm')).toBe(true);
     expect(encounterRegistry.getDescriptor('great_olm')).toMatchObject({
       displayName: 'Great Olm',
       credits: {
@@ -177,6 +242,7 @@ describe('encounter registration invariants', () => {
           { name: 'Gorzoid', github: 'Gorzoid' },
           { name: 'Mango', github: 'Mangodrink' },
         ],
+        thanks: [{ name: 'jerm' }, { name: 'Crecket', github: 'Crecket' }, { name: 'Ashey' }],
       },
       isWorkInProgress: true,
       loadsMapLocs: true,
@@ -256,11 +322,18 @@ describe('encounter registration invariants', () => {
     }
   });
 
-  it("words the Vardorvis statue's card as his encounter's descriptor", () => {
-    const descriptor = encounterRegistry.getDescriptor('vardorvis');
-    expect(Object.values(LOBBY_NPC_ENCOUNTERS).filter((card) => card.encounterKind === 'vardorvis')).toEqual([
-      { encounterKind: 'vardorvis', displayName: descriptor?.displayName, description: descriptor?.description },
+  it.each([
+    { kind: 'duke', actorId: 'lobby-npc-4' },
+    { kind: 'vardorvis', actorId: 'lobby-npc-5' },
+    { kind: LEVIATHAN_KIND, actorId: 'lobby-npc-6' },
+    { kind: BANDOS_KIND, actorId: 'lobby-npc-7' },
+    { kind: 'great_olm', actorId: 'lobby-npc-8' },
+  ])("words the $kind statue's one card as its encounter's descriptor", ({ kind, actorId }) => {
+    const descriptor = encounterRegistry.getDescriptor(kind);
+    expect(Object.entries(LOBBY_NPC_ENCOUNTERS).filter(([, card]) => card.encounterKind === kind)).toEqual([
+      [actorId, { encounterKind: kind, displayName: descriptor?.displayName, description: descriptor?.description }],
     ]);
+    expect(LOBBY_BOSS_NPCS.find((npc) => npc.actorId === actorId)).toMatchObject({ available: true });
   });
 
   it('sends every lobby portal to a registered encounter', () => {
@@ -396,9 +469,22 @@ describe('encounter registration invariants', () => {
     expect(orbitYawToward([34, 44], [27, 37])).toBe(135);
   });
 
+  it('uses the opening viewport to frame the lobby only', () => {
+    const wide = { width: 1280, height: 720 };
+    const fixed = { width: 512, height: 334 };
+    expect(encounterDefaultCamera('lobby', {}, undefined, wide).zoom).toBe(218);
+    expect(encounterDefaultCamera('lobby', {}, undefined, fixed).zoom).toBe(163);
+    for (const { kind } of ENCOUNTER_PRESENTATION_MODULES) {
+      if (kind === 'lobby') continue;
+      for (const viewport of [wide, fixed]) {
+        expect(encounterDefaultCamera(kind, {}, undefined, viewport), kind).toEqual(encounterDefaultCamera(kind));
+      }
+    }
+  });
+
   it("preserves each encounter's opening camera", () => {
     // Pinned so a manifest edit cannot silently reframe an encounter's entry shot.
-    expect(encounterDefaultCamera('lobby')).toEqual({ yaw: 0, pitch: -26.5, zoom: 200 });
+    expect(encounterDefaultCamera('lobby')).toEqual({ yaw: 0, pitch: -24, zoom: 155 });
     // The Inferno's ordinary waves open facing south, looking down at -50, somewhat zoomed out; wave 1 looks south from the
     // landing tile zoomed well out, wave 67 turns toward its Jad, wave 68 looks south further out over
     // all three, and wave 69 faces Zuk, north of its start tile, as TzKal-Zuk's own entry did.
@@ -434,9 +520,8 @@ describe('encounter registration invariants', () => {
       });
     for (const wave of ['12', 'x', '0', '13'])
       expect(encounterDefaultCamera('sol_heredit', { colosseumStartWave: wave })).toEqual(solView);
-    // Great Olm defaults to facing the East wall (yaw 270) and flips to West (yaw 90) when olmSide is 'west'.
+    // Great Olm faces its wall from the run's state (a real run's below); without one, the East wall.
     expect(encounterDefaultCamera('great_olm')).toEqual({ yaw: 270, pitch: -52, zoom: 220 });
-    expect(encounterDefaultCamera('great_olm', { olmSide: 'west' })).toEqual({ yaw: 90, pitch: -52, zoom: 220 });
     // The Leviathan faces its pool: east-north-east from the start by the west handholds, south-east from the
     // pathfinder's north-west corner where an enraged start puts the player.
     const leviathanView = { pitch: -45, zoom: 260 };
@@ -465,6 +550,29 @@ describe('encounter registration invariants', () => {
       const { yaw } = encounterDefaultCamera(state.encounter.kind, state.mechanicsConfig);
       expect(yaw, leviathanStartPhase).toBe(orbitYawToward(state.playerPosition, LEVIATHAN_CENTER));
     }
+  });
+
+  it('opens a real Great Olm run facing the wall it chose or drew, from the snapshot Grid reads at scene entry', () => {
+    const east = { yaw: 270, pitch: -52, zoom: 220 };
+    const west = { yaw: 90, pitch: -52, zoom: 220 };
+    const run = (olmSide: string, encounterSeed: number) => {
+      const encounter = encounterRegistry.create('great_olm');
+      encounter.reset({ encounterSeed });
+      return new SimulationEngine({ encounter, mechanics: { olmSide } }).getState();
+    };
+    const view = (state: ReturnType<typeof run>) =>
+      encounterDefaultCamera(state.encounter.kind, state.mechanicsConfig, state.encounter);
+    expect(view(run('east', 1))).toEqual(east);
+    expect(view(run('west', 1))).toEqual(west);
+    // Random: the view follows the wall each seed draws, and the seeds draw both.
+    const sides = new Set<string>();
+    for (let seed = 1; seed <= 8; seed++) {
+      const state = run('random', seed);
+      if (state.encounter.kind !== 'great_olm') throw new Error('expected a Great Olm snapshot');
+      sides.add(state.encounter.state.side);
+      expect(view(state), `seed ${seed}`).toEqual(state.encounter.state.side === 'west' ? west : east);
+    }
+    expect(sides).toEqual(new Set(['east', 'west']));
   });
 
   it('opens a real Colosseum run on the view of its start, from the snapshot Grid reads at scene entry', () => {
@@ -691,6 +799,7 @@ describe('encounter catalog invariants', () => {
         ['awakened-vardorvis', 'vardorvis'],
         ['olm', 'great_olm'],
         ['awakened-whisperer', 'whisperer'],
+        ['bandos', 'bandos'],
       ]),
     );
   });
@@ -801,6 +910,15 @@ describe('encounter catalog invariants', () => {
     }
   });
 
+  it('draws the Great Olm portrait from the same head and claws as the lobby, without preloading Olmlet', () => {
+    const statue = LOBBY_BOSS_NPCS.find((boss) => boss.npcTypeId === 7554);
+    const portrait = encounterPresentationModuleForKind('great_olm')?.presentation?.portrait;
+    expect(portrait?.npcTypeId).toBe(7554);
+    expect(portrait?.locFigure).toBeDefined();
+    expect(portrait?.locFigure).toBe(statue?.locFigure);
+    expect(ENCOUNTER_RENDER_CONFIGS.get('great_olm')?.preloadNpcTypes?.map((npc) => npc.npcTypeId)).not.toContain(7520);
+  });
+
   it("draws each boss portrait from an npc and stand clip the encounter's render config keeps in the cache", () => {
     const declaredSeqIds = collectDeclaredNpcSeqIds();
     const portrayed: string[] = [];
@@ -820,6 +938,7 @@ describe('encounter catalog invariants', () => {
       expect(span, module.kind).toBeGreaterThan(0);
     }
     expect(portrayed.sort()).toEqual([
+      'bandos',
       'duke',
       'great_olm',
       'inferno',

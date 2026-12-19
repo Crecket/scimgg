@@ -121,6 +121,7 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
       style: firstHit.style,
       attackKind: firstHit.attackKind,
       rolledDamage: firstHit.damage,
+      maxDamage: firstHit.maxDamage,
       accuracySucceeded,
       impactDelayTicks: firstHit.impactDelayTicks,
       spellId: input.spellId,
@@ -189,6 +190,15 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
         attackKind: firstHit.attackKind,
         accurate: accuracySucceeded,
         rolledDamage: firstHit.damage,
+        ...(remainingHits.length === 0
+          ? {}
+          : {
+              additionalHits: remainingHits.map((hit) => ({
+                attackType: hit.style,
+                accurate: !forcedMiss && hit.accurate,
+                rolledDamage: hit.damage,
+              })),
+            }),
         ...(input.spellId === undefined ? {} : { spellId: input.spellId }),
       });
     },
@@ -212,6 +222,7 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
             style: hit.style,
             attackKind: hit.attackKind,
             rolledDamage: hit.damage,
+            ...(hit.maxDamage === undefined ? {} : { maxDamage: hit.maxDamage }),
             accuracySucceeded: supplemental.forcedMisses[hitIndex] !== true && hit.accurate,
             impactDelayTicks: hit.impactDelayTicks,
             spellId: input.spellId,
@@ -263,6 +274,7 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
         launchTick: input.deps.world.tick,
         impactTick: input.deps.world.tick + hit.impactDelayTicks,
         rolledDamage: hit.damage,
+        ...(hit.maxDamage === undefined ? {} : { maxDamage: hit.maxDamage }),
         accuracySucceeded: !forcedMiss && hit.accurate,
         usingSpecialAttack: input.isSpecialAttack,
         onKillEffect,
@@ -431,7 +443,9 @@ function emitPlayerAttackXp(input: PlayerAttackLaunchInput, targets: readonly Xp
   if (xpDamage === 0) return;
 
   const styles = getWeaponCategory(input.player.equipment.weapon).styles;
-  const combatStyle = (styles[input.styleIndex] ?? styles[0]).combatStyle;
+  const combatStyle =
+    (input.isSpecialAttack ? input.specialAttackDef?.experienceCombatStyle : undefined) ??
+    (styles[input.styleIndex] ?? styles[0]).combatStyle;
   const deltas = accumulateXpDeltas(input.player.xpCounters, computeXpGains(input.finalStyle, combatStyle, xpDamage));
   if (deltas.length > 0) {
     input.deps.tickEvents.emit({ type: 'xp_drop', skills: deltas, predictedHit: xpDamage });

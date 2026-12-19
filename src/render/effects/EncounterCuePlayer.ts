@@ -26,6 +26,8 @@ export type EncounterCueFrame = NpcProjectileFrame & {
   readonly retainEffect?: EncounterEffectFilter;
   /** Where a tile graphic stands, when the scene draws them on its surface (`groundGraphicsOnSurface`); else the terrain. */
   readonly resolveGroundGraphicHeight?: SurfaceHeightResolver;
+  /** How far the visible floor stands above where a ground graphic is placed; absent is 0. */
+  readonly resolveGroundGraphicClearance?: (worldX: number, worldY: number) => number;
 };
 
 /** The actors a live frame shows, after its tick: what its cues' actor lives are worked out from. */
@@ -234,6 +236,8 @@ export class EncounterCuePlayer {
 
   /** The graphic's playback, its transform resolved into one record of its own whenever it is drawn. */
   private createGraphic(id: string, cue: EncounterGraphicCue, start: number, life?: ActorCueLife): Graphic {
+    const style = this.graphicStyle(cue);
+    const ground = isGroundGraphic(cue, style);
     const transform: SpotAnimTransform = { position: [0, 0, 0] };
     const resolve = (): SpotAnimTransform | null => {
       const frame = this.frame;
@@ -261,6 +265,7 @@ export class EncounterCuePlayer {
       transform.position[0] = point.x;
       transform.position[1] = point.y;
       transform.position[2] = point.z;
+      if (ground) transform.groundClearance = frame.resolveGroundGraphicClearance?.(x, y) ?? 0;
       return transform;
     };
     const playback = new OneShotSpotAnim({
@@ -268,10 +273,21 @@ export class EncounterCuePlayer {
       spotAnimId: cue.spotAnimId,
       startCycle: start,
       transformSource: { kind: 'dynamic', resolve },
-      style: this.graphicStyle(cue),
-      heightOffsetMode: 'actor',
+      style: ground ? { ...style, ground: true } : style,
+      heightOffsetMode: ground ? 'sequence' : 'actor',
       fallbackDurationCycles: 0,
     });
     return { cue, start, playback, life };
   }
+}
+
+/**
+ * A tile graphic sent at height 0 that the scene does not depth-bias itself is a ground graphic: it
+ * stands on its sequence's height offset (SeqType opcode 16), as the renderer's other ground effects
+ * do, and on its sunken floor disc, with the ground tie-break bias. A nonzero cue height is the whole
+ * offset; a scene's own `depthBias`, even 0, keeps the placement it chose.
+ * See docs/architecture/rendering.md#ground-graphic-depth.
+ */
+function isGroundGraphic(cue: EncounterGraphicCue, style: SpotAnimStyle | undefined): boolean {
+  return cue.target.kind === 'tile' && cue.height === 0 && style?.depthBias === undefined;
 }

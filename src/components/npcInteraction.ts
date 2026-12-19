@@ -5,11 +5,11 @@ import { log } from '../util/Logger';
 
 /** NPC actions supported by the viewport's actor-click path. */
 export type NpcClickAction = 'Attack' | NpcInteractionAction;
-/** The actions that walk up to an NPC and interact with it, for the encounter to answer: feeding the sleeping Duke, disturbing the Odd Figure. */
-export type NpcInteractionAction = 'Feed' | 'Disturb';
+/** The actions that walk up to an NPC and interact with it, for the encounter to answer: feeding the sleeping Duke, dousing a Great Olm Fire, disturbing the Odd Figure. */
+export type NpcInteractionAction = 'Feed' | 'Douse' | 'Disturb';
 
 export function isNpcInteractionAction(action: string | null | undefined): action is NpcInteractionAction {
-  return action === 'Feed' || action === 'Disturb';
+  return action === 'Feed' || action === 'Douse' || action === 'Disturb';
 }
 
 export function isNpcClickAction(action: string | null | undefined): action is NpcClickAction {
@@ -18,6 +18,27 @@ export function isNpcClickAction(action: string | null | undefined): action is N
 
 export function hasNpcClickAction(npcType: Pick<NpcType, 'actions'>): boolean {
   return npcType.actions.some(isNpcClickAction);
+}
+
+/**
+ * The action an ordinary left click on an NPC of this type carries: an NPC whose only click action is
+ * Douse (the Great Olm's Fire) is doused, exactly as its menu entry does, so the click never falls through
+ * to Attack or an armed spell. Undefined leaves the click to the usual resolution (Attack, a manual cast,
+ * or an encounter's Feed).
+ */
+export function ordinaryNpcClickAction(npcType: Pick<NpcType, 'actions'>): NpcClickAction | undefined {
+  const actions = npcType.actions.filter(isNpcClickAction);
+  return actions.length === 1 && actions[0] === 'Douse' ? 'Douse' : undefined;
+}
+
+/**
+ * An NPC's display name and color: a cache name wrapped whole in `<col=rrggbb>...</col>` (the Great
+ * Olm's Fire, `NpcType 7558`) shows in that color, any other name in `defaultColor`.
+ */
+export function npcNameAndColor(name: string, defaultColor: string): { name: string; color: string } {
+  const tagged = /^<col=([0-9a-f]{6})>([^<>]+)<\/col>$/i.exec(name);
+  if (tagged?.[1] && tagged[2] !== undefined) return { name: tagged[2], color: `#${tagged[1]}` };
+  return { name, color: defaultColor };
 }
 
 // True when the NPC's cache type carries at least one op, i.e. it contributes a

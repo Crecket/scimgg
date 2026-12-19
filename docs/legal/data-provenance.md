@@ -53,6 +53,11 @@ The Whisperer entries in `monsters.json` were entered by hand on 2026-12-13 from
 The Great Olm entries in `monsters.json` (both versions of the head and each claw) were retrieved on
 2026-12-03.
 
+The General Graardor, Sergeant Strongstack, Sergeant Steelwill and Sergeant Grimspike entries in
+`monsters.json` were transcribed by hand on 2026-12-11 from the monster infobox on each of the four
+Wiki pages, in the sync script's field layout, and not through the Bucket API. The next run of
+`sync-osrs-data.ts` regenerates them; a difference then is a transcription error or a Wiki edit.
+
 The table lists the fields each file keeps after the transformations below, not every field the
 bucket offers. A field the sync script reads and then discards is not redistributed.
 

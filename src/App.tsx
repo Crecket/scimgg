@@ -52,7 +52,12 @@ import { HotkeyCustomizationProvider } from './components/TouchControls';
 import { TransitionOverlay } from './components/TransitionOverlay';
 import { TRAINING_PANEL_WIDTH_PX, TutorialPickerModal } from './components/TutorialPickerModal';
 import { resolveTerminalDialog } from './components/terminalDialog';
-import { trainingCourseForEncounterKind } from './components/trainingCourses';
+import {
+  hasTrainingForEncounter,
+  trainingCourseForEncounterKind,
+  trainingDestinations,
+} from './components/trainingCourses';
+import { HoverHintButton } from './components/ui/HoverHintControl';
 import { isMobileUi, useMobileUiRoot } from './components/ui/mobileSheet';
 import { VictoryModal } from './components/VictoryModal';
 import { ViewportSizeWarning } from './components/ViewportSizeWarning';
@@ -130,8 +135,8 @@ import { useViewportInteraction } from './hooks/useViewportInteraction';
 import { useWorkspaceDockLayout } from './hooks/useWorkspaceDockLayout';
 import { useXpDropSettings } from './hooks/useXpDropSettings';
 import { useZukSetTimer } from './hooks/useZukSetTimer';
-import { osmChromeScale } from './layout/osmClientLayout';
-import { osmFrame, osmFramePlaced } from './layout/osmFrame';
+import { osmChromeScale, osmSystemStoneRect } from './layout/osmClientLayout';
+import { osmCssRect, osmFrame, osmFramePlaced } from './layout/osmFrame';
 import { DEFAULT_MOBILE_TOOL_WINDOW, type MobileToolWindowState, toolWindowReducer } from './layout/osmToolWindowState';
 import { fixedFrameSizeAtScale, placeFixedFrame, type Rect } from './layout/osrsClientLayout';
 import { overlaySpacesForLayout } from './layout/overlayScale';
@@ -1371,7 +1376,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     modalPaused: (modalCoversFight || openEncounterTools > 0) && sceneState.kind !== 'lobby',
     graphicsHeld,
     replayPracticeHeld: replayPracticeTutorialRef,
-    replayPracticeUnavailableReason: tutorialMode ? 'Replay practice is unavailable during tutorials.' : null,
+    replayPracticeUnavailableReason: tutorialMode ? 'Replay practice is unavailable during lesson setup.' : null,
     // Tutorial Mode's runs have their own hold.
     fightStartCountdownTicks:
       fightStartCountdownEnabled && !tutorialMode && !trainingPendingRef.current ? fightStartCountdownTicks : null,
@@ -1798,7 +1803,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     setEncounterPickerOpen(false);
     setEncounterPickerSelection(null);
   };
-  const closeTutorialPicker = () => {
+  const closeTutorialPicker = useCallback(() => {
     setTutorialPickerOpen(false);
     setTrainingMenuPlayingPreview(false);
     setTutorialPickerInitialCourseId(null);
@@ -1806,7 +1811,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     // A preview lives only beside the chooser: closing it returns to a clean run. A start chosen
     // from it has already replaced the preview, and stays.
     training.endPreview();
-  };
+  }, [training.endPreview]);
   /**
    * The one handoff into the quick search (Ctrl+K and the menu's Quick search). It opens over
    * everything by closing what it would otherwise open behind, rather than by stacking order:
@@ -1842,7 +1847,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // Spell armed for a manual cast, awaiting a target click. Client-side state in
   // OSRS too: nothing reaches the server until a target is picked.
   const [armedSpell, setArmedSpell] = useState<string | null>(null);
-  const { handleTileClick, handleTakeGroundItem, armSpell, introFadeFading } = useViewportInteraction({
+  const viewportInteraction = useViewportInteraction({
     // Watch's clock runs by itself, so a click never steps it by hand; Solo follows the player's setting.
     autoAdvance: clockAutoAdvances,
     graphicsHeld,
@@ -1868,6 +1873,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     presentationAttempt,
     getPresentationAttempt,
   });
+  const { handleTileClick, handleTakeGroundItem, handleLocInteraction, armSpell, introFadeFading } =
+    viewportInteraction;
   const simulationStateRef = useRef(simulationState);
   simulationStateRef.current = simulationState;
 
@@ -1918,9 +1925,12 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
    * back to is never written here, so exiting the replay restores the viewer's.
    */
   const displayOverlays = replay.displayOverlays;
+  // A lesson draws its own places (`teachingTileMarkers`), so while training runs the encounter's
+  // tile packs stay off screen: only the player's own markers are kept. The packs' choices are not
+  // touched, so they reappear when training ends.
   const displayTileMarkers = useMemo(
-    () => (displayOverlays ? [...displayOverlays.tileMarkers] : effectiveMarkers),
-    [displayOverlays, effectiveMarkers],
+    () => (displayOverlays ? [...displayOverlays.tileMarkers] : training.active ? markers : effectiveMarkers),
+    [displayOverlays, training.active, markers, effectiveMarkers],
   );
   const displayLineMarkers = useMemo(
     () => (displayOverlays ? [...displayOverlays.lineMarkers] : lineMarkers),
@@ -2554,6 +2564,33 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     setTutorialPickerOpen(true);
   }, [tutorialMode, tutorialModeKind]);
 
+  // Browse the current fight as Menu > Training does. Train (startTutorialMode) would reset
+  // the run before the chooser can ask the player whether to leave it.
+  const trainingLauncher = useMemo(
+    () =>
+      runningEncounterKind &&
+      !tutorialChromeActive &&
+      !replay.replayMode &&
+      hasTrainingForEncounter(runningEncounterKind)
+        ? { open: tutorialPickerOpen, onToggle: tutorialPickerOpen ? closeTutorialPicker : handleOpenTutorialPicker }
+        : null,
+    [
+      runningEncounterKind,
+      tutorialChromeActive,
+      replay.replayMode,
+      tutorialPickerOpen,
+      closeTutorialPicker,
+      handleOpenTutorialPicker,
+    ],
+  );
+  const restartSlot = mobileEntry.fullscreenControl ? 1 : 0;
+  const mobileTrainingRect =
+    mobileMenuFrame && trainingLauncher && !controlsVisible && !pluginsVisible
+      ? osmCssRect(mobileMenuFrame, osmSystemStoneRect(restartSlot + 1))
+      : null;
+  // Plain 11's "Lessons" takes 41px, plus the dock button's border and a pixel of space each side.
+  const mobileTrainingIcon = mobileTrainingRect && mobileTrainingRect.width < 45;
+
   // The hold each Train asks for (`startTutorialMode`), set once the render that brings its
   // encounter commits, on the engine the scene has then. Keyed on the request, not on Tutorial Mode
   // turning on: a Train pressed while it is already on starts a run that is held too. Only ever in
@@ -2579,6 +2616,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   };
 
   const startHere = !tutorialPickerSeen && !tutorialChromeActive;
+  // The one Exit's name for what it ends: a lesson, Tutorial Mode (lesson setup) or a tour.
+  const tutorialExitLabel = training.active ? 'Exit lesson' : tutorialMode ? 'Exit lesson setup' : 'Exit tour';
   // The menu's buttons: the desktop top chrome's Menu pane, or the Mobile tool window's Menu tab.
   const navItems = (
     <>
@@ -2624,12 +2663,12 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
               onClick={handleOpenTutorialPicker}
               title={navTitle(
                 tutorialMode
-                  ? `Browse drills for ${encounterRegistry.getDescriptorForKind(tutorialModeKind ?? '')?.displayName ?? 'this encounter'}`
-                  : 'Training',
+                  ? `Browse lessons for ${encounterRegistry.getDescriptorForKind(tutorialModeKind ?? '')?.displayName ?? 'this encounter'}`
+                  : 'Lessons',
               )}
             >
               {isMobileLayout && <LauncherIcon glyph="training" />}
-              <span>Training</span>
+              <span>Lessons</span>
               {startHere && <span className="launcher-menu__note">Start here</span>}
             </button>
             {tutorialChromeActive && (
@@ -2638,9 +2677,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                 className="controls-toggle-open controls-toggle-open--tutorial-exit controls-toggle-open--split-right"
                 onClick={handleTutorialExit}
                 title={navTitle(
-                  tutorialMode || training.active ? 'Exit Training (restore normal mechanics)' : 'Exit tutorial',
+                  `${tutorialExitLabel}${tutorialMode || training.active ? ' (restore normal mechanics)' : ''}`,
                 )}
-                aria-label={tutorialMode || training.active ? 'Exit Training' : 'Exit tutorial'}
+                aria-label={tutorialExitLabel}
               >
                 {/* The shared close X's glyph (ui/CloseButton), in the menu row's own split cell. */}
                 <LauncherIcon glyph="close" />
@@ -2718,6 +2757,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
               <EncounterPanel
                 mobile={effectiveClientLayoutMode === 'mobile'}
                 npcModelLoader={loaders.npcModelLoader}
+                locTypeLoader={cacheManagerRef.current.getLocTypeLoader()}
+                modelLoader={modelLoader}
                 animationSystem={animationSystem}
                 encounterKind={selectedLobbyEncounter.encounterKind}
                 displayName={selectedLobbyEncounter.displayName}
@@ -2924,11 +2965,32 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
         {mobileMenuFrame && (
           <MobileRestartStone
             frame={mobileMenuFrame}
-            slot={mobileEntry.fullscreenControl ? 1 : 0}
+            slot={restartSlot}
             onRestart={handleReset}
             disabled={simulationState.introActive}
             tucked={controlsVisible}
           />
+        )}
+        {mobileTrainingRect && trainingLauncher && (
+          <HoverHintButton
+            type="button"
+            tabIndex={-1}
+            className="osm-tools__training"
+            aria-label="Lessons"
+            aria-expanded={trainingLauncher.open}
+            hint={mobileTrainingIcon ? 'Lessons' : null}
+            hintPlacement="inline"
+            style={{
+              left: mobileTrainingRect.x,
+              top: mobileTrainingRect.y,
+              width: mobileTrainingRect.width,
+              height: mobileTrainingRect.height,
+            }}
+            onMouseDown={keepFocusOffMenuButtons}
+            onClick={trainingLauncher.onToggle}
+          >
+            {mobileTrainingIcon ? <LauncherIcon glyph="training" /> : 'Lessons'}
+          </HoverHintButton>
         )}
         {/* Mobile only: the menu's buttons in the tool window's Menu tab. The desktop menu is the top
             chrome's Menu pane. */}
@@ -3149,6 +3211,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             handleUseItem,
                             handleDropItem,
                             handleTakeGroundItem,
+                            handleLocInteraction,
                             instantInventoryResetToken,
                             inputPresentation,
                             prayerPresentation,
@@ -3272,7 +3335,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                                           );
                                           if (variant && variant.encounterKind !== encounterDescriptor?.kind)
                                             parts.push(variant.name);
-                                          if (tutorialMode) parts.push('Tutorial Mode');
+                                          if (tutorialMode) parts.push('Lesson setup');
                                           return parts.length ? parts.join(' · ') : null;
                                         })()
                                       : null
@@ -3367,6 +3430,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                                         }
                                       : null,
                                     modifiers: topChromeModifiers,
+                                    training: trainingLauncher,
                                     showFps,
                                     settings: { open: controlsVisible, inset: uiInsets.left },
                                     elevated: tutorialDirector.spotlightActive,
@@ -3416,6 +3480,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                     <TrainingStrip
                       view={training.view}
                       controls={training.controls}
+                      destinations={trainingDestinations(runningEncounterKind, handleReturnToLobby)}
                       onLessons={handleOpenTutorialPicker}
                       offersFor={training.offersFor}
                       onWatchLesson={(id) => training.startTech(id, 'watch')}

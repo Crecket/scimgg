@@ -11,8 +11,16 @@ import {
   OLM_WEST_ALCOVE,
   type OlmSide,
 } from '../constants';
-import { GreatOlmEncounter } from '../GreatOlmEncounter';
-import { createOlmTestEngine, createOlmTestObjTypeLoader, olmState } from './olmTestHelpers';
+import type { GreatOlmEncounter } from '../GreatOlmEncounter';
+import {
+  createOlmTestEngine,
+  createOlmTestObjTypeLoader,
+  olmState,
+  RisenOlmEncounter,
+  restoreArenaGlobalsAfterEach,
+} from './olmTestHelpers';
+
+restoreArenaGlobalsAfterEach();
 
 describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
   it('computes exact OSRS LOS boundaries for East, West, and Shadow alcoves', () => {
@@ -449,7 +457,7 @@ describe('Great Olm LOS geometry, 4-tick cycle, and head turning', () => {
       startPos: Coordinate,
       attack: Parameters<GreatOlmEncounter['onPlayerAttackStarted']>[0],
     ) => {
-      const encounter = new GreatOlmEncounter(101);
+      const encounter = new RisenOlmEncounter(101);
       const engine = new SimulationEngine({
         encounter,
         startPos,

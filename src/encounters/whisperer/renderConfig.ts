@@ -110,6 +110,8 @@ export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
         'soulResolve',
       ],
       deathSeqId: WHISPERER_SEQS.death,
+      // Recorded: 100 wide.
+      headBarType: 19,
       bossDeathAnimationEnabled: true,
     },
     {
@@ -119,7 +121,12 @@ export const WHISPERER_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
       // Recorded: it holds the lash's last frame, sunk, until it is gone (`frameStep` 1), and never stands up again.
       loopingAttackClips: ['lash'],
     },
-    ...[COLUMN_NPC_ID, COLUMN_SHADOW_NPC_ID].map((npcTypeId) => ({ npcTypeId, spawnSeqId: COLUMN_SEQS.rise })),
+    ...[COLUMN_NPC_ID, COLUMN_SHADOW_NPC_ID].map((npcTypeId) => ({
+      npcTypeId,
+      spawnSeqId: COLUMN_SEQS.rise,
+      // Recorded: 40 wide.
+      headBarType: 2 as const,
+    })),
     ...[SOUL_NPC_ID, SOUL_SHADOW_NPC_ID].map((npcTypeId) => ({
       npcTypeId,
       spawnSeqId: SOUL_SEQS.spawn,

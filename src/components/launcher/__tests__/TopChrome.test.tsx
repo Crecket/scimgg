@@ -538,32 +538,38 @@ describe('the launcher row', () => {
     expect((await waitFor(() => screen.getByRole('tooltip'))).textContent).toBe('Menu');
   });
 
-  it('shows no card for a labeled launcher with nothing more to say, and none for touch', async () => {
-    // Modern: labeled.
-    renderChrome({ fixed: false, layoutKey: 'modern' });
-    fireEvent.pointerEnter(launcher('Practice'), { pointerType: 'mouse' });
-    fireEvent.pointerEnter(launcher('Menu'), { pointerType: 'mouse' });
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    expect(screen.queryByRole('tooltip')).toBeNull();
-    // Fixed 1x: icons, and still no card for touch.
-    cleanup();
-    renderChrome();
-    fireEvent.pointerEnter(launcher('Replay'), { pointerType: 'touch' });
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    expect(screen.queryByRole('tooltip')).toBeNull();
+  it('shows no card for a labeled launcher with nothing more to say, and none for touch', () => {
+    // Stepped past the hover card's dwell (350 ms), which a card would wait out before opening.
+    vi.useFakeTimers();
+    try {
+      // Modern: labeled.
+      renderChrome({ fixed: false, layoutKey: 'modern' });
+      fireEvent.pointerEnter(launcher('Practice'), { pointerType: 'mouse' });
+      fireEvent.pointerEnter(launcher('Menu'), { pointerType: 'mouse' });
+      act(() => vi.advanceTimersByTime(450));
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      // Fixed 1x: icons, and still no card for touch.
+      cleanup();
+      renderChrome();
+      fireEvent.pointerEnter(launcher('Replay'), { pointerType: 'touch' });
+      act(() => vi.advanceTimersByTime(450));
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('opens the menu once by itself on a first lobby visit, and reports it', () => {
     const onOpenedOnce = vi.fn();
     const { rerender } = renderChrome({
-      menu: { items: <button type="button">Training</button>, pinned: false, openOnce: true, onOpenedOnce },
+      menu: { items: <button type="button">Lessons</button>, pinned: false, openOnce: true, onOpenedOnce },
     });
     expect(pane()?.dataset.pane).toBe('menu');
     expect(onOpenedOnce).toHaveBeenCalledOnce();
     // Dismissed like any menu, and not reopened.
     fireEvent.pointerDown(document.body);
     expect(pane()).toBeNull();
-    rerender({ menu: { items: <button type="button">Training</button>, pinned: false, openOnce: false } });
+    rerender({ menu: { items: <button type="button">Lessons</button>, pinned: false, openOnce: false } });
     expect(pane()).toBeNull();
   });
 
@@ -604,7 +610,7 @@ describe('the launcher row', () => {
   it('hides the row and a pinned menu under a full-window Plugins drawer, not a side one', () => {
     const { rerender } = renderChrome({
       elevated: true,
-      menu: { items: <button type="button">Training</button>, pinned: true },
+      menu: { items: <button type="button">Lessons</button>, pinned: true },
       plugins: { open: true, inset: 0, onToggle: vi.fn() },
     });
     for (const item of row()?.children ?? []) expect(item).toHaveAttribute('data-tucked', 'true');
@@ -612,7 +618,7 @@ describe('the launcher row', () => {
 
     rerender({
       elevated: true,
-      menu: { items: <button type="button">Training</button>, pinned: true },
+      menu: { items: <button type="button">Lessons</button>, pinned: true },
       plugins: { open: true, inset: 320, onToggle: vi.fn() },
     });
     for (const item of row()?.children ?? []) expect(item).not.toHaveAttribute('data-tucked', 'true');
@@ -705,6 +711,21 @@ describe('the launcher row', () => {
         'Modifiers are off while you watch a replay.',
       );
     });
+  });
+
+  it('measures Lessons before Replay and toggles the chooser from its compact launcher', () => {
+    const onToggle = vi.fn();
+    const { rerender } = renderChrome();
+    expect(within(row() as HTMLElement).queryByRole('button', { name: 'Lessons' })).toBeNull();
+    rerender({ training: { open: false, onToggle } });
+    expect(launcher('Lessons').querySelector('svg')?.dataset.glyph).toBe('training');
+    expect(launcher('Lessons').parentElement?.nextElementSibling).toContainElement(launcher('Replay'));
+    expect(launcher('Lessons').tabIndex).toBe(-1);
+    fireEvent.click(launcher('Lessons'));
+    expect(onToggle).toHaveBeenCalledOnce();
+    expect(pane()).toBeNull();
+    rerender({ training: { open: true, onToggle } });
+    expect(launcher('Lessons')).toHaveAttribute('aria-expanded', 'true');
   });
 
   describe('Loadout', () => {
@@ -860,7 +881,7 @@ describe('the panes', () => {
   });
 
   it('keeps a pinned menu up while no other pane is open (a tutorial points into it)', () => {
-    renderChrome({ menu: { items: <button type="button">Training</button>, pinned: true } });
+    renderChrome({ menu: { items: <button type="button">Lessons</button>, pinned: true } });
     expect(pane()?.dataset.pane).toBe('menu');
     fireEvent.click(launcher('Practice'));
     expect(pane()?.dataset.pane).toBe('practice');
@@ -869,14 +890,14 @@ describe('the panes', () => {
   });
 
   it("leaves the player's own menu as they left it when a drill starts or ends", () => {
-    // What a drill changes in the menu App hands it: its Training cluster gains Exit; it is never pinned.
-    const idle = { items: <button type="button">Training</button>, pinned: false };
+    // What a drill changes in the menu App hands it: its Lessons cluster gains Exit; it is never pinned.
+    const idle = { items: <button type="button">Lessons</button>, pinned: false };
     const drilling = {
       keepOpenDuringPlay: true,
       items: (
         <>
-          <button type="button">Training</button>
-          <button type="button">Exit Training</button>
+          <button type="button">Lessons</button>
+          <button type="button">Exit lesson</button>
         </>
       ),
       pinned: false,
@@ -1620,10 +1641,10 @@ describe('during the Getting Started tour', () => {
         </button>
         <div className="tutorials-button-anchor">
           <button type="button" className="controls-toggle-open">
-            Training
+            Lessons
           </button>
           {director.spotlightActive && (
-            <button type="button" aria-label="Exit tutorial" onClick={director.exitTutorial}>
+            <button type="button" aria-label="Exit tour" onClick={director.exitTutorial}>
               ×
             </button>
           )}
@@ -1662,7 +1683,7 @@ describe('during the Getting Started tour', () => {
   const description = () => document.querySelector('.driver-popover-description')?.textContent;
   const spotlit = () => document.querySelector('.driver-active-element');
   const next = () => fireEvent.click(document.querySelector('.driver-popover-next-btn') as HTMLElement);
-  const exit = () => screen.queryByRole('button', { name: 'Exit tutorial' });
+  const exit = () => screen.queryByRole('button', { name: 'Exit tour' });
   // Driver.js finishes a highlight (and a step its action listener) on the next frame.
   const highlighted = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
   const pressable = (element: Element | null) => element !== null && getComputedStyle(element).pointerEvents !== 'none';
@@ -1697,7 +1718,7 @@ describe('during the Getting Started tour', () => {
     for (const readout of ['DPS', 'Max hit', 'Tick']) {
       expect(within(spotlit() as HTMLElement).getByText(readout, { selector: '.launcher-stats__label' })).toBeDefined();
     }
-    // Training and its Exit are one press away: the Menu launcher takes clicks under the overlay,
+    // Lessons and its Exit are one press away: the Menu launcher takes clicks under the overlay,
     // undimmed, while the rest of the row does not.
     expect(document.body).toHaveClass('driver-active');
     expect(pressable(launcher('Menu'))).toBe(true);

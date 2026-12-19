@@ -14,6 +14,7 @@ import waveLane from '../../training/__tests__/fixtures/yama/wave-lane.tech';
 import { engineFor, saveArena } from '../../training/__tests__/testEngine';
 import { TECHS } from '../../training/catalog';
 import { TrainingDriver } from '../../training/driver';
+import { NOT_ASKED } from '../../training/guided';
 import type { HostEvent, IntentDecision, LearnerIntent } from '../../training/host';
 import { TechJudge } from '../../training/judge';
 import { REARM_DELAY_MS, TrainingSession } from '../../training/session';
@@ -28,7 +29,7 @@ import { resetPageActivityForTests } from '../pageActivity';
 import { AppTrainingHost } from '../trainingHost';
 import { promptSpeech } from '../trainingSpeech';
 import { useSimulationWiring } from '../useSimulationWiring';
-import { useTraining } from '../useTraining';
+import { lessonPlaceMarkers, useTraining } from '../useTraining';
 import { useViewportInteraction } from '../useViewportInteraction';
 
 type WiringParams = Parameters<typeof useSimulationWiring>[0];
@@ -261,7 +262,7 @@ describe('useTraining over the live wiring', () => {
     act(() => replay.controlProps.onEnterReplay());
     expect(result.current.sim.replay.replayMode).toBe(false);
     await act(() => result.current.sim.replay.controlProps.onTakeOver());
-    expect(result.current.sim.replay.replayPractice.message).toBe('Replay practice is unavailable during training.');
+    expect(result.current.sim.replay.replayPractice.message).toBe('Replay practice is unavailable during a lesson.');
     expect(engine.currentTick).toBe(SEEK_TICK + 3);
   });
 
@@ -621,6 +622,22 @@ describe('useTraining over the live wiring', () => {
     ]);
     act(() => result.current.training.controls!.setHelp('markedTiles', false));
     expect(result.current.training.placeMarkers).toEqual([]);
+  });
+
+  it("draws each place with the Tech's label for it", () => {
+    expect(
+      lessonPlaceMarkers({
+        places: [
+          [1, 2],
+          [3, 4],
+        ],
+        cuePlaces: [[3, 4]],
+        placeLabels: ['1 · Start', '2'],
+      }),
+    ).toEqual([
+      { x: 1, y: 2, color: '#FFD700', opacity: 0.9, label: '1 · Start' },
+      { x: 3, y: 4, color: '#FF6BAE', opacity: 0.9, fillOpacity: 0.2, label: '2' },
+    ]);
   });
 });
 
@@ -1010,6 +1027,25 @@ describe("Solo on the player's own clock (auto-advance off)", () => {
     expect(engine.currentTick).toBe(tick + 1);
   });
 
+  it.each(['fight', 'lobby'])('leaves a finished Drill for the %s without a training restart', async (destination) => {
+    const { result, engine, rerender } = renderManual();
+    act(() => result.current.training.startTech(shortFight.id, 'drill'));
+    await settle();
+    for (let n = 0; n < 10 && !result.current.training.view?.awaitsRestart; n++) click(result, engine);
+    expect(result.current.training.view?.awaitsRestart).toBe(true);
+    const finishedTick = engine.currentTick;
+    if (destination === 'fight') {
+      act(() => result.current.training.controls!.exit());
+      expect(engine.currentTick).toBe(0);
+      expect(engine.getRunConfig().bootstrap?.mechanicsConfig).toMatchObject(PLAYER_MECHANICS);
+    } else {
+      rerender({ ...props, settled: 'lobby' });
+      expect(engine.currentTick).toBe(finishedTick);
+    }
+    expect(result.current.training.active).toBe(false);
+    expect(engine.isTutorialPaused()).toBe(false);
+  });
+
   it('shows the pause overhead at the decision but not when the same Guided fight rests at its end', async () => {
     const { result, engine } = renderManual();
     act(() => result.current.training.startTech(shortFight.id, 'guided'));
@@ -1055,7 +1091,7 @@ describe("Solo on the player's own clock (auto-advance off)", () => {
 
     // The right tile with Ctrl held is not the example's click (it would walk, not run): refused, named.
     act(() => result.current.viewport.handleTileClick([30, 38], true));
-    expect(result.current.training.view?.guided?.hold?.wrong).toMatch(/^Without Ctrl: /);
+    expect(result.current.training.view?.guided?.hold?.wrong).toMatch(/\bCtrl\b/);
     expect(result.current.sim.targetTileRef.current).toEqual(home);
     expect(engine.currentTick).toBe(99);
 
@@ -1494,6 +1530,10 @@ describe('the wiring training seam', () => {
             events: engine.getLastTickEvents(),
             walkHeld: false,
             walkTarget: null,
+            pendingLocInteraction: null,
+            usableLocInteractions: [],
+            pendingItemPickup: null,
+            attacking: false,
           },
           walkTarget: null,
         };
@@ -1669,7 +1709,7 @@ describe('Guided at gameplay ingress', () => {
     act(() => result.current.sim.handlePrayerChange(PrayerType.ProtectMelee));
     expect(result.current.training.view?.guided?.hold?.wrong).toMatch(/^Not that prayer\./);
     act(() => result.current.sim.handleRunToggle());
-    expect(result.current.training.view?.guided?.hold?.wrong).toMatch(/^That is not part of this beat\./);
+    expect(result.current.training.view?.guided?.hold?.wrong).toBe(NOT_ASKED);
     expect(result.current.sim.prayerPresentation).toEqual(shown);
     expect(result.current.sim.inputPresentation.runEnabled).toBeUndefined();
 

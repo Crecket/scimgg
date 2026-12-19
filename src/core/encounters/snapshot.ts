@@ -1,3 +1,4 @@
+import type { BandosPublicState, BandosVisuals } from '../../encounters/bandos/snapshot';
 import type { DukeState, DukeVisuals } from '../../encounters/duke/snapshot';
 import type { GreatOlmPublicState, GreatOlmVisuals } from '../../encounters/greatOlm/snapshot';
 import type { InfernoPublicState, InfernoVisuals } from '../../encounters/inferno/snapshot';
@@ -60,7 +61,8 @@ export type EncounterSnapshot =
       readonly state: GreatOlmPublicState;
       readonly visuals: GreatOlmVisuals;
     }
-  | { readonly kind: 'whisperer'; readonly state: WhispererState; readonly visuals: WhispererVisuals };
+  | { readonly kind: 'whisperer'; readonly state: WhispererState; readonly visuals: WhispererVisuals }
+  | { readonly kind: 'bandos'; readonly state: BandosPublicState; readonly visuals: BandosVisuals };
 
 /** The lobby is a walkable scene with no fight state. */
 export type LobbyPublicState = Record<string, never>;
@@ -72,6 +74,7 @@ export type SolHereditSnapshot = Extract<EncounterSnapshot, { kind: 'sol_heredit
 export type InfernoSnapshot = Extract<EncounterSnapshot, { kind: 'inferno' }>;
 export type ZulrahSnapshot = Extract<EncounterSnapshot, { kind: 'zulrah' }>;
 export type GreatOlmSnapshot = Extract<EncounterSnapshot, { kind: 'great_olm' }>;
+export type BandosSnapshot = Extract<EncounterSnapshot, { kind: 'bandos' }>;
 
 const YAMA_KINDS: ReadonlySet<string> = new Set<YamaEncounterKind>([
   'yama_p3',
