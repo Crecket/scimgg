@@ -124,7 +124,17 @@ describe('Leviathan tile pack', () => {
 });
 
 describe('Awakened Whisperer tile pack', () => {
-  it("round-trips RuneLite's pack in her own region", () => {
+  it("keeps RuneLite's Shadow Realm tiles in a pack and region of their own", () => {
+    const preset = getPresetsForEncounter('whisperer').find(({ id }) => id === 'whisperer_runelite_shadow_realm');
+    expect(preset?.defaultActive).toBe(true);
+    const points: RuneLiteGroundMarkerPoint[] = JSON.parse(
+      exportRuneLiteMarkers(preset?.markers ?? [], 'whisperer') ?? '[]',
+    );
+    expect(points).toHaveLength(16);
+    expect(points.every(({ regionId }) => regionId === 9571)).toBe(true);
+  });
+
+  it("exports RuneLite's arena tiles in her own region", () => {
     const preset = getPresetsForEncounter('whisperer').find(({ id }) => id === 'whisperer_runelite_awakened');
     expect(preset?.defaultActive).toBe(true);
     const points: RuneLiteGroundMarkerPoint[] = JSON.parse(

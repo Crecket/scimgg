@@ -131,7 +131,7 @@ export function exportRuneLiteMarkers(markers: TileMarker[], encounterKind: stri
     // local coordinate in 0-63, never a negative remainder.
     const { dx, dy } = getMapSquareOffsetOfTile(marker.x, marker.y);
     return {
-      regionId: regionIdOf(origin.x + dx, origin.y + dy),
+      regionId: marker.regionId ?? regionIdOf(origin.x + dx, origin.y + dy),
       regionX: marker.x - dx * MAP_SQUARE_SIZE,
       regionY: marker.y - dy * MAP_SQUARE_SIZE,
       z: 0,

@@ -549,5 +549,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // A second pass over both recordings: the specials, the enrage's heal and her death, none of which this scenario reaches.
     'engine=28,whisperer=11': '754c26b2',
     'engine=32,whisperer=11': '754c26b2',
+    // Columns block attacks, in a Screech this scenario does not reach.
+    'engine=32,whisperer=12': '754c26b2',
   },
 };

@@ -20,7 +20,7 @@ import type { Special, SpecialFight } from './special';
 /**
  * The four seed patterns, north up, her centre tile in the middle: `o` a light seed, `x` a dark one. The Wiki's
  * four route diagrams as OpenScim's data lists them. The Awakened recording showed `DIAGONALS_MORE` and `TRIANGLES`,
- * tile for tile; RuneLite's Awakened tile pack, made apart from it, marks the same tiles for all four.
+ * tile for tile, and a screenshot of an Awakened fight `DIAGONALS`; RuneLite's Awakened tile pack, made apart from it, marks the same tiles for all four.
  */
 const DIAGONALS = `
   . . o . x . o . .

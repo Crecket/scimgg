@@ -155,7 +155,7 @@ import {
 } from '../player/playerBody';
 import { composeTerrainHeights, getTerrainHeight, getTerrainHeightInterpolated } from '../shared/renderUtils';
 import { resolveEncounterLocRenderOptions } from './encounterLocRenderOptions';
-import type { EncounterRenderConfig, NpcRenderConfig } from './encounterRenderConfig';
+import { type EncounterRenderConfig, markersInShownRegion, type NpcRenderConfig } from './encounterRenderConfig';
 import { GroundItemRenderer } from './GroundItemRenderer';
 import {
   hasNpcHidingPlugin,
@@ -2571,7 +2571,7 @@ export class SceneCompositor {
       this.buildTileMarkers(
         queue,
         projection,
-        ctx.tileMarkers,
+        markersInShownRegion(ctx.tileMarkers, this.encounterRenderConfig, simulationState.encounter),
         is2D,
         ctx.options.showTileMarkerLabels,
         ctx.options.tileMarkerWidth,

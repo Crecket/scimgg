@@ -11,6 +11,11 @@ export interface TileMarker {
    */
   fillOpacity?: number;
   label?: string;
+  /**
+   * RuneLite region the tile is in, for an arena that trades its map square for another (the Whisperer's Shadow
+   * Realm): drawn only while that region is shown. Absent: drawn in both.
+   */
+  regionId?: number;
 }
 
 export const MARKER_COLOR_PRESETS: { name: string; color: string }[] = [

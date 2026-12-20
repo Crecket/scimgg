@@ -5,6 +5,7 @@ import { encounterRegistry } from '../../encounters/registry';
 import { ENCOUNTER_RENDER_CONFIGS } from '../../encounters/renderConfigs';
 import type { MapSquareOffsets } from '../../rs/map/mapSquareBlock';
 import type { Coordinate, SimulationState } from '../../types/simulation';
+import type { TileMarker } from '../../types/tileMarkers';
 import type { LocRenderOptions } from '../environment/locRenderOptions';
 import type { SceneObjectLocData } from '../graphics/SceneObjectRenderer';
 import type { SceneObjectController } from '../graphics/sceneObjectTypes';
@@ -234,4 +235,17 @@ export function getEncounterRenderConfig(encounterKind: string): EncounterRender
   }
   RESOLVED_BY_KIND.set(encounterKind, resolved);
   return resolved;
+}
+
+/** The markers of the region on screen: all of them, unless the encounter has an `alternateArena`. */
+export function markersInShownRegion(
+  markers: TileMarker[],
+  config: Pick<EncounterRenderConfig, 'alternateArena' | 'terrainMapSquare'> | null | undefined,
+  encounter: EncounterSnapshot,
+): TileMarker[] {
+  const alternate = config?.alternateArena;
+  const square = alternate?.isShown(encounter) ? alternate.mapSquare : config?.terrainMapSquare;
+  if (!alternate || !square) return markers;
+  const shown = (square.x << 8) | square.y;
+  return markers.filter(({ regionId }) => regionId === undefined || regionId === shown);
 }

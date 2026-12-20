@@ -5,8 +5,11 @@ import { ENCOUNTER_VISUAL_EVENT, type EncounterVisualEvent } from '../../../core
 import { mulberry32 } from '../../../core/rng';
 import { SimulationEngine } from '../../../core/SimulationEngine';
 import { BLACKSTONE_FRAGMENT_ITEM_ID, GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID } from '../../../data/itemIds';
+import { RUNE } from '../../../data/spellRunes';
 import { SOUL_NPC_ID, SOUL_SHADOW_NPC_ID } from '../../../npcs/whisperer/adds';
 import { WHISPERER_ID, WHISPERER_TENTACLE_NPC_ID } from '../../../npcs/whisperer/whisperer';
+import { markersInShownRegion } from '../../../render/scene/encounterRenderConfig';
+import { createCollisionMap } from '../../../rs/collision/WalkabilityAnalyzer';
 import { createEmptyInventory } from '../../../types/inventory';
 import type { Coordinate } from '../../../types/simulation';
 import type { WhispererCommand } from '../commands';
@@ -51,7 +54,13 @@ import type { SpecialFight } from '../specials/special';
 import { tentacleSpots } from '../tentacles';
 import { volleyPattern, volleyStyles } from '../volley';
 import { isInMeleeReach, protectedMeleeDamage, WhispererEncounter } from '../WhispererEncounter';
-import { AWAKENED_CHARGE, AWAKENED_COLUMNS, AWAKENED_COVER, AWAKENED_INSANITY } from './fixtures/awakenedCapture';
+import {
+  AWAKENED_CHARGE,
+  AWAKENED_COLUMNS,
+  AWAKENED_COVER,
+  AWAKENED_INSANITY,
+  AWAKENED_SCREECH_ATTACKS,
+} from './fixtures/awakenedCapture';
 import { RisingWhisperer } from './fixtures/risingWhisperer';
 import { CAPTURE_CHARGE, CAPTURE_COVER } from './fixtures/whispererCapture';
 
@@ -66,8 +75,8 @@ afterEach(() => {
   setArenaConfig(arena, unbounded);
 });
 
-function start(phase = 'opening', startPos?: Coordinate, infiniteHealth = true, undisturbed = false) {
-  const encounter = undisturbed ? new WhispererEncounter(7) : new RisingWhisperer(7);
+function start(phase = 'opening', startPos?: Coordinate, infiniteHealth = true, undisturbed = false, seed = 7) {
+  const encounter = undisturbed ? new WhispererEncounter(seed) : new RisingWhisperer(seed);
   const engine = new SimulationEngine({
     encounter,
     mechanics: { infiniteHealth, [WHISPERER_START_PHASE_KEY]: phase },
@@ -393,6 +402,63 @@ describe('WhispererEncounter', () => {
     advance(30);
     expect(columns()).toEqual([]);
     expect(whisperer(engine).special).toBeNull();
+  });
+
+  it('walks the player out from behind a column before they attack her, to the tiles recorded', () => {
+    const columnsOf = (run: ReturnType<typeof start>) =>
+      run.engine.getState().npcs.filter(({ id }) => id.startsWith('whisperer-column'));
+    AWAKENED_SCREECH_ATTACKS.forEach(({ attacks, waited, tiles }, index) => {
+      /** A run at the pulse, with the columns' hitpoints as dealt in this Screech. */
+      const atPulse = () => {
+        for (let seed = 1; ; seed++) {
+          const run = start('screech', [...tiles[0]], true, false, seed);
+          run.encounter.refineArenaConfig({
+            bounds: null,
+            collisionMap: createCollisionMap(64, 64),
+            walkableTiles: null,
+          });
+          while (columnsOf(run).length === 0) run.advance(1);
+          if (String(columnsOf(run).map(({ hp }) => hp)) === String(AWAKENED_COLUMNS[index])) return run;
+        }
+      };
+      const run = atPulse();
+      // Weapon ranges come from the game cache; a spell's 10 tiles are the recorded weapon's on Longrange.
+      run.engine.setCombatSupplies({
+        ...run.engine.getCombatSupplies(),
+        spellbook: 'ancient',
+        runePouch: { kind: 'divine', slots: [{ id: RUNE.water }, { id: RUNE.blood }, { id: RUNE.death }, null] },
+      });
+      for (let tick = 1; tick < tiles.length; tick++) {
+        const attacking = attacks.includes(tick);
+        if (attacking) {
+          run.engine.applyAction({ type: 'manualCast', targetId: WHISPERER_ID, spellName: 'Ice Barrage' });
+          run.advance(1);
+        } else {
+          run.engine.setAttackTarget(null);
+          run.advance(1, [...tiles[tick]]);
+        }
+        const at = `screech ${index}, tick ${tick}`;
+        expect(run.engine.getState().playerPosition, at).toEqual(tiles[tick]);
+        if (!attacking) continue;
+        const fired = run.engine.getLastTickEvents().some(({ type }) => type === 'attack_started');
+        expect(fired, at).toBe(!waited.includes(tick));
+      }
+    });
+  });
+
+  it('draws a pack’s markers only in the realm they are in', () => {
+    const { engine } = start();
+    const encounter = snapshot(engine);
+    const config = { ...WHISPERER_RENDER_CONFIG, terrainMapSquare: { x: 41, y: 99 } };
+    const marker = { x: 1, y: 1, color: '#FFFFFF', opacity: 1 };
+    const [own, overworld, shadow] = [marker, { ...marker, regionId: 10595 }, { ...marker, regionId: 9571 }];
+    const shown = (shadowRealm: boolean) =>
+      markersInShownRegion([own, overworld, shadow], config, {
+        ...encounter,
+        state: { ...encounter.state, shadowRealm },
+      });
+    expect(shown(false)).toEqual([own, overworld]);
+    expect(shown(true)).toEqual([own, shadow]);
   });
 
   it('breaks the column the player stood behind as the blast’s tick ended, as recorded', () => {

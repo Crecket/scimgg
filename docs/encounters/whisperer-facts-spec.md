@@ -71,9 +71,10 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | Tentacle rows | from the fourth special on, 10 waves of 25: three abreast on two opposite sides, four tiles out, each lashing down its own lane, so the tiles beside the player are hit too. North and south, but east and west both times she stood on one of those |
 | Tentacle hit | 30 damage and 30 sanity |
 | Columns | 100, 80, 60, 40 and four of 20, not side by side; three layouts, two of them mirrored (`COLUMN_LAYOUTS`) |
+| Attacks from behind a column | it blocks the line to her: the player walks until it is clear and fires from there, mostly on the tick of the click, but from 27, 29 not yet after the step to 26, 28 (every attack clicked in the three Screeches) |
 | Soul Siphon | four souls in each set, the same sixteen tiles all three times; 36 ticks from the message; with only Sanitas killed, 62 to 67 damage and 40 prayer points, she heals 100, and the set still pays |
 | Screech | the fragment closes 15 ticks after her teleport (14 in the regular fight), and the blast's graphic sits higher on her (140 for 125) |
-| Corrupted Seeds | 27 ticks from the pulse; one light seed left dealt 15 damage and 15 sanity a tick later, and the bind came 6 ticks after the end instead of 4; two patterns seen, tile for tile as drawn |
+| Corrupted Seeds | 27 ticks from the pulse, for both patterns seen (of 14 and 16 light seeds); one light seed left dealt 15 damage and 15 sanity a tick later, and the bind came 6 ticks after the end instead of 4; two patterns seen, tile for tile as drawn |
 | Bind | lands 5 ticks after the cast, and its graphic with it; she walks from the 3rd, a tile a tick, with no run seen; all eight chases ended in a freeze, and her next volley came 6 ticks after its cast |
 | Enrage | one magic clip and one ranged clip in turn (10243, 10238); three tentacles drawn with every second shot, the same direction sometimes twice |
 | No sanity left | 10 damage 3 ticks after it ran out, then 20 two ticks later (one case) |
@@ -103,7 +104,7 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 
 ## Second-hand data (unverified)
 
-What the recorded kill did not show still comes from OpenScim's unmerged Whisperer, whose data was read from quest and post-quest fights: two of the four seed patterns and some message texts. It states that no Awakened fight was recorded for it. The Awakened attempt showed two of the patterns as it has them, and other tiles for the last four souls.
+What the recorded kill did not show still comes from OpenScim's unmerged Whisperer, whose data was read from quest and post-quest fights: two of the four seed patterns and some message texts. It states that no Awakened fight was recorded for it. The Awakened attempt showed two of the patterns as it has them, a maintainer's screenshot of 2026-12-20 a third in an Awakened fight (`DIAGONALS`, twelve light seeds), and other tiles for the last four souls.
 
 One independent check exists: RuneLite's "Awakened Whisperer" tile pack, made by a player for this fight, marks the same seed tiles and the cover behind the same columns.
 

@@ -177,7 +177,8 @@ export function useTileMarkerActions({ encounterKind, state, setState }: UseTile
 
   /**
    * One marker per tile: the user's own marker wins, then the active pack listed
-   * first for the encounter, so overlapping packs never draw a tile twice.
+   * first for the encounter, so overlapping packs never draw a tile twice. Packs of two regions
+   * (`TileMarker.regionId`) are never on screen together, so each keeps its own.
    */
   const effectiveMarkers = useMemo(() => {
     const activePresets = encounterPresets.filter((preset) => activePresetIds.includes(preset.id));
@@ -186,8 +187,9 @@ export function useTileMarkerActions({ encounterKind, state, setState }: UseTile
     const merged = [...markers];
     for (const preset of activePresets) {
       for (const marker of preset.markers) {
-        const key = tileMarkerKey(marker.x, marker.y);
-        if (seen.has(key)) continue;
+        const tile = tileMarkerKey(marker.x, marker.y);
+        const key = marker.regionId === undefined ? tile : `${tile}@${marker.regionId}`;
+        if (seen.has(tile) || seen.has(key)) continue;
         seen.add(key);
         merged.push(marker);
       }

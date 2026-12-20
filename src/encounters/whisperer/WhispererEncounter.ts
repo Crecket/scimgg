@@ -232,21 +232,20 @@ export class WhispererEncounter implements Encounter {
 
   private blockedArena(base: ArenaConfig): ArenaConfig {
     const columns = this.special?.run?.blockers?.() ?? [];
-    const blocked = [
-      ...C.BARRIER_TILES,
-      ...columns.flatMap(([x, y]) => [
-        [x, y],
-        [x + 1, y],
-        [x, y + 1],
-        [x + 1, y + 1],
-      ]),
-    ];
+    const columnTiles = columns.flatMap(([x, y]) => [
+      [x, y],
+      [x + 1, y],
+      [x, y + 1],
+      [x + 1, y + 1],
+    ]);
     const collisionMap = base.collisionMap ? overlayCollisionMap(base.collisionMap) : null;
     const walkableTiles = base.walkableTiles ? new Set(base.walkableTiles) : null;
-    for (const [x, y] of blocked) {
+    for (const [x, y] of [...C.BARRIER_TILES, ...columnTiles]) {
       collisionMap?.flag(x, y, CollisionFlag.OBJECT);
       walkableTiles?.delete(`${x},${y}`);
     }
+    // Recorded: an attack from behind a column walks the player into the open before it fires.
+    for (const [x, y] of columnTiles) collisionMap?.flag(x, y, CollisionFlag.OBJECT_PROJECTILE_BLOCKER);
     return { bounds: base.bounds, walkableTiles, collisionMap };
   }
 

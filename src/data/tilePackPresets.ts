@@ -932,18 +932,21 @@ const OLM_PRESETS: TilePackPreset[] = [
   OLM_SHADOW,
 ];
 
+function inRegion(regionId: number, markers: TileMarker[]): TileMarker[] {
+  return markers.map((marker) => ({ ...marker, regionId }));
+}
+
 // "Awakened Whisperer", pack 54 of RuneLite's Tile Packs plugin (BSD-2-Clause, attributed in scripts/vendoredNotices.ts):
 // https://github.com/TrevorMDev/tile-packs/blob/3f3f87c7d7b96e20cec644294314d732fdb01b77/src/main/resources/com/tilepacks/tilePacks.jsonc
-// Every tile of region 10595, in its author's colors. Its 16 tiles of region 9571, the Shadow Realm's own square, are
-// cover tiles already marked here, so they are left out: the simulator has one square for both.
+// In its author's colors, as two packs: region 10595 is the arena and region 9571 the Shadow Realm, each marked on its own.
 const WHISPERER_RUNELITE_AWAKENED: TilePackPreset = {
   id: 'whisperer_runelite_awakened',
-  name: 'Awakened Whisperer',
-  description: 'Arena edge, screech cover and corrupted seed tiles (RuneLite Tile Packs)',
+  name: 'Overworld',
+  description: 'Arena edge, screech cover and corrupted seed tiles outside the Shadow Realm (RuneLite Tile Packs)',
   encounterKind: 'whisperer',
   link: 'https://www.youtube.com/watch?v=rcCg3Ke38jg',
   defaultActive: true,
-  markers: [
+  markers: inRegion(10595, [
     ...rlTiles('#FF000000', [
       [45, 41],
       [46, 41],
@@ -1132,7 +1135,37 @@ const WHISPERER_RUNELITE_AWAKENED: TilePackPreset = {
       [40, 23],
       [41, 25],
     ]),
-  ],
+  ]),
+};
+
+const WHISPERER_RUNELITE_SHADOW_REALM: TilePackPreset = {
+  id: 'whisperer_runelite_shadow_realm',
+  name: 'Shadow Realm',
+  description: 'Tiles marked inside the Shadow Realm (RuneLite Tile Packs)',
+  encounterKind: 'whisperer',
+  link: 'https://www.youtube.com/watch?v=rcCg3Ke38jg',
+  defaultActive: true,
+  markers: inRegion(
+    9571,
+    rlTiles('#B4177379', [
+      [23, 25],
+      [24, 23],
+      [24, 28],
+      [25, 26],
+      [26, 24],
+      [26, 29],
+      [27, 27],
+      [28, 25],
+      [36, 25],
+      [37, 27],
+      [38, 24],
+      [38, 29],
+      [39, 26],
+      [40, 23],
+      [40, 28],
+      [41, 25],
+    ]),
+  ),
 };
 
 /**
@@ -1207,7 +1240,7 @@ registerPresets([DUKE_TILES]);
 registerPresets([LEVIATHAN_TILES]);
 registerPresets(COLOSSEUM_PRESETS);
 registerPresets(OLM_PRESETS);
-registerPresets([WHISPERER_RUNELITE_AWAKENED]);
+registerPresets([WHISPERER_RUNELITE_AWAKENED, WHISPERER_RUNELITE_SHADOW_REALM]);
 registerPresets([BANDOS_ALTAR_DOOR_MIDDLE_ROW, BANDOS_ALTAR_DOOR]);
 
 /**
