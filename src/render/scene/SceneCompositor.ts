@@ -1,7 +1,7 @@
 import type { ActorFrameState, EventAudioPlayer, FrameSoundTracker } from '../../audio';
 import type { LocWithType } from '../../cache/CacheManager';
 import { getSpecialAttackDef } from '../../core/combat/player/specialAttacks/registry';
-import { GRID_SIZE, getArenaBounds, getWalkableTiles } from '../../core/constants';
+import { GRID_SIZE, getArenaBounds, getWalkableTiles, SIMULATION_START_TICK } from '../../core/constants';
 import { getArenaTileExtent } from '../../core/encounters/mapFootprint';
 import { type EncounterGraphicCue, isActorPresentationsRemovedEvent } from '../../core/events/encounterVisual';
 import { type GameEvent, isCoreEvent } from '../../core/events/types';
@@ -2497,6 +2497,11 @@ export class SceneCompositor {
         this.advanceNpcAnimationsToTick(simulationState, interpolatedTick);
       // Advances nothing: applies triggers held for a model that has loaded since, and settles poses.
       this.npcInstanceManager.updateAnimations(0, this.speedMultiplier, []);
+      // The fight-start countdown holds the sim at the end of the displayed tick while the client keeps
+      // animating: this frame's wall time plays ordinary idles only, leaving the NPC clock, positions
+      // and every timed clip where the tick left them, so GO carries on as if there had been no hold.
+      if (ctx.fightStartCountdown === 'holding' && !paused && this.npcInterpFraction === 1)
+        this.npcInstanceManager.advanceHeldIdles((frameDeltaMs ?? 0) * this.speedMultiplier);
       this.reconstructPrunedCorpses(simulationState.npcs);
       frameProfiler.endPhase('npcAnims');
     }
@@ -2512,7 +2517,8 @@ export class SceneCompositor {
       locRenderer.setTerrainHeights(this.terrainHeights);
       locRenderer.setSpeedMultiplier(this.speedMultiplier);
       locRenderer.setHiddenLocIds(hiddenLocIds);
-      locRenderer.renderLocs(queue);
+      // The viewport draws this queue with this very camera, unchanged, so it may reject off-view LOCs.
+      locRenderer.renderLocs(queue, isCamera3D(projection) ? projection : null);
       frameProfiler.endPhase('locs');
 
       this.groundItemRenderer.render(queue);
@@ -2847,6 +2853,7 @@ export class SceneCompositor {
       npcOverlayState,
       interpolatedTick ?? currentTick,
       this.npcInterpFraction,
+      currentTick === SIMULATION_START_TICK ? this.encounterRenderConfig?.openingNpcDialogue : undefined,
     );
     if (!hideLocalPlayer2D) {
       this.uiOverlayRenderer.buildPrayerOverheads(queue, projection, simulationState, visualPosition);
@@ -2906,6 +2913,7 @@ export class SceneCompositor {
           visualPosition,
           interpolatedTick ?? currentTick,
           numbersTop,
+          options.overheadTextPlugins,
         );
       }
     }

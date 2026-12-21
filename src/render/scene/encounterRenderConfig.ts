@@ -20,6 +20,8 @@ export interface NpcRenderConfig {
   deathSeqId: number;
   deathRetentionTicks?: number;
   deathSpotAnimId?: number;
+  /** For encounters that can start before the primary actor spawns. */
+  snapshotOnly?: boolean;
 }
 
 export interface NpcDeathClipRenderConfig {
@@ -36,6 +38,8 @@ export interface EncounterNpcTypeRenderConfig {
   idlePlayMode?: AnimPlayMode;
   /** Other colors the server draws this type in, by `NpcActor.modelVariant`: each replaces the type's own replacement colors, in order. */
   recolors?: Readonly<Record<string, readonly number[]>>;
+  /** See {@link import('../npc/animationTypes').NpcAnimationSet.scriptedIdle}. */
+  scriptedIdle?: boolean;
   attackClips?: Record<string, number>;
   /**
    * `attackClips` keys that take the sequence slot whatever is playing, skipping the forced-priority check: a clip the
@@ -118,6 +122,8 @@ export type EncounterSceneObjectControllerFactory = () => SceneObjectController<
 export interface EncounterRenderConfig {
   primaryNpc?: NpcRenderConfig;
   preloadNpcTypes?: EncounterNpcTypeRenderConfig[];
+  /** NPC speech visible on the loaded opening frame before the fight advances. */
+  openingNpcDialogue?: { readonly actorId: string; readonly text: string };
   /**
    * Declare the projectile and graphic spot animations here. The base scene preloads them and waits
    * for them to settle before presenting a 3D replay frame.

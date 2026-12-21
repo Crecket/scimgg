@@ -87,6 +87,19 @@ describe('NpcAnimationController', () => {
     expect(state?.seqType.frameIds[state.currentFrameIndex]).toBe(frame);
   });
 
+  it('reports each sequence frame in order when an attack reuses pose frames', () => {
+    const attack = createFrameClip('attack', [10, 11, 12, 13, 14, 12, 13], [1, 1, 1, 1, 1, 1, 1]);
+    const controller = new NpcAnimationController({ animationSet: { attack }, modelAdapter: createMockAdapter() });
+    controller.triggerAttack();
+    controller.update(makeInput({ deltaMs: 0 }));
+    const frames = attack.frameIds.map(() => {
+      const frame = controller.getFrameState()?.currentFrameIndex;
+      controller.update(makeInput());
+      return frame;
+    });
+    expect(frames).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  });
+
   it.each(['loop', 'loopFrameStep'] as const)('restores the canonical %s base phase directly', (idlePlayMode) => {
     const idle = createFrameClip('idle', [100, 101, 102], [2, 3, 5]);
     idle.seqType.frameStep = 2;
@@ -100,6 +113,36 @@ describe('NpcAnimationController', () => {
     expect(sought.getFrameState()).toEqual(reference.getFrameState());
     expect(sought.getFrameState()?.currentFrameIndex).toBe(idlePlayMode === 'loop' ? 0 : 2);
     expect(sought['tickRemainderMs']).toBe(10);
+  });
+
+  it('plays held time on an ordinary idle only, leaving clips, a scripted idle and the update clock', () => {
+    const idle = createFrameClip('idle', [100, 101, 102], [2, 3, 5]);
+    const attack = createFrameClip('attack', [200, 201, 202], [4, 4, 4]);
+    /** The frame shown after `heldCycles` of hold half a cycle in, and on each of the 8 cycles after GO. */
+    const play = (heldCycles: number, scriptedIdle: boolean, clip?: FrameClipRef) => {
+      const controller = new NpcAnimationController({
+        animationSet: { idle, scriptedIdle },
+        modelAdapter: createMockAdapter(),
+      });
+      if (clip) controller.triggerAttack({ clip });
+      controller.update(makeInput({ deltaMs: 0 }));
+      controller.update(makeInput({ deltaMs: 10 }));
+      for (let cycle = 0; cycle < heldCycles; cycle++) controller.advanceHeldIdle(CLIENT_TICK_MS);
+      const held = controller.getFrameState()?.currentFrameIndex;
+      expect(controller['tickRemainderMs']).toBe(10);
+      const afterGo = Array.from({ length: 8 }, () => {
+        controller.update(makeInput());
+        return controller.getFrameState()?.currentFrameIndex;
+      });
+      return { held, afterGo };
+    };
+
+    // An ordinary idle plays on through the hold.
+    expect(play(0, false).held).toBe(0);
+    expect(play(5, false).held).toBe(2);
+    // A clip playing over it, and a scripted idle, carry on after GO exactly as without the hold.
+    expect(play(5, false, attack)).toEqual(play(0, false, attack));
+    expect(play(5, true)).toEqual(play(0, true));
   });
 
   it('restores a corpse at its local death age without updating intermediate poses', () => {

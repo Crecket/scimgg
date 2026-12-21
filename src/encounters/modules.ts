@@ -17,6 +17,7 @@
  * manifest entries those tests demand, not a hand-walk of four registries.
  */
 import { z } from 'zod';
+import type { EncounterCommand } from '../core/encounters/commands';
 import type { EncounterDescriptor } from '../core/encounters/encounterFactory';
 import type { Encounter, EncounterControls, MechanicsToggleInfo } from '../core/encounters/types';
 import { COLOSSEUM_DEFAULT_PRESETS } from '../data/playerPresets';
@@ -64,6 +65,14 @@ import { BESIDE_BOSS_TILE as VARDORVIS_START } from './vardorvis/arena';
 import { VARDORVIS_MAP_SQUARE } from './vardorvis/constants';
 import { VARDORVIS_CONTROLS } from './vardorvis/controls';
 import { VardorvisEncounter } from './vardorvis/VardorvisEncounter';
+import { VERZIK_MAP_SQUARE, VERZIK_PLAYER_START } from './verzik/constants';
+import {
+  readVerzikStart,
+  VERZIK_CONTROLS,
+  VERZIK_START_KEY,
+  VerzikEncounter,
+  verzikOpeningLabel,
+} from './verzik/VerzikEncounter';
 import { WHISPERER_MAP_SQUARE, START_TILE as WHISPERER_START } from './whisperer/constants';
 import { WHISPERER_CONTROLS } from './whisperer/controls';
 import { WHISPERER_SETUP_NOTES } from './whisperer/fragment';
@@ -129,10 +138,28 @@ export interface EncounterCoreModule {
    * Whether a fresh run of this setup (an entry, Restart fight, Ctrl+R, a practice restart) counts
    * down before its first tick, where the fight-start countdown setting is on. Defaults to true. A
    * run that opens on a choice the player must make before anything happens is started by that
-   * choice, so it opts out. Restored boundaries (a replay takeover) count down regardless.
+   * choice, so it opts out. A scripted opening may also supply a lead-in on a same-scene restart.
+   * Restored boundaries (a replay takeover) count down regardless.
    */
-  readonly fightStartCountdown?: (mechanics: Readonly<Partial<MechanicsConfig>>) => boolean;
+  readonly fightStartCountdown?: (mechanics: Readonly<Partial<MechanicsConfig>>, start: 'entry' | 'restart') => boolean;
+  /**
+   * Whether this Practice command replaces the fight with a new opening (a phase jump), which then
+   * counts down from the tick it runs on as a fresh start does, where the fight-start countdown runs.
+   * Defaults to false: the other commands are aids within the running fight.
+   */
+  readonly practiceJumpCountdown?: (command: EncounterCommand) => boolean;
+  /**
+   * The opening a fresh run (from its setup) or a practice jump (from its command) leads into, which
+   * the arrival card shows as its subtitle and the countdown after the encounter's name, as in
+   * "Verzik Vitur · Phase 3 · Webs". Null, or absent, names none.
+   */
+  readonly openingLabel?: (opening: EncounterOpening) => string | null;
 }
+
+/** What a run opens on: a fresh run's setup, or the practice jump that replaced the fight. */
+export type EncounterOpening =
+  | { readonly mechanics: Readonly<Partial<MechanicsConfig>> }
+  | { readonly command: EncounterCommand };
 
 /**
  * Options are refused, not ignored the way Yama's factory ignores them: a recorded run whose
@@ -489,6 +516,38 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     },
     controls: buildBandosControls(),
   },
+  {
+    kind: 'verzik',
+    factory: () => new VerzikEncounter(),
+    descriptor: {
+      kind: 'verzik',
+      displayName: 'Verzik Vitur',
+      description: 'Fight Verzik in solo Normal Mode from Phase 2, Phase 3, webs, or enrage.',
+      mapSquare: VERZIK_MAP_SQUARE,
+      playerStart: [...VERZIK_PLAYER_START],
+      loadsMapLocs: true,
+      collision: { mode: 'auto', seed: [...VERZIK_PLAYER_START] },
+      isWorkInProgress: true,
+      credits: { authors: [{ name: 'drgardner43', github: 'drgardner43' }] },
+      victory: {
+        eyebrow: 'Triumphant',
+        title: 'VICTORY',
+        narrative: 'VERZIK VITUR DEFEATED',
+        accent: 'gold',
+      },
+    },
+    controls: VERZIK_CONTROLS,
+    // On a same-scene retry, the throne departure already gives the player time to prepare.
+    fightStartCountdown: (mechanics, start) =>
+      start === 'entry' || readVerzikStart(mechanics[VERZIK_START_KEY]) !== 'phase-two-entry',
+    practiceJumpCountdown: (command) => command.encounter === 'verzik' && command.type === 'jump-to-phase',
+    openingLabel: (opening) =>
+      'command' in opening
+        ? opening.command.encounter === 'verzik'
+          ? verzikOpeningLabel(opening.command.phase)
+          : null
+        : verzikOpeningLabel(readVerzikStart(opening.mechanics[VERZIK_START_KEY])),
+  },
 ];
 
 /** Every kind a module contributes: its base kind followed by its variant kinds. */
@@ -561,8 +620,22 @@ export function encounterOffersCountdownMovement(kind: string, mechanics: Readon
 }
 
 /** Whether a fresh `kind` run with `mechanics` counts down before it starts (see `fightStartCountdown`). */
-export function encounterCountsDownFightStart(kind: string, mechanics: Readonly<Partial<MechanicsConfig>>): boolean {
-  return encounterModuleForKind(kind)?.fightStartCountdown?.(mechanics) ?? true;
+export function encounterCountsDownFightStart(
+  kind: string,
+  mechanics: Readonly<Partial<MechanicsConfig>>,
+  start: 'entry' | 'restart' = 'entry',
+): boolean {
+  return encounterModuleForKind(kind)?.fightStartCountdown?.(mechanics, start) ?? true;
+}
+
+/** The opening a `kind` run leads into, or null (see `openingLabel`). */
+export function encounterOpeningLabel(kind: string, opening: EncounterOpening): string | null {
+  return encounterModuleForKind(kind)?.openingLabel?.(opening) ?? null;
+}
+
+/** Whether `command` in a `kind` run is a practice jump that counts down (see `practiceJumpCountdown`). */
+export function encounterCountsDownPracticeJump(kind: string, command: EncounterCommand): boolean {
+  return encounterModuleForKind(kind)?.practiceJumpCountdown?.(command) === true;
 }
 
 /**

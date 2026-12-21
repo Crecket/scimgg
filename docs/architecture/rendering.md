@@ -27,6 +27,22 @@ LOCs go through [runtime scene objects](scene-objects.md); projectile kinematics
    are queued only after their final pose.
 5. **Frame audio** syncs to the final poses (silently on a paused or rebuilt frame).
 
+### Tracing scene startup
+
+Open the app with `?logLevel=debug&logCategories=Renderer` and filter the browser console for
+`Startup`. The viewport logs elapsed time at each asset load boundary, before building and
+submitting the first frame, and when the renderer returns. A frame can be drawn before the
+assets are ready, so look for `startup complete` on the first **ready** frame. Even without
+debug logging, the live frame error names the stage that threw.
+
+The trace distinguishes preparing effect meshes (which can rebuild an instancing atlas) from
+queuing them for upload. Neither step confirms an upload, and a return from `renderer.render()`
+does not mean the GPU has finished. If the player load returns without a drawable model, the
+trace reports it as unavailable and the scene still waits for it.
+
+The trace is local to the page. If the browser terminates the process, a log that stops at one
+step cannot by itself tell you why.
+
 ## The ghost actor
 
 The scene has one presentation-only secondary actor slot, the ghost
@@ -60,6 +76,10 @@ per-tick facts beside the live player. Both viewports take it as the optional `g
   A line is drawn only; it is never chat, an event, a sound or a recording.
 
 ## Spotanim playback and flight
+
+Immutable baked frames can share storage for constant face bias and alpha, and for attributes
+that match the preceding frame bit for bit within the same opaque or transparent bucket.
+Posed geometry and the writable output of transparent sorting stay separate.
 
 [`spotAnimPlayback.ts`](../../src/render/effects/spotAnimPlayback.ts) is the stateless playback path
 for Yama casts/impacts, player graphics, player projectile impacts and encounter cue graphics. It schedules
@@ -169,10 +189,13 @@ sequence's height offset. `floorDepthBias.cache.test.ts` pins every case below o
 | Inferno/Zuk mager 7699/7703 | Glow at the feet (5.6), 1–4 under for a few attack frames, 14 under in death | Tie-break; the glow hides in those frames |
 | Inferno pillar collapse 7710 | Rubble at the feet (7.85), 0.8 at 1–2 under | Tie-break |
 | Nibbler 7691, meleer 7697, Yt-HurKot 7701/7705, Jal-MejJak 7708 | No floor face | None |
+| Verzik 8371–8375, tornado 8386, Nylocas 8381–8385 | Translucent shadow at the feet (0.75–23.5 tile²; Ischyros and Toxobolos also 2.1 one unit under) on floor tiles level at 0 | Tie-break |
+| Verzik's throne 8380, pillars 8377/8378 | Throne's opaque base at bridge height over unconfirmed floor; pillars have no floor face | None |
 | Sol's molten sand 50746, modifier pool 50743 | Level faces at +1 (static and every despawn frame), and at +2/+3; nothing faces up below the floor | Tie-break |
 | Acid pool 30032 (Olm, Duke) | Level face at +4 on flat floors; decoration faces tie at +4 and tops reach +9 (Olm) and +31 (Duke) | Tie-break |
 | Yama's glyph hint 56335/6/8/9 | Translucent faces at +4/+8 (sequence +3) over static glyph 56337's translucent +4; decorations reach +14 | Tie-break; opacity and lift kept |
 | Zulrah's cloud 11700 | Contoured volume, at least 7.5 over the terrain and above the decorations at every site | `sceneMesh`, none |
+| Verzik's web 32734 | One translucent face at +3 on a flat floor tiled with decorations level at 0 whose edges reach +3 | Tie-break |
 
 NPC surface overlays (the clickbox highlight and the debug clickbox overlay) lie on the model's own
 faces. They draw with the model's depth bias and each face's own bias, as the NPC does, plus the
@@ -292,6 +315,11 @@ releases the least recently drawn sources not drawn that frame; a scene release 
 scene-scoped ones, and dispose and context loss release all. A released source is rebuilt on its
 next draw, once for all its parts. Animated and per-frame geometry keeps embedding its arrays.
 
+Animated scenery advances even when it is off screen. In a 3D view, `LocRenderer` can omit a
+placement only if its bounds across **all** frames lie beyond one side of the camera's view.
+Placements that share geometry use the same bounds but their own model matrices. Missing or
+nonfinite bounds keep the draw. Like the effect test, this ignores the near and far planes.
+
 Baked opaque spotanim frames are resident too: one loader-scoped source per effect, owned by the
 loader that baked it, so scene releases alone keep it. `SpotAnimRenderer` tracks the renderers
 holding each shared bake through weak references. Disposing a renderer releases its holds;
@@ -305,7 +333,12 @@ rebuilds again, and `SpotAnimRenderer` replaces the stale entry with a fresh bak
 read or draw. When the viewport's spotanim loader is replaced, `retireResidentSources(loader)`
 releases that loader's sources.
 
-A resident upload is published only if every nonempty part got its VAO and GL reports no error at
+Consecutive compatible parts of one immutable source can share a VAO and its buffers. A baked
+animation still draws only the requested frame: its part selects a range, not the whole upload.
+Indexed draws start at a byte offset into the index buffer; unindexed draws start at a vertex.
+The renderer counts and releases the shared storage once, when it releases the source.
+
+A resident upload is published only if every nonempty part is ready and GL reports no error at
 the end of the upload (error flags raised before it are cleared first). A failed build or upload
 deletes what it created, keeps any arrays already handed over, and retries with growing waits; a
 persistent failure is logged once as an error, which is what reports it. A context restore resets
@@ -316,6 +349,20 @@ in place and only grow; draw counts follow the new arrays, so storage past them 
 resize uploads everything a rebuild would. Layout changes (an attribute appearing or disappearing,
 the program's need for normals, the index type) still rebuild the VAO. Grown storage is released
 with the VAO.
+
+### Texture layers and untextured draws
+
+The uploaded geometry determines whether a draw needs a texture layer. With a texture-ID
+array, the vertex shader passes the layer to the fragment shader with `flat` interpolation.
+Keep that path even if textures haven't loaded yet or only some faces use them. Without the
+array the layer is always zero, including on the untextured instance atlas. The renderer can
+use a program with no texture-layer varying for those draws, including the player's depth
+pass. It still applies vertex color, alpha and depth bias.
+
+Disabling the attribute alone doesn't have the same effect. A backend can rewrite triangle
+indices to supply the correct vertex's `flat` value based on the linked shader, even for a
+constant attribute. [ANGLE's Metal implementation](https://github.com/google/angle/commit/adaa3da39715972f740be97c7fbd70d0e35e4b5d)
+is one example. The choice of program doesn't change the order of geometry or split draws.
 
 ## Known limitation: format-3 face depth offsets
 

@@ -79,10 +79,12 @@ const BASE_KINDS = [
   'great_olm',
   'whisperer',
   'bandos',
+  'verzik',
 ] as const;
 const BETA_ENCOUNTERS = [
   { kind: 'sol_heredit', displayName: 'Fortis Colosseum', actorId: 'lobby-npc-2' },
   { kind: 'great_olm', displayName: 'Great Olm', actorId: 'lobby-npc-8' },
+  { kind: 'verzik', displayName: 'Verzik Vitur', actorId: 'lobby-npc-9' },
 ] as const;
 
 describe('encounter registration invariants', () => {
@@ -138,6 +140,7 @@ describe('encounter registration invariants', () => {
       'leviathan',
       'sol_heredit',
       'vardorvis',
+      'verzik',
       'whisperer',
       'zulrah',
     ]);
@@ -262,6 +265,20 @@ describe('encounter registration invariants', () => {
     }
   });
 
+  it('registers Verzik as a listed beta encounter routed at /verzik, credited to drgardner43', () => {
+    // Listed in Beta: the picker, search and her lobby statue offer her with the Beta badge (`isWorkInProgress`).
+    const entry = ENCOUNTER_CATALOG.find((candidate) => candidate.kind === 'verzik');
+    expect(entry).toMatchObject({ registered: true, slug: 'verzik' });
+    expect(entry?.unlisted).toBeUndefined();
+    expect(isEncounterListed('verzik')).toBe(true);
+    expect(encounterRegistry.getDescriptor('verzik')).toMatchObject({
+      displayName: 'Verzik Vitur',
+      isWorkInProgress: true,
+      credits: { authors: [{ name: 'drgardner43', github: 'drgardner43' }] },
+    });
+    expect(SLUG_TO_KIND.get('verzik')).toBe('verzik');
+  });
+
   it('registers the Leviathan as a listed beta encounter routed at /awakened-leviathan, credited to Crecket', () => {
     expect(ENCOUNTER_CATALOG.find((entry) => entry.kind === LEVIATHAN_KIND)).toMatchObject({
       registered: true,
@@ -328,6 +345,7 @@ describe('encounter registration invariants', () => {
     { kind: LEVIATHAN_KIND, actorId: 'lobby-npc-6' },
     { kind: BANDOS_KIND, actorId: 'lobby-npc-7' },
     { kind: 'great_olm', actorId: 'lobby-npc-8' },
+    { kind: 'verzik', actorId: 'lobby-npc-9' },
   ])("words the $kind statue's one card as its encounter's descriptor", ({ kind, actorId }) => {
     const descriptor = encounterRegistry.getDescriptor(kind);
     expect(Object.entries(LOBBY_NPC_ENCOUNTERS).filter(([, card]) => card.encounterKind === kind)).toEqual([
@@ -628,6 +646,25 @@ describe('encounter registration invariants', () => {
     expect(encounterDefaultCamera(jads.encounter.kind, jads.mechanicsConfig)).toMatchObject({ yaw: 180, zoom: 220 });
   });
 
+  it('opens a real Verzik run on the view of its start, from the snapshot Grid reads at scene entry', () => {
+    const run = (mechanics: Partial<MechanicsConfig>) =>
+      new SimulationEngine({ encounter: encounterRegistry.create('verzik'), mechanics }).getState();
+    const throneView = { yaw: 0, pitch: -38, zoom: 160 };
+    const phaseThreeView = { yaw: 0, pitch: -54, zoom: 235 };
+    // The default start is the Phase 2 entry, so a run with no setup opens on the throne's view too.
+    const untouched = run({});
+    expect(encounterDefaultCamera(untouched.encounter.kind, untouched.mechanicsConfig)).toEqual(throneView);
+    const entry = run({ verzikStart: 'phase-two-entry' });
+    expect(encounterDefaultCamera(entry.encounter.kind, entry.mechanicsConfig)).toEqual(throneView);
+    for (const verzikStart of ['phase-three', 'webs', 'enrage', 'phase-two-combat']) {
+      const state = run({ verzikStart });
+      expect(encounterDefaultCamera(state.encounter.kind, state.mechanicsConfig), verzikStart).toEqual(phaseThreeView);
+    }
+    // An unknown saved start runs as the entry, so its raw mechanics open on the throne's view too.
+    expect(encounterDefaultCamera('verzik', { verzikStart: 'phase-four' })).toEqual(throneView);
+    expect(encounterDefaultCamera('verzik')).toEqual(throneView);
+  });
+
   it('offers every playable encounter a wiki page, and every stated contract its terms', () => {
     // A missing wikiUrl is silent: the panel simply renders no link, so the invariant is
     // asserted here rather than discovered when a player looks for the page and finds nothing.
@@ -800,6 +837,7 @@ describe('encounter catalog invariants', () => {
         ['olm', 'great_olm'],
         ['awakened-whisperer', 'whisperer'],
         ['bandos', 'bandos'],
+        ['verzik', 'verzik'],
       ]),
     );
   });
@@ -945,6 +983,7 @@ describe('encounter catalog invariants', () => {
       'leviathan',
       'sol_heredit',
       'vardorvis',
+      'verzik',
       'yama_p3',
       'zulrah',
     ]);

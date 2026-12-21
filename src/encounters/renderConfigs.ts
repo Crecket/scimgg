@@ -15,6 +15,7 @@ import { LEVIATHAN_RENDER_CONFIG } from './leviathan/renderConfig';
 import { LOBBY_BOSS_NPCS } from './lobby/metadata';
 import { SOL_HEREDIT_RENDER_CONFIG } from './solHeredit/renderConfig';
 import { VARDORVIS_RENDER_CONFIG } from './vardorvis/renderConfig';
+import { VERZIK_RENDER_CONFIG } from './verzik/renderConfig';
 import { WHISPERER_RENDER_CONFIG } from './whisperer/renderConfig';
 import { YAMA_ENCOUNTER_RENDER_CONFIG } from './yamaP3/renderConfig';
 import { ZULRAH_RENDER_CONFIG } from './zulrah/renderConfig';
@@ -36,6 +37,7 @@ export const ENCOUNTER_RENDER_CONFIGS: ReadonlyMap<string, AuthoredEncounterRend
   [VARDORVIS_KIND, VARDORVIS_RENDER_CONFIG],
   ['great_olm', GREAT_OLM_RENDER_CONFIG],
   [WHISPERER_KIND, WHISPERER_RENDER_CONFIG],
+  ['verzik', VERZIK_RENDER_CONFIG],
 ]);
 
 /**
@@ -84,12 +86,10 @@ export interface LoadedNpcType {
 }
 
 /**
- * Every NPC type a scene loads: each render config's primary NPC (with its preload entry, if any)
- * and preloaded types, and the lobby's bosses, which load with no overrides. Where a type has no
- * idle or walk override the scene plays its cache type's own (`npcBaseSeqIds`), so a consumer of
- * every playable clip resolves those against the cache: no render config names them.
+ * The NPC types `configs` load: each render config's primary NPC (with its preload entry, if any)
+ * and preloaded types, with the idle and walk overrides they load with.
  */
-export function collectLoadedNpcTypes(
+export function collectConfiguredNpcTypes(
   configs: ReadonlyMap<string, AuthoredEncounterRenderConfig> = DECLARED_RENDER_CONFIGS,
 ): LoadedNpcType[] {
   const loaded: LoadedNpcType[] = [];
@@ -103,6 +103,19 @@ export function collectLoadedNpcTypes(
       loaded.push({ npcTypeId: npc.npcTypeId, overrides: npc, label: `${kind} npc ${npc.npcTypeId}` });
     }
   }
+  return loaded;
+}
+
+/**
+ * Every NPC type a scene loads: those the render configs load ({@link collectConfiguredNpcTypes}),
+ * and the lobby's bosses, which load with no overrides. Where a type has no idle or walk override
+ * the scene plays its cache type's own (`npcBaseSeqIds`), so a consumer of every playable clip
+ * resolves those against the cache: no render config names them.
+ */
+export function collectLoadedNpcTypes(
+  configs: ReadonlyMap<string, AuthoredEncounterRenderConfig> = DECLARED_RENDER_CONFIGS,
+): LoadedNpcType[] {
+  const loaded = collectConfiguredNpcTypes(configs);
   for (const boss of LOBBY_BOSS_NPCS) {
     // A LOC-figure statue idles on its figure's sequence (`locFigureModelLoader`).
     const overrides = boss.locFigure ? { idleSeqId: boss.locFigure.idleSeqId } : undefined;

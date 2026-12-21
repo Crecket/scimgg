@@ -82,6 +82,8 @@ export class NpcAnimationController {
   private restoredRemainderMs: number | undefined;
 
   private tickRemainderMs = 0;
+  /** Held time not yet a whole cycle; see {@link advanceHeldIdle}. */
+  private heldRemainderMs = 0;
   private lastPoseKey: string | null = null;
   private _turnReleaseCount = 0;
 
@@ -207,6 +209,21 @@ export class NpcAnimationController {
     this.applyPose();
   }
 
+  /**
+   * Plays `deltaMs` the fight is held (a fight-start countdown) on an ordinary idle, on its own
+   * remainder. Spawn, attack and death clips, a scripted idle and the update clock stay on the sim
+   * clock, so the fight carries on from the held tick exactly as if it had not been held.
+   */
+  advanceHeldIdle(deltaMs: number): void {
+    const base = this.baseTrack;
+    if (base?.state !== 'idle' || this.animationSet.scriptedIdle) return;
+    this.heldRemainderMs += Math.max(0, deltaMs);
+    const wholeTicks = Math.floor(this.heldRemainderMs / CLIENT_TICK_MS);
+    this.heldRemainderMs -= wholeTicks * CLIENT_TICK_MS;
+    base.elapsedTicks += wholeTicks;
+    this.applyPose();
+  }
+
   private updateBaseTrack(input: NpcAnimationUpdateInput, wholeTicks: number): void {
     const base = this.resolveBaseAnimation(input);
     let shouldTransition = true;
@@ -271,10 +288,9 @@ export class NpcAnimationController {
       const frameIndex = this.sampleSkeletalFrame(clip, track.elapsedTicks, track.mode);
       return { seqId: clip.seqId, seqType: clip.seqType, currentFrameIndex: frameIndex };
     }
-    const frameId = this.sampleFrameId(clip, track.elapsedTicks, track.mode);
-    if (frameId === null) return null;
-    const idx = clip.frameIds.indexOf(frameId);
-    return { seqId: clip.seqId, seqType: clip.seqType, currentFrameIndex: idx >= 0 ? idx : 0 };
+    // The same pose can appear at different positions in a sequence with different frame sounds.
+    const frameIndex = this.sampleFrameIndex(clip, track.elapsedTicks, track.mode);
+    return frameIndex === null ? null : { seqId: clip.seqId, seqType: clip.seqType, currentFrameIndex: frameIndex };
   }
 
   private consumeSignalQueue(): void {
@@ -568,6 +584,11 @@ export class NpcAnimationController {
   }
 
   private sampleFrameId(clip: FrameClipRef, elapsedTicks: number, mode: AnimPlayMode): number | null {
+    const index = this.sampleFrameIndex(clip, elapsedTicks, mode);
+    return index === null ? null : clip.frameIds[index];
+  }
+
+  private sampleFrameIndex(clip: FrameClipRef, elapsedTicks: number, mode: AnimPlayMode): number | null {
     if (clip.frameIds.length === 0) {
       return null;
     }
@@ -584,11 +605,11 @@ export class NpcAnimationController {
     for (let i = 0; i < clip.frameIds.length; i++) {
       accumulated += this.getFrameLengthTicks(clip, i);
       if (localTick < accumulated) {
-        return clip.frameIds[i];
+        return i;
       }
     }
 
-    return clip.frameIds[clip.frameIds.length - 1];
+    return clip.frameIds.length - 1;
   }
 
   private baseModeFor(state: NpcAnimState): AnimPlayMode {

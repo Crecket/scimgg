@@ -106,6 +106,8 @@ export interface NpcTypeLoadConfig {
   idleSeqId?: number;
   walkSeqId?: number;
   idlePlayMode?: AnimPlayMode;
+  /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.scriptedIdle}. */
+  scriptedIdle?: boolean;
   attackClips?: Record<string, number>;
   /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.interruptClips}. */
   interruptClips?: readonly string[];
@@ -619,7 +621,7 @@ export class NpcInstanceManager {
     }
     this.typeRegistry.set(npcTypeId, typeData);
 
-    if (this.isPrimaryNpcType(npcTypeId)) {
+    if (this.isPrimaryNpcType(npcTypeId) && !this.primaryNpcRenderConfig?.snapshotOnly) {
       const instance: NpcRenderInstance = {
         actorId: PRIMARY_NPC_ACTOR_ID,
         npcTypeId,
@@ -750,7 +752,7 @@ export class NpcInstanceManager {
     }
 
     for (const [id] of this.instanceRegistry) {
-      if (id === PRIMARY_NPC_ACTOR_ID) continue;
+      if (id === PRIMARY_NPC_ACTOR_ID && !this.primaryNpcRenderConfig?.snapshotOnly) continue;
       if (!seenIds.has(id)) {
         this.instanceRegistry.delete(id);
         this.pendingAttackTriggersByActor.delete(id);
@@ -1170,6 +1172,15 @@ export class NpcInstanceManager {
         this.dyingInstances.delete(actorId);
         this.markDyingActorIdsCacheDirty();
       }
+    }
+  }
+
+  /** Plays time the fight is held on each live instance's ordinary idle; see `NpcAnimationController.advanceHeldIdle`. */
+  advanceHeldIdles(deltaMs: number): void {
+    for (const instance of this.instanceRegistry.values()) {
+      if (!instance.animController) continue;
+      instance.animController.advanceHeldIdle(deltaMs);
+      this.refreshAnimationHeightOffset(instance);
     }
   }
 
@@ -2599,6 +2610,7 @@ export class NpcInstanceManager {
         },
       };
       animationSet.idlePlayMode = config?.idlePlayMode;
+      animationSet.scriptedIdle = config?.scriptedIdle;
 
       if (walkSeqId !== -1) {
         const walkSeqType = animSystem.loadSeqType(walkSeqId);
@@ -2639,6 +2651,7 @@ export class NpcInstanceManager {
       },
     };
     animationSet.idlePlayMode = config?.idlePlayMode;
+    animationSet.scriptedIdle = config?.scriptedIdle;
 
     if (walkSeqId !== -1) {
       const walkClip = this.loadAnimClip(animSystem, walkSeqId, 'walk');

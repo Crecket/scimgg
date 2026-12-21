@@ -54,10 +54,13 @@ never enter it. See [NPC retaliation](npc-retaliation.md).
 later hits on the same target come in `EncounterPlayerAttackStartedInfo.additionalHits`, in landing
 order (a Scythe of vitur's second and third hits, a claw special's later splats); hits on other
 targets are not in it, and an encounter that counts attacks still counts the launch once.
+`carriesPoison` marks a primary hit whose launch rolls gave it a poison effect (a Smoke spell's or a
+poisoned weapon's), so an encounter can act on the roll without rolling again.
 `EncounterEngineRules.resolveTargetHitDamage` sees only the player's own hits unless the encounter
 sets `resolveCreditedTargetHits`: then it also resolves hits credited to the player (a thrall's,
-marked `via: 'thrall'`), which keep their own roll, so a thrall's 0 stays 0. Only the Great Olm opts
-in.
+marked `via: 'thrall'`), which keep their own roll, so a thrall's 0 stays 0. The Great Olm and
+Verzik Vitur opt in. A `damage` resolution that blocks stat drains may also name a
+`defenceDrainBlockedMessage`, sent only when the hit really carried a landed Defence reduction.
 
 ## NPC definitions and identity
 
@@ -224,6 +227,10 @@ config's bounds, or the origin square when it has none, and the pathfinder's 128
 relative to the start. Replays store simulation coordinates and take the footprint from the
 encounter's metadata; nothing about it is serialized.
 
+`playerPathObstacle` lets an encounter temporarily block a rectangle in the player's routes: a
+walk, the approach to an NPC to attack or interact with, and the approach to an object. The engine
+reads it after NPC turns. Verzik uses it for the boss's footprint during the web spin.
+
 The Inferno loads and bakes five squares but presents one: its playable floor (x 17-45, y 17-46)
 is all in 35_83, so its four neighbors are scenery only.
 
@@ -384,6 +391,15 @@ single-boss encounters still write their own outcome.
 Raw HP edits synchronize phase state without spawning actors. Named phase presets rebuild their
 actors, removing dead and living remnants. An adjudicated defeat cannot be revived by HP edit or
 spawn command (reset instead); reviving before the defeat is adjudicated is supported.
+
+Named practice entries skip the transitions before them, keep the playable preparation that is useful
+to practise, and then run the real cadence. The encounter owns the schedule each entry opens on, and
+a fresh start and its matching jump share it (Verzik's `phaseThreeOpeningDelay`: the captured +6 for
+P3, +5 for Enrage, +1 for Webs). There is no universal delay and no engine scheduler for this. A jump
+gets its lead-in from the fight-start countdown, as a fresh start does: an encounter module's
+`practiceJumpCountdown` names the commands that open a new fight, and the live wiring holds that
+fight on the jump's tick until GO, which runs the next tick. The hold is wall-clock only, so the
+recording and replay are the same as without it.
 
 ## Adding an encounter
 
