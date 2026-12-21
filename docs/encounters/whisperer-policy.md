@@ -20,7 +20,7 @@ Rules the simulator adopts where the [facts spec](./whisperer-facts-spec.md) set
 - A dark seed deals 55 to 65, the lower of the Wiki's two ranges. Policy (8).
 - A failed chant deals 60 to 75, evenly. Fitted: 67, 67 and 62, with the Wiki's 75 as the most (8). It takes 40 prayer points whichever sets are left, and no sanity. Fitted: three cases with only Sanitas killed (8).
 - The last soul's death ends the chant at once. Policy (8).
-- Hits launched from the tick a special ends on deal full damage. Policy (8).
+- Hits launched 4 ticks after a special ends deal full damage, after every special. Fitted: reduced up to 3 ticks after Screech and Soul Siphon, full 4 after Corrupted Seeds (8).
 
 ## After a special, and the end
 

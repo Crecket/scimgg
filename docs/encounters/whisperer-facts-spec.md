@@ -78,7 +78,8 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | Bind | lands 5 ticks after the cast, and its graphic with it; she walks from the 3rd, a tile a tick, with no run seen; all eight chases ended in a freeze, and her next volley came 6 ticks after its cast |
 | Enrage | one magic clip and one ranged clip in turn (10243, 10238); three tentacles drawn with every second shot, the same direction sometimes twice |
 | No sanity left | 10 damage 3 ticks after it ran out, then 20 two ticks later (one case) |
-| Full damage again | for hits launched 4 ticks after the seeds' end and 6 after the screech's; nothing seen sooner |
+| Full damage again | for hits launched 4 ticks after the seeds' end and 6 after the screech's; hits launched 1 to 3 ticks after the end of a Screech or Soul Siphon were still reduced (five) |
+| Freezes on her | all eight Ice Barrages cast on her as she chased after a bind landed, none splashed, and each ended the chase |
 
 ## Rules built (Wiki)
 

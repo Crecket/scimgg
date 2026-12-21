@@ -542,10 +542,12 @@ export interface EncounterPlayerAttackResolvedContext extends EncounterPlayerAtt
   readonly pausePlayerAutoAttack: (targetId: ActorId, resumeTick: number) => void;
 }
 
-/** A player attack as `playerDamageRoll` and `playerAttackAlwaysAccurate` see it: its style and target. */
+/** A player attack as `playerDamageRoll` and `playerAttackAlwaysAccurate` see it: its style, target and spell. */
 export interface EncounterPlayerAttackRef {
   readonly style: DamageType;
   readonly targetId: ActorId;
+  /** The spell cast, by its catalog name (`getSpellCastInfo`); absent for any other attack. */
+  readonly spellId?: string;
 }
 
 export interface EncounterPlayerAttackStartedInfo {

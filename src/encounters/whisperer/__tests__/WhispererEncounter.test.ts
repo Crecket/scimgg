@@ -35,6 +35,7 @@ import {
   SEEDS_TICKS,
   SHOT_IMPACT_TICKS,
   SOULS_FAIL_DAMAGE,
+  SPECIAL_DAMAGE_TAIL_TICKS,
   SPECIAL_SPOTANIMS,
   TENTACLE_DAMAGE,
   TENTACLE_DISTANCE,
@@ -662,14 +663,22 @@ describe('WhispererEncounter', () => {
     expect(whisperer(engine).shadowRealm).toBe(true);
     while (whisperer(engine).special) advance(1);
     const ended = tick();
-    // Recorded: a hit fired before her teleport and landing in the special is full. The end's tick is question 8's.
+    while (whisperer(engine).shadowRealm) advance(1);
+    const out = tick();
+    advance(SPECIAL_DAMAGE_TAIL_TICKS);
+    // Recorded: a hit fired before her teleport and landing in the special is full, and the share outlasts the
+    // special by a few ticks, at the realm the player was in then.
+    expect(out - ended).toBeLessThan(SPECIAL_DAMAGE_TAIL_TICKS);
     for (const [launchTick, damage] of [
       [began - 1, 100],
       [began, 30],
       [crossed - 1, 30],
       [crossed, 40],
       [ended - 1, 40],
-      [ended, 100],
+      [ended, 40],
+      [out, 30],
+      [ended + SPECIAL_DAMAGE_TAIL_TICKS - 1, 30],
+      [ended + SPECIAL_DAMAGE_TAIL_TICKS, 100],
     ]) {
       expect(dealt(launchTick), `launched on ${launchTick}`).toMatchObject({ kind: 'damage', damage });
     }
@@ -965,6 +974,25 @@ describe('WhispererEncounter', () => {
     expect(hits.some(({ style }) => style === 'melee')).toBe(true);
     const boss = engine.getState().npcs.find(({ id }) => id === WHISPERER_ID);
     expect(boss?.position[1]).toBeGreaterThan(WHISPERER_TILE[1]);
+  });
+
+  it('always takes a freeze cast on her as she chases', () => {
+    const { engine, encounter, advance } = start('souls', [32, 42]);
+    const lands = (spellId?: string) =>
+      encounter
+        .getEngineRules()
+        .playerAttackAlwaysAccurate?.(
+          { style: 'magic', targetId: WHISPERER_ID, ...(spellId ? { spellId } : {}) },
+          {} as never,
+        ) ?? false;
+    advance(FIRST_VOLLEY_DELAY_TICKS + 10);
+    expect(lands('Ice Barrage')).toBe(false);
+    while (whisperer(engine).special) advance(1);
+    let ticks = 0;
+    while (!lands('Ice Barrage') && ticks++ < 10) advance(1);
+    expect(lands('Ice Barrage')).toBe(true);
+    expect(lands('Ice Rush')).toBe(true);
+    expect([lands('Blood Barrage'), lands()]).toEqual([false, false]);
   });
 
   it('declares every clip and graphic its cues use to the renderer', () => {

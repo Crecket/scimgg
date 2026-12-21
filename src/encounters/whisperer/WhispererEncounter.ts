@@ -36,6 +36,7 @@ import { isArenaFootprintWalkable } from '../../core/npcMovementCollision';
 import { pursuePlayer } from '../../core/npcPursuit';
 import { mulberry32 } from '../../core/rng';
 import { BLACKSTONE_FRAGMENT_ITEM_ID, GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID } from '../../data/itemIds';
+import { getSpellCastInfo } from '../../data/spellCatalog';
 import { actorVisualTarget, npcProjectileSource } from '../../npcs/projectileCue';
 import {
   createTentacle,
@@ -131,6 +132,8 @@ export class WhispererEncounter implements Encounter {
   private special: { readonly kind: C.SpecialKind; readonly startTick: number; run: Special | null } | null = null;
   /** The share of a hit she takes, from each tick it changed on. A hit goes by the tick it was launched. */
   private damageShares: { readonly tick: number; readonly percent: number }[] = [];
+  /** A finished special's reduced share holds for hits launched before this tick. */
+  private reducedUntilTick: number | null = null;
   private fragmentReady = false;
   private shadowRealm = false;
   /** When a finished special lets the player out of the Shadow Realm, and when she casts the bind. */
@@ -204,6 +207,7 @@ export class WhispererEncounter implements Encounter {
     this.specialsUsed = specialsPassed(this.startPhase.hp);
     this.special = null;
     this.damageShares = [];
+    this.reducedUntilTick = null;
     this.fragmentReady = false;
     this.shadowRealm = false;
     this.realmExitTick = null;
@@ -291,7 +295,17 @@ export class WhispererEncounter implements Encounter {
   /** Notes what she takes from this tick on, as a special starts or ends or the player crosses. */
   private noteDamageShare(tick: number): void {
     const { shadowRealm, outside } = C.SPECIAL_DAMAGE_PERCENT;
-    this.damageShares.push({ tick, percent: this.special ? (this.shadowRealm ? shadowRealm : outside) : 100 });
+    const reduced = this.special !== null || (this.reducedUntilTick !== null && tick < this.reducedUntilTick);
+    this.damageShares.push({ tick, percent: reduced ? (this.shadowRealm ? shadowRealm : outside) : 100 });
+  }
+
+  /** The share for a hit launched on `launchTick`: the latest change at or before it, the last noted on a tie. */
+  private damageShareAt(launchTick: number): number {
+    let share: { readonly tick: number; readonly percent: number } | undefined;
+    for (const entry of this.damageShares) {
+      if (entry.tick <= launchTick && (!share || entry.tick >= share.tick)) share = entry;
+    }
+    return share?.percent ?? 100;
   }
 
   private clearSpecial(ctx: Pick<EncounterContext, 'despawnNpc' | 'tick'>): void {
@@ -304,6 +318,8 @@ export class WhispererEncounter implements Encounter {
     this.crossing = null;
     this.bindDueTick = null;
     this.bindCastTick = null;
+    this.reducedUntilTick = null;
+    this.damageShares = this.damageShares.filter(({ tick }) => tick <= ctx.tick);
     this.noteDamageShare(ctx.tick);
     this.installArena();
   }
@@ -348,9 +364,15 @@ export class WhispererEncounter implements Encounter {
         const lost = SANITY_SOURCES.has(source) ? -this.changeSanity(-baseDamage) : 0;
         return lost > 0 ? { playerHitsplats: [{ amount: lost, hitsplatType: 'sanity_drain' }] } : null;
       },
+      // Recorded in Awakened: all eight Ice Barrages cast on her as she chased landed, and none splashed.
+      playerAttackAlwaysAccurate: ({ targetId, spellId }) =>
+        targetId === WHISPERER_ID &&
+        this.bindCastTick !== null &&
+        spellId !== undefined &&
+        getSpellCastInfo(spellId)?.secondaryEffect?.kind === 'freeze',
       resolveTargetHitDamage: ({ target, damage, launchTick }) => {
         if (target.id !== WHISPERER_ID) return { kind: 'damage', damage };
-        const percent = this.damageShares.filter(({ tick }) => tick <= launchTick).at(-1)?.percent ?? 100;
+        const percent = this.damageShareAt(launchTick);
         // Awakened: "immune to stat drains" (Wiki, Awakened mode).
         return { kind: 'damage', damage: Math.floor((damage * percent) / 100), blockStatDrains: true };
       },
@@ -689,7 +711,10 @@ export class WhispererEncounter implements Encounter {
     this.closeFragment(ctx);
     special.run?.clear(ctx);
     this.special = null;
+    // The reduction outlasts the special; crossings before it runs out are noted at their realm's share.
+    this.reducedUntilTick = ctx.tick + C.SPECIAL_DAMAGE_TAIL_TICKS;
     this.noteDamageShare(ctx.tick);
+    this.damageShares.push({ tick: this.reducedUntilTick, percent: 100 });
     this.installArena();
     const end = C.SPECIAL_END_TICKS[special.kind];
     if (end.exit === 0) this.cross(false, ctx);

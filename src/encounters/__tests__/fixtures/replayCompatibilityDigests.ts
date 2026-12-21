@@ -551,5 +551,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,whisperer=11': '754c26b2',
     // Columns block attacks, in a Screech this scenario does not reach.
     'engine=32,whisperer=12': '754c26b2',
+    // The reduction's tail after a special and freezes during her chase, neither of which this scenario reaches.
+    'engine=32,whisperer=13': '754c26b2',
   },
 };
