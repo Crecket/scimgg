@@ -531,34 +531,43 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
   'verzik/phase-two-urn-impact': {
     'engine=32,verzik=1': '206216aa',
     'engine=32,verzik=2': '206216aa',
+    'engine=32,verzik=3': '206216aa',
   },
   'verzik/phase-two-center-stomp': {
     'engine=32,verzik=1': '796d7b84',
     'engine=32,verzik=2': '796d7b84',
+    'engine=32,verzik=3': '796d7b84',
   },
   'verzik/phase-two-entry': {
     'engine=32,verzik=1': '635c074e',
     'engine=32,verzik=2': '635c074e',
+    'engine=32,verzik=3': '635c074e',
   },
   'verzik/practice-enrage-after-bounce': {
     'engine=32,verzik=1': '59d8f107',
     'engine=32,verzik=2': '59d8f107',
+    'engine=32,verzik=3': '59d8f107',
   },
   'verzik/enrage': {
     'engine=32,verzik=1': '25404d77',
     'engine=32,verzik=2': '25404d77',
+    'engine=32,verzik=3': '25404d77',
   },
   'verzik/practice-p3-jump': {
     'engine=32,verzik=1': '9019bfe9',
     'engine=32,verzik=2': '9019bfe9',
+    'engine=32,verzik=3': '9019bfe9',
   },
   'verzik/practice-p3-from-full': {
     'engine=32,verzik=1': '5bbaf685',
     'engine=32,verzik=2': '5bbaf685',
+    'engine=32,verzik=3': '5bbaf685',
   },
   'verzik/webs': {
     'engine=32,verzik=1': '0e24b55a',
     // Version 2: she opens on the anchor and spins at +1, without the walk.
     'engine=32,verzik=2': '37015941',
+    // Version 3: she opens five tiles north of the anchor, walks in and spins on arrival at +6.
+    'engine=32,verzik=3': '14e2ad96',
   },
 };

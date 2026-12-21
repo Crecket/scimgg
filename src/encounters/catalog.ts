@@ -147,8 +147,9 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   },
   // 1: First released version.
   // 2: the Webs start and jump open on the web anchor and spin on her first turn, without the walk.
-  // Version 1 plays back only.
-  { kind: 'verzik', variantKinds: [], slug: 'verzik', registered: true, replayVersion: 2 },
+  // 3: the Webs start and jump open five tiles north of the anchor and walk in before the spin.
+  // Versions 1 and 2 play back only.
+  { kind: 'verzik', variantKinds: [], slug: 'verzik', registered: true, replayVersion: 3 },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(

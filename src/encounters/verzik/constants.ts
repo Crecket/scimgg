@@ -59,6 +59,11 @@ export const VERZIK_DEATH_FORM_TICKS = 6;
 export const VERZIK_PHASE_THREE_POSITION: Coordinate = [29, 23];
 /** Her southwest tile for every web spin (facts spec, Webs and yellow pools). */
 export const VERZIK_WEB_ANCHOR: Coordinate = [29, 21];
+/**
+ * Where the Webs start and jump spawn her: five tiles north of the anchor, so she walks in and the
+ * player can hit as she arrives, wait a tick and start running. A practice policy, not an OSRS rule.
+ */
+export const VERZIK_WEB_WALK_IN: Coordinate = [29, 26];
 export const VERZIK_PHASE_THREE_SIZE = 7;
 export const VERZIK_PHASE_THREE_SEQS = {
   idle: 8120,
