@@ -344,6 +344,7 @@ describe('useSimulationWiring run resumed from a replay', () => {
     const view = renderHook(() => {
       const [saved, setSaved] = useState(() => setup(RECORDED));
       const [startingHp, setStartingHp] = useState<Record<string, number>>({ [KIND]: 40 });
+      const [clock, setClock] = useState({ autoAdvance: false, inputLagMs: 0 });
       const [equipment, setEquipment] = useState<PlayerConfig['equipment']>({});
       const bindingsRef = useRef<EncounterManagerBindings | null>(null);
       const setPlayerConfig = (update: SetStateAction<PlayerConfig>) =>
@@ -377,6 +378,7 @@ describe('useSimulationWiring run resumed from a replay', () => {
       });
       const wiring = useSimulationWiring({
         ...params,
+        ...clock,
         playerConfig: useMemo(
           () => ({ ...DEFAULT_PLAYER_CONFIG, stats: saved.stats, equipment }),
           [saved.stats, equipment],
@@ -408,7 +410,7 @@ describe('useSimulationWiring run resumed from a replay', () => {
         simulationStateRef: { current: wiring.simulationState },
         targetTileRef: wiring.targetTileRef,
       };
-      return { manager, wiring, setSaved, setStartingHp };
+      return { manager, wiring, setSaved, setStartingHp, setClock };
     });
     const wiring = () => view.result.current.wiring;
     act(() => view.result.current.manager.enterEncounter(KIND));
@@ -427,7 +429,12 @@ describe('useSimulationWiring run resumed from a replay', () => {
     });
     expect(wiring().engineFromReplay).toBe(true);
     expect(runSetup(wiring().engine)).toMatchObject({ attack: 70, startHp: 40, weapon: RECORDED.weapon });
-    return { wiring, saveSupplies, saveStyles };
+    const { setSaved, setClock } = view.result.current;
+    const editSupplies = (supplies: CombatSupplies) => act(() => setSaved((previous) => ({ ...previous, supplies })));
+    /** Holds every input until `land`, as input lag does while a dialog pauses the fight. */
+    const lagInputs = () => act(() => setClock({ autoAdvance: true, inputLagMs: 1000 }));
+    const land = () => act(() => setClock({ autoAdvance: false, inputLagMs: 0 }));
+    return { wiring, saveSupplies, saveStyles, editSupplies, lagInputs, land };
   }
 
   function runSetup(engine: SimulationEngine) {
@@ -460,6 +467,21 @@ describe('useSimulationWiring run resumed from a replay', () => {
       ...OWN_SUPPLIES,
       selectedSpell: 'Blood Barrage',
     });
+  });
+
+  it.each([
+    { edit: 'new ammo', own: { ...OWN_SUPPLIES, equippedAmmo: { id: 21326 } }, saved: true },
+    { edit: 'another spellbook', own: createEmptyCombatSupplies(), saved: false },
+  ])('keeps $edit saved while an autocast pick was still on its way', async ({ own, saved }) => {
+    const { wiring, saveSupplies, editSupplies, lagInputs, land } = await resume();
+    lagInputs();
+    act(() => wiring().handleSelectedSpellChange('Blood Barrage'));
+    expect(wiring().engine.getCombatSupplies().selectedSpell).toBe(RECORDED.spell);
+    editSupplies(own);
+    land();
+    expect(wiring().engine.getCombatSupplies().selectedSpell).toBe('Blood Barrage');
+    if (saved) expect(saveSupplies).toHaveBeenCalledExactlyOnceWith(KIND, { ...own, selectedSpell: 'Blood Barrage' });
+    else expect(saveSupplies).not.toHaveBeenCalled();
   });
 
   it('forgets the resumed engine once another replaces it', async () => {

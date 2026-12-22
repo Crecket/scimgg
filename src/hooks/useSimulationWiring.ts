@@ -616,6 +616,8 @@ export function useSimulationWiring({
   const handleSceneReady = useCallback(() => setIsSceneReady(true), []);
   const getReplayUiStateRef = useRef(getReplayUiState);
   getReplayUiStateRef.current = getReplayUiState;
+  const getEncounterSuppliesRef = useRef(getEncounterSupplies);
+  getEncounterSuppliesRef.current = getEncounterSupplies;
   const playerEquipmentRef = useRef(playerConfig.equipment);
   const playerStatsRef = useRef(playerConfig.stats);
   const playerInventoryRef = useRef<Inventory>(createEmptyInventory());
@@ -2953,8 +2955,9 @@ export function useSimulationWiring({
             : 'lobby';
       if (engineRef.current === replayEngineRef.current) {
         // The run's supplies are the recorder's, so only the pick itself joins the player's own saved
-        // ones, and only where their spellbook has it.
-        const own = getEncounterSupplies(activeEncounter);
+        // ones, and only where their spellbook has it. Read as the input lands: under input lag they may
+        // have changed since the pick.
+        const own = getEncounterSuppliesRef.current(activeEncounter);
         if (getSpellCastInfo(spellName)?.spellbook === own.spellbook) {
           setEncounterSupplies(activeEncounter, { ...own, selectedSpell: spellName });
         }
