@@ -113,6 +113,10 @@ He screeches on a target-read tick once his hitpoints are at or below **one thir
 
 He first stares at a quadrant 8 ticks after the screech and turns every 8 ticks: S1 has 17 stares from t440 to t568, all 8 apart, as are all 1,508 in S103. He never picks the same quadrant twice in a row. (S1, wiki, Roe) So are all 2,858 in S246.
 
+The newer kills in S246 also record which way he faces. The first stare is spread over all four quadrants (24, 24, 18 and 17 of 83). The next is an even choice among the other three: each of the 12 possible turns came up 117 to 135 times, and none of the 1,519 went to the same quadrant.
+
+A stare counts from the tick he turns. Of three attacks made from the quadrant he faced, two came on the turn tick, and all three players died. The quadrant he has just left is safe on that same tick (162 attacks, none answered), and the one he is about to face is safe the tick before (90 attacks).
+
 An attack made from the stared quadrant is answered the same tick with a typeless hit of 50 to 75 base damage, plus 40% of the percentage his stats gained from absorbing exhumed ([Mod Ash](https://twitter.com/JagexAsh/status/1279697326571913216), [Mod Ash](https://twitter.com/JagexAsh/status/1441720356948086784)). The quadrants include his centre row and column, which belong to both neighbours. (Roe) In S246 ten players with 12 to 78 hitpoints died exactly 1 tick after a scythe attack made within 4 tiles of him in the stare phase, with no other known hit large enough. That fits a retaliation landing 1 tick after the attack. None survived one, so the kills give no upper or lower limit.
 
 With a 5-tick weapon, 8 attacks fit in 40 ticks, or five stares. That gives the players' "22121" pattern of attacks per stare.
