@@ -759,6 +759,21 @@ export class ReplayRecorder {
     return this.overlays;
   }
 
+  /**
+   * Replaces the run-start snapshot with the player's current markers and plugin settings until the
+   * fight starts: their first attack, or the first damage they take. Setup done after entering the
+   * arena (or a restart) but before fighting is what the recording should show; anything changed
+   * once the fight is on replays as it stood when the fight began. Returns whether it was taken.
+   */
+  refreshOverlays(overlays: ReplayOverlays): boolean {
+    if (this.clip !== null || this.overlays === null) return false;
+    const latest = this.frames.at(-1)?.state;
+    if (!latest || latest.lastAttackTarget != null || this.cumulativeDamageHistory.length > 0) return false;
+    if (!this.captureBudget.accept('overlays', { tMs: 0, value: overlays, previous: this.overlays })) return false;
+    this.overlays = structuredClone(overlays);
+    return true;
+  }
+
   recordViewportSample(speedMultiplier: number, nowMs: number, viewportState: ReplayViewportState): void {
     if (this.captureBudget.isStopped('viewportSamples')) return;
     const sample: ReplayViewportSample = {

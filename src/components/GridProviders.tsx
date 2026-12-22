@@ -450,7 +450,6 @@ export function GridProviders({
     displayUiState,
     replayMode,
     replayFrameStore,
-    displayMechanicsConfig,
   } = replay;
   const { hud, scene } = resolveDisplayLayers({ state: displayState, events: displayEvents }, trainingSceneFrame);
   const effectiveDisplayState = hud.state;
@@ -463,8 +462,15 @@ export function GridProviders({
   // The encounter's display options and its plugin add highlights the scene draws beside the player's own, never stored
   // with them.
   const declareNpcHighlights = presentationModule?.npcHighlights;
-  // A replay draws its recorder's display options, as it draws their markers.
-  const highlightMechanics = displayMechanicsConfig ?? activeMechanicsConfig;
+  // A replay draws the display options (a boss's true tiles) its frame was recorded with, not the viewer's.
+  // Each tick's state carries a fresh copy, so the highlights follow its contents, not its identity.
+  const frameMechanics = replayMode ? effectiveDisplayState.mechanicsConfig : undefined;
+  const frameMechanicsKey = frameMechanics ? JSON.stringify(frameMechanics) : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the contents (frameMechanicsKey).
+  const highlightMechanics = useMemo(
+    () => frameMechanics ?? activeMechanicsConfig,
+    [frameMechanicsKey, activeMechanicsConfig],
+  );
   const drawnNpcHighlights = useMemo(() => {
     const declared = declareNpcHighlights?.(highlightMechanics) ?? [];
     return sceneNpcHighlights(

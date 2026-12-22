@@ -215,10 +215,11 @@ export interface UseReplayReturn {
   /** Recorder's markers for the whole run. Null while recording, or when the recording has none. */
   displayOverlays: ReplayOverlays | null;
   /**
-   * The recording's mechanics settings while one is on screen, else null. Its display options (a
-   * boss's true tiles) draw as the recorder had them, not as the viewer has them now.
+   * Hands the recorder the player's current markers and plugin settings, which replace the run-start
+   * snapshot until the fight starts (`ReplayRecorder.refreshOverlays`). Ignored while a replay is on
+   * screen, so a viewer's settings never reach the recording they are watching.
    */
-  displayMechanicsConfig: Partial<MechanicsConfig> | null;
+  refreshOverlays: (overlays: ReplayOverlays) => void;
   displayEvents: GameEvent[] | undefined;
   /**
    * The recorder's own frame array, never a copy. Its identity is what the frame store publishes
@@ -1489,6 +1490,10 @@ export function useReplay({
     setReplayFrameIndex(0);
     setReplayPlayheadMs(0);
   }, [setReplayPlayheadMs, setReplayPlaying, setClipPreview, clearPractice, setTrimRange]);
+  const refreshOverlays = useCallback((overlays: ReplayOverlays) => {
+    if (replayModeRef.current || externalReplayLoadedRef.current || runPurposeRef.current === 'training') return;
+    recorderRef.current.refreshOverlays(overlays);
+  }, []);
   const exportReplayData = useCallback(() => {
     if (runPurposeRef.current === 'training') throw new Error('A training run has no exportable replay.');
     return recorderRef.current.exportData();
@@ -1584,7 +1589,6 @@ export function useReplay({
       ? EMPTY_REPLAY_OVERLAYS
       : recorderRef.current.getOverlays()
     : null;
-  const displayMechanicsConfig = replayMode ? (recordedRunConfig?.bootstrap?.mechanicsConfig ?? null) : null;
   const displayEvents = replayMode ? (replayFrame?.events ?? []) : undefined;
 
   // Memoized so its identity is stable between animation frames. During replay
@@ -1718,7 +1722,7 @@ export function useReplay({
     displayViewportState,
     displayPresentationState,
     displayOverlays,
-    displayMechanicsConfig,
+    refreshOverlays,
     displayEvents,
     displayHistory: displayFrames,
     cursorTrack,

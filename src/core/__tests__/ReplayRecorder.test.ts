@@ -433,6 +433,60 @@ describe('ReplayRecorder capture budgets', () => {
   });
 });
 
+describe('ReplayRecorder pre-fight overlay refresh', () => {
+  const markers = (showTileMarkers: boolean): ReplayOverlays => ({
+    tileMarkers: [{ x: 31, y: 37, color: '#ff0000', opacity: 1 }],
+    lineMarkers: [],
+    showTileMarkers,
+    showTileMarkerLabels: false,
+    showLineMarkers: false,
+    showLineMarkerLabels: false,
+    lineMarkerWidth: 1,
+  });
+
+  it('takes setup changed after the run starts, before the fight', () => {
+    const recorder = new ReplayRecorder();
+    recorder.startRun(RUN_CONFIG, markers(true));
+    recorder.recordFrame(0, START, makeState(0), [], 0);
+    recorder.recordFrame(1, START, makeState(1), [], 600);
+
+    expect(recorder.refreshOverlays(markers(false))).toBe(true);
+    expect(recorder.getOverlays()?.showTileMarkers).toBe(false);
+    expect(recorder.exportData().overlays?.showTileMarkers).toBe(false);
+  });
+
+  it("keeps the fight's opening setup once the player has attacked", () => {
+    const recorder = new ReplayRecorder();
+    recorder.startRun(RUN_CONFIG, markers(true));
+    recorder.recordFrame(0, START, makeState(0), [], 0);
+    recorder.recordFrame(1, START, { ...makeState(1), lastAttackTarget: 'npc-1' as ActorId }, [], 600);
+
+    expect(recorder.refreshOverlays(markers(false))).toBe(false);
+    expect(recorder.getOverlays()?.showTileMarkers).toBe(true);
+  });
+
+  it("keeps the fight's opening setup once the player has taken damage", () => {
+    const recorder = new ReplayRecorder();
+    recorder.startRun(RUN_CONFIG, markers(true));
+    const hit = {
+      tick: 1,
+      source: 'yama',
+      targetId: 'player',
+      baseDamage: 10,
+      attackType: 'magic',
+      activePrayer: null,
+      prayedCorrectly: null,
+      effectiveDamage: 10,
+      hpBefore: 99,
+      hpAfter: 89,
+    } as unknown as SimulationState['damageHistory'][number];
+    recorder.recordFrame(1, START, { ...makeState(1), damageHistory: [hit] }, [], 600);
+
+    expect(recorder.refreshOverlays(markers(false))).toBe(false);
+    expect(recorder.getOverlays()?.showTileMarkers).toBe(true);
+  });
+});
+
 describe('ReplayRecorder menu track', () => {
   const menu: ReplayMenuState = {
     entries: [{ action: 'Cancel' }],

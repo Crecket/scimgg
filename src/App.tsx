@@ -1381,6 +1381,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     [replay.displayOverlays?.plugins],
   );
   const pluginsReadOnly = replayPlugins !== null;
+  // Setup changed after entering the arena still reaches the recording, up to the fight's start.
+  const refreshReplayOverlays = replay.refreshOverlays;
+  useEffect(() => {
+    refreshReplayOverlays(liveOverlays);
+  }, [refreshReplayOverlays, liveOverlays]);
   const updatePluginSetting: typeof updateSetting = pluginsReadOnly ? ignoreMarkerEdit : updateSetting;
   const {
     tileGridEnabled,
