@@ -1938,6 +1938,43 @@ describe('quick prayers reaching the engine', () => {
     expect(ready).toHaveBeenLastCalledWith([PrayerType.Zeal, PrayerType.EagleEye]);
   });
 
+  it('keeps the live set, and the saved one, through a replay at other levels, setup screen open', () => {
+    const saved = JSON.stringify({ prayer: { quickPrayerSelections: [PrayerType.ProtectMagic] } });
+    localStorage.setItem(PANEL_FILTER_STORAGE_KEY, saved);
+    const ready = vi.fn();
+    const close = vi.fn();
+    const recorder = makeStats();
+    recorder.prayer = { current: 1, max: 1 };
+    // As Grid mounts it: a replay's tab is controlled with no way to change it, even with no recorded panel.
+    const panel = (replaying: boolean) => (
+      <GamePanel
+        activePrayer={null}
+        onPrayerChange={vi.fn()}
+        activeTab="prayer"
+        onActiveTabChange={replaying ? undefined : vi.fn()}
+        simulationState={stubSimulationState(replaying ? recorder : makeStats())}
+        quickPrayerSetupOpen
+        onCloseQuickPrayerSetup={close}
+        onQuickPrayerSelectionsReady={ready}
+      />
+    );
+    const { rerender, container } = renderWithProviders(panel(false));
+    expect(ready).toHaveBeenLastCalledWith([PrayerType.ProtectMagic]);
+    const stored = localStorage.getItem(PANEL_FILTER_STORAGE_KEY);
+    ready.mockClear();
+
+    rerender(panel(true));
+    for (const button of container.querySelectorAll('button')) fireEvent.click(button);
+    expect(ready).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+    expect(localStorage.getItem(PANEL_FILTER_STORAGE_KEY)).toBe(stored);
+
+    rerender(panel(false));
+    expect(ready).toHaveBeenLastCalledWith([PrayerType.ProtectMagic]);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it('keeps Piety by default even when the older prayer upgrades are enabled', () => {
     const ready = renderWithStoredQuickPrayers([PrayerType.Piety]);
     expect(ready).toHaveBeenLastCalledWith([PrayerType.Piety]);

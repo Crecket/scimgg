@@ -100,9 +100,10 @@ export function usePanelFilters() {
     [replayFilters, settings.spellbook],
   );
 
-  // Every setter that writes a field the replay overrides is inert while one is
-  // active: the icons on screen are the RECORDER's arrangement, so a reorder or a
-  // hide there would apply the recorder's slots to the viewer's own saved list.
+  // Every setter is inert while a replay owns the panel: the icons on screen are the
+  // RECORDER's arrangement, so a reorder or a hide there would apply the recorder's
+  // slots to the viewer's own saved list, and a quick-prayer pick would edit it from
+  // the recorder's setup screen.
 
   const togglePrayerHidden = useCallback((icon: string) => {
     if (replayFiltersRef.current) return;
@@ -131,6 +132,7 @@ export function usePanelFilters() {
   }, []);
 
   const toggleQuickPrayerSelection = useCallback((prayer: string) => {
+    if (replayFiltersRef.current) return;
     setSettings((prev) => {
       const current = prev.prayer.quickPrayerSelections;
       if (current.includes(prayer)) {

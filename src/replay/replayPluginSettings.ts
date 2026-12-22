@@ -3,24 +3,33 @@ import { normalizeInventoryTags } from '../hooks/useInventoryTags';
 import { normalizeNpcHighlightEntries } from '../hooks/useNpcHighlights';
 import { normalizeSettingValues } from '../hooks/usePersistedSettings';
 import { normalizeTileIndicatorConfig } from '../hooks/useTileIndicators';
-import { DEFAULT_HIGHLIGHT_MENU_ENTRIES } from '../types/npcHighlight';
-import type { TileIndicatorConfig, TileIndicatorStyle } from '../types/tileIndicators';
+import { DEFAULT_HIGHLIGHT_MENU_ENTRIES, DEFAULT_NPC_HIGHLIGHT_COLOR } from '../types/npcHighlight';
+import { DEFAULT_TILE_INDICATOR_CONFIG, type TileIndicatorConfig } from '../types/tileIndicators';
 import { MAX_REPLAY_INVENTORY_TAGS, MAX_REPLAY_NPC_HIGHLIGHTS } from './format/limits';
-import { MAX_REPLAY_MARKER_COLOR_LENGTH, ReplayPluginSettingsSchema } from './format/presentationFormat';
+import {
+  isReplayItemIdKey,
+  MAX_REPLAY_NPC_NAME_LENGTH,
+  REPLAY_PLUGIN_COLOR,
+  ReplayPluginSettingsSchema,
+} from './format/presentationFormat';
 
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
-function shortenIndicatorColors(config: TileIndicatorConfig): TileIndicatorConfig {
-  const shorten = (style: TileIndicatorStyle) => ({
-    ...style,
-    color: style.color.slice(0, MAX_REPLAY_MARKER_COLOR_LENGTH),
+function pluginColor(color: string, fallback: string): string {
+  return REPLAY_PLUGIN_COLOR.test(color) ? color : fallback;
+}
+
+function withValidColors(config: TileIndicatorConfig): TileIndicatorConfig {
+  const valid = (indicator: keyof TileIndicatorConfig) => ({
+    ...config[indicator],
+    color: pluginColor(config[indicator].color, DEFAULT_TILE_INDICATOR_CONFIG[indicator].color),
   });
   return {
-    trueTile: shorten(config.trueTile),
-    hoverTile: shorten(config.hoverTile),
-    destinationTile: shorten(config.destinationTile),
+    trueTile: valid('trueTile'),
+    hoverTile: valid('hoverTile'),
+    destinationTile: valid('destinationTile'),
   };
 }
 
@@ -30,9 +39,9 @@ function flag(value: unknown, fallback: boolean): boolean {
 
 /**
  * Plugin settings, live or from a recording, as values both the wire format and the app accept. Each
- * part goes through the same parser its stored copy does, so a recording from another build or a
- * hand edit cannot put a value on screen that the viewer's own settings could not hold. Null when
- * the source holds none, so playback falls back to the viewer's settings.
+ * part goes through the same parser its stored copy does, and a color no picker writes takes its
+ * default (a tag with one is dropped). Null when the source holds none, so playback falls back to the
+ * viewer's settings.
  */
 export function normalizeReplayPluginSettings(raw: unknown): ReplayPluginSettings | null {
   if (raw === null || typeof raw !== 'object') return null;
@@ -41,17 +50,17 @@ export function normalizeReplayPluginSettings(raw: unknown): ReplayPluginSetting
   const tileIndicators = record(source.tileIndicators);
   const inventoryTags = record(source.inventoryTags);
   const tags = Object.entries(normalizeInventoryTags(inventoryTags.tags))
-    .filter(([itemId, color]) => /^\d{1,16}$/.test(itemId) && color.length <= MAX_REPLAY_MARKER_COLOR_LENGTH)
+    .filter(([itemId, color]) => isReplayItemIdKey(itemId) && REPLAY_PLUGIN_COLOR.test(color))
     .slice(0, MAX_REPLAY_INVENTORY_TAGS);
   const plugins: ReplayPluginSettings = {
     settings: normalizeSettingValues(REPLAY_PLUGIN_SETTING_KEYS, source.settings),
     npcHighlights: {
       entries: normalizeNpcHighlightEntries(npcHighlights.entries)
-        .filter((entry) => Number.isInteger(entry.npcTypeId) && entry.npcTypeId >= 0)
+        .filter((entry) => Number.isSafeInteger(entry.npcTypeId) && entry.npcTypeId >= 0)
         .map((entry) => ({
           ...entry,
-          npcName: entry.npcName.slice(0, 64),
-          color: entry.color.slice(0, MAX_REPLAY_MARKER_COLOR_LENGTH),
+          npcName: entry.npcName.slice(0, MAX_REPLAY_NPC_NAME_LENGTH),
+          color: pluginColor(entry.color, DEFAULT_NPC_HIGHLIGHT_COLOR),
         }))
         .slice(0, MAX_REPLAY_NPC_HIGHLIGHTS),
       show: flag(npcHighlights.show, true),
@@ -59,7 +68,7 @@ export function normalizeReplayPluginSettings(raw: unknown): ReplayPluginSetting
     },
     tileIndicators: {
       enabled: flag(tileIndicators.enabled, true),
-      config: shortenIndicatorColors(normalizeTileIndicatorConfig(tileIndicators.config)),
+      config: withValidColors(normalizeTileIndicatorConfig(tileIndicators.config)),
     },
     inventoryTags: { tags: Object.fromEntries(tags), show: flag(inventoryTags.show, true) },
   };

@@ -49,7 +49,9 @@ lists every integration point of a minimal plugin.
    it changes what a replay viewer sees (panel layout, orbs), check whether it
    belongs in `ReplayPresentationVariants`
    ([`src/core/replayPresentation.ts`](../../../src/core/replayPresentation.ts)), as
-   `compactOrbsEnabled` does.
+   `compactOrbsEnabled` does. Every plugin also needs an entry in `REPLAY_PLUGIN_POLICY`
+   ([`src/data/replayPluginPolicy.ts`](../../../src/data/replayPluginPolicy.ts)), which says
+   what a replay does with it; typecheck fails without one.
 4. **Description**: in
    [`src/data/pluginDescriptions.ts`](../../../src/data/pluginDescriptions.ts), add
    `<key>: '<what it does>'` to `PLUGIN_DESCRIPTIONS` at the row's position in the

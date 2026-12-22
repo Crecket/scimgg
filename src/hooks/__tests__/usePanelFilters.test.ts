@@ -379,15 +379,17 @@ describe('usePanelFilters while a replay supplies the arrangement', () => {
     expect(result.current.quickPrayerSelections).toEqual([PrayerType.Piety]);
   });
 
-  it('ignores a reorder, which would apply the recorded slots to the saved list', () => {
+  it('ignores a reorder or a quick-prayer pick, which would edit the saved lists from the recorded panel', () => {
     const { result } = renderHook(() => usePanelFilters(), { wrapper });
 
     act(() => {
       result.current.setPrayerOrder([PrayerType.Piety]);
       result.current.togglePrayerHidden('Protect from Magic');
+      result.current.toggleQuickPrayerSelection(PrayerType.Rigour);
     });
 
     expect(result.current.prayerFilter.order).toEqual([PrayerType.Rigour, PrayerType.Piety]);
+    expect(result.current.quickPrayerSelections).toEqual([PrayerType.Piety]);
     expect(storageMocks.saveSetting).not.toHaveBeenCalled();
   });
 

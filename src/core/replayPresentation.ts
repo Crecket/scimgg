@@ -321,12 +321,17 @@ export interface ReplayPanelFilters {
  * and change between releases, so an id would replay as whatever the viewer's build
  * happens to define today rather than what the recorder saw.
  *
- * Captured ONCE at run start and held outside the presentation track, not sampled
- * over time. Markers are pre-fight setup; putting them on the track made every
- * unrelated layout change carry a full copy of the marker set, which is quadratic
- * in the number of edits and unbounded in payload. A marker changed mid-run
- * therefore replays as its run-start state — if demonstrating marker edits ever
- * becomes a real use case, that wants a delta track, not a snapshot per layout change.
+ * ONE snapshot for the whole recording, held outside the presentation track and not sampled over
+ * time. Taken at run start, it follows the player's edits until the fight starts
+ * (`ReplayRecorder.refreshOverlays`): markers are pre-fight setup, and putting them on the track made
+ * every unrelated layout change carry a full copy of the set, quadratic in the number of edits and
+ * unbounded in payload. A marker changed mid-fight therefore replays as the fight began with it. If
+ * demonstrating marker edits ever becomes a real use case, that wants a delta track, not a snapshot
+ * per layout change.
+ *
+ * Holds only what was on screen: a hidden list is empty, and hidden labels are left out of their
+ * markers (`projectReplayOverlays`). The flags keep what was hidden. Labels that show are recorded,
+ * so whoever plays the recording reads them.
  */
 export interface ReplayOverlays {
   readonly tileMarkers: readonly TileMarker[];
@@ -344,8 +349,9 @@ export interface ReplayOverlays {
 
 /**
  * The plugin settings that change what the scene highlights, hides or draws, carried so a replay
- * shows the fight as its recorder saw it. Snapshotted with the markers, by the same rule. Plugins
- * that only change input, sound, camera or the viewer's own HUD stay the viewer's.
+ * shows the fight as its recorder saw it. Snapshotted with the markers, by the same rule. Which
+ * plugins these are, and why the rest are not, is `REPLAY_PLUGIN_POLICY` (src/data/replayPluginPolicy.ts).
+ * A key added here also needs its schema in src/replay/format/presentationFormat.ts.
  */
 export const REPLAY_PLUGIN_SETTING_KEYS = [
   'tileGridEnabled',
@@ -365,6 +371,23 @@ export const REPLAY_PLUGIN_SETTING_KEYS = [
   'leviathanAdditions',
   'vardorvisAdditionsEnabled',
   'vardorvisAdditions',
+  'attackTimerMetronomeEnabled',
+  'attackTimerMetronomeShowBar',
+  'attackTimerMetronomeShowTicks',
+  'attackTimerMetronomeFontSize',
+  'attackTimerMetronomeAbovePrayerIcon',
+  'attackTimerMetronomeOffsetX',
+  'attackTimerMetronomeOffsetY',
+  'npcAttackTimerMetronomeEnabled',
+  'showTickCounter',
+  'showTickCounterOverhead',
+  'tickCounterAbovePrayerIcon',
+  'showTickCounterInfobox',
+  'tickCounterMax',
+  'tickCounterFontSize',
+  'tickCounterColors',
+  'tickCounterOffsetX',
+  'tickCounterOffsetY',
 ] as const satisfies readonly (keyof PersistedSettings)[];
 
 export type ReplayPluginSettingKey = (typeof REPLAY_PLUGIN_SETTING_KEYS)[number];

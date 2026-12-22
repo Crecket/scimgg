@@ -168,12 +168,13 @@ interface UseSimulationWiringParams {
   updateAttackStylePerCategory: (next: Record<string, number>) => void;
   /**
    * A restart's fresh engine where its setup builds a different encounter than the running one
-   * (`useEncounterManager.createRestartEngine`), else null and the running engine is reset.
-   * Omitted: every restart resets the running engine.
+   * (`useEncounterManager.createRestartEngine`), else null and the running engine is reset. Always a
+   * fresh one for an engine rebuilt `fromReplay`. Omitted: every restart resets the running engine.
    */
   readonly createRestartEngine?: (
     current: SimulationEngine,
     runMechanics?: Readonly<Partial<MechanicsConfig>>,
+    fromReplay?: boolean,
   ) => SimulationEngine | null;
 }
 
@@ -422,6 +423,8 @@ export function committedPrayerPresentation(state: {
 export interface UseSimulationWiringReturn {
   readonly focusPaused: boolean;
   engine: SimulationEngine;
+  /** The engine was rebuilt from a recording (Take Over, Practice) and no fresh run has started since. */
+  engineFromReplay: boolean;
   engineRef: MutableRefObject<SimulationEngine>;
   /** Route a player input through the simulated-latency buffer (or apply it instantly when lag is off). */
   dispatchInput: (apply: () => void) => void;
@@ -624,6 +627,14 @@ export function useSimulationWiring({
   const runLoadoutBaselineRef = useRef<WornLoadout | null>(null);
   const [targetTile, setTargetTile] = useState<Coordinate | null>(null);
   const targetTileRef = useRef<Coordinate | null>(null);
+  /**
+   * A tick's UI state for the recording: the destination on screen once the tick has kept or discarded
+   * its walk. An opening frame records none: the target then still belongs to the run it replaces.
+   */
+  const getTickUiState = useCallback(
+    (): ReplayUiState => ({ ...getReplayUiStateRef.current(), destinationTile: targetTileRef.current }),
+    [],
+  );
   const tickTimingRef = useRef(new TickTimingMonitor());
   const instantInventoryPreviewRef = useRef<EquipmentInputState | null>(null);
   const [instantInventoryResetToken, setInstantInventoryResetToken] = useState(0);
@@ -698,6 +709,12 @@ export function useSimulationWiring({
   const takeOverEngineRef = useRef(false);
   /** The presses a takeover's retained recording holds, seeded into this run's once its engine is adopted. */
   const takeOverPressesRef = useRef<readonly InterfacePress[]>(NO_INTERFACE_PRESSES);
+  /**
+   * The engine a takeover or Practice rebuilt from a recording, until a fresh run starts: its stats,
+   * starting hitpoints, modifiers and loadout are the recorder's. Outlives `replay.restoredPresentation`,
+   * which any new recording on the same engine (training claiming the run) already drops.
+   */
+  const replayEngineRef = useRef<SimulationEngine | null>(null);
   /** A restart's fresh engine, which `resetRun` has already seeded and started recording. */
   const restartedEngineRef = useRef<SimulationEngine | null>(null);
   const prevEngineRef = useRef<SimulationEngine | null>(null);
@@ -1095,6 +1112,7 @@ export function useSimulationWiring({
     objTypeLoader,
     onTakeOver: (newEngine, newState, uiState, resumeTarget, history) => {
       takeOverEngineRef.current = true;
+      replayEngineRef.current = newEngine;
       // An interface open across the takeover keeps answering the presses made before it, as the replay showed them.
       takeOverPressesRef.current = interfacePressesIn(history);
       inputLagBufferRef.current.clear();
@@ -1950,7 +1968,7 @@ export function useSimulationWiring({
           const jumped = practiceJump?.engine === engine && practiceJump.tick === newState.currentTick;
           const tickEvents = engine.getLastTickEvents();
           replay.recordFrame(newState.currentTick, moveTarget, newState, tickEvents, {
-            uiState: getReplayUiStateRef.current(),
+            uiState: getTickUiState(),
             recordedAtMs: timestamp,
             liveTick: { ranAtMs, speedMultiplier },
           });
@@ -2025,6 +2043,7 @@ export function useSimulationWiring({
     resetInstantInventoryPreview,
     publishEngineState,
     commitStartPreparation,
+    getTickUiState,
   ]);
 
   /**
@@ -2071,6 +2090,7 @@ export function useSimulationWiring({
     // Read before the reset, which replaces the run whose gear this is.
     const worn = keepWornEquipment ? engineRef.current.getState().playerEquipment : null;
     const fresh = freshEngine?.() ?? null;
+    replayEngineRef.current = null;
     if (fresh) {
       // In the ref now, so everything below and the countdown after it act on the new run's engine;
       // the swap's own effect then leaves it alone (`restartedEngineRef`).
@@ -2164,15 +2184,21 @@ export function useSimulationWiring({
    * which the engine records but never saves, so the next plain restart uses the player's setup.
    * Either opens where the encounter says (the Inferno: where the player stands), else its default,
    * and keeps the gear worn now where the restarted run offers countdown movement. Where the setup
-   * now builds a different encounter (a modifier set saved, edited or reset since), the run starts
-   * on a fresh engine, as an entry would build it; a changed start wave alone resets this one.
+   * now builds a different encounter (a modifier set saved, edited or reset since), or the engine was
+   * rebuilt from a recording, the run starts on a fresh engine, as an entry would build it; a changed
+   * start wave alone resets this one.
    */
   const restartFight = (practiceRestart?: EncounterPracticeRestart, keepWornEquipment = true, restoring = false) => {
     const startPosition = practiceRestart
       ? practiceRestart.startPosition
       : (engineRef.current.planRestartStart() ?? undefined);
     const freshEngine = createRestartEngine
-      ? () => createRestartEngine(engineRef.current, practiceRestart?.runMechanics)
+      ? () =>
+          createRestartEngine(
+            engineRef.current,
+            practiceRestart?.runMechanics,
+            engineRef.current === replayEngineRef.current,
+          )
       : undefined;
     if (
       resetSceneRun({ practiceRestart, startPosition, keepWornEquipment, freshEngine, restoring }) &&
@@ -2249,7 +2275,7 @@ export function useSimulationWiring({
         }
         const newState = engine.getState();
         const tickEvents = engine.getLastTickEvents();
-        replay.recordFrame(newState.currentTick, moveTarget, newState, tickEvents, getReplayUiStateRef.current());
+        replay.recordFrame(newState.currentTick, moveTarget, newState, tickEvents, { uiState: getTickUiState() });
         tickBus.publish(newState.currentTick, tickEvents);
         guard += 1;
       }
@@ -2257,7 +2283,14 @@ export function useSimulationWiring({
       if (guard > 0) restartLiveTickSchedule();
       publishEngineState(engine.getState());
     },
-    [replay.replayMode, replay.recordFrame, publishEngineState, restartLiveTickSchedule, commitStartPreparation],
+    [
+      replay.replayMode,
+      replay.recordFrame,
+      publishEngineState,
+      restartLiveTickSchedule,
+      commitStartPreparation,
+      getTickUiState,
+    ],
   );
 
   /**
@@ -2903,8 +2936,9 @@ export function useSimulationWiring({
     dispatch(() => {
       replay.recordAction({ type: 'selectedSpellChange', spellName });
       engineRef.current.setSelectedSpell(spellName);
-      // A drill's autocast is the drill run's own: its supplies are never the player's saved ones.
-      if (trainingHoldsRun()) {
+      // A drill's autocast is the drill run's own, and a run rebuilt from a replay carries its
+      // recorder's supplies: neither is ever the player's saved loadout.
+      if (trainingHoldsRun() || engineRef.current === replayEngineRef.current) {
         retirePreview();
         setSimulationState(engineRef.current.getState());
         return;
@@ -3032,6 +3066,7 @@ export function useSimulationWiring({
   return {
     focusPaused,
     engine,
+    engineFromReplay: engine === replayEngineRef.current,
     engineRef,
     dispatchInput,
     handleAttackStyleChange,

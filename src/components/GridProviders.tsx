@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useRef } from 'react';
+import { type ReactNode, useCallback, useMemo, useRef } from 'react';
 import type { EventAudioPlayer, FrameSoundTracker } from '../audio';
 import type { CacheManager, LocWithType } from '../cache/CacheManager';
 import { DisplayTimelineProvider } from '../contexts/DisplayTimelineContext';
@@ -54,6 +54,7 @@ interface GridProvidersSimulationProps {
     | undefined;
   encounterMechanicsToggles: readonly MechanicsToggleInfo[];
   engine: SimulationEngine;
+  engineFromReplay: UseSimulationWiringReturn['engineFromReplay'];
   eventAudioPlayer: EventAudioPlayer;
   frameSoundTracker: FrameSoundTracker;
   /** The live start-of-fight countdown, or null when none runs. */
@@ -286,6 +287,7 @@ export function GridProviders({
     encounterDescriptor,
     encounterMechanicsToggles,
     engine,
+    engineFromReplay,
     eventAudioPlayer,
     frameSoundTracker,
     fightStartCountdownPhase,
@@ -462,23 +464,30 @@ export function GridProviders({
   // The encounter's display options and its plugin add highlights the scene draws beside the player's own, never stored
   // with them.
   const declareNpcHighlights = presentationModule?.npcHighlights;
-  // A replay draws the display options (a boss's true tiles) its frame was recorded with, not the viewer's.
-  // Each tick's state carries a fresh copy, so the highlights follow its contents, not its identity.
-  const frameMechanics = replayMode ? effectiveDisplayState.mechanicsConfig : undefined;
-  const frameMechanicsKey = frameMechanics ? JSON.stringify(frameMechanics) : null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed on the contents (frameMechanicsKey).
-  const highlightMechanics = useMemo(
-    () => frameMechanics ?? activeMechanicsConfig,
-    [frameMechanicsKey, activeMechanicsConfig],
+  const npcHighlightsFor = useCallback(
+    (mechanics: Readonly<Partial<MechanicsConfig>>) => {
+      const declared = declareNpcHighlights?.(mechanics) ?? [];
+      return sceneNpcHighlights(
+        npcHighlights,
+        showHighlights,
+        pluginNpcHighlights.length === 0 ? declared : [...declared, ...pluginNpcHighlights],
+      );
+    },
+    [npcHighlights, showHighlights, declareNpcHighlights, pluginNpcHighlights],
   );
-  const drawnNpcHighlights = useMemo(() => {
-    const declared = declareNpcHighlights?.(highlightMechanics) ?? [];
-    return sceneNpcHighlights(
-      npcHighlights,
-      showHighlights,
-      pluginNpcHighlights.length === 0 ? declared : [...declared, ...pluginNpcHighlights],
-    );
-  }, [npcHighlights, showHighlights, declareNpcHighlights, highlightMechanics, pluginNpcHighlights]);
+  const drawnNpcHighlights = useMemo(
+    () => npcHighlightsFor(activeMechanicsConfig),
+    [npcHighlightsFor, activeMechanicsConfig],
+  );
+  // A replay draws the display options (a boss's true tiles) its frame was recorded with, not the viewer's. The
+  // viewport asks for the frame it draws, which while the seek bar is dragged never reaches React.
+  const getReplayNpcHighlights = useMemo(
+    () =>
+      replayMode && declareNpcHighlights
+        ? (state: SimulationState) => npcHighlightsFor(state.mechanicsConfig ?? {})
+        : undefined,
+    [replayMode, declareNpcHighlights, npcHighlightsFor],
+  );
   const npcTypeLoader = useMemo(() => {
     if (!cacheNpcTypeLoader || !localNpcTypes) return cacheNpcTypeLoader;
     return {
@@ -489,10 +498,11 @@ export function GridProviders({
   }, [cacheNpcTypeLoader, localNpcTypes]);
   // Seed the default boss true-tile highlight through the NPC Highlights plugin
   // so bosses are pre-tagged (shift+right-click shows "Untag True Tile"). Runs
-  // for encounters only; the lobby is excluded inside the hook.
+  // for encounters only; the lobby is excluded inside the hook. Only the viewer's own
+  // fights seed: the NPCs of a replay, or of a run resumed from one, are the recorder's.
   useSeedBossHighlights({
     encounterKind: activeEncounterKind,
-    disabled: presentationModule?.noDefaultNpcHighlights,
+    disabled: presentationModule?.noDefaultNpcHighlights || replayMode || engineFromReplay,
     npcs: effectiveDisplayState.npcs,
     npcTypeLoader: npcTypeLoader ?? undefined,
     seedBossDefault,
@@ -582,6 +592,7 @@ export function GridProviders({
       minimapNpcDotUrl: minimapNpcDotUrl ?? undefined,
       npcHighlights,
       sceneNpcHighlights: drawnNpcHighlights,
+      getReplayNpcHighlights,
       npcModelLoader: npcModelLoader ?? undefined,
       npcTypeLoader: npcTypeLoader ?? undefined,
       objTypeLoader: objTypeLoader ?? undefined,
@@ -760,6 +771,7 @@ export function GridProviders({
       minimapNpcDotUrl,
       npcHighlights,
       drawnNpcHighlights,
+      getReplayNpcHighlights,
       npcModelLoader,
       npcTypeLoader,
       objTypeLoader,

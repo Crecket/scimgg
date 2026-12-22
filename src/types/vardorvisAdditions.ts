@@ -4,7 +4,8 @@ import { NO_SCENE_DISPLAY_EDITS, type SceneDisplayEdits } from './sceneDisplayEd
 /**
  * Vardorvis Additions: display options players use at Vardorvis, drawn only. Hiding a LOC keeps its
  * collision and line-of-sight blocking, and a replaced projectile keeps the head's flight (15-cycle
- * delay, 75-cycle flight), its style and its prayer; nothing here reaches the fight or a recording.
+ * delay, 75-cycle flight), its style and its prayer; nothing here reaches the fight. A recording
+ * carries it for display (`ReplayPluginSettings`).
  *
  * - Hide pillars mirrors DT2 Boss Utilities' "Hide pillars" (BSD-2, DominickCobb-rs/DT2-Boss-Failure
  *   e6792347a8f36bc3e70943f8ba10b478232c5172, `vardorvisUtils/VardorvisPillarHider.java`), which

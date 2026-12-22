@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { type SetStateAction, StrictMode, useRef, useState } from 'react';
+import { type SetStateAction, StrictMode, useCallback, useMemo, useRef, useState } from 'react';
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine, EventAudioPlayer, FrameSoundTracker } from '../../audio';
 import { CacheManager } from '../../cache/CacheManager';
@@ -295,6 +295,186 @@ describe('useSimulationWiring recorded attack style ownership', () => {
     expect(result.current.simulationState.selectedAttackStyleIndex).toBe(1);
     expectExactBranch(result);
     expect(result.current.styles).toEqual(savedStyles);
+  });
+});
+
+// The recorder of these is the viewer on an earlier setup, which the recording keeps: what a resumed run
+// carries is told apart from what the viewer has saved since.
+describe('useSimulationWiring run resumed from a replay', () => {
+  // The one variant with starting hitpoints the player can set (10 unless they do).
+  const KIND = 'yama_p3_bloodied';
+  const RECORDED = { weapon: 11907, spell: 'Fire Surge', attack: 70 };
+  const OWN = { weapon: 4151, spell: 'Ice Barrage', attack: 99 };
+  // One object: a new one per render would hand the engine a new setup every time.
+  const NOTHING_SAVED = {};
+  let arena: ReturnType<typeof getArenaConfig>;
+  let allowUnbounded: boolean;
+  let audio: AudioEngine | null = null;
+
+  beforeEach(() => {
+    arena = getArenaConfig();
+    allowUnbounded = getArenaAllowUnboundedFallback();
+  });
+  afterEach(() => {
+    audio?.dispose();
+    audio = null;
+    setArenaConfig(arena, allowUnbounded);
+  });
+
+  function setup({ weapon, spell, attack }: typeof OWN) {
+    const stats = structuredClone(DEFAULT_PLAYER_CONFIG.stats);
+    stats.attack = { current: attack, max: attack };
+    return { stats, equipment: { weapon }, supplies: { ...createEmptyCombatSupplies(), selectedSpell: spell } };
+  }
+
+  /** The manager and the wiring as App composes them, resumed from tick 3 of a fight on {@link RECORDED}. */
+  async function resume({ practice = false } = {}) {
+    const params = createParams({ isFullyLoaded: true, rendererType: 'none' });
+    audio = params.audioEngine;
+    const saveSupplies = vi.fn();
+    const saveStyles = vi.fn();
+    const view = renderHook(() => {
+      const [saved, setSaved] = useState(() => setup(RECORDED));
+      const [startingHp, setStartingHp] = useState<Record<string, number>>({ [KIND]: 40 });
+      const [equipment, setEquipment] = useState<PlayerConfig['equipment']>({});
+      const bindingsRef = useRef<EncounterManagerBindings | null>(null);
+      const setPlayerConfig = (update: SetStateAction<PlayerConfig>) =>
+        setEquipment((previous) => {
+          const config = { ...DEFAULT_PLAYER_CONFIG, stats: saved.stats, equipment: previous };
+          return (typeof update === 'function' ? update(config) : update).equipment;
+        });
+      const manager = useEncounterManager({
+        attackStylePerCategory: NOTHING_SAVED,
+        bindingsRef,
+        cacheManagerRef: { current: new CacheManager() },
+        getEncounterEquipment: () => saved.equipment,
+        getEncounterInventory: createEmptyInventory,
+        getEncounterSupplies: () => saved.supplies,
+        commitSetupLoadout: () => ({ ...saved, inventory: createEmptyInventory() }),
+        keepLoadoutThroughReset: () => {},
+        isFullyLoaded: false,
+        // The harness's cacheless entry: no landing intro to wait out.
+        devHarness: true,
+        mechanicsConfigPerEncounter: NOTHING_SAVED,
+        modifiersPerEncounter: NOTHING_SAVED,
+        startingHpPerEncounter: startingHp,
+        objTypeLoader: null,
+        playerStats: saved.stats,
+        setEncounterEquipment: vi.fn(),
+        setEncounterInventory: vi.fn(),
+        setEncounterSupplies: vi.fn(),
+        updateMechanicsConfigPerEncounter: vi.fn(),
+        updateModifiersPerEncounter: vi.fn(),
+        updateStartingHpPerEncounter: vi.fn(),
+      });
+      const wiring = useSimulationWiring({
+        ...params,
+        playerConfig: useMemo(
+          () => ({ ...DEFAULT_PLAYER_CONFIG, stats: saved.stats, equipment }),
+          [saved.stats, equipment],
+        ),
+        setPlayerConfig: useCallback(setPlayerConfig, [saved.stats]),
+        getEncounterEquipment: () => saved.equipment,
+        getEncounterSupplies: () => saved.supplies,
+        setEncounterSupplies: saveSupplies,
+        updateAttackStylePerCategory: saveStyles,
+        activeMechanicsConfig: manager.activeMechanicsConfig,
+        sceneState: manager.sceneState,
+        setSceneState: manager.setSceneState,
+        createRestartEngine: manager.createRestartEngine,
+      });
+      bindingsRef.current = {
+        engineRef: wiring.engineRef,
+        playerEquipmentRef: wiring.playerEquipmentRef,
+        playerInventoryRef: wiring.playerInventoryRef,
+        playerCombatSuppliesRef: wiring.playerCombatSuppliesRef,
+        replay: wiring.replay,
+        setEngine: wiring.setEngine,
+        setIsSceneReady: wiring.setIsSceneReady,
+        setPlayerConfig,
+        setSimulationState: wiring.setSimulationState,
+        setTargetTile: wiring.setTargetTile,
+        simulationStateRef: { current: wiring.simulationState },
+        targetTileRef: wiring.targetTileRef,
+      };
+      return { manager, wiring, setSaved, setStartingHp };
+    });
+    const wiring = () => view.result.current.wiring;
+    act(() => view.result.current.manager.enterEncounter(KIND));
+    act(() => wiring().fastForwardTicks(4));
+    act(() => wiring().replay.controlProps.onEnterReplay());
+    act(() => wiring().replay.controlProps.onSeek(3));
+    expect(wiring().engineFromReplay).toBe(false);
+    // The viewer's own setup, changed since the fight was recorded.
+    act(() => {
+      view.result.current.setSaved(setup(OWN));
+      view.result.current.setStartingHp({});
+    });
+    await act(async () => {
+      if (practice) await wiring().replay.replayPractice.onStartPractice();
+      else await wiring().replay.controlProps.onTakeOver();
+    });
+    expect(wiring().engineFromReplay).toBe(true);
+    expect(runSetup(wiring().engine)).toMatchObject({ attack: 70, startHp: 40, weapon: RECORDED.weapon });
+    return { wiring, saveSupplies, saveStyles };
+  }
+
+  function runSetup(engine: SimulationEngine) {
+    const bootstrap = engine.getRunConfig().bootstrap;
+    return {
+      attack: bootstrap?.baseStats.attack.max,
+      startHp: bootstrap?.startHp,
+      weapon: bootstrap?.equipment.weapon,
+      spell: bootstrap?.combatSupplies.selectedSpell,
+    };
+  }
+
+  it("applies an autocast or style change to the fight, and never saves the recorder's supplies", async () => {
+    const { wiring, saveSupplies, saveStyles } = await resume();
+    act(() => wiring().handleSelectedSpellChange('Wind Strike'));
+    expect(wiring().simulationState.playerCombatSupplies.selectedSpell).toBe('Wind Strike');
+    expect(saveSupplies).not.toHaveBeenCalled();
+    // A style is one pick for one weapon category, the player's own, and nothing of the recording's.
+    act(() => wiring().handleAttackStyleChange(1));
+    expect(wiring().simulationState.selectedAttackStyleIndex).toBe(1);
+    expect(saveStyles).toHaveBeenCalledExactlyOnceWith({ [getWeaponCategoryKey(RECORDED.weapon)]: 1 });
+  });
+
+  it("starts a fresh Restart from the viewer's own stats, hitpoints and loadout, whose autocast saves again", async () => {
+    const { wiring, saveSupplies } = await resume();
+    act(() => wiring().handleReset());
+    expect(wiring().engineFromReplay).toBe(false);
+    expect(wiring().simulationState.currentTick).toBe(0);
+    expect(runSetup(wiring().engine)).toEqual({ ...OWN, startHp: 10 });
+    expect(wiring().replay.exportReplayData().runConfig?.bootstrap?.baseStats.attack.max).toBe(OWN.attack);
+    act(() => wiring().handleSelectedSpellChange('Wind Strike'));
+    expect(saveSupplies).toHaveBeenCalledOnce();
+  });
+
+  it('rebuilds the practice boundary on a retry, and only a fresh Restart leaves it', async () => {
+    const { wiring } = await resume({ practice: true });
+    act(() => wiring().fastForwardTicks(6));
+    const resumed = wiring().engine;
+    await act(async () => {
+      wiring().handleRestartShortcut();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+    expect(wiring().engine).not.toBe(resumed);
+    expect(wiring().engineFromReplay).toBe(true);
+    expect(wiring().simulationState.currentTick).toBe(2);
+    expect(runSetup(wiring().engine)).toMatchObject({ attack: 70, startHp: 40, weapon: RECORDED.weapon });
+    act(() => wiring().handleReset());
+    expect(runSetup(wiring().engine)).toEqual({ ...OWN, startHp: 10 });
+  });
+
+  it("stays the recorder's while training holds it, and leaves training on the viewer's own", async () => {
+    const { wiring } = await resume();
+    act(() => wiring().training.claim());
+    expect(wiring().replay.restoredPresentation).toBeNull();
+    expect(wiring().engineFromReplay).toBe(true);
+    act(() => wiring().training.leave());
+    expect(wiring().engineFromReplay).toBe(false);
+    expect(runSetup(wiring().engine)).toEqual({ ...OWN, startHp: 10 });
   });
 });
 
@@ -3112,6 +3292,8 @@ describe('useSimulationWiring late ticks', () => {
       advanceFrame(1800);
       const recorded = recording(view.result).frames[2];
       expect(recorded?.input).toEqual(NORTH);
+      // The destination on screen after each tick kept or dropped its walk; none for the opening frame.
+      const destinations = recording(view.result).frames.map((frame) => frame.uiState.destinationTile);
       const live = view.result.current.engine;
       act(() => view.result.current.replay.controlProps.onEnterReplay());
       act(() => view.result.current.replay.controlProps.onSeek(3));
@@ -3122,12 +3304,13 @@ describe('useSimulationWiring late ticks', () => {
       advanceFrame(1916);
       expect(view.result.current.engine).not.toBe(live);
       expect(view.result.current.simulationState.currentTick).toBe(2);
-      return { ...view, anchorPosition: recorded?.state.playerPosition };
+      return { ...view, destinations, anchorPosition: recorded?.state.playerPosition };
     }
 
     it('is not restored by a takeover from the tick that dropped it', () => {
-      const { result, anchorPosition } = takeOverTick3([2]);
+      const { result, anchorPosition, destinations } = takeOverTick3([2]);
       expect(anchorPosition).toEqual(START);
+      expect(destinations).toEqual([undefined, null, null, null]);
       expect(marker(result)).toBeNull();
       expect(result.current.targetTile).toBeNull();
       advanceFrame(2600);
@@ -3137,7 +3320,8 @@ describe('useSimulationWiring late ticks', () => {
     });
 
     it('is restored by a takeover from a tick that walked it', () => {
-      const { result, anchorPosition } = takeOverTick3([]);
+      const { result, anchorPosition, destinations } = takeOverTick3([]);
+      expect(destinations).toEqual([undefined, null, NORTH, NORTH]);
       expect(anchorPosition).not.toEqual(START);
       expect(marker(result)).toEqual(NORTH);
       expect(result.current.targetTile).toEqual(NORTH);

@@ -5,9 +5,12 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App, { App as HarnessApp } from '../App';
 import { DraggablePanel } from '../components/DraggablePanel';
+import type { GridProps } from '../components/Grid';
 import type { TopChromeProps } from '../components/launcher/TopChrome';
 import { PanelSnapRegistryProvider } from '../components/snap/PanelSnapRegistry';
 import { ReplayPresentationProvider } from '../contexts/ReplayPresentationContext';
+import type { useSettingsContext } from '../contexts/SettingsContext';
+import type { useSimulationContext } from '../contexts/SimulationContext';
 import { setArenaConfig } from '../core/constants';
 import { ReplayRecorder } from '../core/ReplayRecorder';
 import type { ReplayPresentationState } from '../core/replayPresentation';
@@ -15,6 +18,7 @@ import type { SimulationEngine } from '../core/SimulationEngine';
 import { EQUIPMENT_PRESETS } from '../data/playerPresets';
 import { getPresetsForEncounter } from '../data/tilePackPresets';
 import type { DevHarnessSource } from '../harness/devHarnessTypes';
+import { PANEL_FILTER_STORAGE_KEY } from '../hooks/panelFilterState';
 import { TILE_MARKER_DEFAULTS, TILE_MARKER_STORAGE_KEY } from '../hooks/tileMarkerState';
 import { AUTO_SETTLE_MS } from '../hooks/useAutoOverlayScale';
 import type { UIPosition } from '../hooks/usePersistedSettings';
@@ -34,7 +38,11 @@ import { DEVICE_MODE_STORAGE_KEY, resetDeviceModeForTests, setDeviceMode } from 
 import { detectGpuStatus } from '../util/gpuDetection';
 import { deleteSetting, loadSetting, saveSetting } from '../util/storage';
 
-const cacheBootstrapTestState = vi.hoisted(() => ({ isFullyLoaded: false }));
+const cacheBootstrapTestState = vi.hoisted(() => ({
+  isFullyLoaded: false,
+  /** The cache's NPC names, which seeding the default outlines waits for; none unless a test brings them. */
+  npcTypeLoader: null as { load: (id: number) => { name: string } } | null,
+}));
 const drawerRenders = vi.hoisted(() => ({ plugins: vi.fn(), settings: vi.fn(), app: vi.fn() }));
 
 // Probe one unconditional body child per drawer, retaining the real controls.
@@ -95,7 +103,7 @@ vi.mock('../hooks/useCacheBootstrap', () => ({
       minimapNpcDotUrl: null,
       modelLoader: null,
       npcModelLoader: null,
-      npcTypeLoader: null,
+      npcTypeLoader: cacheBootstrapTestState.npcTypeLoader,
       objTypeLoader: null,
       overlayLoader: null,
       playerModelLoader: null,
@@ -142,6 +150,10 @@ const arenaProps = vi.hoisted(() => ({
     teachingTileMarkers?: readonly TileMarker[];
     engine?: SimulationEngine | null;
     loadout?: TopChromeProps['loadout'];
+    /** Everything App hands Grid, and the contexts GridProviders builds beside it. */
+    grid?: Partial<GridProps>;
+    simulation?: ReturnType<typeof useSimulationContext>;
+    settings?: ReturnType<typeof useSettingsContext>;
   } | null,
 }));
 
@@ -186,6 +198,9 @@ vi.mock('../components/Grid', async () => {
         tileMarkers: simulation?.tileMarkers,
         teachingTileMarkers: simulation?.teachingTileMarkers,
         engine: simulation?.engine,
+        grid: props,
+        simulation,
+        settings,
       };
       useEffect(() => props.onSceneReady?.(), [props.onSceneReady]);
       // What App hands the desktop top chrome (launcher/TopChrome.tsx, tested on its own): the menu's
@@ -281,6 +296,31 @@ vi.mock('../components/Grid', async () => {
     },
   };
 });
+
+/** A recorder's layout with every choice the opposite of the defaults. */
+const RECORDED_LAYOUT: ReplayPresentationState = {
+  clientLayoutMode: 'classic',
+  frame: { width: 1000, height: 800 },
+  insets: { left: 0, right: 0 },
+  uiScale: 2,
+  panels: {
+    gamePanel: { x: 1, y: 2, anchorX: 'left', anchorY: 'top' },
+    minimap: { x: 3, y: 4, anchorX: 'left', anchorY: 'top' },
+    compactOrbs: { x: 5, y: 6, anchorX: 'left', anchorY: 'top' },
+    infobox: null,
+    zukSetTimer: null,
+  },
+  variants: {
+    activeGamePanelTab: 'prayer',
+    compactOrbsEnabled: true,
+    compactOrbsLayout: 'horizontal',
+    compactOrbsOrder: ['special', 'run', 'prayer', 'hitpoints'],
+    infoboxPinTarget: 'free',
+    showCoordinates: true,
+    fixedChatboxVisible: false,
+    resizableChatboxVisible: false,
+  },
+};
 
 describe('BrowserSupportGate', () => {
   afterEach(() => {
@@ -1131,6 +1171,323 @@ describe('App dev step marks', () => {
     const [mark] = shown.marks;
     expect(mark.tellTick).toBeLessThanOrEqual(engine.currentTick);
     expect(mark.readTick).toBeGreaterThan(engine.currentTick + 10_000);
+  }, 30000);
+});
+
+describe("App keeps the viewer's settings apart from a replay's", () => {
+  const SETTINGS_KEY = 'osrs-yama-settings';
+  const HIGHLIGHTS_KEY = 'osrs-npc-highlights';
+  const RECORDED_NPC = 99_999;
+  const OWN_HIGHLIGHT = { npcName: 'Mine', npcTypeId: 5, mode: 'clickbox', color: '#101010' } as const;
+  const OWN_SETTINGS = {
+    tileGridEnabled: false,
+    tileGridColor: '#111111',
+    attackTimerMetronomeEnabled: false,
+    attackTimerMetronomeShowTicks: false,
+    attackTimerMetronomeFontSize: 20,
+    npcAttackTimerMetronomeEnabled: false,
+    showTickCounter: false,
+    showTickCounterInfobox: false,
+    showTickCounterOverhead: false,
+    tickCounterMax: 4,
+    tickCounterOffsetX: 1,
+    tickCounterColors: {},
+    compactOrbsEnabled: false,
+    // Not the default, which a reset would write.
+    compactOrbsLayout: 'horizontal-wide',
+    fixedChatboxVisible: true,
+    prayerFlickEnabled: true,
+    showCoordinates: false,
+  };
+  const RECORDED_SETTINGS = {
+    tileGridEnabled: true,
+    tileGridColor: '#eeeeee',
+    attackTimerMetronomeEnabled: true,
+    attackTimerMetronomeShowBar: true,
+    attackTimerMetronomeShowTicks: true,
+    attackTimerMetronomeFontSize: 33,
+    attackTimerMetronomeAbovePrayerIcon: true,
+    attackTimerMetronomeOffsetX: 7,
+    attackTimerMetronomeOffsetY: -8,
+    npcAttackTimerMetronomeEnabled: true,
+    showTickCounter: true,
+    showTickCounterInfobox: true,
+    showTickCounterOverhead: true,
+    tickCounterMax: 9,
+    tickCounterOffsetX: -12,
+    tickCounterColors: { 1: '#abcdef' },
+  };
+  let channel: { onmessage: ((event: { data: unknown }) => void) | null } | null = null;
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.stubGlobal(
+      'BroadcastChannel',
+      class {
+        onmessage: ((event: { data: unknown }) => void) | null = null;
+        constructor() {
+          channel = this;
+        }
+        postMessage() {}
+        close() {}
+      },
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    channel = null;
+    cacheBootstrapTestState.isFullyLoaded = false;
+    cacheBootstrapTestState.npcTypeLoader = null;
+    localStorage.clear();
+    window.history.replaceState(null, '', '/');
+    setArenaConfig({ bounds: null, walkableTiles: null, collisionMap: null }, true);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const stored = () => Object.fromEntries(Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)]));
+  const storedAs = (key: string) => JSON.parse(localStorage.getItem(key) ?? 'null');
+
+  /**
+   * The viewer in a Yama fight, a recording made on the opposite settings opened over it. Its names are
+   * unknown until then, so the fight's own NPCs are unseen too.
+   */
+  async function watch({ plugins = true, layout = true, unseenNpc = false } = {}) {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(OWN_SETTINGS));
+    localStorage.setItem(
+      HIGHLIGHTS_KEY,
+      JSON.stringify({ highlights: [OWN_HIGHLIGHT], showHighlights: true, seededBossDefaults: [5] }),
+    );
+    localStorage.setItem('osrs-inventory-tags', JSON.stringify({ tags: { 4151: '#222222' }, showTags: true }));
+    localStorage.setItem(
+      PANEL_FILTER_STORAGE_KEY,
+      JSON.stringify({ prayer: { quickPrayerSelections: ['protect_from_magic'] } }),
+    );
+    cacheBootstrapTestState.isFullyLoaded = true;
+    window.history.replaceState(null, '', '/yama');
+    const startRun = vi.spyOn(ReplayRecorder.prototype, 'startRun');
+    const source: { ref: { readonly current: DevHarnessSource | null } | null } = { ref: null };
+    render(<HarnessApp devHarness={{ onReady: (ref) => (source.ref = ref) }} />);
+    const harness = () => source.ref?.current ?? expect.fail('Expected the harness source');
+    await waitFor(() => expect(harness().sceneKind).toBe('encounter'));
+    // Stepped by hand, so each input lands at once.
+    act(() => harness().setAutoAdvance(false));
+    act(() => harness().fastForwardTo(8));
+
+    const recorder = startRun.mock.contexts.at(-1) as ReplayRecorder;
+    const own = recorder.exportData();
+    if (!own.overlays?.plugins) expect.fail('Expected the fight to record its plugins');
+    const { plugins: _plugins, ...markersOnly } = own.overlays;
+    const npcs = (frame: (typeof own.frames)[number]) => [
+      ...frame.state.npcs,
+      { ...frame.state.npcs[0], id: 'recorded', npcTypeId: RECORDED_NPC, role: 'boss' as const },
+    ];
+    recorder.load({
+      ...own,
+      frames: unseenNpc
+        ? own.frames.map((frame) => ({ ...frame, state: { ...frame.state, npcs: npcs(frame) } }))
+        : own.frames,
+      presentationSamples: layout ? [{ tMs: 0, state: RECORDED_LAYOUT }] : [],
+      overlays: plugins
+        ? {
+            ...own.overlays,
+            plugins: {
+              settings: { ...own.overlays.plugins.settings, ...RECORDED_SETTINGS },
+              npcHighlights: {
+                entries: [{ npcName: 'Theirs', npcTypeId: 6, mode: 'swTile', color: '#fefefe' }],
+                show: true,
+                colorMenuEntries: true,
+              },
+              tileIndicators: { ...own.overlays.plugins.tileIndicators, enabled: false },
+              inventoryTags: { tags: { 11802: '#dddddd' }, show: false },
+            },
+          }
+        : markersOnly,
+    });
+    const before = stored();
+    cacheBootstrapTestState.npcTypeLoader = { load: (id) => ({ name: `NPC ${id}` }) };
+    act(() => arenaProps.current?.enterReplay?.());
+    return { harness, before };
+  }
+
+  const openPlugins = () => fireEvent.click(screen.getByTitle('Open Plugins'));
+  const pluginRow = (key: string) =>
+    document.querySelector<HTMLElement>(`[data-search-id="plugins.${key}"]`) ?? expect.fail(`Missing ${key}`);
+  const pluginSwitch = (key: string) => within(pluginRow(key)).getAllByRole('switch')[0];
+
+  /** The Combat tab's pick, which Grid takes from the context GridProviders builds. */
+  const pickAutocast = (spell: string) =>
+    (arenaProps.current?.simulation as Pick<GridProps, 'onSelectedSpellChange'>).onSelectedSpellChange?.(spell);
+
+  /**
+   * Every control of every locked row, and every scene menu action that writes a setting. A recorded
+   * row's options are only inert, which a synthetic event ignores, so what refuses these is App.
+   */
+  function tryEveryLockedEdit() {
+    for (const row of document.querySelectorAll<HTMLElement>('.plugin-row')) {
+      if (!row.querySelector<HTMLButtonElement>('.plugin-header [role="switch"]')?.disabled) continue;
+      fireEvent.click(row.querySelector('.plugin-title-btn') ?? expect.fail('Missing the row title'));
+      for (const control of row.querySelectorAll('button:not(.plugin-title-btn)')) fireEvent.click(control);
+      for (const input of row.querySelectorAll<HTMLInputElement>('input')) {
+        fireEvent.change(input, { target: { value: input.type === 'color' ? '#00ff00' : '3' } });
+        fireEvent.blur(input);
+      }
+    }
+    const scene = arenaProps.current?.simulation;
+    act(() => {
+      scene?.onTagItem?.(1, '#00ff00');
+      scene?.onUntagItem?.(4151);
+      scene?.onToggleNpcHighlight?.('Mine', 5, 'clickbox');
+      scene?.onSetNpcHighlightColor?.('Mine', 5, 'clickbox', '#00ff00');
+      scene?.onRemoveNpcHighlight?.(5, 'clickbox');
+      scene?.onMarkTile?.([30, 30]);
+      scene?.onMarkLine?.({ x: 30, y: 30, edge: 'north' });
+      pickAutocast('Wind Strike');
+      scene?.onAttackStyleChange?.(1);
+      scene?.onQuickPrayerSetup?.();
+      arenaProps.current?.grid?.onChatboxVisibleChange?.(false);
+    });
+  }
+
+  it('draws the recording, writes nothing from it, and gives back the viewer’s own with their change from another tab', async () => {
+    const { before } = await watch({ unseenNpc: true });
+    expect(arenaProps.current?.grid).toMatchObject({
+      showAttackTimerMetronome: true,
+      attackCooldownTicks: { fontSize: 33, abovePrayerIcon: true, offsetX: 7, offsetY: -8 },
+      showNpcAttackTimerMetronome: true,
+      compactOrbs: true,
+      chatboxVisible: false,
+      prayerFlickEnabled: false,
+    });
+    const { settings: drawn } = arenaProps.current ?? {};
+    expect(drawn).toMatchObject({
+      showTickCounter: true,
+      showTickCounterInfobox: true,
+      showTickCounterOverhead: true,
+      tickCounterMax: 9,
+      tickCounterOffsetX: -12,
+      tickCounterColors: { 1: '#abcdef' },
+      showCoordinates: true,
+      tileGrid: { color: '#eeeeee' },
+    });
+    expect(arenaProps.current?.simulation?.simulationState?.npcs.at(-1)?.npcTypeId).toBe(RECORDED_NPC);
+
+    openPlugins();
+    expect(pluginSwitch('tickCounter')).toHaveAttribute('aria-checked', 'true');
+    expect(pluginSwitch('attackTimerMetronome')).toHaveAttribute('aria-checked', 'true');
+    expect(pluginSwitch('compactOrbs')).toHaveAttribute('aria-checked', 'true');
+    tryEveryLockedEdit();
+    act(() => arenaProps.current?.simulation?.replayControls?.onSeek(2));
+    act(() => arenaProps.current?.simulation?.replayControls?.onPreviewSeek?.(5));
+    act(() => arenaProps.current?.simulation?.replayControls?.onSeek(5));
+    expect(stored()).toEqual(before);
+    expect(arenaProps.current?.simulation?.quickPrayerSetupOpen).toBe(false);
+
+    // The viewer changes their own settings in another tab, which saves and announces them.
+    const elsewhere = { ...storedAs(SETTINGS_KEY), brightness: 0.77, tickCounterMax: 6 };
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(elsewhere));
+    act(() => channel?.onmessage?.({ data: { type: 'settings-updated', settings: elsewhere } }));
+    expect(arenaProps.current?.settings?.tickCounterMax).toBe(9);
+
+    act(() => arenaProps.current?.exitReplay?.());
+    expect(arenaProps.current?.grid).toMatchObject({
+      showAttackTimerMetronome: false,
+      attackCooldownTicks: null,
+      showNpcAttackTimerMetronome: false,
+      compactOrbs: false,
+      chatboxVisible: true,
+      prayerFlickEnabled: true,
+    });
+    expect(arenaProps.current?.settings).toMatchObject({ showTickCounter: false, tickCounterMax: 6, tileGrid: null });
+
+    // An edit of their own from here saves their settings and nothing of the recording's.
+    fireEvent.click(pluginSwitch('tileGrid'));
+    expect(storedAs(SETTINGS_KEY)).toMatchObject({
+      ...OWN_SETTINGS,
+      tileGridEnabled: true,
+      brightness: 0.77,
+      tickCounterMax: 6,
+    });
+    const { [SETTINGS_KEY]: _settings, [HIGHLIGHTS_KEY]: _highlights, ...untouched } = stored();
+    const { [SETTINGS_KEY]: _ownSettings, [HIGHLIGHTS_KEY]: _ownHighlights, ...own } = before;
+    expect(untouched).toEqual(own);
+    // Their live fight goes on, so its own NPCs are outlined as ever; the recording's never are.
+    const fight = arenaProps.current?.engine
+      ?.getState()
+      .npcs.filter((npc) => npc.role === 'boss' || npc.role === 'minion')
+      .map((npc) => npc.npcTypeId);
+    expect(fight?.length).toBeGreaterThan(0);
+    const highlights = storedAs(HIGHLIGHTS_KEY);
+    expect(new Set(highlights.seededBossDefaults)).toEqual(new Set([5, ...(fight ?? [])]));
+    expect(highlights.highlights[0]).toEqual(OWN_HIGHLIGHT);
+    expect(JSON.stringify(highlights)).not.toContain('Theirs');
+  }, 30000);
+
+  it.each([
+    'Take Over',
+    'Practice',
+  ] as const)('keeps the recording out through %s, and restarts on the viewer’s own', async (route) => {
+    const { before } = await watch();
+    await act(async () => {
+      if (route === 'Practice') await arenaProps.current?.replayPractice?.onStartPractice();
+      else await arenaProps.current?.takeOver?.();
+    });
+    expect(arenaProps.current?.simulation?.replayControls?.isReplaying).toBe(false);
+    expect(arenaProps.current?.grid?.showNpcAttackTimerMetronome).toBe(false);
+    expect(arenaProps.current?.settings?.showTickCounter).toBe(false);
+    act(() => pickAutocast('Wind Strike'));
+    expect(arenaProps.current?.engine?.getCombatSupplies().selectedSpell).toBe('Wind Strike');
+    // The resumed fight is the recorder's: its NPCs seed nothing, nor does its autocast reach the saved loadout.
+    expect(stored()).toEqual(before);
+
+    const resumed = arenaProps.current?.engine;
+    act(() => arenaProps.current?.onRestart?.());
+    expect(arenaProps.current?.engine).not.toBe(resumed);
+    expect(arenaProps.current?.engine?.currentTick).toBe(0);
+    const { [HIGHLIGHTS_KEY]: highlights, ...rest } = stored();
+    const { [HIGHLIGHTS_KEY]: _own, ...own } = before;
+    expect(rest).toEqual(own);
+    // A fresh fight is the viewer's own again, and seeds as one.
+    expect(JSON.parse(highlights ?? '').seededBossDefaults.length).toBeGreaterThan(1);
+  }, 30000);
+
+  it("opens the Modifiers picker of a resumed fight on the viewer's saved set, so an edit never saves the recorder's", async () => {
+    cacheBootstrapTestState.isFullyLoaded = true;
+    const source: { ref: { readonly current: DevHarnessSource | null } | null } = { ref: null };
+    render(<HarnessApp devHarness={{ onReady: (ref) => (source.ref = ref) }} />);
+    const harness = () => source.ref?.current ?? expect.fail('Expected the harness source');
+    act(() => harness().ui.updateSetting('modifiersPerEncounter', { sol_heredit: { blasphemy: 3 } }));
+    act(() => harness().enterEncounter('sol_heredit'));
+    await waitFor(() => expect(harness().sceneKind).toBe('encounter'));
+    act(() => harness().setAutoAdvance(false));
+    act(() => harness().fastForwardTo(4));
+    act(() => harness().ui.updateSetting('modifiersPerEncounter', { sol_heredit: { doom: 1 } }));
+    act(() => arenaProps.current?.enterReplay?.());
+    await act(async () => arenaProps.current?.takeOver?.());
+    const setOf = (engine: SimulationEngine | null | undefined) =>
+      engine?.getRunConfig().bootstrap?.encounterConfig?.modifiers;
+    expect(setOf(arenaProps.current?.engine)).toEqual({ blasphemy: 3 });
+
+    act(() => harness().ui.openModifiers());
+    fireEvent.click(screen.getByRole('button', { name: 'Doom tier II' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restart fight' }));
+    await waitFor(() => expect(setOf(arenaProps.current?.engine)).toEqual({ doom: 2 }));
+    expect(storedAs(SETTINGS_KEY).modifiersPerEncounter).toEqual({ sol_heredit: { doom: 2 } });
+  }, 30000);
+
+  it('leaves the plugins and layout of a recording without them the viewer’s, and editable', async () => {
+    await watch({ plugins: false, layout: false });
+    expect(arenaProps.current?.grid?.showAttackTimerMetronome).toBe(false);
+    expect(arenaProps.current?.settings?.tickCounterMax).toBe(4);
+    openPlugins();
+    for (const key of ['tickCounter', 'attackTimerMetronome', 'tileGrid', 'compactOrbs', 'stretchedMode'])
+      expect(pluginSwitch(key)).toBeEnabled();
+    expect(pluginSwitch('tileMarkers')).toBeDisabled();
+    fireEvent.click(pluginSwitch('tickCounter'));
+    expect(arenaProps.current?.settings?.showTickCounter).toBe(true);
+    expect(storedAs(SETTINGS_KEY).showTickCounter).toBe(true);
+    // Still a replay: the NPCs on screen seed nothing.
+    expect(storedAs(HIGHLIGHTS_KEY).seededBossDefaults).toEqual([5]);
   }, 30000);
 });
 

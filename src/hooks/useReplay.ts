@@ -166,7 +166,7 @@ export interface UseReplayParams {
   getReplayDpsProjection?: () => ReturnType<SimulationEngine['getAdjustedTheoreticalDps']>;
   /** Reads the layout to snapshot at run start, so a run that never changes it still has one. */
   getPresentationState?: () => ReplayPresentationState | null;
-  /** Reads the markers to snapshot at run start. Overlays are not tracked over time. */
+  /** Reads the markers and plugin settings to snapshot at run start and on Take Over. */
   getOverlays?: () => ReplayOverlays | null;
   speedMultiplier: number;
   mechanicsConfig: MechanicsConfig;
@@ -212,10 +212,10 @@ export interface UseReplayReturn {
   displayViewportState?: ReplayViewportState;
   /** Recorder's layout at the playhead. Null while recording, or when the recording has none. */
   displayPresentationState: ReplayPresentationState | null;
-  /** Recorder's markers for the whole run. Null while recording, or when the recording has none. */
+  /** Recorder's markers and plugin settings for the whole run. Null while recording, or when the recording has none. */
   displayOverlays: ReplayOverlays | null;
   /**
-   * Hands the recorder the player's current markers and plugin settings, which replace the run-start
+   * Hands the recorder the player's current markers and plugin settings, which replace the recorded
    * snapshot until the fight starts, and after that only add the default outlines of the NPC types
    * just seeded (`ReplayRecorder.refreshOverlays`). Ignored while a replay is on
    * screen, so a viewer's settings never reach the recording they are watching.
@@ -1267,8 +1267,7 @@ export function useReplay({
       // later takeover needs to reconstruct from.
       const forkTimeMs = performance.now();
       recorder.forkAt(frameIndex, forkTimeMs);
-      const ownOverlays = getOverlaysRef.current?.();
-      if (ownOverlays) recorder.adoptOverlays(ownOverlays);
+      recorder.adoptOverlays(getOverlaysRef.current?.() ?? null);
       externalReplayLoadedRef.current = false;
 
       engineRef.current = newEngine;
@@ -1585,8 +1584,8 @@ export function useReplay({
     isReplayTrackAvailable(capture, 'presentationSamples', replayPlayheadMsRef.current)
       ? (presentationTrack[presentationIndex]?.state ?? null)
       : null;
-  // Markers are a run-start snapshot, so unlike the layout there is no playhead to
-  // resolve against — the whole replay shows the set the recorder started with.
+  // Overlays are one snapshot, so unlike the layout there is no playhead to resolve
+  // against: the whole replay shows the set the fight began with.
   const displayOverlays = replayMode
     ? capture.overlays.stoppedAtMs !== null
       ? EMPTY_REPLAY_OVERLAYS

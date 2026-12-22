@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PLUGIN_DESCRIPTIONS } from '../../data/pluginDescriptions';
+import { PLUGIN_DESCRIPTIONS, type PluginKey } from '../../data/pluginDescriptions';
+import { REPLAY_PLUGIN_POLICY, type ReplayPluginPolicy } from '../../data/replayPluginPolicy';
 import { buildZukControls } from '../../encounters/zuk/controls';
 import { loadUnifiedKeybindStore } from '../../hooks/keybindStore';
 import { ANTI_DRAG_DEFAULTS } from '../../hooks/useAntiDrag';
@@ -1350,11 +1351,111 @@ describe('PluginsPanel replay plugin settings', () => {
     expect(row.querySelector('.plugin-body [inert]')).not.toBeNull();
   });
 
-  it('leaves plugins a replay does not carry editable', () => {
-    const { container } = render(<PluginsPanel {...baseProps} pluginsReadOnly />);
-    const row = rowNamed(container, 'Tick Counter');
+  const RECORDED = "This replay is using its recorder's settings.";
+  const toggleOf = (row: HTMLElement) => row.querySelector<HTMLButtonElement>('.plugin-header [role="switch"]');
+  const lockedKeys = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll<HTMLElement>('.plugin-row'))
+      .filter((row) => toggleOf(row)?.disabled)
+      .map((row) => row.dataset.searchId?.replace('plugins.', ''))
+      .sort();
+  const shownKeysWith = (container: HTMLElement, policies: readonly ReplayPluginPolicy[]) =>
+    Array.from(container.querySelectorAll<HTMLElement>('.plugin-row'))
+      .filter((row) => toggleOf(row))
+      .map((row) => row.dataset.searchId?.replace('plugins.', '') ?? '')
+      .filter((key) => policies.includes(REPLAY_PLUGIN_POLICY[key as PluginKey]))
+      .sort();
 
-    expect(row.querySelector<HTMLButtonElement>('.plugin-header [role="switch"]')?.disabled).toBe(false);
+  it.each([
+    { props: { replaying: true }, policies: ['unavailable'] },
+    { props: { replaying: true, pluginsReadOnly: true }, policies: ['unavailable', 'snapshot'] },
+    { props: { replaying: true, markersReadOnly: true }, policies: ['unavailable', 'markers'] },
+    { props: { replaying: true, layoutReadOnly: true }, policies: ['unavailable', 'layout'] },
+    { props: {}, policies: [] },
+  ] satisfies { props: object; policies: ReplayPluginPolicy[] }[])('locks exactly the $policies rows for $props', ({
+    props,
+    policies,
+  }) => {
+    for (const encounterKind of ['inferno', 'sol_heredit', 'leviathan', 'vardorvis', 'verzik', 'lobby']) {
+      const view = render(
+        <PluginsPanel
+          {...baseProps}
+          {...props}
+          encounterKind={encounterKind}
+          setTimer={{ enabled: true, onToggle: noop }}
+        />,
+      );
+      expect(lockedKeys(view.container)).toEqual(shownKeysWith(view.container, policies));
+      view.unmount();
+    }
+  });
+
+  it("shows the recorder's compact orbs, but the viewer's own Stretched Mode, disabled", () => {
+    const { container } = render(
+      <PluginsPanel {...baseProps} replaying layoutReadOnly compactOrbsLayout="vertical" uiScale={1.5} />,
+    );
+    const orbs = expandPluginRow(container, 'Compact Orbs');
+    expect(orbs.textContent).toContain(RECORDED);
+    expect(orbs.querySelector('[aria-checked="true"]:not([role="switch"])')?.textContent).toContain('Vertical');
+
+    const stretched = expandPluginRow(container, 'Stretched Mode');
+    expect(stretched.textContent).toContain('Your settings below apply when it ends.');
+    expect(stretched.textContent).not.toContain(RECORDED);
+    const controls = [
+      ...stretched.querySelectorAll<HTMLButtonElement | HTMLInputElement>('.plugin-body button, input'),
+    ];
+    expect(controls.length).toBeGreaterThan(3);
+    expect(controls.filter((control) => !control.disabled)).toEqual([]);
+    expect(within(stretched).getByLabelText('UI scale')).toHaveValue(150);
+  });
+
+  it("disables only the recorder's own debug overlays", () => {
+    const { container } = render(<PluginsPanel {...baseProps} replaying layoutReadOnly pluginsReadOnly />);
+    const debug = expandPluginRow(container, 'Debug Overlays');
+    const disabled = [...debug.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')]
+      .filter((box) => box.disabled)
+      .map((box) => box.textContent);
+    expect(disabled).toEqual(['Coordinate Overlay', 'NPC Attack Timer Metronome']);
+  });
+
+  it('says what a replay cannot show, and keeps its toggle', () => {
+    const { container } = render(<PluginsPanel {...baseProps} replaying prayerFlickEnabled />);
+    const row = expandPluginRow(container, 'Prayer Flick Helper');
+    expect(row.textContent).toContain('Not available in replays.');
+    expect(toggleOf(row)).toHaveAttribute('aria-checked', 'true');
+    expect(toggleOf(row)).toBeDisabled();
+  });
+
+  it("keeps a locked marker row's note and export, without an apply-when-enabled hint or a reset", () => {
+    const { container } = render(
+      <PluginsPanel
+        {...baseProps}
+        replaying
+        markersReadOnly
+        showTileMarkers={false}
+        showTileMarkerLabels={false}
+        tileMarkers={[{ x: 1, y: 2, color: '#123456', opacity: 1 }]}
+      />,
+    );
+    const row = expandPluginRow(container, 'Tile Markers');
+    expect(row.textContent).toContain('This replay is drawing its own markers.');
+    expect(row.textContent).not.toContain('Changes apply when enabled');
+    expect(within(row).getByRole('button', { name: 'Export' })).toBeEnabled();
+    expect(row.querySelector('.setting-row__reset')).toBeNull();
+  });
+
+  it('paints a recorded swatch as a color only, never as an image to load', () => {
+    const { container } = render(
+      <PluginsPanel
+        {...baseProps}
+        pluginsReadOnly
+        npcHighlights={[{ npcName: 'Yama', npcTypeId: 1, mode: 'trueTile', color: 'url(https://example.com/a.png)' }]}
+      />,
+    );
+    const swatch = expandPluginRow(container, 'NPC Highlights').querySelector<HTMLElement>(
+      '.tile-marker-panel-item-swatch',
+    );
+    expect(swatch?.style.backgroundImage).toBeFalsy();
+    expect(swatch?.getAttribute('style') ?? '').not.toContain('background:');
   });
 });
 
@@ -1580,7 +1681,7 @@ describe('PluginsPanel groups', () => {
     expect(screen.queryByRole('switch', { name: 'ToB Mistake Tracker' })).toBeNull();
   });
 
-  const setTimer = { enabled: false, readOnly: false, onToggle: noop };
+  const setTimer = { enabled: false, onToggle: noop };
 
   it('leads the Inferno with its plugins under its name, each saying where it acts, then the general list', () => {
     const { container } = render(<PluginsPanel {...baseProps} encounterKind="inferno" setTimer={setTimer} />);
@@ -1680,7 +1781,7 @@ describe('PluginsPanel Zuk Set Timer', () => {
   it('keeps shortcuts editable while the timer is off and reports conflicts', () => {
     const onToggle = vi.fn();
     const view = render(
-      <PluginsPanel {...baseProps} encounterKind="inferno" setTimer={{ enabled: false, readOnly: false, onToggle }} />,
+      <PluginsPanel {...baseProps} encounterKind="inferno" setTimer={{ enabled: false, onToggle }} />,
     );
     fireEvent.click(view.getByRole('button', { name: 'Zuk Set Timer' }));
     const field = view.getByRole('button', { name: 'Rebind Zuk Set Timer: Advance timer' });
@@ -1700,7 +1801,7 @@ describe('PluginsPanel Zuk Set Timer', () => {
   it('keeps replay controls readable but prevents changing the timer or its bindings', () => {
     const onToggle = vi.fn();
     const view = render(
-      <PluginsPanel {...baseProps} encounterKind="inferno" setTimer={{ enabled: true, readOnly: true, onToggle }} />,
+      <PluginsPanel {...baseProps} encounterKind="inferno" replaying setTimer={{ enabled: true, onToggle }} />,
     );
     fireEvent.click(view.getByRole('button', { name: 'Zuk Set Timer' }));
     expect(view.getByRole('switch', { name: 'Zuk Set Timer' })).toBeDisabled();
@@ -1711,11 +1812,7 @@ describe('PluginsPanel Zuk Set Timer', () => {
 
   it('releases capture and preserves bindings when leaving the encounter hides the row', () => {
     const view = render(
-      <PluginsPanel
-        {...baseProps}
-        encounterKind="inferno"
-        setTimer={{ enabled: true, readOnly: false, onToggle: vi.fn() }}
-      />,
+      <PluginsPanel {...baseProps} encounterKind="inferno" setTimer={{ enabled: true, onToggle: vi.fn() }} />,
     );
     fireEvent.click(view.getByRole('button', { name: 'Zuk Set Timer' }));
     fireEvent.click(view.getByRole('button', { name: 'Rebind Zuk Set Timer: Advance timer' }));
@@ -1739,7 +1836,7 @@ describe('PluginsPanel Visual Ticks', () => {
   });
 
   it('shows the shortcut but does not record one during a replay, outside Inferno too', () => {
-    const { container } = render(<PluginsPanel {...baseProps} keybindingsReadOnly />);
+    const { container } = render(<PluginsPanel {...baseProps} replaying />);
     const row = within(expandPluginRow(container, 'Visual Ticks'));
     const field = row.getByRole('button', { name: 'Rebind Visual Ticks: Restart count' });
     expect(field).toBeDisabled();
@@ -1849,11 +1946,7 @@ describe('PluginsPanel reveal anchors', () => {
 
   it('anchors every row under its own plugins.<key> id', () => {
     const { container } = render(
-      <PluginsPanel
-        {...baseProps}
-        encounterKind="inferno"
-        setTimer={{ enabled: false, readOnly: false, onToggle: noop }}
-      />,
+      <PluginsPanel {...baseProps} encounterKind="inferno" setTimer={{ enabled: false, onToggle: noop }} />,
     );
     const ids = Array.from(container.querySelectorAll<HTMLElement>('.plugin-row'), (row) => row.dataset.searchId);
     expect(ids.every((id) => id?.startsWith('plugins.'))).toBe(true);
@@ -1921,7 +2014,7 @@ describe('PluginsPanel settings-search anchors', () => {
       }
       cleanup();
     };
-    const setTimer = { enabled: true, readOnly: false, onToggle: noop };
+    const setTimer = { enabled: true, onToggle: noop };
     const preset = { id: 'p', name: 'Preset', description: '', encounterKind: 'yama_p3' };
     // The encounter plugins (the Inferno's, then Colosseum Additions), Zuk's timer, an encounter's
     // presets, and the outline color are shown only some of the time;

@@ -1,8 +1,9 @@
 import type React from 'react';
-import { memo, useEffect, useId, useRef, useState } from 'react';
+import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ENCOUNTER_PLUGINS, encounterPluginSectionName, isEncounterPluginShown } from '../data/encounterPlugins';
 import { PLUGIN_DESCRIPTIONS, type PluginKey } from '../data/pluginDescriptions';
 import { PLUGIN_KEYBINDS } from '../data/pluginKeybinds';
+import { REPLAY_PLUGIN_POLICY } from '../data/replayPluginPolicy';
 import { ANTI_DRAG_DEFAULTS } from '../hooks/useAntiDrag';
 import { BOSS_HEALTH_BAR_DEFAULTS } from '../hooks/useBossHealthBarSettings';
 import { type FixedLayoutScale, PERSISTED_SETTINGS_DEFAULTS } from '../hooks/usePersistedSettings';
@@ -157,7 +158,6 @@ interface PluginsPanelProps {
   /** Zuk Set Timer's controls: a mechanics toggle, so App owns it. Shown in its encounters only. */
   setTimer?: {
     readonly enabled: boolean;
-    readonly readOnly: boolean;
     readonly onToggle: () => void;
   };
   showTickCounter: boolean;
@@ -239,8 +239,10 @@ interface PluginsPanelProps {
   markersReadOnly?: boolean;
   /** A replay is drawing its recorder's settings for the plugins it carries (`ReplayPluginSettings`). */
   pluginsReadOnly?: boolean;
-  /** A replay is open: bindings show but cannot be changed. */
-  keybindingsReadOnly?: boolean;
+  /** A replay is drawing its recorder's layout (`ReplayPresentationState`). */
+  layoutReadOnly?: boolean;
+  /** A replay is open, whatever its recording carries: bindings show but cannot be changed. */
+  replaying?: boolean;
   npcHighlights: NpcHighlightEntry[];
   showNpcHighlights: boolean;
   onToggleShowNpcHighlights: () => void;
@@ -433,11 +435,8 @@ interface PluginToggleProps {
   onToggleExpand: () => void;
   /** Leaves the row readable and expandable, but refuses the toggle. */
   toggleDisabled?: boolean;
-  /**
-   * The row shows a replay's recorded settings: readable and expandable, with the toggle and every
-   * option refused until the replay ends.
-   */
-  replayReadOnly?: boolean;
+  /** The row's own line while a replay locks it, for one that does not show the recorder's settings. */
+  replayNote?: string;
   /**
    * Search ids of options this row will not show when it opens (an encounter with no presets),
    * so a reveal can say so while the row is still collapsed and its options unmounted.
@@ -452,6 +451,30 @@ interface PluginToggleProps {
   basedOn?: { readonly name: string; readonly url: string };
 }
 
+/** What the replay on screen stands in for, which with each plugin's policy decides the locked rows. */
+interface ReplayLocks {
+  readonly snapshot: boolean;
+  readonly markers: boolean;
+  readonly layout: boolean;
+  readonly unavailable: boolean;
+}
+
+const ReplayLocksContext = createContext<ReplayLocks>({
+  snapshot: false,
+  markers: false,
+  layout: false,
+  unavailable: false,
+});
+
+/** The policy that locks `pluginKey`'s row now, or null while its settings are the viewer's to edit. */
+function useReplayLock(pluginKey: PluginKey): keyof ReplayLocks | null {
+  const locks = useContext(ReplayLocksContext);
+  const policy = REPLAY_PLUGIN_POLICY[pluginKey];
+  // A mixed row stays open: its own recorded options lock one by one.
+  if (policy === 'viewer' || policy === 'mixed') return null;
+  return locks[policy] ? policy : null;
+}
+
 const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = ({
   label,
   pluginKey,
@@ -460,13 +483,20 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
   expanded,
   onToggleExpand,
   toggleDisabled,
-  replayReadOnly,
+  replayNote,
   absentOptions,
   scope,
   basedOn,
   children,
 }) => {
   const scopeId = useId();
+  const replayLock = useReplayLock(pluginKey);
+  const lockedNote =
+    replayLock === null || replayLock === 'markers'
+      ? null
+      : replayLock === 'unavailable'
+        ? 'Not available in replays.'
+        : (replayNote ?? "This replay is using its recorder's settings.");
   return (
     // The className stays constant: the Plugins tour expands the row it spotlights, and a className
     // React rewrites drops Driver's `driver-active-element`, leaving the row's controls inert.
@@ -517,7 +547,7 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
           <OsrsToggle
             checked={!!isOn}
             onChange={() => onToggle()}
-            disabled={toggleDisabled || replayReadOnly}
+            disabled={toggleDisabled || replayLock !== null}
             size="default"
             accessibleLabel={label}
           />
@@ -539,14 +569,16 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
               for RuneLite.
             </p>
           )}
-          {replayReadOnly ? (
-            <p className="plugin-off-note">This replay is using its recorder's settings.</p>
+          {lockedNote !== null ? (
+            <p className="plugin-off-note">{lockedNote}</p>
           ) : (
+            replayLock === null &&
             children &&
             onToggle &&
             isOn === false && <p className="plugin-off-note">Plugin is off. Changes apply when enabled.</p>
           )}
-          {replayReadOnly && children ? <div inert>{children}</div> : children}
+          {/* A marker row says so itself and locks control by control: its export and links still work. */}
+          {lockedNote !== null && children ? <div inert>{children}</div> : children}
         </div>
       )}
     </div>
@@ -667,7 +699,15 @@ function OverheadNumberPlacementRows({
  * Auto sizing, the secondary control under the UI scale. The label says what it sizes; the
  * detail (which surfaces, and that it follows the screen) is in the tooltip.
  */
-function AutoOverlaySizeSetting({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) {
+function AutoOverlaySizeSetting({
+  enabled,
+  onToggle,
+  disabled,
+}: {
+  enabled: boolean;
+  onToggle: () => void;
+  disabled: boolean;
+}) {
   return (
     <div
       className="overlay-size-setting"
@@ -676,9 +716,15 @@ function AutoOverlaySizeSetting({ enabled, onToggle }: { enabled: boolean; onTog
       <SettingRow
         isModified={!enabled}
         onReset={() => !enabled && onToggle()}
+        hideReset={disabled}
         searchId={pluginSearchId('stretchedMode', 'Auto-size interface and overlays')}
       >
-        <OsrsCheckbox label="Auto-size interface and overlays" checked={enabled} onChange={onToggle} />
+        <OsrsCheckbox
+          label="Auto-size interface and overlays"
+          checked={enabled}
+          onChange={onToggle}
+          disabled={disabled}
+        />
       </SettingRow>
     </div>
   );
@@ -1115,7 +1161,8 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onClearAllLineMarkers,
   markersReadOnly = false,
   pluginsReadOnly = false,
-  keybindingsReadOnly = false,
+  layoutReadOnly = false,
+  replaying = false,
   npcHighlights,
   showNpcHighlights,
   onToggleShowNpcHighlights,
@@ -1366,8 +1413,18 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
     special: MINIMAP.orbSpecialIcon,
   };
 
+  const replayLocks = useMemo<ReplayLocks>(
+    () => ({
+      snapshot: pluginsReadOnly,
+      markers: markersReadOnly,
+      layout: layoutReadOnly,
+      unavailable: replaying,
+    }),
+    [pluginsReadOnly, markersReadOnly, layoutReadOnly, replaying],
+  );
+
   return (
-    <>
+    <ReplayLocksContext.Provider value={replayLocks}>
       {/* Text-free sibling carrying the panel's cast shadow, so .plugins-overlay
           stays a provably-opaque layer and keeps subpixel/bilevel text AA.
           See the note in SettingsSidebar.css. */}
@@ -1411,7 +1468,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               <PluginRow
                 label="Colosseum Additions"
                 pluginKey="colosseumAdditions"
-                replayReadOnly={pluginsReadOnly}
                 scope={ENCOUNTER_PLUGINS.colosseumAdditions.label}
                 isOn={colosseumAdditionsEnabled}
                 onToggle={onColosseumAdditionsToggle}
@@ -1430,7 +1486,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               <PluginRow
                 label="Inferno Additions"
                 pluginKey="infernoAdditions"
-                replayReadOnly={pluginsReadOnly}
                 scope={ENCOUNTER_PLUGINS.infernoAdditions.label}
                 isOn={infernoAdditionsEnabled}
                 onToggle={onInfernoAdditionsToggle}
@@ -1449,7 +1504,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               <PluginRow
                 label="Leviathan Additions"
                 pluginKey="leviathanAdditions"
-                replayReadOnly={pluginsReadOnly}
                 scope={ENCOUNTER_PLUGINS.leviathanAdditions.label}
                 isOn={leviathanAdditionsEnabled}
                 onToggle={onLeviathanAdditionsToggle}
@@ -1464,7 +1518,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               <PluginRow
                 label="ToB Mistake Tracker"
                 pluginKey="tobMistakes"
-                replayReadOnly={pluginsReadOnly}
                 scope={ENCOUNTER_PLUGINS.tobMistakes.label}
                 isOn={tobMistakesEnabled}
                 onToggle={onTobMistakesToggle}
@@ -1477,7 +1530,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               <PluginRow
                 label="TzHaar HP Tracker"
                 pluginKey="tzhaarHpTracker"
-                replayReadOnly={pluginsReadOnly}
                 scope={ENCOUNTER_PLUGINS.tzhaarHpTracker.label}
                 isOn={tzhaarHpTrackerEnabled}
                 onToggle={onTzhaarHpTrackerToggle}
@@ -1621,12 +1673,11 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 scope={ENCOUNTER_PLUGINS.setTimer.label}
                 isOn={setTimer.enabled}
                 onToggle={setTimer.onToggle}
-                toggleDisabled={setTimer.readOnly}
                 expanded={expandedPlugins.setTimer}
                 onToggleExpand={() => toggleExpand('setTimer')}
               >
                 <div data-search-id={pluginSearchId('setTimer', 'Shortcuts')}>
-                  <KeybindingsContent group={PLUGIN_KEYBINDS.zukSetTimerAdvance.group} readOnly={setTimer.readOnly} />
+                  <KeybindingsContent group={PLUGIN_KEYBINDS.zukSetTimerAdvance.group} readOnly={replaying} />
                 </div>
               </PluginRow>
             )}
@@ -1635,7 +1686,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               <PluginRow
                 label="Vardorvis Additions"
                 pluginKey="vardorvisAdditions"
-                replayReadOnly={pluginsReadOnly}
                 scope={ENCOUNTER_PLUGINS.vardorvisAdditions.label}
                 isOn={vardorvisAdditionsEnabled}
                 onToggle={onVardorvisAdditionsToggle}
@@ -2143,7 +2193,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             <PluginRow
               label="Entity Hider"
               pluginKey="entityHider"
-              replayReadOnly={pluginsReadOnly}
               isOn={entityHiderEnabled}
               onToggle={onEntityHiderToggle}
               expanded={expandedPlugins.entityHider}
@@ -2193,7 +2242,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             <PluginRow
               label="Inventory Tags"
               pluginKey="inventoryTags"
-              replayReadOnly={pluginsReadOnly}
               isOn={showInventoryTags}
               onToggle={onToggleShowInventoryTags}
               expanded={expandedPlugins.inventoryTags}
@@ -2233,7 +2281,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               onToggle={onToggleShowLineMarkers}
               expanded={expandedPlugins.lineMarkers}
               onToggleExpand={() => toggleExpand('lineMarkers')}
-              toggleDisabled={markersReadOnly}
             >
               <div className="tile-marker-panel">
                 {markersReadOnly && (
@@ -2322,7 +2369,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                             <span
                               className="tile-marker-panel-item-swatch"
                               style={{
-                                background: line.color,
+                                backgroundColor: line.color,
                                 opacity: line.opacity,
                                 flexShrink: 0,
                               }}
@@ -2373,6 +2420,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                   <SettingRow
                     isModified={!showLineMarkerLabels}
                     onReset={onToggleShowLineMarkerLabels}
+                    hideReset={markersReadOnly}
                     searchId={pluginSearchId('lineMarkers', 'Show Labels')}
                   >
                     <OsrsCheckbox
@@ -2388,6 +2436,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                       onLineMarkerWidthChange(DEFAULT_LINE_MARKER_WIDTH);
                       setEditingLineWidth(null);
                     }}
+                    hideReset={markersReadOnly}
                     searchId={pluginSearchId('lineMarkers', 'Line width')}
                   >
                     <div className="plugin-setting-row">
@@ -2421,7 +2470,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             <PluginRow
               label="NPC Highlights"
               pluginKey="npcHighlights"
-              replayReadOnly={pluginsReadOnly}
               isOn={showNpcHighlights}
               onToggle={onToggleShowNpcHighlights}
               expanded={expandedPlugins.npcHighlights}
@@ -2451,7 +2499,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                             <span
                               className="tile-marker-panel-item-swatch"
                               style={{
-                                background: getNpcHighlightMenuColor(npcHighlights, group.npcTypeId),
+                                backgroundColor: getNpcHighlightMenuColor(npcHighlights, group.npcTypeId),
                                 flexShrink: 0,
                               }}
                             />
@@ -2591,6 +2639,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               onToggle={onStretchedModePluginToggle}
               expanded={expandedPlugins.stretchedMode}
               onToggleExpand={() => toggleExpand('stretchedMode')}
+              replayNote="This replay is drawn at its recorded size. Your settings below apply when it ends."
             >
               {/* One scale per layout, as in RuneLite's Stretched Mode: the UI scale for the
               resizable layouts, the client's own multiple for Fixed. Mobile has its own setting
@@ -2601,6 +2650,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                   onFixedLayoutScaleChange={onFixedLayoutScaleChange}
                   integerScaling={fixedLayoutIntegerScaling}
                   onIntegerScalingChange={onFixedLayoutIntegerScalingChange}
+                  disabled={layoutReadOnly}
                 />
               ) : mobileLayout ? (
                 <div className="stretched-mode-field" data-search-id={pluginSearchId('stretchedMode', 'UI scale')}>
@@ -2633,6 +2683,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                       step={1}
                       fieldWidth={38}
                       suffix="%"
+                      disabled={layoutReadOnly}
                       onMouseDown={blockNonLeftClick}
                       onChange={(event) => {
                         const percent = Number.parseFloat(event.target.value);
@@ -2651,6 +2702,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                         role="radio"
                         aria-checked={uiScale === stop}
                         className={`stretched-mode-segment${uiScale === stop ? ' is-active' : ''}`}
+                        disabled={layoutReadOnly}
                         onClick={() => onUiScaleChange(stop)}
                       >
                         {Math.round(stop * 100)}
@@ -2662,7 +2714,11 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                   </p>
                 </div>
               )}
-              <AutoOverlaySizeSetting enabled={autoOverlayScaleEnabled} onToggle={onAutoOverlayScaleToggle} />
+              <AutoOverlaySizeSetting
+                enabled={autoOverlayScaleEnabled}
+                onToggle={onAutoOverlayScaleToggle}
+                disabled={layoutReadOnly}
+              />
             </PluginRow>
 
             <PluginRow
@@ -2813,7 +2869,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             <PluginRow
               label="Tile Grid"
               pluginKey="tileGrid"
-              replayReadOnly={pluginsReadOnly}
               isOn={tileGridEnabled}
               onToggle={onTileGridToggle}
               expanded={expandedPlugins.tileGrid}
@@ -2891,7 +2946,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             <PluginRow
               label="Tile Indicators"
               pluginKey="tileIndicators"
-              replayReadOnly={pluginsReadOnly}
               isOn={tileIndicatorsEnabled}
               onToggle={onTileIndicatorsToggle}
               expanded={expandedPlugins.tileIndicators}
@@ -2991,7 +3045,6 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               onToggle={onToggleShowTileMarkers}
               expanded={expandedPlugins.tileMarkers}
               onToggleExpand={() => toggleExpand('tileMarkers')}
-              toggleDisabled={markersReadOnly}
             >
               <div className="tile-marker-panel">
                 {markersReadOnly && (
@@ -3082,7 +3135,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                             <span
                               className="tile-marker-panel-item-swatch"
                               style={{
-                                background: marker.color,
+                                backgroundColor: marker.color,
                                 opacity: marker.opacity,
                                 flexShrink: 0,
                               }}
@@ -3149,6 +3202,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                   <SettingRow
                     isModified={!showTileMarkerLabels}
                     onReset={onToggleShowTileMarkerLabels}
+                    hideReset={markersReadOnly}
                     searchId={pluginSearchId('tileMarkers', 'Show Labels')}
                   >
                     <OsrsCheckbox
@@ -3164,6 +3218,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                       onTileMarkerWidthChange(DEFAULT_TILE_MARKER_WIDTH);
                       setEditingTileWidth(null);
                     }}
+                    hideReset={markersReadOnly}
                     searchId={pluginSearchId('tileMarkers', 'Border width')}
                   >
                     <div className="plugin-setting-row">
@@ -3206,7 +3261,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               <VisualTicksSettings
                 options={visualTicks}
                 onChange={onVisualTicksChange}
-                keybindingsReadOnly={keybindingsReadOnly}
+                keybindingsReadOnly={replaying}
               />
             </PluginRow>
 
@@ -3288,14 +3343,19 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               expanded={expandedPlugins.debugOverlays}
               onToggleExpand={() => toggleExpand('debugOverlays')}
             >
+              {(layoutReadOnly || pluginsReadOnly) && (
+                <p className="plugin-off-note">This replay sets the overlays that are grayed out.</p>
+              )}
               <SettingRow
                 isModified={showCoordinates !== D.showCoordinates}
                 onReset={() => {
                   if (showCoordinates !== D.showCoordinates) onShowCoordinatesToggle();
                 }}
+                hideReset={layoutReadOnly}
                 searchId={pluginSearchId('debugOverlays', 'Coordinate Overlay')}
               >
                 <OsrsCheckbox
+                  disabled={layoutReadOnly}
                   label="Coordinate Overlay"
                   checked={showCoordinates}
                   onChange={() => onShowCoordinatesToggle()}
@@ -3323,9 +3383,11 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                     onNpcAttackTimerMetronomeToggle();
                   }
                 }}
+                hideReset={pluginsReadOnly}
                 searchId={pluginSearchId('debugOverlays', 'NPC Attack Timer Metronome')}
               >
                 <OsrsCheckbox
+                  disabled={pluginsReadOnly}
                   label="NPC Attack Timer Metronome"
                   checked={npcAttackTimerMetronomeEnabled}
                   onChange={() => onNpcAttackTimerMetronomeToggle()}
@@ -3419,7 +3481,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
           )}
         </div>
       </aside>
-    </>
+    </ReplayLocksContext.Provider>
   );
 };
 

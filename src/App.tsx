@@ -374,17 +374,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     uiScale: persistedUiScale,
     stretchedModePluginEnabled,
     autoOverlayScaleEnabled,
-    showTickCounter,
-    showTickCounterOverhead,
-    tickCounterAbovePrayerIcon,
-    tickCounterColors,
-    tickCounterOffsetX,
-    tickCounterOffsetY,
-    showTickCounterInfobox,
-    tickCounterMax,
     infoboxTextOutlineColor,
     infoboxTextOutlineEnabled,
-    tickCounterFontSize,
     showTickTiming,
     showDetailedDps,
     detailedDpsPosition,
@@ -409,14 +400,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     cameraDragSpeed,
     cameraRightClickMovesCamera,
     cameraZoomIncrement,
-    attackTimerMetronomeEnabled,
-    attackTimerMetronomeShowBar,
-    attackTimerMetronomeShowTicks,
-    attackTimerMetronomeFontSize,
-    attackTimerMetronomeAbovePrayerIcon,
-    attackTimerMetronomeOffsetX,
-    attackTimerMetronomeOffsetY,
-    npcAttackTimerMetronomeEnabled,
     customMenuSwapsEnabled,
     customMenuSwaps,
     instantInventoryEnabled,
@@ -459,25 +442,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     fightStartCountdown: fightStartCountdownEnabled,
     fightStartCountdownTicks,
   } = settings;
-  const attackCooldownTicks = useMemo(
-    () =>
-      attackTimerMetronomeEnabled && attackTimerMetronomeShowTicks
-        ? {
-            fontSize: attackTimerMetronomeFontSize,
-            abovePrayerIcon: attackTimerMetronomeAbovePrayerIcon,
-            offsetX: attackTimerMetronomeOffsetX,
-            offsetY: attackTimerMetronomeOffsetY,
-          }
-        : null,
-    [
-      attackTimerMetronomeEnabled,
-      attackTimerMetronomeShowTicks,
-      attackTimerMetronomeFontSize,
-      attackTimerMetronomeAbovePrayerIcon,
-      attackTimerMetronomeOffsetX,
-      attackTimerMetronomeOffsetY,
-    ],
-  );
   const gpuStatus = detectGpuStatus();
   // Context attributes cannot change on an existing canvas; apply preference edits after reload.
   const [antialias] = useState(() => resolveAntialias(settings.antiAliasing, gpuStatus.status));
@@ -1264,6 +1228,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   const endTutorialsRef = useRef<() => void>(() => {});
   const {
     engineRef,
+    engineFromReplay,
     handleAttackStyleChange,
     handleSelectedSpellChange,
     handleEquipFromInventory,
@@ -1375,7 +1340,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     createRestartEngine,
   });
   /**
-   * The plugins a replay carries (`REPLAY_PLUGIN_SETTING_KEYS`) draw as the recorder had them while
+   * The plugins a replay carries (`REPLAY_PLUGIN_POLICY`'s `snapshot` ones) draw as the recorder had them while
    * one is on screen, by the same rule as its markers: the viewer's settings are shadowed, never
    * written, and every edit to them waits until the replay ends. A recording without them shows the
    * viewer's own.
@@ -1417,7 +1382,43 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     leviathanAdditions,
     vardorvisAdditionsEnabled,
     vardorvisAdditions,
+    attackTimerMetronomeEnabled,
+    attackTimerMetronomeShowBar,
+    attackTimerMetronomeShowTicks,
+    attackTimerMetronomeFontSize,
+    attackTimerMetronomeAbovePrayerIcon,
+    attackTimerMetronomeOffsetX,
+    attackTimerMetronomeOffsetY,
+    npcAttackTimerMetronomeEnabled,
+    showTickCounter,
+    showTickCounterOverhead,
+    tickCounterAbovePrayerIcon,
+    showTickCounterInfobox,
+    tickCounterMax,
+    tickCounterFontSize,
+    tickCounterColors,
+    tickCounterOffsetX,
+    tickCounterOffsetY,
   } = replayPlugins?.settings ?? settings;
+  const attackCooldownTicks = useMemo(
+    () =>
+      attackTimerMetronomeEnabled && attackTimerMetronomeShowTicks
+        ? {
+            fontSize: attackTimerMetronomeFontSize,
+            abovePrayerIcon: attackTimerMetronomeAbovePrayerIcon,
+            offsetX: attackTimerMetronomeOffsetX,
+            offsetY: attackTimerMetronomeOffsetY,
+          }
+        : null,
+    [
+      attackTimerMetronomeEnabled,
+      attackTimerMetronomeShowTicks,
+      attackTimerMetronomeFontSize,
+      attackTimerMetronomeAbovePrayerIcon,
+      attackTimerMetronomeOffsetX,
+      attackTimerMetronomeOffsetY,
+    ],
+  );
   const overheadTextPlugins = encounterPluginOptions(
     'tobMistakes',
     settledEncounterKind,
@@ -1461,48 +1462,42 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   const displayEdits = vardorvisDisplayEdits(
     encounterPluginOptions('vardorvisAdditions', settledEncounterKind, vardorvisAdditionsEnabled, vardorvisAdditions),
   );
-  // The rendering's identity holds while the recording's or the viewer's state does, so these change only with it.
-  const shownNpcHighlightState = useMemo(
+  // Each recorded half is built once per recording, so its lists keep their identity through playback
+  // while the viewer's hooks go on returning new wrappers.
+  const recordedNpcHighlights = useMemo(
     () =>
-      replayPlugins
-        ? {
-            ...npcHighlightState,
-            highlights: [...replayPlugins.npcHighlights.entries],
-            showHighlights: replayPlugins.npcHighlights.show,
-            colorMenuEntries: replayPlugins.npcHighlights.colorMenuEntries,
-            toggleHighlight: ignoreMarkerEdit,
-            removeHighlight: ignoreMarkerEdit,
-            removeAllForNpc: ignoreMarkerEdit,
-            updateColor: ignoreMarkerEdit,
-            setHighlightColor: ignoreMarkerEdit,
-            setShowHighlights: ignoreMarkerEdit,
-            setColorMenuEntries: ignoreMarkerEdit,
-            clearAll: ignoreMarkerEdit,
-          }
-        : npcHighlightState,
-    [replayPlugins, npcHighlightState],
+      replayPlugins && {
+        highlights: [...replayPlugins.npcHighlights.entries],
+        showHighlights: replayPlugins.npcHighlights.show,
+        colorMenuEntries: replayPlugins.npcHighlights.colorMenuEntries,
+        toggleHighlight: ignoreMarkerEdit,
+        removeHighlight: ignoreMarkerEdit,
+        removeAllForNpc: ignoreMarkerEdit,
+        updateColor: ignoreMarkerEdit,
+        setHighlightColor: ignoreMarkerEdit,
+        setShowHighlights: ignoreMarkerEdit,
+        setColorMenuEntries: ignoreMarkerEdit,
+        seedBossDefault: ignoreMarkerEdit,
+        clearAll: ignoreMarkerEdit,
+      },
+    [replayPlugins],
   );
-  const shownTileIndicatorState = useMemo(
+  const shownNpcHighlightState = { ...npcHighlightState, ...recordedNpcHighlights };
+  const recordedTileIndicators = useMemo(
     () =>
-      replayPlugins
-        ? {
-            ...tileIndicatorState,
-            enabled: replayPlugins.tileIndicators.enabled,
-            config: effectiveTileIndicatorConfig(
-              replayPlugins.tileIndicators.enabled,
-              replayPlugins.tileIndicators.config,
-            ),
-            toggleEnabled: ignoreMarkerEdit,
-            updateTileStyle: ignoreMarkerEdit,
-          }
-        : tileIndicatorState,
-    [replayPlugins, tileIndicatorState],
+      replayPlugins && {
+        enabled: replayPlugins.tileIndicators.enabled,
+        config: effectiveTileIndicatorConfig(replayPlugins.tileIndicators.enabled, replayPlugins.tileIndicators.config),
+        toggleEnabled: ignoreMarkerEdit,
+        updateTileStyle: ignoreMarkerEdit,
+      },
+    [replayPlugins],
   );
-  const shownInventoryTagState = useMemo(() => {
-    if (!replayPlugins) return inventoryTagState;
+  const shownTileIndicatorState = { ...tileIndicatorState, ...recordedTileIndicators };
+  const recordedInventoryTags = useMemo(() => {
+    if (!replayPlugins) return null;
     const { tags, show } = replayPlugins.inventoryTags;
     return {
-      ...inventoryTagState,
       tags,
       showTags: show,
       getTag: (itemId: number): string | undefined => tags[itemId.toString()],
@@ -1511,7 +1506,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       clearAll: ignoreMarkerEdit,
       toggleShowTags: ignoreMarkerEdit,
     };
-  }, [replayPlugins, inventoryTagState]);
+  }, [replayPlugins]);
+  const shownInventoryTagState = { ...inventoryTagState, ...recordedInventoryTags };
   // The render loop's interpolated tick: the grid's timers and training's pointer read the same one.
   const tickProgressStore = useRef(new TickProgressStore()).current;
   const devStepMarks = useDevStepMarks(devWaveCue ? HOME : simulationState.playerPosition, simulationState.currentTick);
@@ -1544,6 +1540,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // recording while `replayPresentation` is non-null. The viewer's own settings
   // are only shadowed for the duration — nothing here writes them back.
   const replayPresentation = replay.displayPresentationState;
+  const layoutReadOnly = replayPresentation !== null;
+  /** Writes a setting the recorded layout stands in for (Compact Orbs, Stretched Mode, the coordinates). */
+  const updateLayoutSetting: typeof updateSetting = layoutReadOnly ? ignoreMarkerEdit : updateSetting;
   // The prayer/spellbook arrangement lives in `GamePanel` — the modes in its own
   // state, the filters in its `usePanelFilters` — so it reports itself up here: a
   // second `usePanelFilters` in App would be a
@@ -2351,13 +2350,16 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   const encounterMechanicsToggles = activeEncounterControls?.mechanicsToggles ?? [];
   const encounterDebugActions = activeEncounterControls?.debugActions ?? [];
   const encounterDebugFlagInfos = activeEncounterControls?.debugFlags ?? [];
+  // Inert under a replay, whose panel shows the recorder's setup screen: the viewer's own waits for its end.
   const handleQuickPrayerSetup = useCallback(() => {
+    if (replay.replayMode) return;
     setQuickPrayerSetupOpen(true);
     setQuickPrayerSetupRequest((request) => request + 1);
-  }, []);
+  }, [replay.replayMode]);
   const handleCloseQuickPrayerSetup = useCallback(() => {
+    if (replay.replayMode) return;
     setQuickPrayerSetupOpen(false);
-  }, []);
+  }, [replay.replayMode]);
   const handleQuickPrayerSelectionsReady = useCallback((selections: string[]) => {
     quickPrayerSelectionsRef.current = selections;
   }, []);
@@ -2602,7 +2604,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   );
   // The Modifiers launcher (desktop top chrome) and its picker, for an encounter whose descriptor
   // offers run modifiers. The picker opens on the running fight's own selection, read from its
-  // engine, not the lobby configurer's draft or the descriptor's defaults.
+  // engine, not the lobby configurer's draft or the descriptor's defaults. A fight resumed from a
+  // replay runs the recorder's, which an edit here would save, so there it opens on the saved set.
   const runModifierDefinitions = settledEncounterKind
     ? encounterRegistry.getDescriptorForKind(settledEncounterKind)?.modifiers
     : undefined;
@@ -2610,9 +2613,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   const openModifiersPicker = useCallback(() => {
     if (!settledEncounterKind) return;
     const definitions = encounterRegistry.getDescriptorForKind(settledEncounterKind)?.modifiers;
-    const selection = runModifierSelection(engineRef.current, definitions);
+    const selection = engineFromReplay
+      ? getSavedSetup(settledEncounterKind).modifiers
+      : runModifierSelection(engineRef.current, definitions);
     setModifiersPicker({ kind: settledEncounterKind, selection });
-  }, [settledEncounterKind, engineRef]);
+  }, [settledEncounterKind, engineRef, engineFromReplay, getSavedSetup]);
   // A picker for a fight that has ended (another encounter, the lobby) or gone under a replay closes.
   useEffect(() => {
     if (modifiersPicker && (modifiersPicker.kind !== settledEncounterKind || replay.replayMode)) {
@@ -3285,6 +3290,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             encounterDescriptor,
                             encounterMechanicsToggles,
                             engine: engineRef.current,
+                            engineFromReplay,
                             eventAudioPlayer: eventAudioPlayerRef.current,
                             frameSoundTracker: frameSoundTrackerRef.current,
                             fightStartCountdownPhase,
@@ -3528,7 +3534,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             infoboxTextOutlineColor={infoboxTextOutlineColor}
                             infoboxTextOutlineEnabled={infoboxTextOutlineEnabled}
                             chatboxVisible={effectiveChatboxVisible}
-                            onChatboxVisibleChange={(visible) => updateSetting('fixedChatboxVisible', visible)}
+                            onChatboxVisibleChange={
+                              replay.replayMode ? undefined : (visible) => updateSetting('fixedChatboxVisible', visible)
+                            }
                             chatboxTransparent={transparentChatbox}
                             chatboxClickThrough={clickThroughTransparentChatbox}
                             topChrome={
@@ -3569,7 +3577,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             prayerEnabled={prayerEnabled}
                             prayerFlickOrbEnabled={prayerFlickOrbEnabled}
                             prayerFlickAlwaysOn={prayerFlickAlwaysOn}
-                            prayerFlickEnabled={prayerFlickEnabled}
+                            // A recording holds no click or arrival times, so there is nothing to show.
+                            prayerFlickEnabled={prayerFlickEnabled && !replay.replayMode}
                             prayerFlickPosition={prayerFlickPosition}
                             onPrayerFlickPositionChange={(position) => updateSetting('prayerFlickPosition', position)}
                             visualTicks={visualTicksEnabled ? visualTicks : null}
@@ -3677,7 +3686,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
               isEncounterPluginShown('setTimer', settledEncounterKind)
                 ? {
                     enabled: activeMechanicsConfig.zukSetTimer === true,
-                    readOnly: replay.replayMode,
                     onToggle: () => {
                       if (replay.replayMode) return;
                       handleMechanicsConfigChange({
@@ -3693,34 +3701,38 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             tileIndicatorConfig={shownTileIndicatorState.config}
             onTileIndicatorStyleChange={shownTileIndicatorState.updateTileStyle}
             showTickCounter={showTickCounter}
-            onShowTickCounterToggle={() => updateSetting('showTickCounter', !showTickCounter)}
+            onShowTickCounterToggle={() => updatePluginSetting('showTickCounter', !showTickCounter)}
             showTickCounterOverhead={showTickCounterOverhead}
-            onShowTickCounterOverheadToggle={() => updateSetting('showTickCounterOverhead', !showTickCounterOverhead)}
+            onShowTickCounterOverheadToggle={() =>
+              updatePluginSetting('showTickCounterOverhead', !showTickCounterOverhead)
+            }
             tickCounterAbovePrayerIcon={tickCounterAbovePrayerIcon}
             onTickCounterAbovePrayerIconToggle={() =>
-              updateSetting('tickCounterAbovePrayerIcon', !tickCounterAbovePrayerIcon)
+              updatePluginSetting('tickCounterAbovePrayerIcon', !tickCounterAbovePrayerIcon)
             }
             showTickCounterInfobox={showTickCounterInfobox}
-            onShowTickCounterInfoboxToggle={() => updateSetting('showTickCounterInfobox', !showTickCounterInfobox)}
+            onShowTickCounterInfoboxToggle={() =>
+              updatePluginSetting('showTickCounterInfobox', !showTickCounterInfobox)
+            }
             tickCounterMax={tickCounterMax}
-            onTickCounterMaxChange={(v) => updateSetting('tickCounterMax', v)}
+            onTickCounterMaxChange={(v) => updatePluginSetting('tickCounterMax', v)}
             tickCounterFontSize={tickCounterFontSize}
-            onTickCounterFontSizeChange={(v) => updateSetting('tickCounterFontSize', v)}
+            onTickCounterFontSizeChange={(v) => updatePluginSetting('tickCounterFontSize', v)}
             tickCounterColors={tickCounterColors}
-            onTickCounterColorsChange={(v) => updateSetting('tickCounterColors', v)}
+            onTickCounterColorsChange={(v) => updatePluginSetting('tickCounterColors', v)}
             tickCounterOffsetX={tickCounterOffsetX}
             tickCounterOffsetY={tickCounterOffsetY}
             onTickCounterOffsetChange={(axis, v) =>
-              updateSetting(axis === 'x' ? 'tickCounterOffsetX' : 'tickCounterOffsetY', v)
+              updatePluginSetting(axis === 'x' ? 'tickCounterOffsetX' : 'tickCounterOffsetY', v)
             }
             showNpcClickbox={showNpcClickbox}
             onShowNpcClickboxToggle={() => updateSetting('showNpcClickbox', !showNpcClickbox)}
             npcAttackTimerMetronomeEnabled={npcAttackTimerMetronomeEnabled}
             onNpcAttackTimerMetronomeToggle={() =>
-              updateSetting('npcAttackTimerMetronomeEnabled', !npcAttackTimerMetronomeEnabled)
+              updatePluginSetting('npcAttackTimerMetronomeEnabled', !npcAttackTimerMetronomeEnabled)
             }
-            showCoordinates={showCoordinates}
-            onShowCoordinatesToggle={() => updateSetting('showCoordinates', !showCoordinates)}
+            showCoordinates={effectiveShowCoordinates}
+            onShowCoordinatesToggle={() => updateLayoutSetting('showCoordinates', !effectiveShowCoordinates)}
             showTickTiming={showTickTiming}
             onShowTickTimingToggle={() => updateSetting('showTickTiming', !showTickTiming)}
             showDetailedDps={showDetailedDps}
@@ -3773,8 +3785,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onRemoveLineMarker={markerEdits.removeLineMarker}
             onClearAllLineMarkers={markerEdits.clearAllLineMarkers}
             markersReadOnly={markersReadOnly}
-            keybindingsReadOnly={replay.replayMode}
+            replaying={replay.replayMode}
             pluginsReadOnly={pluginsReadOnly}
+            layoutReadOnly={layoutReadOnly}
             npcHighlights={shownNpcHighlightState.highlights}
             showNpcHighlights={shownNpcHighlightState.showHighlights}
             npcHighlightColorMenuEntries={shownNpcHighlightState.colorMenuEntries}
@@ -3839,26 +3852,26 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onCameraZoomIncrementChange={(v) => updateSetting('cameraZoomIncrement', v)}
             attackTimerMetronomeEnabled={attackTimerMetronomeEnabled}
             onAttackTimerMetronomeToggle={() =>
-              updateSetting('attackTimerMetronomeEnabled', !attackTimerMetronomeEnabled)
+              updatePluginSetting('attackTimerMetronomeEnabled', !attackTimerMetronomeEnabled)
             }
             attackTimerMetronomeShowBar={attackTimerMetronomeShowBar}
             onAttackTimerMetronomeShowBarToggle={() =>
-              updateSetting('attackTimerMetronomeShowBar', !attackTimerMetronomeShowBar)
+              updatePluginSetting('attackTimerMetronomeShowBar', !attackTimerMetronomeShowBar)
             }
             attackTimerMetronomeShowTicks={attackTimerMetronomeShowTicks}
             onAttackTimerMetronomeShowTicksToggle={() =>
-              updateSetting('attackTimerMetronomeShowTicks', !attackTimerMetronomeShowTicks)
+              updatePluginSetting('attackTimerMetronomeShowTicks', !attackTimerMetronomeShowTicks)
             }
             attackTimerMetronomeFontSize={attackTimerMetronomeFontSize}
-            onAttackTimerMetronomeFontSizeChange={(v) => updateSetting('attackTimerMetronomeFontSize', v)}
+            onAttackTimerMetronomeFontSizeChange={(v) => updatePluginSetting('attackTimerMetronomeFontSize', v)}
             attackTimerMetronomeAbovePrayerIcon={attackTimerMetronomeAbovePrayerIcon}
             onAttackTimerMetronomeAbovePrayerIconToggle={() =>
-              updateSetting('attackTimerMetronomeAbovePrayerIcon', !attackTimerMetronomeAbovePrayerIcon)
+              updatePluginSetting('attackTimerMetronomeAbovePrayerIcon', !attackTimerMetronomeAbovePrayerIcon)
             }
             attackTimerMetronomeOffsetX={attackTimerMetronomeOffsetX}
             attackTimerMetronomeOffsetY={attackTimerMetronomeOffsetY}
             onAttackTimerMetronomeOffsetChange={(axis, v) =>
-              updateSetting(axis === 'x' ? 'attackTimerMetronomeOffsetX' : 'attackTimerMetronomeOffsetY', v)
+              updatePluginSetting(axis === 'x' ? 'attackTimerMetronomeOffsetX' : 'attackTimerMetronomeOffsetY', v)
             }
             instantInventoryEnabled={instantInventoryEnabled}
             onInstantInventoryToggle={() => updateSetting('instantInventoryEnabled', !instantInventoryEnabled)}
@@ -3871,7 +3884,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             prayerFlickAlwaysOn={prayerFlickAlwaysOn}
             onPrayerFlickAlwaysOnToggle={() => updateSetting('prayerFlickAlwaysOn', !prayerFlickAlwaysOn)}
             prayerFlickEnabled={prayerFlickEnabled}
-            onPrayerFlickToggle={() => updateSetting('prayerFlickEnabled', !prayerFlickEnabled)}
+            onPrayerFlickToggle={() => {
+              if (!replay.replayMode) updateSetting('prayerFlickEnabled', !prayerFlickEnabled);
+            }}
             tickAudioMetronomeEnabled={tickAudioMetronomeEnabled}
             onTickAudioMetronomeToggle={() => updateSetting('tickAudioMetronomeEnabled', !tickAudioMetronomeEnabled)}
             tickAudioMetronomeTock={tickAudioMetronomeTock}
@@ -3930,26 +3945,28 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onVardorvisAdditionsChange={(options) => updatePluginSetting('vardorvisAdditions', options)}
             uiScale={uiScale}
             stretchedModePluginEnabled={stretchedModePluginEnabled}
-            onStretchedModePluginToggle={() => updateSetting('stretchedModePluginEnabled', !stretchedModePluginEnabled)}
+            onStretchedModePluginToggle={() =>
+              updateLayoutSetting('stretchedModePluginEnabled', !stretchedModePluginEnabled)
+            }
             autoOverlayScaleEnabled={autoOverlayScaleEnabled}
-            onAutoOverlayScaleToggle={() => updateSetting('autoOverlayScaleEnabled', !autoOverlayScaleEnabled)}
-            onUiScaleChange={handleUiScaleSettingChange}
+            onAutoOverlayScaleToggle={() => updateLayoutSetting('autoOverlayScaleEnabled', !autoOverlayScaleEnabled)}
+            onUiScaleChange={layoutReadOnly ? ignoreMarkerEdit : handleUiScaleSettingChange}
             fixedLayoutScale={fixedLayoutScale}
-            onFixedLayoutScaleChange={(next) => updateSetting('fixedLayoutScale', next)}
+            onFixedLayoutScaleChange={(next) => updateLayoutSetting('fixedLayoutScale', next)}
             fixedLayoutIntegerScaling={fixedLayoutIntegerScaling}
-            onFixedLayoutIntegerScalingChange={(next) => updateSetting('fixedLayoutIntegerScaling', next)}
+            onFixedLayoutIntegerScalingChange={(next) => updateLayoutSetting('fixedLayoutIntegerScaling', next)}
             customMenuSwapsEnabled={customMenuSwapsEnabled}
             onCustomMenuSwapsToggle={() => updateSetting('customMenuSwapsEnabled', !customMenuSwapsEnabled)}
             customMenuSwaps={customMenuSwaps}
             onCustomMenuSwapsChange={(rules) => updateSetting('customMenuSwaps', rules)}
             fixedLayout={frameClientLayoutMode === 'fixed'}
             mobileLayout={frameClientLayoutMode === 'mobile'}
-            compactOrbsEnabled={compactOrbsEnabled}
-            onCompactOrbsToggle={() => updateSetting('compactOrbsEnabled', !compactOrbsEnabled)}
-            compactOrbsLayout={compactOrbsLayout}
-            onCompactOrbsLayoutChange={(layout) => updateSetting('compactOrbsLayout', layout)}
-            compactOrbsOrder={compactOrbsOrder}
-            onCompactOrbsOrderChange={(order) => updateSetting('compactOrbsOrder', order)}
+            compactOrbsEnabled={effectiveCompactOrbsEnabled}
+            onCompactOrbsToggle={() => updateLayoutSetting('compactOrbsEnabled', !effectiveCompactOrbsEnabled)}
+            compactOrbsLayout={effectiveCompactOrbsLayout}
+            onCompactOrbsLayoutChange={(layout) => updateLayoutSetting('compactOrbsLayout', layout)}
+            compactOrbsOrder={effectiveCompactOrbsOrder}
+            onCompactOrbsOrderChange={(order) => updateLayoutSetting('compactOrbsOrder', order)}
             showInventoryTags={shownInventoryTagState.showTags}
             onToggleShowInventoryTags={shownInventoryTagState.toggleShowTags}
             inventoryTagCount={Object.keys(shownInventoryTagState.tags).length}

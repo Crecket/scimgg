@@ -1000,9 +1000,12 @@ export const GamePanel: React.FC<GamePanelProps> = ({
     if (showTabRequest !== null) showTabRef.current(showTabRequest.tab);
   }, [showTabRequest]);
 
+  // Resolved against the levels on screen, which in a replay are the recorder's: the live fight keeps
+  // the viewer's own until playback ends.
   useEffect(() => {
+    if (navigationFollowsReplay) return;
     onQuickPrayerSelectionsReady?.(effectiveQuickPrayerSelections);
-  }, [effectiveQuickPrayerSelections, onQuickPrayerSelectionsReady]);
+  }, [effectiveQuickPrayerSelections, navigationFollowsReplay, onQuickPrayerSelectionsReady]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -1167,8 +1170,8 @@ export const GamePanel: React.FC<GamePanelProps> = ({
             availability={prayerAvailability}
             upgradedPrayers={upgradedPrayers}
             zealPrayer={zealPrayer}
-            onToggleSelection={toggleQuickPrayerSelection}
-            onClose={onCloseQuickPrayerSetup ?? (() => {})}
+            onToggleSelection={navigationFollowsReplay ? NO_PANEL_CHANGE : toggleQuickPrayerSelection}
+            onClose={navigationFollowsReplay ? NO_PANEL_CHANGE : (onCloseQuickPrayerSetup ?? NO_PANEL_CHANGE)}
           />
         ) : (
           <PrayerContent

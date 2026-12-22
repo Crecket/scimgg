@@ -736,6 +736,8 @@ export interface GridProps {
   showNpcHighlights?: boolean;
   /** The highlights the scene draws (`sceneNpcHighlights`): the player's while their plugin is on, plus the encounter's declared ones. Absent, the scene draws the player's while `showNpcHighlights`. The menu and panel read only `npcHighlights`. */
   sceneNpcHighlights?: SceneNpcHighlight[];
+  /** In a replay whose encounter declares its own, `sceneNpcHighlights` for the frame a viewport draws. */
+  getReplayNpcHighlights?: (state: SimulationState) => SceneNpcHighlight[];
   /** NPC Highlights plugin: paint a highlighted NPC's menu entries in its color. */
   npcHighlightColorMenuEntries?: boolean;
   customMenuSwapsEnabled?: boolean;
@@ -1471,6 +1473,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     npcHighlights = [],
     showNpcHighlights = true,
     sceneNpcHighlights,
+    getReplayNpcHighlights,
     npcHighlightColorMenuEntries = true,
     customMenuSwapsEnabled = false,
     customMenuSwaps = '',
@@ -3106,6 +3109,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         tileIndicatorConfig={tileIndicatorConfig}
                         showNpcHighlights={drawnNpcHighlights.length > 0}
                         npcHighlights={drawnNpcHighlights}
+                        getReplayNpcHighlights={getReplayNpcHighlights}
                         showTileMarkerLabels={showTileMarkerLabels}
                         tileMarkerWidth={tileMarkerWidth}
                         showLineMarkers={showLineMarkers}
@@ -3201,6 +3205,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         tileIndicatorConfig={tileIndicatorConfig}
                         showNpcHighlights={drawnNpcHighlights.length > 0}
                         npcHighlights={drawnNpcHighlights}
+                        getReplayNpcHighlights={getReplayNpcHighlights}
                         showTileMarkerLabels={showTileMarkerLabels}
                         tileMarkerWidth={tileMarkerWidth}
                         showLineMarkers={showLineMarkers}

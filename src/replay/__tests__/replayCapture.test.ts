@@ -9,7 +9,9 @@ import { normalizeSettingValues, PERSISTED_SETTINGS_DEFAULTS } from '../../hooks
 import { osmChromeScale } from '../../layout/osmClientLayout';
 import type { WorkspacePresentationGeometry } from '../../layout/workspaceLayout';
 import type { LineMarker } from '../../types/lineMarkers';
+import { DEFAULT_NPC_HIGHLIGHT_COLOR } from '../../types/npcHighlight';
 import type { PrayerFilterOptions, SpellFilterOptions } from '../../types/panelFilters';
+import { DEFAULT_TILE_INDICATOR_CONFIG } from '../../types/tileIndicators';
 import { DEFAULT_TILE_MARKER_WIDTH, type TileMarker } from '../../types/tileMarkers';
 import {
   ReplayOverlaysSchema,
@@ -20,6 +22,7 @@ import {
   type ReplayWireTileMarker,
 } from '../format/presentationFormat';
 import { projectReplayOverlays, projectReplayPresentation } from '../replayCapture';
+import { normalizeReplayPluginSettings } from '../replayPluginSettings';
 
 function validPresentation(): ReplayPresentationState {
   return {
@@ -68,7 +71,7 @@ function validPlugins(): ReplayPluginSettings {
     }),
     npcHighlights: {
       entries: [{ npcName: 'Vardorvis', npcTypeId: 12223, mode: 'trueTile', color: '#00ffff' }],
-      show: false,
+      show: true,
       colorMenuEntries: true,
     },
     tileIndicators: {
@@ -404,6 +407,177 @@ describe('projectReplayOverlays', () => {
     expect(overlays.plugins?.settings.vardorvisAdditions.drawPillars).toBe(false);
   });
 
+  it('round-trips every recorded setting at a value that is not its default', () => {
+    const settings: ReplayPluginSettings['settings'] = {
+      tileGridEnabled: true,
+      tileGridColor: '#123456',
+      tileGridOpacity: 0.7,
+      tileGridWidth: 2.5,
+      entityHiderEnabled: true,
+      entityHider: {
+        hideLocalPlayer: true,
+        hideLocalPlayer2D: true,
+        hideNpcs: true,
+        hideNpcs2D: true,
+        hideAttackers: true,
+        hideProjectiles: true,
+        hideDeadNpcs: true,
+      },
+      tzhaarHpTrackerEnabled: true,
+      tzhaarHpTracker: {
+        showHp: 'bottom',
+        highlightStyle: 'clickbox',
+        dynamicColor: 'both',
+        recolorMenu: !PERSISTED_SETTINGS_DEFAULTS.tzhaarHpTracker.recolorMenu,
+        hideDead: !PERSISTED_SETTINGS_DEFAULTS.tzhaarHpTracker.hideDead,
+      },
+      tobMistakesEnabled: false,
+      infernoAdditionsEnabled: true,
+      infernoAdditions: {
+        hidePillars: true,
+        markPillarTiles: false,
+        pillarMarkerStyle: 'line',
+        pillarTileColor: '#abcdef',
+        pillarTileOpacity: 0.25,
+      },
+      colosseumAdditionsEnabled: true,
+      colosseumAdditions: {
+        hidePillars: true,
+        markPillarTiles: false,
+        pillarMarkerStyle: 'tileFill',
+        pillarTileColor: '#fedcba',
+        pillarTileOpacity: 1,
+      },
+      leviathanAdditionsEnabled: false,
+      leviathanAdditions: {
+        tornadoMarker: 'tile',
+        tornadoColor: '#010203',
+        pathfinderArea: 'off',
+        pathfinderColor: '#040506',
+      },
+      vardorvisAdditionsEnabled: true,
+      vardorvisAdditions: {
+        hidePillars: true,
+        drawPillars: false,
+        replaceHeadProjectiles: false,
+        headProjectileStyle: 'toa',
+        hideGroundClutter: true,
+      },
+      attackTimerMetronomeEnabled: true,
+      attackTimerMetronomeShowBar: false,
+      attackTimerMetronomeShowTicks: true,
+      attackTimerMetronomeFontSize: 72,
+      attackTimerMetronomeAbovePrayerIcon: true,
+      attackTimerMetronomeOffsetX: -200,
+      attackTimerMetronomeOffsetY: 200,
+      npcAttackTimerMetronomeEnabled: true,
+      showTickCounter: false,
+      showTickCounterOverhead: true,
+      tickCounterAbovePrayerIcon: true,
+      showTickCounterInfobox: false,
+      tickCounterMax: 20,
+      tickCounterFontSize: 8,
+      tickCounterColors: { '1': '#112233', '20': '#445566' },
+      tickCounterOffsetX: 200,
+      tickCounterOffsetY: -200,
+    };
+    // Every option inside a setting too, so none can be carried by its default alone.
+    for (const path of leafPaths(settings)) {
+      const at = (root: unknown) => path.reduce<unknown>((value, key) => (value as never)?.[key], root);
+      expect([path.join('.'), at(settings)]).not.toEqual([path.join('.'), at(PERSISTED_SETTINGS_DEFAULTS)]);
+    }
+    expect(Object.keys(settings).sort()).toEqual([...REPLAY_PLUGIN_SETTING_KEYS].sort());
+
+    const { overlays } = projectReplayOverlays({ ...validOverlays(), plugins: { ...validPlugins(), settings } });
+    const read = ReplayOverlaysSchema.parse(JSON.parse(JSON.stringify(overlays)));
+
+    expect(read.plugins?.settings).toEqual(settings);
+    expect(normalizeReplayPluginSettings(read.plugins)).toEqual(overlays.plugins);
+  });
+
+  it('keeps every color a picker or a default writes, and replaces or drops the rest', () => {
+    const plugins = validPlugins();
+    const style = plugins.tileIndicators.config.trueTile;
+    const entry = plugins.npcHighlights.entries[0];
+    const raw = {
+      ...plugins,
+      npcHighlights: {
+        ...plugins.npcHighlights,
+        entries: [
+          { ...entry, npcTypeId: 1, color: '#ABCDEF' },
+          { ...entry, npcTypeId: 2, color: '#abcdef' },
+          { ...entry, npcTypeId: 3, color: '#abcdefabcdef' },
+          { ...entry, npcTypeId: 1e300 },
+        ],
+      },
+      tileIndicators: {
+        enabled: true,
+        config: { ...plugins.tileIndicators.config, trueTile: { ...style, color: 'rebeccapurple' } },
+      },
+      inventoryTags: {
+        show: true,
+        tags: { '1': '#ABCDEF', '2': '#abcdef', '3': 'red', '04': '#ffffff', '9007199254740993': '#ffffff' },
+      },
+    };
+
+    const { overlays } = projectReplayOverlays({ ...validOverlays(), plugins: raw as ReplayPluginSettings });
+
+    expect(overlays.plugins?.npcHighlights.entries.map(({ npcTypeId, color }) => [npcTypeId, color])).toEqual([
+      [1, '#ABCDEF'],
+      [2, '#abcdef'],
+      [3, DEFAULT_NPC_HIGHLIGHT_COLOR],
+    ]);
+    expect(overlays.plugins?.tileIndicators.config.trueTile.color).toBe(DEFAULT_TILE_INDICATOR_CONFIG.trueTile.color);
+    expect(overlays.plugins?.inventoryTags.tags).toEqual({ '1': '#ABCDEF', '2': '#abcdef' });
+  });
+
+  it('records nothing that was hidden, without counting it as omitted or touching the live setup', () => {
+    const live: ReplayOverlays = {
+      ...validOverlays(),
+      showTileMarkers: false,
+      showLineMarkers: false,
+      plugins: {
+        ...validPlugins(),
+        npcHighlights: { ...validPlugins().npcHighlights, show: false },
+        inventoryTags: { ...validPlugins().inventoryTags, show: false },
+      },
+    };
+    const before = structuredClone(live);
+
+    const { overlays, omitted } = projectReplayOverlays(live);
+
+    expect(overlays).toMatchObject({
+      tileMarkers: [],
+      showTileMarkers: false,
+      lineMarkers: [],
+      showLineMarkers: false,
+    });
+    expect(overlays.plugins?.npcHighlights).toEqual({ entries: [], show: false, colorMenuEntries: true });
+    expect(overlays.plugins?.inventoryTags).toEqual({ tags: {}, show: false });
+    expect(omitted).toEqual({ tileMarkers: 0, lineMarkers: 0 });
+    expect(live).toEqual(before);
+  });
+
+  it('leaves hidden label text out of the markers it records', () => {
+    const live: ReplayOverlays = {
+      ...validOverlays(),
+      showTileMarkerLabels: false,
+      lineMarkers: [{ x: 30, y: 30, orientation: 'horizontal', color: '#FF0000', opacity: 0.5, label: 'private' }],
+      showLineMarkerLabels: false,
+    };
+    const before = structuredClone(live);
+
+    const { overlays, omitted } = projectReplayOverlays(live);
+
+    expect(overlays.tileMarkers).toEqual([{ x: 37, y: 25, color: '#2F5BFF', opacity: 1, fillOpacity: 0.35 }]);
+    expect(overlays.lineMarkers).toEqual([{ x: 30, y: 30, orientation: 'horizontal', color: '#FF0000', opacity: 0.5 }]);
+    expect(omitted).toEqual({ tileMarkers: 0, lineMarkers: 0 });
+    expect(live).toEqual(before);
+    expect(projectReplayOverlays({ ...live, showLineMarkerLabels: true }).overlays.lineMarkers[0]?.label).toBe(
+      'private',
+    );
+  });
+
   it('records no plugins when the settings give none, so playback keeps the viewer’s', () => {
     const { overlays } = projectReplayOverlays(validOverlays());
 
@@ -417,7 +591,10 @@ describe('projectReplayOverlays', () => {
       settings: { ...plugins.settings, tileGridOpacity: 7, vardorvisAdditions: 'nope', unknownSetting: 1 },
     };
 
-    const { overlays } = projectReplayOverlays({ ...validOverlays(), plugins: hostile as unknown as ReplayPluginSettings });
+    const { overlays } = projectReplayOverlays({
+      ...validOverlays(),
+      plugins: hostile as unknown as ReplayPluginSettings,
+    });
 
     expect(overlays.plugins?.settings.tileGridOpacity).toBe(1);
     expect(overlays.plugins?.settings.vardorvisAdditions).toEqual(PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditions);
@@ -539,24 +716,12 @@ describe('presentation schema coverage', () => {
       DeepMutable<ReplayWirePresentationState>,
       DeepMutable<ReplayPresentationState>
     > = true;
-    const overlaysMatch: Exact<
-      DeepMutable<Omit<ReplayWireOverlays, 'plugins'>>,
-      DeepMutable<Omit<ReplayOverlays, 'plugins'>>
-    > = true;
-    // Plugin settings cross as a bounded record, normalized on read (`ReplayPluginSettingsSchema`).
-    const pluginsMatch: Exact<
-      DeepMutable<Omit<NonNullable<ReplayWireOverlays['plugins']>, 'settings'>>,
-      DeepMutable<Omit<NonNullable<ReplayOverlays['plugins']>, 'settings'>>
-    > = true;
+    // The plugin settings included: a setting added to `REPLAY_PLUGIN_SETTING_KEYS`, or an option
+    // added to one, without its schema would make every recording drop its plugins.
+    const overlaysMatch: Exact<DeepMutable<ReplayWireOverlays>, DeepMutable<ReplayOverlays>> = true;
     const tileMarkersMatch: Exact<DeepMutable<ReplayWireTileMarker>, DeepMutable<TileMarker>> = true;
     const lineMarkersMatch: Exact<DeepMutable<ReplayWireLineMarker>, DeepMutable<LineMarker>> = true;
 
-    expect([presentationMatches, overlaysMatch, pluginsMatch, tileMarkersMatch, lineMarkersMatch]).toEqual([
-      true,
-      true,
-      true,
-      true,
-      true,
-    ]);
+    expect([presentationMatches, overlaysMatch, tileMarkersMatch, lineMarkersMatch]).toEqual([true, true, true, true]);
   });
 });

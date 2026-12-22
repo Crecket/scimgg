@@ -237,6 +237,8 @@ interface RenderViewport3DProps {
   tileIndicatorConfig?: TileIndicatorConfig;
   showNpcHighlights?: boolean;
   npcHighlights?: SceneNpcHighlight[];
+  /** A replay's highlights for the frame on screen, a scrub preview included; replaces `npcHighlights`. */
+  getReplayNpcHighlights?: (state: SimulationState) => SceneNpcHighlight[];
   showTileMarkerLabels?: boolean;
   tileMarkerWidth?: number;
   showLineMarkers?: boolean;
@@ -355,6 +357,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   tileIndicatorConfig,
   showNpcHighlights = true,
   npcHighlights = [],
+  getReplayNpcHighlights,
   showTileMarkerLabels = true,
   tileMarkerWidth = DEFAULT_TILE_MARKER_WIDTH,
   showLineMarkers = true,
@@ -539,6 +542,8 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   const tileMarkersRef = useRef(tileMarkers);
   const showNpcHighlightsRef = useRef(showNpcHighlights);
   const npcHighlightsRef = useRef(npcHighlights);
+  const getReplayNpcHighlightsRef = useRef(getReplayNpcHighlights);
+  getReplayNpcHighlightsRef.current = getReplayNpcHighlights;
   const showTileMarkerLabelsRef = useRef(showTileMarkerLabels);
   const tileMarkerWidthRef = useRef(tileMarkerWidth);
   const showLineMarkersRef = useRef(showLineMarkers);
@@ -2164,6 +2169,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         onHoveredTileChangeRef.current?.(newTile, pos);
       }
 
+      const replayNpcHighlights = replayPresentation && getReplayNpcHighlightsRef.current?.(currentState);
       const ctx: RenderContext = {
         simulationState: currentState,
         events: replayPresentation?.events ?? eventOverridesRef.current ?? engineRef.current?.getLastTickEvents() ?? [],
@@ -2173,7 +2179,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
           tileGrid: tileGridRef.current,
           showNpcClickbox: showNpcClickboxRef.current,
           showTileMarkers: showTileMarkersRef.current,
-          showNpcHighlights: showNpcHighlightsRef.current,
+          showNpcHighlights: replayNpcHighlights !== undefined || showNpcHighlightsRef.current,
           showTileMarkerLabels: showTileMarkerLabelsRef.current,
           tileMarkerWidth: tileMarkerWidthRef.current,
           showLineMarkers: showLineMarkersRef.current,
@@ -2197,7 +2203,11 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         },
         interaction: {
           hoveredTile: sceneRuntimeRef.current.hoveredTile,
-          targetTile: getTargetTileRef.current ? getTargetTileRef.current() : targetTileRef.current,
+          targetTile: replayPresentation
+            ? replayPresentation.destinationTile
+            : getTargetTileRef.current
+              ? getTargetTileRef.current()
+              : targetTileRef.current,
         },
         interpolatedTick,
         frameDeltaMs: replayPresentation ? replayDeltaMs / speedMultiplierRef.current : actorDeltaMs,
@@ -2206,7 +2216,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         playerVisual,
         tileMarkers: tileMarkersRef.current,
         lineMarkers: lineMarkersRef.current,
-        npcHighlights: npcHighlightsRef.current,
+        npcHighlights: replayNpcHighlights ?? npcHighlightsRef.current,
         replayPaused: paused,
         timeline: {
           timelineKey: replayTimelineKeyRef.current ?? 'live',

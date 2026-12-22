@@ -68,6 +68,16 @@ vi.mock('../../util/viewportBounds', async (importOriginal) => {
 });
 
 const BOUNDS: GameFrameRect = { left: 0, top: 0, width: 100, height: 100 };
+const EMPTY_OVERLAYS: ReplayOverlays = {
+  tileMarkers: [],
+  showTileMarkers: true,
+  showTileMarkerLabels: false,
+  lineMarkers: [],
+  showLineMarkers: false,
+  showLineMarkerLabels: false,
+  lineMarkerWidth: 1,
+};
+
 const RUN_CONFIG: EngineRunConfig = {
   completionOwnership: 'encounter-owned',
   encounter: { kind: 'yama_p3', seeds: {} },
@@ -1062,6 +1072,40 @@ describe('useReplay core playback', () => {
         const branch = result.current.exportReplayData();
         expect(branch.overlays).toEqual(overlays(false));
         expect(branch.capture?.overlays).toEqual({ provenance: 'bounded-v1', stoppedAtMs: null, reason: null });
+      });
+
+      it('leaves a taken-over run without overlays when the viewer has none, never with the original ones', async () => {
+        let current: ReplayOverlays | null = EMPTY_OVERLAYS;
+        const { result } = recordRealRun({ ticks: 10, getOverlays: () => current });
+        const recording = result.current.exportReplayData();
+        expect(recording.overlays).toEqual(EMPTY_OVERLAYS);
+        act(() => result.current.loadExternalReplay(recording));
+        current = null;
+        act(() => result.current.controlProps.onSeek(6));
+        await act(async () => {
+          await result.current.controlProps.onTakeOver();
+        });
+
+        const branch = result.current.exportReplayData();
+        expect(branch).not.toHaveProperty('overlays');
+        expect(branch.capture.overlays.provenance).toBe('not-recorded');
+      });
+
+      it('leaves the recording and its overlays alone when Take Over fails', async () => {
+        let current: ReplayOverlays | null = EMPTY_OVERLAYS;
+        const { result, onTakeOver } = recordRealRun({ ticks: 10, corruptBootstrap: true, getOverlays: () => current });
+        const recording = result.current.exportReplayData();
+        act(() => result.current.loadExternalReplay(recording));
+        const loaded = result.current.exportReplayData();
+        current = { ...EMPTY_OVERLAYS, showTileMarkers: false };
+        act(() => result.current.controlProps.onSeek(6));
+        await act(async () => {
+          await result.current.controlProps.onTakeOver();
+        });
+
+        expect(onTakeOver).not.toHaveBeenCalled();
+        expect(result.current.exportReplayData()).toEqual(loaded);
+        expect(result.current.displayOverlays).toEqual(EMPTY_OVERLAYS);
       });
 
       it('opens Change at the saved frame in ordinary paused replay, and an earlier successful takeover clears it', async () => {
@@ -4889,6 +4933,24 @@ describe('useReplay core playback', () => {
 });
 
 describe('useReplay overlay snapshot', () => {
+  it('never lets the viewer’s own setup reach a recording on screen', () => {
+    const { result } = createOverlayHook(() => OVERLAYS);
+    const viewer = { ...OVERLAYS, tileMarkers: [], showTileMarkers: false };
+    act(() => {
+      result.current.startRun(RUN_CONFIG, result.current.displayState);
+      result.current.controlProps.onEnterReplay();
+      result.current.refreshOverlays(viewer);
+    });
+    expect(result.current.displayOverlays).toEqual(OVERLAYS);
+
+    const recording = result.current.exportReplayData();
+    act(() => {
+      result.current.loadExternalReplay(recording);
+      result.current.refreshOverlays(viewer);
+    });
+    expect(result.current.exportReplayData().overlays).toEqual(OVERLAYS);
+  });
+
   const OVERLAYS: ReplayOverlays = {
     tileMarkers: [{ x: 31, y: 37, color: '#3BA9FF', opacity: 1 }],
     showTileMarkers: true,
