@@ -240,7 +240,7 @@ describe('Zuk preset generated weapon visuals', () => {
   ])('reuses base arrow visuals for seeking arrow %i', (ammoId, baseId) => {
     const visuals = getWeaponCombatVisuals(20997, ammoId);
 
-    if (baseId !== 4160) expect(visuals).toBeDefined();
+    expect(visuals).toBeDefined();
     expect(visuals).toEqual(getWeaponCombatVisuals(20997, baseId));
   });
   it('covers every capable catalog weapon family that launches a projectile', () => {
@@ -254,11 +254,12 @@ describe('Zuk preset generated weapon visuals', () => {
     );
 
     expect(supportedBaseIds).toEqual([
-      9185, 11235, 11785, 11905, 11907, 12899, 12926, 20997, 21012, 22288, 22292, 22323, 22516, 23983, 24123, 25865,
-      25867, 26374, 27275, 27610, 27655, 27665, 28922, 29000, 29591, 31113, 34681,
+      861, 9185, 11235, 11785, 11905, 11907, 12788, 12899, 12926, 20997, 21012, 22288, 22292, 22323, 22516, 23983,
+      24123, 25865, 25867, 26374, 27275, 27610, 27655, 27665, 28922, 29000, 29591, 31113, 34681,
     ]);
     for (const weaponId of supportedIds) {
-      expect(getWeaponCombatVisuals(weaponId, 11212)?.projectileId, String(weaponId)).toBeGreaterThanOrEqual(0);
+      // Rune arrows: every bow that takes arrows fires them.
+      expect(getWeaponCombatVisuals(weaponId, 892)?.projectileId, String(weaponId)).toBeGreaterThanOrEqual(0);
       expect(getProjectileTiming(weaponId), String(weaponId)).toBeDefined();
     }
   });
@@ -280,6 +281,11 @@ describe('Zuk preset generated weapon visuals', () => {
   it.each([
     { family: 'bow', weaponId: 20997, ammoId: 882, projectileId: 10, attackAnimation: 426 },
     { family: 'bow', weaponId: 20997, ammoId: 11212, projectileId: 1120, attackAnimation: 426 },
+    { family: 'bow', weaponId: 861, ammoId: 892, projectileId: 15, attackAnimation: 426 },
+    { family: 'bow', weaponId: 12788, ammoId: 21326, projectileId: 1384, attackAnimation: 426 },
+    { family: 'bow', weaponId: 12788, ammoId: 4160, projectileId: 326, attackAnimation: 426 },
+    { family: 'bow poisoned ammo', weaponId: 12788, ammoId: 21336, projectileId: 1384, attackAnimation: 426 },
+    { family: 'bow poisoned ammo', weaponId: 20997, ammoId: 11229, projectileId: 1120, attackAnimation: 426 },
     { family: 'bow alias ammo', weaponId: 20997, ammoId: 20389, projectileId: 1120, attackAnimation: 426 },
     { family: 'bow', weaponId: 29591, ammoId: 21326, projectileId: 1384, attackAnimation: 426 },
     { family: 'crossbow', weaponId: 9185, ammoId: 9144, projectileId: 27, attackAnimation: 7552 },

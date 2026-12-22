@@ -187,6 +187,19 @@ describe('resolveAttackResources', () => {
     expect(resolve(25865, createEmptyCombatSupplies(), 'ranged')).toEqual({ kind: 'none', source: 'none' });
   });
 
+  // /w/Magic_shortbow (rev 15183117): "can fire arrows up to amethyst".
+  it.each([861, 12788])('fires arrows up to amethyst from magic shortbow %i, and no dragon arrow', (weaponId) => {
+    expect(weaponRequiresExternalAmmo(weaponId)).toBe(true);
+    for (const ammoId of [882, 884, 886, 888, 890, 892, 4160, 21326, 21336, 33583, 33589, 33601]) {
+      expect(isAmmoCompatible(weaponId, ammoId), String(ammoId)).toBe(true);
+    }
+    for (const ammoId of [11212, 11227, 20389, 33595, 9242]) {
+      expect(isAmmoCompatible(weaponId, ammoId), String(ammoId)).toBe(false);
+    }
+    const combatSupplies = supplies({ equippedAmmo: { id: 11212 }, quiverAmmo: { id: 21326 } });
+    expect(resolve(weaponId, combatSupplies, 'ranged')).toEqual({ kind: 'ammo', source: 'quiver', ammoId: 21326 });
+  });
+
   it('recognizes Scorching bow arrows without accepting an ammo-slot blessing', () => {
     expect(isAmmoCompatible(29591, 11212)).toBe(true);
     expect(isAmmoCompatible(29591, 22947)).toBe(false);

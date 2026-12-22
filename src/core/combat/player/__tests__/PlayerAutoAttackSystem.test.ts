@@ -3005,6 +3005,37 @@ describe('Swarm hit timing', () => {
   });
 });
 
+describe('Snapshot', () => {
+  it.each([
+    { weaponId: 861, energyLeft: 45 },
+    { weaponId: 12788, energyLeft: 50 },
+  ])('lands both arrows of magic shortbow $weaponId together, up to its own max hit', ({ weaponId, energyLeft }) => {
+    mockCalculateHitDelay.mockReturnValue(2);
+    const world = makeWorld(10);
+    const player = getRequiredPlayer(world);
+    const npc = world.getNpcs()[0];
+    if (!npc) throw new Error('Expected a target');
+    npc.formulaStats = {
+      levels: { attack: 1, strength: 1, defence: 1, ranged: 1, magic: 1 },
+      offensive: { atk: 0, ranged: 0, magic: 0, str: 0, rangedStr: 0, magicStr: 0 },
+      defensive: { stab: 0, slash: 0, crush: 0, rangedLight: 0, rangedStandard: 0, rangedHeavy: 0, magic: 0 },
+    } as NpcActor['formulaStats'];
+    player.equipment.weapon = weaponId;
+    player.stats.ranged.current = 112;
+    mockGetFormulaStyle.mockReturnValue('ranged');
+    player.specialAttack = { energy: 100, regenTickCounter: 50, lightbearerEquipped: false };
+    player.isSpecialAttackActive = true;
+    const deps = makeDeps(world, new CombatSystem());
+    deps.combatSupplies = { ...createEmptyCombatSupplies(), equippedAmmo: { id: 21326 } };
+    deps.lookupItemStats = (itemId) => (itemId === 21326 ? { ...createEmptyStats(), rangedStrength: 55 } : null);
+    processPlayerAutoAttack(player, deps);
+    expect(player.specialAttack.energy).toBe(energyLeft);
+    expect(world.pendingHits.map((hit) => hit.impactTick)).toEqual([12, 12]);
+    // floor(0.5 + (112 + 10) x (55 + 64) / 640) = 23.
+    expect(world.pendingHits.map((hit) => hit.rolledDamage)).toEqual([23, 23]);
+  });
+});
+
 describe('special attack target eligibility', () => {
   const SCORCHING_BOW = 29591;
   const DRAGON_ARROW = 11212;
