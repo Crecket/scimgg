@@ -1,0 +1,107 @@
+# Xarpus facts spec
+
+Research for a solo Xarpus encounter (Theatre of Blood, room 5). Nothing here is implemented yet. What the sources do not settle is in [xarpus-open-questions.md](./xarpus-open-questions.md).
+
+## Sources
+
+| Tag | Source |
+| --- | --- |
+| wiki | [Xarpus, oldid 15315550](https://oldschool.runescape.wiki/w/Xarpus?oldid=15315550) and [Theatre of Blood/Strategies, oldid 15434605](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605) |
+| cache | Pinned cache 2772 |
+| runelite | RuneLite `gameval` constant names (BSD-2-Clause) at `75590423cde5fbd6a7e6fe089b8a0c9a60ed68b1` |
+| logs | 387 finished Xarpus rooms in one player's private Advanced Raid Tracker logs: 3 solo Normal, 8 solo Entry, 1 solo Hard, the rest teams. They hold each heal orb's launch, his health bar in thousandths each tick, and the screech and end ticks. The event meanings come from the plugin's `XarpusHandler.java` (BSD-2-Clause, `d66a7075d6d2b7d3d21f82dad6de40f73a76c7fc`) |
+| S1 | One solo Normal kill on Blert, [76f6bcd5](https://blert.io/raids/tob/76f6bcd5-ff8b-4284-9f23-0d11e78dcc8f/xarpus), cited by Blert tick. It records new acid pools, not every splash, so a splash on an existing pool is not visible |
+| Roe | `docs/bosses/xarpus.md` in [roe69/osrs-boss-simulator](https://github.com/roe69/osrs-boss-simulator) at `359ff00e297ad7dedaa10cbfa3086af4adbd55ce`, measured by its author from 44 recorded kills. The license is MIT with an added condition: a work derived from it must show a visible link to the repository. Used for facts only; its recordings were not available to check |
+| OpenScim | [realkadera/OpenScim#402](https://github.com/realkadera/OpenScim/pull/402) at `cf5a8aba2990b56e2db1cf09b6691e6bd8d3b43a` (MIT or Apache-2.0), data file only. Most of its numbers come from Roe, so it is not independent of it |
+
+Tiles are world tiles unless marked local. A local tile is the world tile minus (3136, 4352), the south-west corner of map square 49_68.
+
+## Ids
+
+| Kind | Id | Use | Source |
+| --- | --- | --- | --- |
+| NPC | 8338, 8339 | Before the fight, feeding (phase 1). Size 3, no Attack option | cache, runelite |
+| NPC | 8340 | Phases 2 and 3. Size 5, attackable | cache, runelite |
+| NPC | 8341 | Death form | cache, runelite |
+| Sequence | 8060, 8061, 8058, 8059, 8062, 8063 | Feeding stance, fly up, idle, spit, death A, death B | cache, runelite |
+| Sequence | 8064 to 8066, 8067 to 8069 | Exhumed and acid pool: start, loop, end | cache, runelite |
+| Graphic | 1550, 1549 | Heal orb, exhumed end | cache, runelite |
+| Graphic | 1555, 1556, 1551 to 1554, 1557 | Spit, splash, pool end by rotation, guano | cache, runelite |
+| Object | 32743, 32744 | Exhumed, Acidic miasma (the pool). Both shape 22 | cache, runelite |
+| Sound | 3230, 3995, 3231, 3956 | Exhumed opens, closes, fires an orb, orb swallowed | runelite |
+| Sound | 4005, 3944, 4007, 3549, 4018 | Acid on the floor, acid burn, screech, death screech, hit | runelite |
+
+Entry Mode uses NPCs 10766 to 10769 and Hard Mode 10770 to 10773, in the same order.
+
+## Stats
+
+Normal Mode: combat 960, Defence 250, Magic 220, Ranged 100, Attack and Strength 1. Defence bonuses are 0 for melee and magic and +160 for ranged. Air weakness 50%. Immune to poison and venom, not to burn. Hard Mode has Defence 200. (wiki)
+
+Hitpoints scale to 75% of the five-player 5,000 for one to three players. He starts phase 1 at that full scaled value, about 3,750, and heals above it. The Wiki's "starts with 75% of his health" describes the health bar, whose maximum includes every heal he could receive: 3,752 / (3,752 + 7 × 8 × 20) is 77.0%, and the solo Normal logs read 77.4% or 77.8% once the first orbs land. (logs, Roe)
+
+## Arena
+
+The floor is 15 × 15: x 3163 to 3177, y 4380 to 4394 (local 27 to 41, 28 to 42) on level 1 of map square 49_68. S1's pools reach all four edges. The entrance is x 3169 to 3171 on y 4380 and 4381. He sits at (3169, 4386) while feeding and at (3168, 4385) in combat, so his centre is (3170, 4387). (S1, Roe)
+
+Pools never land on his 5 × 5 except its four corners. S1 has two there, (3172, 4385) and (3168, 4385). (S1, Roe)
+
+## Phase 1: exhumed
+
+| Fact | Solo Normal | Evidence |
+| --- | --- | --- |
+| Exhumed | 7, one every 12 ticks | S1: they rise at t8, 20, 32, 44, 56, 68 and 80. Logs: 16 of 17 gaps between orb streams are 12 ticks and the other is 24 |
+| Life | 11 ticks | S1: all seven |
+| Orbs | One a tick from +3 to +10 while nobody stands on it | Roe 903/903. S1: every recorded heal tick is +3 or +4. Logs: no solo Normal stream is longer than 8 |
+| Heal | 20 per orb | S1, and the solo Normal health-bar steps |
+| Phase 2 starts | 20 ticks after the last exhumed rises | S1: t80 to t100 |
+
+Team Normal Mode has 12 exhumed 8 ticks apart for three players and 15 four ticks apart for four (Roe). The logs agree on the spacing: 583 trio gaps of 8, and 690 four-player and 386 five-player gaps of 4. The Wiki's 12 and 15 match these counts.
+
+The one solo Hard Mode log supports 9 exhumed **12 ticks apart**, with 6 orbs each: its orbs run from t12 to t113, and its bar reads 80.6% early on, as 4,502 / (4,502 + 9 × 6 × 20) predicts. OpenScim and Roe space solo Hard Mode 4 ticks apart, without a recording.
+
+## Phase 2: poison
+
+### Spit timing and target
+
+The first spit comes 9 ticks after phase 2 starts, then one every 4. S1's attack labels start at t107 and stay on that grid for all 82; Blert labels them 2 ticks before the spit. (S1, Roe 44/44)
+
+The spit goes to the tile the player stood on 2 ticks before the spit: all 27 new direct pools and all 80 bounce origins in S1 are that tile. No other offset explains more than 14 of the 27.
+
+A spit lands `max(2, d - 1)` ticks after it is spat, with `d` the Chebyshev distance from his centre. S1's 27 direct pools all appear on that tick.
+
+### Standing under him cancels the spit
+
+When the player stands under his 5 × 5 on the tick the target is read, he does not spit. S1 has 25 such slots, and none left a direct pool or a bounce. That tick explains all 25 with no false case; reading the player's position a tick earlier or later explains 2 at most. The slot is spent: the next spit still comes 4 ticks later. The Wiki says his close-range attack interrupts the poison. A player under him takes light damage each tick instead (guano, graphic 1557). (S1, wiki)
+
+### Splatters
+
+With one player, each landing throws one or two splatters, and each goes to a random tile **without a pool**. They do not splatter again.
+
+- S1 has 56 real spits: 82 attack labels, less the 25 cancelled slots and the last label, where he screeched instead. They leave 80 new bounce pools: 25 spits left two, 30 left one, and one (t171) left none, which is unexplained.
+- Simulating S1's own spits, uncovered tiles with a 46% chance of two predict 76 to 90 new pools (95% range). Any tile, covered or not, predicts 56 to 72, with 4 to 14 spits leaving none.
+- Two splatters came from 25 of 56 spits (45%). Roe counts 264 of 575 (46%) from the projectiles themselves. This count matters: S1 alone would also allow any tile if two splatters were much likelier, about 76%.
+- The tiles look evenly drawn from the uncovered floor. Mean distance from him, from the landing and from the player, and the east-west and north-south means, are all within 1.4 standard errors of an even draw.
+
+The Wiki states the uncovered rule for a lone player. Roe and OpenScim use any random tile, which does not fit S1 at Roe's own 46%.
+
+A splatter lands `d + 1` ticks after its spit lands, with `d` the Chebyshev distance from the landing tile. S1 fits this for 59 of 80. The other 21 land one tick later, and all 21 came from spits that landed 3 tiles from his centre, out of 22 such bounces.
+
+In teams the splatters go to the next one or two players instead. (wiki, Roe)
+
+### Pools
+
+A pool stays until he dies. A player who ends a tick on one is hit about 2 ticks later: 13 of the 16 isolated steps in S1, and 11 of 13 in Roe. The base damage is 4 to 8, raised by a percentage for the exhumed he absorbed ([Mod Kieren](https://twitter.com/JagexKieren/status/1126920270479015941)). A landing also hits players within one tile of it and can poison them.
+
+## Phase 3: stare
+
+He screeches on a target-read tick once his hitpoints are at or below **one third** of what he started phase 2 with, not the Wiki's 25%. In S1 his health is 34.1% of its phase 2 start at t428 and 32.8% on the last slot before the t432 screech. The last solo Normal log samples before the screech read 30.6% to 32.6% of the peak. Roe finds the same bracket in all 44 kills. He stops spitting.
+
+He first stares at a quadrant 8 ticks after the screech and turns every 8 ticks: S1 has 17 stares from t440 to t568, all 8 apart. He never picks the same quadrant twice in a row. (S1, wiki, Roe)
+
+An attack made from the stared quadrant is answered the same tick with a typeless hit of 50 to 75 base damage, plus 40% of the percentage his stats gained from absorbing exhumed ([Mod Ash](https://twitter.com/JagexAsh/status/1279697326571913216), [Mod Ash](https://twitter.com/JagexAsh/status/1441720356948086784)). The quadrants include his centre row and column, which belong to both neighbours. (Roe)
+
+With a 5-tick weapon, 8 attacks fit in 40 ticks, or five stares. That gives the players' "22121" pattern of attacks per stare.
+
+## Hard Mode
+
+On the start tick he covers the floor's outer two rings in pools, except the six entrance tiles: 98 pools, landing 3 ticks later. In phase 3 a successful hit also turns him to the attacker's quadrant. (wiki, Roe)
