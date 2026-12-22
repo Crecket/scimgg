@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { baseEncounterKind, REGISTERED_CATALOG_KINDS } from '../../encounters/catalog';
+import { XARPUS_OPEN_TILES } from '../../encounters/xarpus/arena';
 import { type RuneLiteGroundMarkerPoint, tileMarkerKey } from '../../types/tileMarkers';
 import { exportRuneLiteMarkers, importRuneLiteMarkers } from '../../util/tilePackIO';
 import { getAllPresets, getPresetById, getPresetsForEncounter } from '../tilePackPresets';
@@ -134,6 +135,21 @@ describe('Verzik tile-marker preset', () => {
     const points: RuneLiteGroundMarkerPoint[] = JSON.parse(exported ?? '[]');
     expect(points).toHaveLength(38);
     for (const point of points) expect(point).toMatchObject({ regionId: 12611, z: 0, color: '#83686868' });
+  });
+});
+
+describe('Xarpus tile-marker preset', () => {
+  it('exports the supplied pack in his region, every tile once and on his floor', () => {
+    const preset = getPresetsForEncounter('xarpus').find(({ id }) => id === 'xarpus_tiles');
+    const markers = preset?.markers ?? [];
+    expect(new Set(markers.map(({ x, y }) => tileMarkerKey(x, y))).size).toBe(48);
+
+    const open = new Set(XARPUS_OPEN_TILES.map(([x, y]) => tileMarkerKey(x, y)));
+    for (const { x, y } of markers) expect(open.has(tileMarkerKey(x, y))).toBe(true);
+
+    const points: RuneLiteGroundMarkerPoint[] = JSON.parse(exportRuneLiteMarkers(markers, 'xarpus') ?? '[]');
+    expect(points).toHaveLength(48);
+    for (const point of points) expect(point).toMatchObject({ regionId: 12612, color: '#83686868' });
   });
 });
 
