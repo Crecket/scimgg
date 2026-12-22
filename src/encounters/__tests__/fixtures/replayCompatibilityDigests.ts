@@ -561,4 +561,13 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 2: she opens on the anchor and spins at +1, without the walk.
     'engine=32,verzik=2': '37015941',
   },
+  'xarpus/exhumed-orbs': {
+    'engine=32,xarpus=1': '79644b80',
+  },
+  'xarpus/base-spits': {
+    'engine=32,xarpus=1': '47a89a93',
+  },
+  'xarpus/enrage-retaliation': {
+    'engine=32,xarpus=1': '489cfdf3',
+  },
 };

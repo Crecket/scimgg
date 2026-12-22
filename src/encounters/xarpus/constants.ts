@@ -1,0 +1,107 @@
+import type { NpcFormulaStats } from '../../core/actors/types';
+import type { Coordinate } from '../../types/simulation';
+
+/**
+ * Solo Normal Mode Xarpus. Every timing, id and tile here is sourced in
+ * docs/encounters/xarpus-facts-spec.md; the simulator's own choices are in xarpus-policy.md.
+ */
+export const XARPUS_KIND = 'xarpus';
+export const XARPUS_MAP_SQUARE = { x: 49, y: 68 } as const;
+export const XARPUS_MAP_LEVEL = 1;
+export const XARPUS_ROOM = { minX: 27, maxX: 41, minY: 28, maxY: 42 } as const;
+export const XARPUS_PLAYER_START: Coordinate = [34, 29];
+
+export const XARPUS_ID = 'xarpus';
+export const XARPUS_FEEDING_ID = 'xarpus-feeding';
+export const XARPUS_DEATH_FORM_ID = 'xarpus-death-form';
+export const XARPUS_FEEDING_NPC_ID = 8339;
+export const XARPUS_NPC_ID = 8340;
+export const XARPUS_DEATH_FORM_NPC_ID = 8341;
+export const XARPUS_FEEDING_TILE: Coordinate = [33, 34];
+export const XARPUS_FEEDING_SIZE = 3;
+export const XARPUS_TILE: Coordinate = [32, 33];
+export const XARPUS_SIZE = 5;
+/** His centre tile: every flight starts here and every distance is measured from it. */
+export const XARPUS_CENTER: Coordinate = [34, 35];
+
+export const XARPUS_SEQS = {
+  feeding: 8060,
+  flyUp: 8061,
+  idle: 8058,
+  spit: 8059,
+  death: 8062,
+  deathForm: 8063,
+  exhumed: 8065,
+  pool: 8068,
+} as const;
+export const XARPUS_LOCS = { exhumed: 32743, pool: 32744 } as const;
+export const XARPUS_SPOTS = {
+  exhumedEnd: 1549,
+  orb: 1550,
+  /** Plus the pool's rotation. */
+  poolEnd: 1551,
+  spit: 1555,
+  splash: 1556,
+  guano: 1557,
+} as const;
+export const XARPUS_SPOT_ANIM_IDS: readonly number[] = [1549, 1550, 1551, 1552, 1553, 1554, 1555, 1556, 1557];
+
+export const XARPUS_START_HP = 3750;
+export const XARPUS_HEAL = 20;
+export const XARPUS_EXHUMED_COUNT = 7;
+export const XARPUS_EXHUMED_INTERVAL = 12;
+export const XARPUS_EXHUMED_LIFE = 11;
+export const XARPUS_ORB_FIRST = 3;
+export const XARPUS_ORB_LAST = 10;
+/** The feeding health bar's maximum: every orb he could take. */
+export const XARPUS_FEEDING_MAX_HP =
+  XARPUS_START_HP + XARPUS_EXHUMED_COUNT * (XARPUS_ORB_LAST - XARPUS_ORB_FIRST + 1) * XARPUS_HEAL;
+/** The first exhumed rises 8 to 11 ticks in. */
+export const XARPUS_FIRST_EXHUMED: readonly [number, number] = [8, 11];
+export const XARPUS_LAST_EXHUMED_TO_RISE = 20;
+
+/** Policy: a run that skips the exhumed opens as if nine orbs had landed, the typical solo count. */
+export const XARPUS_SKIPPED_ORBS = 9;
+/** Policy: ticks a base start leaves before he gets up, and an enrage start before he screeches. */
+export const XARPUS_LEAD_IN_TICKS = 8;
+
+export const XARPUS_FIRST_SPIT = 9;
+export const XARPUS_SPIT_INTERVAL = 4;
+export const XARPUS_TWO_SPLATTERS_CHANCE = 0.46;
+/** Policy: the severity whose first hit is the Wiki's 2. */
+export const XARPUS_POISON_SEVERITY = 10;
+export const XARPUS_ACID_DAMAGE: readonly [number, number] = [4, 8];
+export const XARPUS_SPLASH_DAMAGE: readonly [number, number] = [3, 8];
+export const XARPUS_GUANO_DAMAGE: readonly [number, number] = [0, 3];
+export const XARPUS_POOL_HIT_DELAY = 2;
+
+export const XARPUS_STARE_INTERVAL = 8;
+export const XARPUS_RETALIATION_DAMAGE: readonly [number, number] = [50, 75];
+/** Share of his absorbed-stat uplift that the retaliation takes (Mod Ash). */
+export const XARPUS_RETALIATION_UPLIFT = 0.4;
+
+export const XARPUS_DEATH_REMOVE_TICKS = 3;
+
+export const XARPUS_SOUND_EVENT = 'xarpus_sound';
+export const XARPUS_SOUNDS = {
+  exhumedOpen: { id: 3230, range: 7 },
+  exhumedClose: { id: 3995, range: 7 },
+  orb: { id: 3231, range: 7 },
+  heal: { id: 3956, range: 12 },
+  pool: { id: 4005, range: 7 },
+  splash: { id: 3944, range: 7 },
+  screech: { id: 4007, range: 15 },
+  retaliation: { id: 604, range: 8 },
+  guano: { id: 2285, range: 4, delayCycles: 20 },
+  hit: { id: 4018, range: 10 },
+} as const;
+export type XarpusSound = keyof typeof XARPUS_SOUNDS;
+
+// https://oldschool.runescape.wiki/w/Xarpus?oldid=15315550, Normal Mode
+export const XARPUS_STATS: NpcFormulaStats = {
+  levels: { attack: 1, strength: 1, defence: 250, ranged: 100, magic: 220 },
+  offensive: { atk: 0, str: 0, ranged: 0, rangedStr: 0, magic: 0, magicStr: 0 },
+  defensive: { stab: 0, slash: 0, crush: 0, rangedLight: 160, rangedStandard: 160, rangedHeavy: 160, magic: 0 },
+  elementalWeakness: { element: 'air', percent: 50 },
+  poisonResistance: 100,
+};

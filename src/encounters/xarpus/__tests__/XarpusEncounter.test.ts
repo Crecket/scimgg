@@ -1,0 +1,305 @@
+import { describe, expect, it } from 'vitest';
+import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
+import type { GameEvent } from '../../../core/events/types';
+import type { EngineAction, SimulationEngine } from '../../../core/SimulationEngine';
+import { createEmptyCombatSupplies } from '../../../types/encounterLoadout';
+import { createEmptyInventory } from '../../../types/inventory';
+import { createDefaultStats } from '../../../types/playerState';
+import type { Coordinate, SimulationState } from '../../../types/simulation';
+import { createSimulationEngineForNewRun, createSimulationEngineFromRunConfig } from '../../simulationEngineFactory';
+import { isInQuadrant, isUnderXarpus, XARPUS_OPEN_TILES } from '../arena';
+import type { XarpusPhase } from '../commands';
+import { XARPUS_FEEDING_ID, XARPUS_ID, XARPUS_SPOTS } from '../constants';
+import { XARPUS_START_KEY } from '../controls';
+import { XarpusSceneObjectController } from '../sceneObjects';
+import type { XarpusPublicState, XarpusQuadrant, XarpusVisuals } from '../snapshot';
+
+const SCYTHE = 22325;
+const BESIDE_NORTH: Coordinate = [34, 38];
+const FAR_SOUTH: Coordinate = [34, 29];
+
+interface Frame {
+  readonly tick: number;
+  readonly state: SimulationState;
+  readonly events: readonly GameEvent[];
+  readonly fight: XarpusPublicState;
+  readonly visuals: XarpusVisuals;
+}
+
+class Run {
+  readonly frames: Frame[] = [];
+  readonly engine: SimulationEngine;
+
+  constructor(phase?: XarpusPhase, startPosition: Coordinate = FAR_SOUTH, encounterSeed = 7) {
+    const fresh = createSimulationEngineForNewRun({
+      encounterConfig: {
+        kind: 'xarpus',
+        mechanics: { infiniteHealth: true, ...(phase ? { [XARPUS_START_KEY]: phase } : {}) },
+      },
+      enableIntro: false,
+      stats: createDefaultStats(),
+      inventory: createEmptyInventory(),
+      equipment: { weapon: SCYTHE },
+      combatSupplies: createEmptyCombatSupplies(),
+      attackStylePerCategory: {},
+      combatSeed: 1,
+      startPosition,
+    });
+    const recorded = fresh.getRunConfig();
+    const engine = createSimulationEngineFromRunConfig(
+      { ...recorded, encounter: { ...recorded.encounter, seeds: { encounterSeed } } },
+      null,
+    );
+    if (!engine) throw new Error('the run could not be built');
+    this.engine = engine;
+  }
+
+  tick(walk?: Coordinate, ...actions: EngineAction[]): Frame {
+    for (const action of actions) this.engine.applyAction(action);
+    this.engine.advanceTick(walk ?? this.engine.getState().playerPosition);
+    const state = this.engine.getState();
+    if (state.encounter.kind !== 'xarpus') throw new Error('expected Xarpus');
+    const frame = {
+      tick: state.currentTick,
+      state,
+      events: this.engine.getLastTickEvents(),
+      fight: state.encounter.state,
+      visuals: state.encounter.visuals,
+    };
+    this.frames.push(frame);
+    return frame;
+  }
+
+  until(done: (frame: Frame) => boolean, limit = 400): Frame {
+    for (let i = 0; i < limit; i++) {
+      const frame = this.tick();
+      if (done(frame)) return frame;
+    }
+    throw new Error('never happened');
+  }
+}
+
+const boss = (state: SimulationState) => state.npcs.find(({ id }) => id === XARPUS_ID);
+const flights = (frame: Frame, spotAnimId: number) =>
+  frame.events
+    .filter(isEncounterVisualEvent)
+    .flatMap(({ projectiles }) => projectiles)
+    .filter((projectile) => projectile.spotAnimId === spotAnimId);
+const spits = (frame: Frame) => flights(frame, XARPUS_SPOTS.spit).filter(({ startHeight }) => startHeight === 400);
+const splatters = (frame: Frame) => flights(frame, XARPUS_SPOTS.spit).filter(({ startHeight }) => startHeight === 0);
+const hitsOf = (run: Run, source: string) => run.engine.getState().damageHistory.filter((hit) => hit.source === source);
+const says = (frame: Frame, text: string) => JSON.stringify(frame.events).includes(text);
+
+describe('Xarpus starts', () => {
+  it('opens on the base phase by default: 8 ticks before he gets up, then 9 more to the first spit', () => {
+    const run = new Run();
+    expect(run.engine.getState().npcs).toEqual([
+      expect.objectContaining({ id: XARPUS_FEEDING_ID, hp: 3930, position: [33, 34], size: 3 }),
+    ]);
+    const up = run.until(({ state }) => boss(state) !== undefined);
+    expect(up.tick).toBe(8);
+    expect(up.state.npcs).toEqual([expect.objectContaining({ hp: 3930, position: [32, 33], size: 5 })]);
+    expect(run.until((frame) => spits(frame).length > 0).tick).toBe(17);
+  });
+
+  it('opens enrage at a third of his hitpoints, 8 ticks before the screech', () => {
+    const run = new Run('enrage');
+    expect(boss(run.engine.getState())?.hp).toBe(1310);
+    expect(run.until((frame) => says(frame, 'Screeeeech!')).tick).toBe(8);
+    expect(run.until(({ fight }) => fight.stare !== undefined).tick).toBe(16);
+    expect(run.frames.flatMap(spits)).toEqual([]);
+  });
+
+  it('jumps between phases, clearing the floor and dropping earlier cues', () => {
+    const run = new Run();
+    run.until(({ visuals }) => visuals.pools.length > 3);
+    const jump = run.tick(undefined, {
+      type: 'encounterCommand',
+      command: { encounter: 'xarpus', type: 'jump-to-phase', phase: 'enrage' },
+    });
+    expect(jump.visuals.pools).toEqual([]);
+    expect(jump.fight.cueCutBeforeTick).toBe(jump.tick);
+    expect(run.until((frame) => says(frame, 'Screeeeech!')).tick).toBe(jump.tick + 8);
+    const back = run.tick(undefined, {
+      type: 'encounterCommand',
+      command: { encounter: 'xarpus', type: 'jump-to-phase', phase: 'exhumed' },
+    });
+    expect(back.state.npcs.map(({ id }) => id)).toEqual([XARPUS_FEEDING_ID]);
+    expect(back.fight).toMatchObject({ stage: 1 });
+  });
+});
+
+describe('Xarpus exhumed', () => {
+  it('raises seven, 12 ticks apart, and heals 20 for each of their eight orbs', () => {
+    const run = new Run('exhumed', [27, 28]);
+    const up = run.until(({ state }) => boss(state) !== undefined);
+    const rises = [...new Set(run.frames.flatMap(({ visuals }) => visuals.exhumed.map(({ spawnTick }) => spawnTick)))];
+    expect(rises).toHaveLength(7);
+    expect(rises[0]).toBeGreaterThanOrEqual(8);
+    expect(rises[0]).toBeLessThanOrEqual(11);
+    expect(rises.slice(1).map((tick, i) => tick - rises[i])).toEqual([12, 12, 12, 12, 12, 12]);
+    expect(up.tick).toBe(rises[6] + 20);
+    expect(run.frames.flatMap((frame) => flights(frame, XARPUS_SPOTS.orb))).toHaveLength(56);
+    expect(boss(up.state)?.hp).toBe(3750 + 56 * 20);
+  });
+
+  it('gives no orb on a tick after the player ended one on it', () => {
+    const run = new Run('exhumed');
+    const { visuals } = run.until((frame) => frame.visuals.exhumed.length > 0);
+    const [{ tile, spawnTick }] = visuals.exhumed;
+    while (run.frames[run.frames.length - 1].tick < spawnTick + 11) run.tick([...tile]);
+    for (const [index, frame] of run.frames.entries()) {
+      const age = frame.tick - spawnTick;
+      const before = run.frames[index - 1]?.state.playerPosition ?? FAR_SOUTH;
+      const covered = before[0] === tile[0] && before[1] === tile[1];
+      expect(flights(frame, XARPUS_SPOTS.orb), `age ${age}`).toHaveLength(age >= 3 && age <= 10 && !covered ? 1 : 0);
+    }
+    expect(run.frames.some(({ state }) => state.playerPosition.join() === tile.join())).toBe(true);
+  });
+});
+
+describe('Xarpus acid', () => {
+  it('spits every 4 ticks at the tile the player stood on 2 ticks before', () => {
+    const run = new Run();
+    const path: Coordinate[] = [
+      [30, 30],
+      [38, 31],
+      [40, 36],
+      [38, 31],
+    ];
+    for (let i = 0; i < 60; i++) run.tick(path[Math.floor(i / 7) % path.length]);
+    const spat = run.frames.filter((frame) => spits(frame).length > 0);
+    expect(spat.length).toBeGreaterThan(8);
+    for (const [i, frame] of spat.entries()) {
+      if (i > 0) expect(frame.tick - spat[i - 1].tick).toBe(4);
+      const aimed = run.frames[frame.tick - 3];
+      expect(aimed.tick).toBe(frame.tick - 2);
+      expect(spits(frame)[0].target).toEqual({ kind: 'tile', position: aimed.state.playerPosition });
+    }
+  });
+
+  it('spends a spit without firing it while the player is under him, and hits them there', () => {
+    const run = new Run('base', [34, 36]);
+    for (let i = 0; i < 40; i++) run.tick();
+    expect(run.frames.flatMap(spits)).toEqual([]);
+    expect(hitsOf(run, 'Under Xarpus').length).toBeGreaterThan(20);
+    for (let i = 0; i < 8; i++) run.tick(FAR_SOUTH);
+    const first = run.frames.find((frame) => spits(frame).length > 0);
+    expect(((first?.tick ?? 0) - 17) % 4).toBe(0);
+  });
+
+  it('splashes, leaves a pool, and throws one or two splatters onto uncovered floor', () => {
+    const run = new Run();
+    for (let i = 0; i < 250; i++) run.tick();
+    const landing = run.frames.find(({ visuals }) => visuals.pools.length > 0);
+    // Six tiles from his centre: spat on 17, landing 5 ticks later on the player's own tile.
+    expect(landing?.tick).toBe(22);
+    expect(landing?.visuals.pools[0].tile).toEqual(FAR_SOUTH);
+    expect(landing && splatters(landing).length).toBeGreaterThan(0);
+    expect(hitsOf(run, 'Xarpus acid splash')[0]?.tick).toBe(22);
+    // Standing on it, the first pool hit comes 2 ticks after the first tick that ended there.
+    expect(hitsOf(run, 'Xarpus acid pool')[0]?.tick).toBe(24);
+
+    const counts = new Set<number>();
+    const open = new Set(XARPUS_OPEN_TILES.map(String));
+    for (const frame of run.frames) {
+      const thrown = splatters(frame);
+      if (thrown.length > 0) counts.add(thrown.length);
+      const before = new Set(frame.visuals.pools.map(({ tile }) => String(tile)));
+      for (const { target } of thrown) {
+        if (target.kind !== 'tile') throw new Error('expected a tile');
+        expect(open.has(String(target.position))).toBe(true);
+        expect(before.has(String(target.position))).toBe(false);
+      }
+    }
+    expect(counts).toEqual(new Set([1, 2]));
+  });
+
+  it('hits a player who only runs across a pool', () => {
+    const run = new Run();
+    run.until(({ visuals }) => visuals.pools.length > 0);
+    // Off the pool on [34, 29], then back across it with a two-tile run.
+    run.tick([34, 28]);
+    for (let i = 0; i < 4; i++) run.tick([34, 28]);
+    const crossed = run.tick([34, 30]);
+    expect(crossed.state.playerPosition).toEqual([34, 30]);
+    run.tick([34, 30]);
+    run.tick([34, 30]);
+    expect(hitsOf(run, 'Xarpus acid pool').some(({ tick }) => tick === crossed.tick + 2)).toBe(true);
+  });
+});
+
+describe('Xarpus stare', () => {
+  const opposite: Readonly<Record<XarpusQuadrant, Coordinate>> = {
+    nw: [38, 32],
+    ne: [30, 32],
+    sw: [38, 38],
+    se: [30, 38],
+  };
+
+  it('turns every 8 ticks and never to the same quadrant twice in a row', () => {
+    const run = new Run('enrage');
+    for (let i = 0; i < 200; i++) run.tick();
+    const stares = run.frames.filter(({ tick }) => tick >= 16 && tick % 8 === 0).map(({ fight }) => fight.stare);
+    expect(stares).toHaveLength(24);
+    for (const [i, stare] of stares.entries()) if (i > 0) expect(stare).not.toBe(stares[i - 1]);
+    expect(new Set(stares).size).toBe(4);
+    expect(hitsOf(run, 'Xarpus retaliation')).toEqual([]);
+  });
+
+  it('answers an attack from the stared quadrant only', () => {
+    const run = new Run('enrage', BESIDE_NORTH);
+    for (let i = 0; i < 120; i++) run.tick(undefined, { type: 'attackTarget', targetId: XARPUS_ID });
+    const answered = run.frames.filter((frame) => says(frame, 'retaliates with a powerful attack'));
+    expect(answered.length).toBeGreaterThan(0);
+    for (const { fight, tick } of answered) {
+      expect(fight.stare?.[0]).toBe('n');
+      expect(hitsOf(run, 'Xarpus retaliation').some((hit) => hit.tick === tick + 1)).toBe(true);
+    }
+    for (const { baseDamage } of hitsOf(run, 'Xarpus retaliation')) {
+      expect(baseDamage).toBeGreaterThanOrEqual(50);
+      expect(baseDamage).toBeLessThanOrEqual(76);
+    }
+    for (const [stare, tile] of Object.entries(opposite)) {
+      expect(isInQuadrant(tile, stare as XarpusQuadrant)).toBe(false);
+      expect(isInQuadrant([34, 35], stare as XarpusQuadrant)).toBe(true);
+    }
+  });
+
+  it('dies into his death form, clears the floor and ends in victory', () => {
+    const run = new Run('base', BESIDE_NORTH);
+    const attack: EngineAction = { type: 'attackTarget', targetId: XARPUS_ID };
+    run.until(({ state }) => boss(state) !== undefined);
+    run.tick(undefined, { type: 'setBossHp', hp: 100 });
+    let killed: Frame | undefined;
+    for (let i = 0; i < 1500 && run.engine.getState().encounterOutcome.phase !== 'victory'; i++) {
+      const frame = run.tick(undefined, attack);
+      if (!killed && boss(frame.state)?.alive === false) killed = frame;
+    }
+    expect(run.frames.some((frame) => says(frame, 'Xarpus begins to stare intently.'))).toBe(true);
+    const last = run.frames[run.frames.length - 1];
+    expect(last.state.encounterOutcome).toMatchObject({ phase: 'victory', primaryActorId: XARPUS_ID });
+    expect(last.tick).toBe((killed?.tick ?? 0) + 4);
+    expect(last.visuals.pools).toEqual([]);
+    expect(last.state.npcs).toEqual([]);
+  });
+});
+
+describe('Xarpus floor', () => {
+  it('keeps his four corner tiles open and the rest of his 5 by 5 closed', () => {
+    expect(XARPUS_OPEN_TILES).toHaveLength(204);
+    expect(isUnderXarpus([32, 33])).toBe(false);
+    expect(isUnderXarpus([33, 33])).toBe(true);
+  });
+
+  it('draws each exhumed and pool as a floor object on level 1', () => {
+    const run = new Run();
+    const { state } = run.until(({ visuals }) => visuals.pools.length > 0);
+    const specs = new XarpusSceneObjectController().update({ state } as never);
+    expect(specs[0]).toMatchObject({
+      id: 'xarpus-pool-34-29-22',
+      classification: 'groundDecal',
+      data: { locId: 32744, modelType: 22, rotation: 0, level: 1 },
+    });
+  });
+});

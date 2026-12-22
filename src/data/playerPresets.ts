@@ -2561,6 +2561,41 @@ EQUIPMENT_PRESETS.verzik = {
   naked: NO_EQUIPMENT_FALLBACK,
 };
 
+EQUIPMENT_PRESETS.xarpus = {
+  // Theatre of Blood Strategies, "Recommended equipment for Melee" and "Xarpus":
+  // https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605
+  // The Verzik set's worn gear. The blowpipe is for ranging the poison phase from the walls.
+  max_scythe: {
+    name: 'Max (Scythe)',
+    equipment: { ...EQUIPMENT_PRESETS.verzik.max_scythe.equipment },
+    // The Defence specials zig-zag down column 1 (maul, godsword), then the claws; the blowpipe is
+    // the off-weapon in column 4. Brews fill columns 1-2 and restores 3-4, the utilities bottom-right.
+    inventory: parseInventoryFromSetup([
+      { id: 21003 }, // Elder maul
+      { id: 13652 }, // Dragon claws
+      { id: 23685 }, // Divine super combat potion(4)
+      { id: 12926 }, // Toxic blowpipe
+      { id: 11804 }, // Bandos godsword
+      { id: 12625 }, // Stamina potion(4)
+      { id: 3024 }, // Super restore(4)
+      { id: 3024 }, // Super restore(4)
+      ...Array.from({ length: 3 }, () => [{ id: 6685 }, { id: 6685 }, { id: 3024 }, { id: 3024 }]).flat(),
+      ...Array.from({ length: 6 }, () => ({ id: 13441 })), // Anglerfish
+      { id: 25818 }, // Book of the Dead
+      { id: 27281 }, // Divine rune pouch
+    ]),
+    supplies: {
+      equippedAmmo: { id: 22947 }, // Rada's blessing 4
+      quiverAmmo: null,
+      runePouch: ARCEUUS_DIVINE_RUNE_POUCH,
+      blowpipe: { id: 11230 }, // Dragon dart
+      selectedSpell: null,
+      spellbook: 'arceuus',
+    },
+  },
+  naked: NO_EQUIPMENT_FALLBACK,
+};
+
 // Derive every real set's requirements from the items it uses (see itemRequirements.ts),
 // so a set is only selectable when the player can wield/wear all of its gear. The
 // No-Equipment fallback stays requirement-free by design.

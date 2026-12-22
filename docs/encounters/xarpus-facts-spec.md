@@ -1,6 +1,6 @@
 # Xarpus facts spec
 
-Research for a solo Xarpus encounter (Theatre of Blood, room 5). Nothing here is implemented yet. What the sources do not settle is in [xarpus-open-questions.md](./xarpus-open-questions.md).
+Research for a solo Xarpus encounter (Theatre of Blood, room 5). The simulator's own choices are in [xarpus-policy.md](./xarpus-policy.md), and what the sources do not settle is in [xarpus-open-questions.md](./xarpus-open-questions.md).
 
 ## Sources
 
@@ -71,7 +71,7 @@ A spit lands `max(2, d - 1)` ticks after it is spat, with `d` the Chebyshev dist
 
 ### Standing under him cancels the spit
 
-When the player stands under his 5 × 5 on the tick the target is read, he does not spit. S1 has 25 such slots, and none left a direct pool or a bounce. That tick explains all 25 with no false case; reading the player's position a tick earlier or later explains 2 at most. The slot is spent: the next spit still comes 4 ticks later. The Wiki says his close-range attack interrupts the poison. A player under him takes light damage each tick instead (guano, graphic 1557). (S1, wiki)
+When the player stands under his 5 × 5 on the tick the target is read, he does not spit. S1 has 25 such slots, and none left a direct pool or a bounce. That tick explains all 25 with no false case; reading the player's position a tick earlier or later explains 2 at most. Over the first 60 solo Normal kills downloaded from Blert it held in all 1,030 such slots, not counting his corner tiles. The slot is spent: the next spit still comes 4 ticks later. The Wiki says his close-range attack interrupts the poison. A player under him takes light damage each tick instead (guano, graphic 1557). (S1, wiki)
 
 ### Splatters
 

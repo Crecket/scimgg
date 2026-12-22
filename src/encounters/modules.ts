@@ -73,6 +73,9 @@ import {
   VerzikEncounter,
   verzikOpeningLabel,
 } from './verzik/VerzikEncounter';
+import { XARPUS_KIND, XARPUS_MAP_LEVEL, XARPUS_MAP_SQUARE, XARPUS_PLAYER_START } from './xarpus/constants';
+import { readXarpusStart, XARPUS_CONTROLS, XARPUS_START_KEY, xarpusPhaseInfo } from './xarpus/controls';
+import { XarpusEncounter } from './xarpus/XarpusEncounter';
 import {
   BLOODIED_BLOWS_CONFIG,
   DIVINE_SEVERANCE_CONFIG,
@@ -520,6 +523,34 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
           ? verzikOpeningLabel(opening.command.phase)
           : null
         : verzikOpeningLabel(readVerzikStart(opening.mechanics[VERZIK_START_KEY])),
+  },
+  {
+    kind: XARPUS_KIND,
+    factory: () => new XarpusEncounter(),
+    descriptor: {
+      kind: XARPUS_KIND,
+      displayName: 'Xarpus',
+      description: 'Fight Xarpus in solo Normal Mode from the exhumed, the poison phase or enrage.',
+      mapSquare: XARPUS_MAP_SQUARE,
+      mapLevel: XARPUS_MAP_LEVEL,
+      playerStart: [...XARPUS_PLAYER_START],
+      loadsMapLocs: true,
+      collision: { mode: 'auto', seed: [...XARPUS_PLAYER_START] },
+      isWorkInProgress: true,
+      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
+      victory: {
+        eyebrow: 'Triumphant',
+        title: 'VICTORY',
+        narrative: 'XARPUS DEFEATED',
+        accent: 'gold',
+      },
+    },
+    controls: XARPUS_CONTROLS,
+    practiceJumpCountdown: (command) => command.encounter === 'xarpus',
+    openingLabel: (opening) => {
+      if (!('command' in opening)) return xarpusPhaseInfo(readXarpusStart(opening.mechanics[XARPUS_START_KEY])).opening;
+      return opening.command.encounter === 'xarpus' ? xarpusPhaseInfo(opening.command.phase).opening : null;
+    },
   },
 ];
 
