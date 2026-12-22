@@ -112,7 +112,7 @@ import { OsrsCheckbox } from './ui/OsrsCheckbox';
 import { OsrsNumberInput } from './ui/OsrsNumberInput';
 import { OsrsToggle } from './ui/OsrsToggle';
 import { RevealLink } from './ui/RevealLinks';
-import { SettingRow } from './ui/SettingRow';
+import { SettingRow, SettingRowsLockedContext } from './ui/SettingRow';
 import './PluginsPanel.css';
 import { CloseButton } from './ui/CloseButton';
 import { sheet } from './ui/mobileSheet';
@@ -577,8 +577,9 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
             onToggle &&
             isOn === false && <p className="plugin-off-note">Plugin is off. Changes apply when enabled.</p>
           )}
-          {/* A marker row says so itself and locks control by control: its export and links still work. */}
-          {lockedNote !== null && children ? <div inert>{children}</div> : children}
+          {/* Locks the setting rows. A control outside one is disabled on its own, so links, export and
+              a list's scrolling still work. */}
+          <SettingRowsLockedContext.Provider value={replayLock !== null}>{children}</SettingRowsLockedContext.Provider>
         </div>
       )}
     </div>
@@ -2264,7 +2265,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                       type="button"
                       className="tile-marker-panel-clear-btn"
                       onClick={onClearAllInventoryTags}
-                      disabled={inventoryTagCount === 0}
+                      disabled={pluginsReadOnly || inventoryTagCount === 0}
                     >
                       Clear All
                     </button>
@@ -2512,6 +2513,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                                   key={`${entry.npcTypeId}-${entry.mode}`}
                                   variant="small"
                                   className="npc-highlight-chip"
+                                  disabled={pluginsReadOnly}
                                   onClick={() => onRemoveNpcHighlight(entry.npcTypeId, entry.mode)}
                                 >
                                   {modeLabelByValue.get(entry.mode) ?? entry.mode} &times;
@@ -2522,6 +2524,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                           <HoverHintButton
                             type="button"
                             className="tile-marker-panel-remove-btn"
+                            disabled={pluginsReadOnly}
                             onClick={() => onRemoveAllNpcHighlightsForNpc(group.npcTypeId)}
                             aria-label="Remove all highlight modes for this NPC"
                             hint="Remove NPC highlights"
@@ -2537,7 +2540,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                     <OsrsButton
                       className="tile-marker-panel-clear-btn"
                       onClick={onClearAllNpcHighlights}
-                      disabled={npcHighlightGroups.length === 0}
+                      disabled={pluginsReadOnly || npcHighlightGroups.length === 0}
                     >
                       Clear All
                     </OsrsButton>

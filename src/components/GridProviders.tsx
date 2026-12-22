@@ -268,6 +268,28 @@ export function resolveFightStartCountdownForDisplay(
   return historicalDisplay ? undefined : (live ?? undefined);
 }
 
+/**
+ * The highlights for whichever recorded frame a viewport draws, asked for on every rendered frame: the
+ * last answer stands while the frame's mechanics, or what the encounter declares from them, are the same.
+ */
+export function replayNpcHighlightResolver(
+  declare: (mechanics: Readonly<Partial<MechanicsConfig>>) => readonly SceneNpcHighlight[],
+  withDeclared: (declared: readonly SceneNpcHighlight[]) => SceneNpcHighlight[],
+): (state: Pick<SimulationState, 'mechanicsConfig'>) => SceneNpcHighlight[] {
+  let last: {
+    mechanics: MechanicsConfig;
+    readonly declared: readonly SceneNpcHighlight[];
+    readonly drawn: SceneNpcHighlight[];
+  } | null = null;
+  return ({ mechanicsConfig }) => {
+    if (last && last.mechanics === mechanicsConfig) return last.drawn;
+    const declared = declare(mechanicsConfig ?? {});
+    if (last && last.declared === declared) last.mechanics = mechanicsConfig;
+    else last = { mechanics: mechanicsConfig, declared, drawn: withDeclared(declared) };
+    return last.drawn;
+  };
+}
+
 export function GridProviders({
   children,
   trainingSceneFrame = null,
@@ -464,29 +486,27 @@ export function GridProviders({
   // The encounter's display options and its plugin add highlights the scene draws beside the player's own, never stored
   // with them.
   const declareNpcHighlights = presentationModule?.npcHighlights;
-  const npcHighlightsFor = useCallback(
-    (mechanics: Readonly<Partial<MechanicsConfig>>) => {
-      const declared = declareNpcHighlights?.(mechanics) ?? [];
-      return sceneNpcHighlights(
+  const withDeclaredHighlights = useCallback(
+    (declared: readonly SceneNpcHighlight[]) =>
+      sceneNpcHighlights(
         npcHighlights,
         showHighlights,
         pluginNpcHighlights.length === 0 ? declared : [...declared, ...pluginNpcHighlights],
-      );
-    },
-    [npcHighlights, showHighlights, declareNpcHighlights, pluginNpcHighlights],
+      ),
+    [npcHighlights, showHighlights, pluginNpcHighlights],
   );
   const drawnNpcHighlights = useMemo(
-    () => npcHighlightsFor(activeMechanicsConfig),
-    [npcHighlightsFor, activeMechanicsConfig],
+    () => withDeclaredHighlights(declareNpcHighlights?.(activeMechanicsConfig) ?? []),
+    [withDeclaredHighlights, declareNpcHighlights, activeMechanicsConfig],
   );
   // A replay draws the display options (a boss's true tiles) its frame was recorded with, not the viewer's. The
   // viewport asks for the frame it draws, which while the seek bar is dragged never reaches React.
   const getReplayNpcHighlights = useMemo(
     () =>
       replayMode && declareNpcHighlights
-        ? (state: SimulationState) => npcHighlightsFor(state.mechanicsConfig ?? {})
+        ? replayNpcHighlightResolver(declareNpcHighlights, withDeclaredHighlights)
         : undefined,
-    [replayMode, declareNpcHighlights, npcHighlightsFor],
+    [replayMode, declareNpcHighlights, withDeclaredHighlights],
   );
   const npcTypeLoader = useMemo(() => {
     if (!cacheNpcTypeLoader || !localNpcTypes) return cacheNpcTypeLoader;

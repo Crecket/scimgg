@@ -1348,7 +1348,13 @@ describe('PluginsPanel replay plugin settings', () => {
 
     expect(row.querySelector<HTMLButtonElement>('.plugin-header [role="switch"]')?.disabled).toBe(true);
     expect(row.textContent).toContain("This replay is using its recorder's settings.");
-    expect(row.querySelector('.plugin-body [inert]')).not.toBeNull();
+    // The rows themselves, so they stay the body's own flex children, at its spacing.
+    const settingRows = [...row.querySelectorAll('.setting-row')];
+    expect(settingRows.length).toBeGreaterThan(2);
+    for (const settingRow of settingRows) {
+      expect(settingRow).toHaveAttribute('inert');
+      expect(settingRow.parentElement).toHaveClass('plugin-body');
+    }
   });
 
   const RECORDED = "This replay is using its recorder's settings.";
@@ -1386,6 +1392,46 @@ describe('PluginsPanel replay plugin settings', () => {
       );
       expect(lockedKeys(view.container)).toEqual(shownKeysWith(view.container, policies));
       view.unmount();
+    }
+  });
+
+  it('locks every control of every locked row, leaving only links, exports and list scrolling', () => {
+    const locks = { replaying: true, pluginsReadOnly: true, markersReadOnly: true, layoutReadOnly: true };
+    for (const props of [{}, { fixedLayout: true }, { mobileLayout: true }]) {
+      for (const encounterKind of ['inferno', 'sol_heredit', 'leviathan', 'vardorvis', 'verzik']) {
+        const { container, unmount } = render(
+          <PluginsPanel
+            {...baseProps}
+            {...locks}
+            {...props}
+            encounterKind={encounterKind}
+            setTimer={{ enabled: true, onToggle: noop }}
+            inventoryTagCount={2}
+            npcHighlights={[{ npcName: 'Yama', npcTypeId: 1, mode: 'trueTile', color: '#123456' }]}
+            tileMarkers={[{ x: 1, y: 2, color: '#123456', opacity: 1 }]}
+            lineMarkers={[{ x: 1, y: 2, orientation: 'vertical', color: '#123456', opacity: 1 }]}
+          />,
+        );
+        const open: (string | null)[] = [];
+        for (const row of container.querySelectorAll<HTMLElement>('.plugin-row')) {
+          if (!toggleOf(row)?.disabled) continue;
+          fireEvent.click(row.querySelector('.plugin-title-btn') ?? expect.fail('Missing the row title'));
+          for (const control of row.querySelectorAll<HTMLButtonElement>(
+            '.plugin-body :is(button, input, select, textarea)',
+          )) {
+            if (!control.disabled && !control.closest('[inert]')) open.push(control.textContent);
+          }
+          expect(row.querySelector('.tile-marker-panel-list')?.closest('[inert]') ?? null).toBeNull();
+        }
+        expect(open.sort()).toEqual(
+          [
+            'Export',
+            'Infobox position and appearance',
+            ...('mobileLayout' in props ? ['Edit mobile interface size in Settings'] : []),
+          ].sort(),
+        );
+        unmount();
+      }
     }
   });
 

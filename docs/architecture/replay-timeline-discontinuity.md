@@ -98,6 +98,8 @@ changes through the fight, so it is on each frame (`ReplayUiState.destinationTil
   plugin settings, as in recordings from before they were carried, uses the viewer's own.
 
 Playback only shadows the viewer's settings while the recording is on screen; it never writes them.
+Display options that are part of the encounter's mechanics (Vardorvis' axe true tiles) are drawn from
+each frame's recorded mechanics, by design also in older recordings without plugin settings.
 
 Forking strictly before a cutoff reopens the track; at or after it does not erase the gap.
 Export/load preserves provenance and cutoffs, and loading requires the capture metadata. Fresh

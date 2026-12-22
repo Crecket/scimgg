@@ -4951,6 +4951,29 @@ describe('useReplay overlay snapshot', () => {
     expect(result.current.exportReplayData().overlays).toEqual(OVERLAYS);
   });
 
+  it.each([
+    { fight: 'not started', started: false },
+    { fight: 'started', started: true },
+  ])('takes a change made while watching once back in the live run, its fight $fight', ({ started }) => {
+    let live = OVERLAYS;
+    const { result } = createOverlayHook(() => live);
+    const state = result.current.displayState;
+    act(() => {
+      result.current.startRun(RUN_CONFIG, state);
+      if (started) {
+        result.current.recordFrame(1, state.playerPosition, { ...state, currentTick: 1 }, [
+          { type: 'attack_started', eventId: 1, tick: 1, sourceId: 'player', targetId: 'boss' } as unknown as GameEvent,
+        ]);
+      }
+    });
+    act(() => result.current.controlProps.onEnterReplay());
+    live = { ...OVERLAYS, showTileMarkerLabels: true };
+    act(() => result.current.refreshOverlays(live));
+    expect(result.current.displayOverlays).toEqual(OVERLAYS);
+    act(() => result.current.controlProps.onExitReplay());
+    expect(result.current.exportReplayData().overlays).toEqual(started ? OVERLAYS : live);
+  });
+
   const OVERLAYS: ReplayOverlays = {
     tileMarkers: [{ x: 31, y: 37, color: '#3BA9FF', opacity: 1 }],
     showTileMarkers: true,

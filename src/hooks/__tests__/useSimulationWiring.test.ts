@@ -50,7 +50,7 @@ import { enqueueEnginePendingHit } from '../../test/helpers/pendingHits';
 import { skipWithoutSetup } from '../../test/helpers/setupAssets';
 import { tickBus } from '../../tutorial/runtime/tickBus';
 import { getWeaponCategoryKey } from '../../types/attackStyles';
-import { createEmptyCombatSupplies } from '../../types/encounterLoadout';
+import { type CombatSupplies, createEmptyCombatSupplies } from '../../types/encounterLoadout';
 import { createEmptyInventory } from '../../types/inventory';
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from '../../types/player';
 import { type Coordinate, DEFAULT_MECHANICS_CONFIG, type MechanicsConfig, PrayerType } from '../../types/simulation';
@@ -305,6 +305,11 @@ describe('useSimulationWiring run resumed from a replay', () => {
   const KIND = 'yama_p3_bloodied';
   const RECORDED = { weapon: 11907, spell: 'Fire Surge', attack: 70 };
   const OWN = { weapon: 4151, spell: 'Ice Barrage', attack: 99 };
+  const OWN_SUPPLIES: CombatSupplies = {
+    ...createEmptyCombatSupplies(),
+    spellbook: 'ancient',
+    equippedAmmo: { id: 11212 },
+  };
   // One object: a new one per render would hand the engine a new setup every time.
   const NOTHING_SAVED = {};
   let arena: ReturnType<typeof getArenaConfig>;
@@ -321,10 +326,13 @@ describe('useSimulationWiring run resumed from a replay', () => {
     setArenaConfig(arena, allowUnbounded);
   });
 
-  function setup({ weapon, spell, attack }: typeof OWN) {
+  function setup({ weapon, spell, attack }: typeof OWN): Pick<PlayerConfig, 'stats' | 'equipment'> & {
+    supplies: CombatSupplies;
+  } {
     const stats = structuredClone(DEFAULT_PLAYER_CONFIG.stats);
     stats.attack = { current: attack, max: attack };
-    return { stats, equipment: { weapon }, supplies: { ...createEmptyCombatSupplies(), selectedSpell: spell } };
+    const supplies = attack === OWN.attack ? OWN_SUPPLIES : createEmptyCombatSupplies();
+    return { stats, equipment: { weapon }, supplies: { ...supplies, selectedSpell: spell } };
   }
 
   /** The manager and the wiring as App composes them, resumed from tick 3 of a fight on {@link RECORDED}. */
@@ -376,7 +384,10 @@ describe('useSimulationWiring run resumed from a replay', () => {
         setPlayerConfig: useCallback(setPlayerConfig, [saved.stats]),
         getEncounterEquipment: () => saved.equipment,
         getEncounterSupplies: () => saved.supplies,
-        setEncounterSupplies: saveSupplies,
+        setEncounterSupplies: (kind, supplies) => {
+          saveSupplies(kind, supplies);
+          setSaved((previous) => ({ ...previous, supplies }));
+        },
         updateAttackStylePerCategory: saveStyles,
         activeMechanicsConfig: manager.activeMechanicsConfig,
         sceneState: manager.sceneState,
@@ -429,15 +440,34 @@ describe('useSimulationWiring run resumed from a replay', () => {
     };
   }
 
-  it("applies an autocast or style change to the fight, and never saves the recorder's supplies", async () => {
+  it("saves only the autocast pick into the viewer's own supplies, and only for their spellbook", async () => {
     const { wiring, saveSupplies, saveStyles } = await resume();
+    // Another book than the viewer's: this run's only.
     act(() => wiring().handleSelectedSpellChange('Wind Strike'));
     expect(wiring().simulationState.playerCombatSupplies.selectedSpell).toBe('Wind Strike');
     expect(saveSupplies).not.toHaveBeenCalled();
+    act(() => wiring().handleSelectedSpellChange('Blood Barrage'));
+    const run = wiring().simulationState.playerCombatSupplies;
+    expect(run.selectedSpell).toBe('Blood Barrage');
+    expect(run.spellbook).not.toBe('ancient');
+    expect(saveSupplies).toHaveBeenCalledExactlyOnceWith(KIND, { ...OWN_SUPPLIES, selectedSpell: 'Blood Barrage' });
     // A style is one pick for one weapon category, the player's own, and nothing of the recording's.
     act(() => wiring().handleAttackStyleChange(1));
     expect(wiring().simulationState.selectedAttackStyleIndex).toBe(1);
     expect(saveStyles).toHaveBeenCalledExactlyOnceWith({ [getWeaponCategoryKey(RECORDED.weapon)]: 1 });
+    act(() => wiring().handleReset());
+    expect(wiring().simulationState.playerCombatSupplies).toMatchObject({
+      ...OWN_SUPPLIES,
+      selectedSpell: 'Blood Barrage',
+    });
+  });
+
+  it('forgets the resumed engine once another replaces it', async () => {
+    const { wiring } = await resume();
+    const resumed = wiring().engine;
+    act(() => wiring().setEngine(new SimulationEngine({ encounter: new LobbyEncounter() })));
+    act(() => wiring().setEngine(resumed));
+    expect(wiring().engineFromReplay).toBe(false);
   });
 
   it("starts a fresh Restart from the viewer's own stats, hitpoints and loadout, whose autocast saves again", async () => {
@@ -3317,6 +3347,39 @@ describe('useSimulationWiring late ticks', () => {
       advanceFrame(3200);
       expect(result.current.engine.currentTick).toBeGreaterThan(2);
       expect(position(result)).toEqual(START);
+    });
+
+    it.each([
+      { recording: 'with destinations', recorded: true, resumed: null },
+      { recording: 'from before destinations', recorded: false, resumed: 'input' },
+    ])('is not restored after a click on an NPC cleared it, in a recording $recording', ({ recorded, resumed }) => {
+      const view = renderWithViewport({ autoAdvance: false });
+      const { result } = view;
+      act(() => result.current.handleTileClick(NORTH));
+      act(() => result.current.handleTileClick(NORTH));
+      const boss = result.current.simulationState.npcs.find((npc) => npc.role === 'boss') ?? expect.fail('No boss');
+      act(() => result.current.handleTileClick(boss.position, false, boss.id));
+      act(() => result.current.handleTileClick(NORTH));
+      const attacked = recording(result).frames[3];
+      // The step takes the tile the player stood on, not a walk.
+      expect(attacked).toMatchObject({ uiState: { destinationTile: null } });
+      act(() => result.current.replay.controlProps.onEnterReplay());
+      if (!recorded) {
+        const data = result.current.replay.exportReplayData();
+        const frames = data.frames.map((frame) => {
+          const { destinationTile: _destination, ...uiState } = frame.uiState;
+          return { ...frame, uiState };
+        });
+        act(() => result.current.replay.loadExternalReplay({ ...data, frames }));
+      }
+      act(() => result.current.replay.controlProps.onSeek(4));
+      act(() => void result.current.replay.controlProps.onTakeOver());
+      advanceFrame(1900);
+      advanceFrame(1916);
+      expect(result.current.simulationState.currentTick).toBe(3);
+      const expected = resumed === null ? null : attacked.input;
+      expect(marker(result)).toEqual(expected);
+      expect(result.current.targetTile).toEqual(expected);
     });
 
     it('is restored by a takeover from a tick that walked it', () => {

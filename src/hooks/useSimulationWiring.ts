@@ -34,6 +34,7 @@ import type { ReplayOverlays, ReplayPresentationState } from '../core/replayPres
 import { type EngineAction, type EquipmentInputState, SimulationEngine } from '../core/SimulationEngine';
 import { resolveEquipmentItemName } from '../data/equipmentCatalog';
 import type { ItemActionOption } from '../data/itemEffects';
+import { getSpellCastInfo } from '../data/spellCatalog';
 import { formatLoadout } from '../debug/dumpLoadout';
 import { LobbyEncounter } from '../encounters/lobby/LobbyEncounter';
 import {
@@ -1531,6 +1532,8 @@ export function useSimulationWiring({
     prevEngineRef.current = currentEngine;
 
     if (isNewEngine) {
+      // Any other engine is a new run, and the one rebuilt from a replay is gone with its scene.
+      if (replayEngineRef.current !== currentEngine) replayEngineRef.current = null;
       // A swapped engine (encounter change or replay takeover) invalidates any
       // input still parked in the latency buffer: those closures captured the
       // previous engine + scene, so flushing them against the new engine would
@@ -2936,22 +2939,30 @@ export function useSimulationWiring({
     dispatch(() => {
       replay.recordAction({ type: 'selectedSpellChange', spellName });
       engineRef.current.setSelectedSpell(spellName);
-      // A drill's autocast is the drill run's own, and a run rebuilt from a replay carries its
-      // recorder's supplies: neither is ever the player's saved loadout.
-      if (trainingHoldsRun() || engineRef.current === replayEngineRef.current) {
+      // A drill's autocast is the drill run's own: its supplies are never the player's saved ones.
+      if (trainingHoldsRun()) {
         retirePreview();
         setSimulationState(engineRef.current.getState());
         return;
       }
-      const nextSupplies = engineRef.current.getCombatSupplies();
-      playerCombatSuppliesRef.current = nextSupplies;
       const activeEncounter =
         sceneState.kind === 'encounter'
           ? sceneState.encounterKind
           : sceneState.kind === 'loading'
             ? sceneState.targetEncounter
             : 'lobby';
-      setEncounterSupplies(activeEncounter, nextSupplies);
+      if (engineRef.current === replayEngineRef.current) {
+        // The run's supplies are the recorder's, so only the pick itself joins the player's own saved
+        // ones, and only where their spellbook has it.
+        const own = getEncounterSupplies(activeEncounter);
+        if (getSpellCastInfo(spellName)?.spellbook === own.spellbook) {
+          setEncounterSupplies(activeEncounter, { ...own, selectedSpell: spellName });
+        }
+      } else {
+        const nextSupplies = engineRef.current.getCombatSupplies();
+        playerCombatSuppliesRef.current = nextSupplies;
+        setEncounterSupplies(activeEncounter, nextSupplies);
+      }
       retirePreview();
       setSimulationState(engineRef.current.getState());
     });
