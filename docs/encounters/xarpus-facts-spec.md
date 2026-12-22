@@ -92,7 +92,7 @@ S103 agrees over 5,059 spits. New pools per spit fall only from 1.47 on a nearly
 
 The Wiki states the uncovered rule for a lone player. Roe and OpenScim use any random tile, which does not fit S1 at Roe's own 46%.
 
-A splatter lands `d + 1` ticks after its spit lands, with `d` the Chebyshev distance from the landing tile. S1 fits this for 59 of 80 and S103 for 2,513 of 6,971. The rest land one tick later because their spit did: two splatters of one spit are always both on time or both late, and the spit's own pool is late as often. What delays a spit is [open](./xarpus-open-questions.md).
+A splatter lands `d + 1` ticks after its spit lands, with `d` the Chebyshev distance from the landing tile. S1 fits this for 59 of 80 and S103 for 2,513 of 6,971. The rest land one tick later because their spit did: two splatters of one spit are always both on time or both late, and the spit's own pool is late as often. In S246 a spit's own pool is late in 25%, 39%, 29%, 33%, 78% and 70% of cases at 2 to 7 tiles from his centre (20, 1,492, 181, 1,028, 885 and 1,459 spits). What delays a spit is [open](./xarpus-open-questions.md).
 
 In teams the splatters go to the next one or two players instead. (wiki, Roe)
 
