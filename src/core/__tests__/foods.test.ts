@@ -3,6 +3,7 @@ import { FOOD_ACTIONS } from '../../data/foods';
 import { findInventoryItem } from '../../data/inventoryItemCatalog';
 import { getAttackDelayForTrack, ITEM_ACTIONS } from '../../data/itemEffects';
 import { YamaEncounter } from '../../encounters/yamaP3/YamaEncounter';
+import type { CombatSystem } from '../combat/CombatSystem';
 import { SimulationEngine } from '../SimulationEngine';
 import type { WorldState } from '../WorldState';
 
@@ -127,6 +128,27 @@ describe('food', () => {
     advance(engine);
     expect(engine.getState().playerHP).toBe(20 + 9 + 16 + 18);
     expect(engine.inventory[1]).toEqual({ id: 32352 });
+  });
+
+  // Attack delays: https://oldschool.runescape.wiki/w/Template:Fast_foods_table?oldid=15316794
+  it.each([
+    ['both bites of an anchovy pizza', [2297], [[0], [0]], 6],
+    ['both bites of a wild pie', [7208], [[0], [0]], 6],
+    ['gnome food', [2185], [[0]], 2],
+    ['a quad eat', [2297, 32352, 6685, 3144], [[0], [1, 2, 3]], 3 + 3 + 0 + 2],
+  ])('delays an attack on cooldown for %s', (_name, ids, clicks, delay) => {
+    const engine = createEngine(ids);
+    const { combatSystem, worldState } = engine as unknown as {
+      combatSystem: CombatSystem;
+      worldState: WorldState;
+    };
+    const due = worldState.tick + 5;
+    combatSystem.resetNextAttackTick('player', due);
+    for (const slots of clicks) {
+      for (const slot of slots) engine.queueItemAction(slot);
+      advance(engine);
+    }
+    expect(combatSystem.getNextAttackTick('player')).toBe(due + delay);
   });
 
   it('heals above maximum with haddock by at most 10', () => {
