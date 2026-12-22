@@ -56,8 +56,13 @@ export const XARPUS_ORB_LAST = 10;
 /** The feeding health bar's maximum: every orb he could take. */
 export const XARPUS_FEEDING_MAX_HP =
   XARPUS_START_HP + XARPUS_EXHUMED_COUNT * (XARPUS_ORB_LAST - XARPUS_ORB_FIRST + 1) * XARPUS_HEAL;
-/** The first exhumed rises 8 to 11 ticks in. */
-export const XARPUS_FIRST_EXHUMED: readonly [number, number] = [8, 11];
+/** Ticks before the first exhumed rises, with how many of 63 recorded kills had each. */
+export const XARPUS_FIRST_EXHUMED: readonly (readonly [tick: number, kills: number])[] = [
+  [8, 48],
+  [9, 10],
+  [10, 4],
+  [11, 1],
+];
 export const XARPUS_LAST_EXHUMED_TO_RISE = 20;
 
 /** Policy: ticks a base start leaves before he gets up, and an enrage start before he screeches. */
@@ -70,7 +75,11 @@ export const XARPUS_TWO_SPLATTERS_CHANCE = 0.46;
 export const XARPUS_POISON_SEVERITY = 10;
 export const XARPUS_ACID_DAMAGE: readonly [number, number] = [4, 8];
 export const XARPUS_SPLASH_DAMAGE: readonly [number, number] = [3, 8];
-export const XARPUS_GUANO_DAMAGE: readonly [number, number] = [0, 3];
+/** One range per dropping. Only their total, 7 to 13, is measured; the split is policy. */
+export const XARPUS_GUANO_DAMAGE: readonly (readonly [number, number])[] = [
+  [3, 6],
+  [4, 7],
+];
 export const XARPUS_POOL_HIT_DELAY = 2;
 
 export const XARPUS_STARE_INTERVAL = 8;

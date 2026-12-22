@@ -188,6 +188,23 @@ describe('Xarpus acid', () => {
     expect(((first?.tick ?? 0) - 17) % 4).toBe(0);
   });
 
+  it('drops 7 to 13 on a player for one tick under him, unless he has just aimed a spit', () => {
+    const stepUnderOn = (tick: number, seed: number) => {
+      const run = new Run('base', [34, 32], seed);
+      for (let i = 1; i <= 22; i++) run.tick(i === tick ? [34, 33] : [34, 32]);
+      return hitsOf(run, 'Under Xarpus');
+    };
+    for (let seed = 1; seed <= 20; seed++) {
+      // Tick 16 aims the first spit from where tick 15 ended.
+      const hits = stepUnderOn(15, seed);
+      expect(hits.map(({ tick }) => tick)).toEqual([17, 17]);
+      const total = hits.reduce((sum, hit) => sum + hit.effectiveDamage, 0);
+      expect(total).toBeGreaterThanOrEqual(7);
+      expect(total).toBeLessThanOrEqual(13);
+      expect(stepUnderOn(16, seed)).toEqual([]);
+    }
+  });
+
   it('splashes, leaves a pool, and throws one or two splatters onto uncovered floor', () => {
     const run = new Run();
     for (let i = 0; i < 250; i++) run.tick();

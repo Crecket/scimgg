@@ -257,7 +257,8 @@ export class XarpusEncounter implements Encounter {
     });
     this.advanceExhumed(ctx);
     this.landAcid(ctx, damages);
-    if (ctx.world.getNpc(XARPUS_ID)?.alive && isUnderXarpus(ctx.playerPos)) this.dropGuano(ctx);
+    // With a spit aimed, he drops nothing on a player who then steps under him.
+    if (!this.spitTarget && ctx.world.getNpc(XARPUS_ID)?.alive && isUnderXarpus(ctx.playerPos)) this.dropGuano(ctx);
     return damages;
   }
 
@@ -405,8 +406,7 @@ export class XarpusEncounter implements Encounter {
     this.poisonStartHp = XARPUS_START_HP;
     switch (this.start) {
       case 'exhumed': {
-        const [low, high] = XARPUS_FIRST_EXHUMED;
-        this.firstExhumedTick = tick + low + Math.floor(this.random() * (high - low + 1));
+        this.firstExhumedTick = tick + this.drawFirstExhumed();
         this.riseTick =
           this.firstExhumedTick + (XARPUS_EXHUMED_COUNT - 1) * XARPUS_EXHUMED_INTERVAL + XARPUS_LAST_EXHUMED_TO_RISE;
         break;
@@ -589,10 +589,12 @@ export class XarpusEncounter implements Encounter {
       { ...drop, target, startDelayCycles: 10, endDelayCycles: 30, startHeight: 150, endHeight: 96 },
     ]);
     this.emitSound(ctx.tickEvents, 'guano', ctx.playerPos);
-    this.hits.push({
-      tick: ctx.tick + 1,
-      damage: { source: 'Under Xarpus', attackType: 'typeless', baseDamage: [...XARPUS_GUANO_DAMAGE] },
-    });
+    for (const [low, high] of XARPUS_GUANO_DAMAGE) {
+      this.hits.push({
+        tick: ctx.tick + 1,
+        damage: { source: 'Under Xarpus', attackType: 'typeless', baseDamage: [low, high] },
+      });
+    }
   }
 
   private screech(ctx: EncounterContext): void {
@@ -636,6 +638,15 @@ export class XarpusEncounter implements Encounter {
     }
     this.pools.clear();
     this.deathFormTick = null;
+  }
+
+  private drawFirstExhumed(): number {
+    let roll = this.random() * XARPUS_FIRST_EXHUMED.reduce((sum, [, kills]) => sum + kills, 0);
+    for (const [tick, kills] of XARPUS_FIRST_EXHUMED) {
+      roll -= kills;
+      if (roll < 0) return tick;
+    }
+    return XARPUS_FIRST_EXHUMED[0][0];
   }
 
   /**

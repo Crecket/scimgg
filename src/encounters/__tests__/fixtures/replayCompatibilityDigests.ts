@@ -566,6 +566,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,xarpus=2': '79644b80',
     // Version 3: exhumed and splatters pick a row first, then a tile in it.
     'engine=32,xarpus=3': '30306a34',
+    // Version 4: the first exhumed mostly rises on tick 8.
+    'engine=32,xarpus=4': '3bc79c3c',
   },
   'xarpus/base-spits': {
     'engine=32,xarpus=1': '47a89a93',
@@ -573,11 +575,14 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,xarpus=2': 'a589cc6f',
     // Version 3: exhumed and splatters pick a row first, then a tile in it.
     'engine=32,xarpus=3': '0a5514f5',
+    // Version 4: standing under him costs 7 to 13.
+    'engine=32,xarpus=4': '2c78928f',
   },
   'xarpus/enrage-retaliation': {
     'engine=32,xarpus=1': '489cfdf3',
     // Version 2: his hitpoints follow the 3,750 start.
     'engine=32,xarpus=2': 'c2108a56',
     'engine=32,xarpus=3': 'c2108a56',
+    'engine=32,xarpus=4': 'c2108a56',
   },
 };

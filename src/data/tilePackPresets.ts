@@ -532,6 +532,7 @@ const XARPUS_TILES: TilePackPreset = {
   name: 'ToB Xarpus',
   description: 'The ring around Xarpus, and the tiles beside him for the stare phase',
   encounterKind: 'xarpus',
+  defaultActive: true,
   markers: [
     // Ring
     [29, 31],

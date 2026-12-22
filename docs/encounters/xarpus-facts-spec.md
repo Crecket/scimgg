@@ -51,6 +51,7 @@ Pools never land on his 5 × 5 except its four corners. S1 has two there, (3172,
 | Fact | Solo Normal | Evidence |
 | --- | --- | --- |
 | Exhumed | 7, one every 12 ticks | S1: they rise at t8, 20, 32, 44, 56, 68 and 80. Logs: 16 of 17 gaps between orb streams are 12 ticks and the other is 24 |
+| First rises | t8 in 48 of 63 kills, t9 in 10, t10 in 4, t11 in 1 | S103 |
 | Tile | Random row, then a random tile in it, as for splatters | S103, 441 exhumed: chi-squared per row 8.8 on 14 degrees of freedom, against 18.9 for an even draw |
 | Life | 11 ticks | S1: all seven |
 | Orbs | One a tick from +3 to +10 while nobody stands on it | Roe 903/903. S1: every recorded heal tick is +3 or +4. Logs: no solo Normal stream is longer than 8 |
@@ -73,7 +74,9 @@ A spit lands `max(2, d - 1)` ticks after it is spat, with `d` the Chebyshev dist
 
 ### Standing under him cancels the spit
 
-When the player stands under his 5 × 5 on the tick the target is read, he does not spit. S1 has 25 such slots, and none left a direct pool or a bounce. That tick explains all 25 with no false case; reading the player's position a tick earlier or later explains 2 at most. S103 has 2,525 such slots, not counting his corner tiles, and none left a pool; on a corner he still spat in 23 of 25. The slot is spent: the next spit still comes 4 ticks later. The Wiki says his close-range attack interrupts the poison. A player under him takes light damage each tick instead (guano, graphic 1557). (S1, wiki)
+When the player stands under his 5 × 5 on the tick the target is read, he does not spit. S1 has 25 such slots, and none left a direct pool or a bounce. That tick explains all 25 with no false case; reading the player's position a tick earlier or later explains 2 at most. S103 has 2,525 such slots, not counting his corner tiles, and none left a pool; on a corner he still spat in 23 of 25. The slot is spent: the next spit still comes 4 ticks later. The Wiki says his close-range attack interrupts the poison. A player under him is hit for each tick there instead (guano, graphic 1557). (S1, wiki)
+
+That hit lands 2 ticks later and costs 7 to 13, most often 10, in the poison and stare phases alike and however many exhumed he absorbed. S103 has over 1,100 single ticks under him that show it. On the tick right after he aims a spit he drops nothing: 23 of 27 steps under him then cost nothing. The Wiki calls the damage light, up to 9.
 
 ### Splatters
 
@@ -88,13 +91,13 @@ S103 agrees over 5,059 spits. New pools per spit fall only from 1.47 on a nearly
 
 The Wiki states the uncovered rule for a lone player. Roe and OpenScim use any random tile, which does not fit S1 at Roe's own 46%.
 
-A splatter lands `d + 1` ticks after its spit lands, with `d` the Chebyshev distance from the landing tile. S1 fits this for 59 of 80. The other 21 land one tick later, and all 21 came from spits that landed 3 tiles from his centre, out of 22 such bounces. That pattern is S1's own: in S103, 4,458 of 6,971 matched splatters land a tick late, at every distance.
+A splatter lands `d + 1` ticks after its spit lands, with `d` the Chebyshev distance from the landing tile. S1 fits this for 59 of 80 and S103 for 2,513 of 6,971. The rest land one tick later because their spit did: two splatters of one spit are always both on time or both late, and the spit's own pool is late as often. What delays a spit is [open](./xarpus-open-questions.md).
 
 In teams the splatters go to the next one or two players instead. (wiki, Roe)
 
 ### Pools
 
-A pool stays until he dies. A player who ends a tick on one is hit about 2 ticks later: 13 of the 16 isolated steps in S1, 1,142 of 1,339 in S103, and 11 of 13 in Roe. The base damage is 4 to 8, raised by a percentage for the exhumed he absorbed ([Mod Kieren](https://twitter.com/JagexKieren/status/1126920270479015941)). A landing also hits players within one tile of it and can poison them.
+A pool stays until he dies. A player who ends a tick on one is hit about 2 ticks later: 13 of the 16 isolated steps in S1, 1,142 of 1,339 in S103, and 11 of 13 in Roe. Running across one costs the same on the same delay: 133 of 159 isolated crossings in S103. The base damage is 4 to 8, raised by a percentage for the exhumed he absorbed ([Mod Kieren](https://twitter.com/JagexKieren/status/1126920270479015941)). A landing also hits players within one tile of it and can poison them.
 
 ## Phase 3: stare
 

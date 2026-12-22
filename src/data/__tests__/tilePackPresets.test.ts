@@ -139,8 +139,9 @@ describe('Verzik tile-marker preset', () => {
 });
 
 describe('Xarpus tile-marker preset', () => {
-  it('exports the supplied pack in his region, every tile once and on his floor', () => {
+  it('is on by default, and exports the supplied pack in his region, every tile once and on his floor', () => {
     const preset = getPresetsForEncounter('xarpus').find(({ id }) => id === 'xarpus_tiles');
+    expect(preset?.defaultActive).toBe(true);
     const markers = preset?.markers ?? [];
     expect(new Set(markers.map(({ x, y }) => tileMarkerKey(x, y))).size).toBe(48);
 
