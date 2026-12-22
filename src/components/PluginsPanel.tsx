@@ -77,6 +77,13 @@ import {
   type VardorvisAdditionsOptions,
 } from '../types/vardorvisAdditions';
 import {
+  DEFAULT_VISUAL_TICKS_OPTIONS,
+  VISUAL_TICK_SHAPES,
+  VISUAL_TICKS_LIMITS,
+  type VisualTicksNumberKey,
+  type VisualTicksOptions,
+} from '../types/visualTicks';
+import {
   TICK_CYCLE_MAX,
   TICK_CYCLE_MIN,
   TICK_FONT_SIZE_MAX,
@@ -232,6 +239,8 @@ interface PluginsPanelProps {
   markersReadOnly?: boolean;
   /** A replay is drawing its recorder's settings for the plugins it carries (`ReplayPluginSettings`). */
   pluginsReadOnly?: boolean;
+  /** A replay is open: bindings show but cannot be changed. */
+  keybindingsReadOnly?: boolean;
   npcHighlights: NpcHighlightEntry[];
   showNpcHighlights: boolean;
   onToggleShowNpcHighlights: () => void;
@@ -240,6 +249,8 @@ interface PluginsPanelProps {
   onRemoveNpcHighlight: (npcTypeId: number, mode: NpcHighlightMode) => void;
   onRemoveAllNpcHighlightsForNpc: (npcTypeId: number) => void;
   onClearAllNpcHighlights: () => void;
+  animationSmoothingEnabled: boolean;
+  onAnimationSmoothingToggle: () => void;
   antiDragEnabled: boolean;
   onAntiDragToggle: () => void;
   dragOnShiftOnly: boolean;
@@ -341,6 +352,10 @@ interface PluginsPanelProps {
   onTickAudioMetronomeTockToggle: () => void;
   tickAudioMetronomeVolume: number;
   onTickAudioMetronomeVolumeChange: (volume: number) => void;
+  visualTicksEnabled: boolean;
+  onVisualTicksToggle: () => void;
+  visualTicks: VisualTicksOptions;
+  onVisualTicksChange: (options: VisualTicksOptions) => void;
   tileGridEnabled: boolean;
   onTileGridToggle: () => void;
   tileGridColor: string;
@@ -433,6 +448,8 @@ interface PluginToggleProps {
    * name: the tour and tests find a row by its exact label.
    */
   scope?: string;
+  /** The RuneLite plugin this one is based on, credited and linked under the description. */
+  basedOn?: { readonly name: string; readonly url: string };
 }
 
 const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = ({
@@ -446,6 +463,7 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
   replayReadOnly,
   absentOptions,
   scope,
+  basedOn,
   children,
 }) => {
   const scopeId = useId();
@@ -512,6 +530,15 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
         // and the note, only where there are options to change, says when they take effect.
         <div className="plugin-body">
           <p className="plugin-description">{PLUGIN_DESCRIPTIONS[pluginKey]}</p>
+          {basedOn && (
+            <p className="plugin-credit">
+              Based on{' '}
+              <a href={basedOn.url} target="_blank" rel="noopener noreferrer" tabIndex={-1}>
+                {basedOn.name}
+              </a>{' '}
+              for RuneLite.
+            </p>
+          )}
           {replayReadOnly ? (
             <p className="plugin-off-note">This replay is using its recorder's settings.</p>
           ) : (
@@ -819,6 +846,105 @@ function LeviathanAdditionsSettings({
   );
 }
 
+/** Visual Ticks' options and its restart key. */
+function VisualTicksSettings({
+  options,
+  onChange,
+  keybindingsReadOnly,
+}: {
+  options: VisualTicksOptions;
+  onChange: (options: VisualTicksOptions) => void;
+  keybindingsReadOnly: boolean;
+}) {
+  const defaults = DEFAULT_VISUAL_TICKS_OPTIONS;
+  const row = (key: keyof VisualTicksOptions) => ({
+    isModified: options[key] !== defaults[key],
+    onReset: () => onChange({ ...options, [key]: defaults[key] }),
+  });
+  const numberRow = (key: VisualTicksNumberKey, label: string, disabled = false) => {
+    const [min, max] = VISUAL_TICKS_LIMITS[key];
+    return (
+      <SettingRow searchId={pluginSearchId('visualTicks', label)} {...row(key)}>
+        <div className="plugin-setting-row">
+          <span className="plugin-setting-label">{label}:</span>
+          <OsrsNumberInput
+            min={min}
+            max={max}
+            value={options[key]}
+            disabled={disabled}
+            onMouseDown={blockNonLeftClick}
+            onChange={(event) => {
+              const next = parseInt(event.target.value, 10);
+              if (!Number.isNaN(next) && next >= min && next <= max) onChange({ ...options, [key]: next });
+            }}
+          />
+        </div>
+      </SettingRow>
+    );
+  };
+  const colorRow = (key: 'tickColor' | 'currentTickColor' | 'numberColor' | 'currentNumberColor', label: string) => (
+    <SettingRow searchId={pluginSearchId('visualTicks', label)} {...row(key)}>
+      <div className="plugin-setting-row">
+        <span className="plugin-setting-label">{label}:</span>
+        <TileIndicatorColorInput
+          color={options[key]}
+          onCommit={(color) => onChange({ ...options, [key]: color.toLowerCase() })}
+          onMouseDown={blockNonLeftClick}
+        />
+      </div>
+    </SettingRow>
+  );
+  const noShape = options.shape === 'none';
+  return (
+    <>
+      {numberRow('tickCount', 'Number of ticks')}
+      {numberRow('perRow', 'Ticks per row')}
+      <div className="plugin-group" data-search-id={pluginSearchId('visualTicks', 'Shape')}>
+        <div className="plugin-group-label">Shape</div>
+        {/* Anchored on its group, so a reveal marks the title with it. */}
+        <SettingRow searchId={null} {...row('shape')}>
+          <select
+            value={options.shape}
+            onChange={(event) => {
+              const shape = VISUAL_TICK_SHAPES.find((option) => option.value === event.target.value)?.value;
+              if (shape) onChange({ ...options, shape });
+            }}
+            className="select-input"
+            aria-label="Shape"
+          >
+            {VISUAL_TICK_SHAPES.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+        {numberRow('size', 'Size', noShape)}
+        {colorRow('tickColor', 'Color')}
+        {colorRow('currentTickColor', 'Current tick color')}
+        {numberRow('horizontalSpacing', 'Horizontal spacing')}
+        {numberRow('verticalSpacing', 'Vertical spacing')}
+      </div>
+      <div className="plugin-group">
+        <div className="plugin-group-label">Numbers</div>
+        <SettingRow searchId={pluginSearchId('visualTicks', 'Show numbers')} {...row('showNumbers')}>
+          <OsrsCheckbox
+            label="Show numbers"
+            checked={options.showNumbers}
+            onChange={() => onChange({ ...options, showNumbers: !options.showNumbers })}
+          />
+        </SettingRow>
+        {numberRow('numberSize', 'Number size', !options.showNumbers)}
+        {colorRow('numberColor', 'Number color')}
+        {colorRow('currentNumberColor', 'Current number color')}
+      </div>
+      <div data-search-id={pluginSearchId('visualTicks', 'Shortcut')}>
+        <KeybindingsContent group={PLUGIN_KEYBINDS.visualTicksReset.group} readOnly={keybindingsReadOnly} />
+      </div>
+    </>
+  );
+}
+
 /** Vardorvis Additions' options: each changes only what is drawn. */
 function VardorvisAdditionsSettings({
   options,
@@ -989,6 +1115,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onClearAllLineMarkers,
   markersReadOnly = false,
   pluginsReadOnly = false,
+  keybindingsReadOnly = false,
   npcHighlights,
   showNpcHighlights,
   onToggleShowNpcHighlights,
@@ -997,6 +1124,8 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onRemoveNpcHighlight,
   onRemoveAllNpcHighlightsForNpc,
   onClearAllNpcHighlights,
+  animationSmoothingEnabled,
+  onAnimationSmoothingToggle,
   antiDragEnabled,
   onAntiDragToggle,
   dragOnShiftOnly,
@@ -1094,6 +1223,10 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onTickAudioMetronomeTockToggle,
   tickAudioMetronomeVolume,
   onTickAudioMetronomeVolumeChange,
+  visualTicksEnabled,
+  onVisualTicksToggle,
+  visualTicks,
+  onVisualTicksChange,
   tileGridEnabled,
   onTileGridToggle,
   tileGridColor,
@@ -1514,6 +1647,15 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             )}
 
             {encounterSectionName && <h3 className="plugins-group-label">General</h3>}
+            <PluginRow
+              label="Animation Smoothing"
+              pluginKey="animationSmoothing"
+              isOn={animationSmoothingEnabled}
+              onToggle={onAnimationSmoothingToggle}
+              expanded={expandedPlugins.animationSmoothing}
+              onToggleExpand={() => toggleExpand('animationSmoothing')}
+            />
+
             <PluginRow
               label="Anti Drag"
               pluginKey="antiDrag"
@@ -3047,6 +3189,25 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                   </SettingRow>
                 </div>
               </div>
+            </PluginRow>
+
+            <PluginRow
+              label="Visual Ticks"
+              pluginKey="visualTicks"
+              isOn={visualTicksEnabled}
+              onToggle={onVisualTicksToggle}
+              expanded={expandedPlugins.visualTicks}
+              onToggleExpand={() => toggleExpand('visualTicks')}
+              basedOn={{
+                name: "mcscoobe's Visual Ticks plugin",
+                url: 'https://runelite.net/plugin-hub/show/visual-ticks',
+              }}
+            >
+              <VisualTicksSettings
+                options={visualTicks}
+                onChange={onVisualTicksChange}
+                keybindingsReadOnly={keybindingsReadOnly}
+              />
             </PluginRow>
 
             <PluginRow

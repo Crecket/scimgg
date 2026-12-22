@@ -425,12 +425,16 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     prayerFlickOrbEnabled,
     prayerFlickAlwaysOn,
     prayerFlickEnabled,
+    visualTicksEnabled,
+    visualTicks,
+    visualTicksPosition,
     prayerFlickPosition,
     tickAudioMetronomeEnabled,
     tickAudioMetronomeTock,
     tickAudioMetronomeVolume,
     statusBarsEnabled,
     statusBarsShowValues,
+    animationSmoothingEnabled,
     touchLongPressMs,
     touchMenuRowHeight,
     touchHapticsEnabled,
@@ -2734,6 +2738,17 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       </button>
       {isFullyLoaded && (
         <>
+          {sceneState.kind === 'encounter' && (
+            <button
+              type="button"
+              className="controls-toggle-open"
+              data-menu-item="lobby"
+              data-mobile-menu-page="browse"
+              onClick={handleReturnToLobby}
+            >
+              Return to Lobby
+            </button>
+          )}
           <button
             type="button"
             className="controls-toggle-open"
@@ -3487,6 +3502,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             showAttackTimerMetronome={attackTimerMetronomeEnabled && attackTimerMetronomeShowBar}
                             attackCooldownTicks={attackCooldownTicks}
                             showNpcAttackTimerMetronome={npcAttackTimerMetronomeEnabled}
+                            animationSmoothing={animationSmoothingEnabled}
                             entityHider={entityHiderEnabled ? entityHider : null}
                             tzhaarHpTracker={activeTzhaarHpTracker}
                             overheadTextPlugins={overheadTextPlugins ?? undefined}
@@ -3556,6 +3572,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             prayerFlickEnabled={prayerFlickEnabled}
                             prayerFlickPosition={prayerFlickPosition}
                             onPrayerFlickPositionChange={(position) => updateSetting('prayerFlickPosition', position)}
+                            visualTicks={visualTicksEnabled ? visualTicks : null}
+                            visualTicksPosition={visualTicksPosition}
+                            onVisualTicksPositionChange={(position) => updateSetting('visualTicksPosition', position)}
                             showDetailedDps={showDetailedDps}
                             dpsOverlayShowDetails={dpsOverlayShowDetails}
                             detailedDpsPosition={detailedDpsPosition}
@@ -3754,6 +3773,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onRemoveLineMarker={markerEdits.removeLineMarker}
             onClearAllLineMarkers={markerEdits.clearAllLineMarkers}
             markersReadOnly={markersReadOnly}
+            keybindingsReadOnly={replay.replayMode}
             pluginsReadOnly={pluginsReadOnly}
             npcHighlights={shownNpcHighlightState.highlights}
             showNpcHighlights={shownNpcHighlightState.showHighlights}
@@ -3767,6 +3787,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onRemoveNpcHighlight={shownNpcHighlightState.removeHighlight}
             onRemoveAllNpcHighlightsForNpc={shownNpcHighlightState.removeAllForNpc}
             onClearAllNpcHighlights={shownNpcHighlightState.clearAll}
+            animationSmoothingEnabled={animationSmoothingEnabled}
+            onAnimationSmoothingToggle={() => updateSetting('animationSmoothingEnabled', !animationSmoothingEnabled)}
             antiDragEnabled={antiDragState.enabled}
             onAntiDragToggle={antiDragState.toggleEnabled}
             dragOnShiftOnly={antiDragState.onShiftOnly}
@@ -3856,6 +3878,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onTickAudioMetronomeTockToggle={() => updateSetting('tickAudioMetronomeTock', !tickAudioMetronomeTock)}
             tickAudioMetronomeVolume={tickAudioMetronomeVolume}
             onTickAudioMetronomeVolumeChange={(volume) => updateSetting('tickAudioMetronomeVolume', volume)}
+            visualTicksEnabled={visualTicksEnabled}
+            onVisualTicksToggle={() => updateSetting('visualTicksEnabled', !visualTicksEnabled)}
+            visualTicks={visualTicks}
+            onVisualTicksChange={(options) => updateSetting('visualTicks', options)}
             tileGridEnabled={tileGridEnabled}
             onTileGridToggle={() => updatePluginSetting('tileGridEnabled', !tileGridEnabled)}
             tileGridColor={tileGridColor}
