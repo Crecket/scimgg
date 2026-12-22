@@ -2,6 +2,7 @@ import type { EncounterControls } from '../../core/encounters/types';
 import type { XarpusPhase } from './commands';
 
 export const XARPUS_START_KEY = 'xarpusStart';
+export const XARPUS_BOUNCES_KEY = 'xarpusBounces';
 /** Policy: a run skips the exhumed unless asked, as they are mostly a team mechanic. */
 const DEFAULT_START = 'base' satisfies XarpusPhase;
 
@@ -25,7 +26,7 @@ export function xarpusPhaseInfo(phase: XarpusPhase) {
 }
 
 export const XARPUS_CONTROLS: EncounterControls = {
-  defaultMechanicsConfig: { [XARPUS_START_KEY]: DEFAULT_START },
+  defaultMechanicsConfig: { [XARPUS_START_KEY]: DEFAULT_START, [XARPUS_BOUNCES_KEY]: true },
   mechanicsToggles: [
     {
       key: XARPUS_START_KEY,
@@ -33,6 +34,11 @@ export const XARPUS_CONTROLS: EncounterControls = {
       info: 'Exhumed plays the whole fight. Base opens just before he gets up. Enrage opens just before the screech.',
       choices: XARPUS_PHASES.map(({ phase, label }) => ({ value: phase, label })),
       setup: true,
+    },
+    {
+      key: XARPUS_BOUNCES_KEY,
+      label: 'Random Poison Bounces',
+      info: 'Turn this off and his spit only leaves poison where it lands.',
     },
   ],
   debugActions: [],

@@ -67,7 +67,7 @@ import {
   XARPUS_TWO_SPLATTERS_CHANCE,
   type XarpusSound,
 } from './constants';
-import { readXarpusStart, XARPUS_CONTROLS, XARPUS_START_KEY } from './controls';
+import { readXarpusStart, XARPUS_BOUNCES_KEY, XARPUS_CONTROLS, XARPUS_START_KEY } from './controls';
 import type { XarpusQuadrant } from './snapshot';
 
 const NO_ACTION: EncounterTickResult = { environmentalDamages: [] };
@@ -244,7 +244,7 @@ export class XarpusEncounter implements Encounter {
     return {};
   }
 
-  resolveHazards(ctx: EncounterContext): EnvironmentalDamage[] {
+  resolveHazards(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
     this.tickStartTile = [...ctx.playerPos];
     this.tickStartHp = ctx.world.getNpc(XARPUS_ID)?.vitals.hp ?? 0;
     if (this.outcome.phase !== 'active') return [];
@@ -256,7 +256,7 @@ export class XarpusEncounter implements Encounter {
       return false;
     });
     this.advanceExhumed(ctx);
-    this.landAcid(ctx, damages);
+    this.landAcid(ctx, damages, mechanics[XARPUS_BOUNCES_KEY] !== false);
     // With a spit aimed, he drops nothing on a player who then steps under him.
     if (!this.spitTarget && ctx.world.getNpc(XARPUS_ID)?.alive && isUnderXarpus(ctx.playerPos)) this.dropGuano(ctx);
     return damages;
@@ -510,7 +510,7 @@ export class XarpusEncounter implements Encounter {
     this.emitSound(ctx.tickEvents, 'exhumedOpen', tile);
   }
 
-  private landAcid(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
+  private landAcid(ctx: EncounterContext, damages: EnvironmentalDamage[], bounces: boolean): void {
     const due = this.landings.filter(({ tick }) => tick <= ctx.tick);
     this.landings = this.landings.filter(({ tick }) => tick > ctx.tick);
     for (const { tile, splatters } of due) {
@@ -527,7 +527,7 @@ export class XarpusEncounter implements Encounter {
           hitsplatType: 'poison',
         });
       }
-      if (splatters) this.splatter(tile, ctx);
+      if (splatters && bounces) this.splatter(tile, ctx);
     }
   }
 

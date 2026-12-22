@@ -17,7 +17,7 @@ export function XarpusSetup({ config, onChange, surface, run }: EncounterSetupCo
       <MechanicsSettings
         config={{ ...config, [XARPUS_START_KEY]: readXarpusStart(config[XARPUS_START_KEY]) }}
         onConfigChange={onChange}
-        mechanicsToggles={XARPUS_CONTROLS.mechanicsToggles}
+        mechanicsToggles={XARPUS_CONTROLS.mechanicsToggles.filter(({ key }) => key === XARPUS_START_KEY)}
         debugActions={[]}
       />
     );

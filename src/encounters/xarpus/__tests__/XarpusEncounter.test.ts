@@ -10,7 +10,7 @@ import { createSimulationEngineForNewRun, createSimulationEngineFromRunConfig } 
 import { isInQuadrant, isUnderXarpus, XARPUS_OPEN_TILES } from '../arena';
 import type { XarpusPhase } from '../commands';
 import { XARPUS_FEEDING_ID, XARPUS_ID, XARPUS_SPOTS } from '../constants';
-import { XARPUS_START_KEY } from '../controls';
+import { XARPUS_BOUNCES_KEY, XARPUS_START_KEY } from '../controls';
 import { XarpusSceneObjectController } from '../sceneObjects';
 import type { XarpusPublicState, XarpusQuadrant, XarpusVisuals } from '../snapshot';
 
@@ -30,11 +30,15 @@ class Run {
   readonly frames: Frame[] = [];
   readonly engine: SimulationEngine;
 
-  constructor(phase?: XarpusPhase, startPosition: Coordinate = FAR_SOUTH, encounterSeed = 7) {
+  constructor(phase?: XarpusPhase, startPosition: Coordinate = FAR_SOUTH, encounterSeed = 7, bounces?: boolean) {
     const fresh = createSimulationEngineForNewRun({
       encounterConfig: {
         kind: 'xarpus',
-        mechanics: { infiniteHealth: true, ...(phase ? { [XARPUS_START_KEY]: phase } : {}) },
+        mechanics: {
+          infiniteHealth: true,
+          ...(phase ? { [XARPUS_START_KEY]: phase } : {}),
+          ...(bounces === undefined ? {} : { [XARPUS_BOUNCES_KEY]: bounces }),
+        },
       },
       enableIntro: false,
       stats: createDefaultStats(),
@@ -247,6 +251,14 @@ describe('Xarpus acid', () => {
     // Three of 15 rows. An even draw over the floor would give 30 of 204 tiles, 15%.
     expect(near / all).toBeGreaterThan(0.175);
     expect(near / all).toBeLessThan(0.225);
+  });
+
+  it('leaves only the pools his spit lands on when bounces are off', () => {
+    const run = new Run('base', FAR_SOUTH, 7, false);
+    for (let i = 0; i < 80; i++) run.tick();
+    expect(run.frames.flatMap(spits).length).toBeGreaterThan(5);
+    expect(run.frames.flatMap(splatters)).toEqual([]);
+    expect(run.frames[run.frames.length - 1].visuals.pools.map(({ tile }) => tile)).toEqual([FAR_SOUTH]);
   });
 
   it('hits a player who only runs across a pool', () => {
