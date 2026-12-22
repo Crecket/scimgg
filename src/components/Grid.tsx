@@ -3861,6 +3861,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         enabled={visualTicks !== null}
                         options={visualTicks ?? DEFAULT_VISUAL_TICKS_OPTIONS}
                         currentTick={simulationState.currentTick}
+                        timelineKey={replayTimelineKey}
                         position={visualTicksPosition ?? mobileHud?.aid('visualTicks')}
                         onPositionChange={mobileHud && !mobileLayoutEditing ? undefined : onVisualTicksPositionChange}
                         locked={mobileHud !== null && !mobileLayoutEditing}

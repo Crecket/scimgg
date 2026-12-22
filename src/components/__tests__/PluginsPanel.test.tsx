@@ -1684,6 +1684,18 @@ describe('PluginsPanel Zuk Set Timer', () => {
   });
 });
 
+describe('PluginsPanel Visual Ticks shortcut', () => {
+  it('shows the shortcut but does not record one during a replay, outside Inferno too', () => {
+    const { container } = render(<PluginsPanel {...baseProps} keybindingsReadOnly />);
+    const row = within(expandPluginRow(container, 'Visual Ticks'));
+    const field = row.getByRole('button', { name: 'Rebind Visual Ticks: Restart count' });
+    expect(field).toBeDisabled();
+    expect(row.getByText('Exit replay to edit bindings.')).toBeVisible();
+    fireEvent.click(field);
+    expect(isCapturingKeybind()).toBe(false);
+  });
+});
+
 describe('PluginsPanel and Infobox appearance', () => {
   it('has no Infobox appearance row: the editor is in Settings', () => {
     const { container } = render(<PluginsPanel {...baseProps} />);

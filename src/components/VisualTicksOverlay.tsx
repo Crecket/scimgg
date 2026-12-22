@@ -15,6 +15,8 @@ interface VisualTicksOverlayProps {
   enabled: boolean;
   options: VisualTicksOptions;
   currentTick: number;
+  /** The run or replay `currentTick` belongs to: the count starts over when it changes. */
+  timelineKey?: string;
   position?: UIPosition | null;
   onPositionChange?: (position: UIPosition) => void;
   /** Mobile layout: pinned in ordinary play (see mobileLayoutEdit). */
@@ -31,6 +33,7 @@ export const VisualTicksOverlay: React.FC<VisualTicksOverlayProps> = ({
   enabled,
   options,
   currentTick,
+  timelineKey,
   position,
   onPositionChange,
   locked,
@@ -39,7 +42,7 @@ export const VisualTicksOverlay: React.FC<VisualTicksOverlayProps> = ({
   viewportHeight,
   exclusionRects,
 }) => {
-  const origin = useVisualTicksOrigin(enabled, currentTick);
+  const origin = useVisualTicksOrigin(enabled, currentTick, timelineKey);
   const layout = useMemo(() => layoutVisualTicks(options), [options]);
   if (!enabled) return null;
 

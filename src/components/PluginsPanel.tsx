@@ -237,6 +237,8 @@ interface PluginsPanelProps {
    * this is what makes that visible instead of swallowing the click.
    */
   markersReadOnly?: boolean;
+  /** A replay is open: bindings show but cannot be changed. */
+  keybindingsReadOnly?: boolean;
   npcHighlights: NpcHighlightEntry[];
   showNpcHighlights: boolean;
   onToggleShowNpcHighlights: () => void;
@@ -822,9 +824,11 @@ function LeviathanAdditionsSettings({
 function VisualTicksSettings({
   options,
   onChange,
+  keybindingsReadOnly,
 }: {
   options: VisualTicksOptions;
   onChange: (options: VisualTicksOptions) => void;
+  keybindingsReadOnly: boolean;
 }) {
   const defaults = DEFAULT_VISUAL_TICKS_OPTIONS;
   const row = (key: keyof VisualTicksOptions) => ({
@@ -909,7 +913,7 @@ function VisualTicksSettings({
         {colorRow('currentNumberColor', 'Current number color')}
       </div>
       <div data-search-id={pluginSearchId('visualTicks', 'Shortcut')}>
-        <KeybindingsContent group={PLUGIN_KEYBINDS.visualTicksReset.group} />
+        <KeybindingsContent group={PLUGIN_KEYBINDS.visualTicksReset.group} readOnly={keybindingsReadOnly} />
       </div>
     </>
   );
@@ -1084,6 +1088,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onRemoveLineMarker,
   onClearAllLineMarkers,
   markersReadOnly = false,
+  keybindingsReadOnly = false,
   npcHighlights,
   showNpcHighlights,
   onToggleShowNpcHighlights,
@@ -3145,7 +3150,11 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               expanded={expandedPlugins.visualTicks}
               onToggleExpand={() => toggleExpand('visualTicks')}
             >
-              <VisualTicksSettings options={visualTicks} onChange={onVisualTicksChange} />
+              <VisualTicksSettings
+                options={visualTicks}
+                onChange={onVisualTicksChange}
+                keybindingsReadOnly={keybindingsReadOnly}
+              />
             </PluginRow>
 
             <PluginRow

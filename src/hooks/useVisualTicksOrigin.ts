@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isCapturingKeybind } from '../input/keybindCapture';
 import { isEditableTarget } from '../input/keyState';
 import { VISUAL_TICKS_DEFAULT_ORIGIN } from '../types/visualTicks';
@@ -8,7 +8,7 @@ import { handleOverlayClose } from './useEscapeLayer';
 import { useUnifiedKeybinds } from './useUnifiedKeybinds';
 
 /** The tick Visual Ticks counts from: its reset key makes the current tick the cycle's first. */
-export function useVisualTicksOrigin(enabled: boolean, currentTick: number): number {
+export function useVisualTicksOrigin(enabled: boolean, currentTick: number, timelineKey?: string): number {
   const [origin, setOrigin] = useState(VISUAL_TICKS_DEFAULT_ORIGIN);
   const store = useUnifiedKeybinds();
   const resetKey = useMemo(() => getEffectivePluginKeybinds(store).visualTicksReset, [store]);
@@ -17,12 +17,15 @@ export function useVisualTicksOrigin(enabled: boolean, currentTick: number): num
   const currentTickRef = useRef(currentTick);
   currentTickRef.current = currentTick;
 
-  const previousTickRef = useRef(currentTick);
-  useEffect(() => {
-    // A restart or a new encounter rewinds the tick counter, and with it the timeline the origin was set on.
-    if (currentTick < previousTickRef.current) setOrigin(VISUAL_TICKS_DEFAULT_ORIGIN);
-    previousTickRef.current = currentTick;
-  }, [currentTick]);
+  const previousRef = useRef({ tick: currentTick, timelineKey });
+  // Before paint, so a new timeline never shows the old one's count.
+  useLayoutEffect(() => {
+    const previous = previousRef.current;
+    // The origin belongs to the timeline it was set on: a restart rewinds the tick counter, and
+    // entering or leaving a replay changes the key.
+    if (currentTick < previous.tick || timelineKey !== previous.timelineKey) setOrigin(VISUAL_TICKS_DEFAULT_ORIGIN);
+    previousRef.current = { tick: currentTick, timelineKey };
+  }, [currentTick, timelineKey]);
 
   useEffect(() => {
     if (!enabled) return;

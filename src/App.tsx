@@ -3663,6 +3663,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onRemoveLineMarker={markerEdits.removeLineMarker}
             onClearAllLineMarkers={markerEdits.clearAllLineMarkers}
             markersReadOnly={markersReadOnly}
+            keybindingsReadOnly={replay.replayMode}
             npcHighlights={npcHighlightState.highlights}
             showNpcHighlights={npcHighlightState.showHighlights}
             npcHighlightColorMenuEntries={npcHighlightState.colorMenuEntries}
