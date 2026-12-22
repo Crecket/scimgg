@@ -424,6 +424,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     prayerFlickOrbEnabled,
     prayerFlickAlwaysOn,
     prayerFlickEnabled,
+    visualTicksEnabled,
+    visualTicks,
+    visualTicksPosition,
     prayerFlickPosition,
     tickAudioMetronomeEnabled,
     tickAudioMetronomeTock,
@@ -3459,6 +3462,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             prayerFlickEnabled={prayerFlickEnabled}
                             prayerFlickPosition={prayerFlickPosition}
                             onPrayerFlickPositionChange={(position) => updateSetting('prayerFlickPosition', position)}
+                            visualTicks={visualTicksEnabled ? visualTicks : null}
+                            visualTicksPosition={visualTicksPosition}
+                            onVisualTicksPositionChange={(position) => updateSetting('visualTicksPosition', position)}
                             showDetailedDps={showDetailedDps}
                             dpsOverlayShowDetails={dpsOverlayShowDetails}
                             detailedDpsPosition={detailedDpsPosition}
@@ -3756,6 +3762,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onTickAudioMetronomeTockToggle={() => updateSetting('tickAudioMetronomeTock', !tickAudioMetronomeTock)}
             tickAudioMetronomeVolume={tickAudioMetronomeVolume}
             onTickAudioMetronomeVolumeChange={(volume) => updateSetting('tickAudioMetronomeVolume', volume)}
+            visualTicksEnabled={visualTicksEnabled}
+            onVisualTicksToggle={() => updateSetting('visualTicksEnabled', !visualTicksEnabled)}
+            visualTicks={visualTicks}
+            onVisualTicksChange={(options) => updateSetting('visualTicks', options)}
             tileGridEnabled={tileGridEnabled}
             onTileGridToggle={() => updateSetting('tileGridEnabled', !tileGridEnabled)}
             tileGridColor={tileGridColor}

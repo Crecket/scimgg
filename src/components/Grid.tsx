@@ -144,6 +144,7 @@ import {
   type TileMarker,
 } from '../types/tileMarkers';
 import { type TzhaarHpTrackerOptions, tzhaarMenuColor } from '../types/tzhaarHpTracker';
+import { DEFAULT_VISUAL_TICKS_OPTIONS, layoutVisualTicks, type VisualTicksOptions } from '../types/visualTicks';
 import { readActualZukSetCountdown } from '../types/zukSetTimer';
 import { equipmentEqual } from '../util/loadoutUtils';
 import type { TickColorOverrides } from '../util/tickColor';
@@ -211,6 +212,7 @@ import {
 import type { TooltipProbe } from './Tooltip/tooltipTypes';
 import { useLayoutMeasure } from './useLayoutMeasure';
 import { ViewportStatusOverlay } from './ViewportStatusOverlay';
+import { VisualTicksOverlay } from './VisualTicksOverlay';
 import { XP_DROP_PANEL, XpDropOverlay } from './XpDropOverlay';
 import type { HintToastAnchor } from './ZoomHintToast';
 import { ZUK_SET_TIMER_PANEL_HEIGHT, ZukSetTimerOverlay } from './ZukSetTimerOverlay';
@@ -548,6 +550,10 @@ export interface GridProps {
   prayerFlickEnabled?: boolean;
   prayerFlickPosition?: UIPosition | null;
   onPrayerFlickPositionChange?: (position: UIPosition) => void;
+  /** Visual Ticks' options; null while the plugin is off. */
+  visualTicks?: VisualTicksOptions | null;
+  visualTicksPosition?: UIPosition | null;
+  onVisualTicksPositionChange?: (position: UIPosition) => void;
   showDetailedDps?: boolean;
   dpsOverlayShowDetails?: boolean;
   detailedDpsPosition?: UIPosition | null;
@@ -1368,6 +1374,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     prayerFlickEnabled = false,
     prayerFlickPosition,
     onPrayerFlickPositionChange,
+    visualTicks = null,
+    visualTicksPosition,
+    onVisualTicksPositionChange,
     showDetailedDps = false,
     dpsOverlayShowDetails = false,
     detailedDpsPosition,
@@ -1807,6 +1816,13 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
         size: { width: aidWidth, height: ZUK_SET_TIMER_PANEL_HEIGHT * effectiveOverlayScale },
       });
     }
+    if (visualTicks) {
+      const { width, height } = layoutVisualTicks(visualTicks);
+      aids.push({
+        id: 'visualTicks',
+        size: { width: width * effectiveOverlayScale, height: height * effectiveOverlayScale },
+      });
+    }
     const tools = toolsInWindow
       ? mobileToolsRects.map((rect) => windowToFrame(rect, framePlacement))
       : mobileToolsRects;
@@ -1857,6 +1873,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     detailedDpsHeight,
     prayerFlickEnabled,
     zukSetTimer?.timer,
+    visualTicks,
     effectiveOverlayScale,
     mobileToolsRects,
     toolsInWindow,
@@ -3831,6 +3848,21 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         enabled={prayerFlickEnabled}
                         position={prayerFlickPosition ?? mobileHud?.aid('prayerFlick')}
                         onPositionChange={mobileHud && !mobileLayoutEditing ? undefined : onPrayerFlickPositionChange}
+                        locked={mobileHud !== null && !mobileLayoutEditing}
+                        editDrag={mobileLayoutEditing}
+                        viewportWidth={size.width}
+                        viewportHeight={size.height}
+                        exclusionRects={mobileHud?.aidExclusions ?? allExclusionRects}
+                      />
+                    )}
+                    {viewportMeasured && (
+                      <VisualTicksOverlay
+                        overlayScale={effectiveOverlayScale}
+                        enabled={visualTicks !== null}
+                        options={visualTicks ?? DEFAULT_VISUAL_TICKS_OPTIONS}
+                        currentTick={simulationState.currentTick}
+                        position={visualTicksPosition ?? mobileHud?.aid('visualTicks')}
+                        onPositionChange={mobileHud && !mobileLayoutEditing ? undefined : onVisualTicksPositionChange}
                         locked={mobileHud !== null && !mobileLayoutEditing}
                         editDrag={mobileLayoutEditing}
                         viewportWidth={size.width}

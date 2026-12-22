@@ -45,6 +45,7 @@ export const PLUGIN_DESCRIPTIONS = {
   tileGrid: 'Draws the tile grid on the ground.',
   tileIndicators: 'Highlights your true tile and destination tile.',
   tileMarkers: "Marks and labels tiles, like RuneLite's Ground Markers.",
+  visualTicks: 'Lights up one shape per game tick in a repeating cycle.',
   xpDrops: 'Shows XP drops as you fight.',
   // Development builds only.
   debugOverlays: 'Overlays for developing the simulator.',
