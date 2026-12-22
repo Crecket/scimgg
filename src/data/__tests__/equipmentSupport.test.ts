@@ -428,6 +428,8 @@ describe('weapons with accepted limitations', () => {
     expect(describeWeaponVerificationGaps(id)).toEqual([
       'Attacks not captured; animations and sounds assumed.',
       "Second Snapshot arrow's launch graphic not shown.",
+      'Independent Snapshot rolls assumed.',
+      'Arrow poison not simulated.',
     ]);
   });
 

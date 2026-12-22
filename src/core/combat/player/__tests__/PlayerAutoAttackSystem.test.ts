@@ -3006,10 +3006,8 @@ describe('Swarm hit timing', () => {
 });
 
 describe('Snapshot', () => {
-  it.each([
-    { weaponId: 861, energyLeft: 45 },
-    { weaponId: 12788, energyLeft: 50 },
-  ])('lands both arrows of magic shortbow $weaponId together, up to its own max hit', ({ weaponId, energyLeft }) => {
+  /** Fires Snapshot from tick 10 at 112 Ranged with amethyst arrows (+55). */
+  function fireSnapshot(weaponId: number, random?: () => number) {
     mockCalculateHitDelay.mockReturnValue(2);
     const world = makeWorld(10);
     const player = getRequiredPlayer(world);
@@ -3028,11 +3026,35 @@ describe('Snapshot', () => {
     const deps = makeDeps(world, new CombatSystem());
     deps.combatSupplies = { ...createEmptyCombatSupplies(), equippedAmmo: { id: 21326 } };
     deps.lookupItemStats = (itemId) => (itemId === 21326 ? { ...createEmptyStats(), rangedStrength: 55 } : null);
+    if (random) deps.random = random;
     processPlayerAutoAttack(player, deps);
-    expect(player.specialAttack.energy).toBe(energyLeft);
-    expect(world.pendingHits.map((hit) => hit.impactTick)).toEqual([12, 12]);
+    return { energy: player.specialAttack.energy, hits: world.pendingHits };
+  }
+
+  it.each([
+    { weaponId: 861, energyLeft: 45 },
+    { weaponId: 12788, energyLeft: 50 },
+  ])('lands both arrows of magic shortbow $weaponId together, up to its own max hit', ({ weaponId, energyLeft }) => {
+    const { energy, hits } = fireSnapshot(weaponId);
+    expect(energy).toBe(energyLeft);
+    expect(hits.map((hit) => hit.impactTick)).toEqual([12, 12]);
     // floor(0.5 + (112 + 10) x (55 + 64) / 640) = 23.
-    expect(world.pendingHits.map((hit) => hit.rolledDamage)).toEqual([23, 23]);
+    expect(hits.map((hit) => hit.rolledDamage)).toEqual([23, 23]);
+  });
+
+  it('rolls the second arrow on its own when the first misses', () => {
+    // The miss draws no damage roll, so the second arrow takes the last two draws.
+    const random = vi
+      .fn<() => number>()
+      .mockReturnValueOnce(0.999999)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0.999);
+    const { energy, hits } = fireSnapshot(861, random);
+    expect(random).toHaveBeenCalledTimes(3);
+    expect(energy).toBe(45);
+    expect(hits.map((hit) => hit.accuracySucceeded)).toEqual([false, true]);
+    expect(hits.map((hit) => hit.rolledDamage)).toEqual([0, 23]);
+    expect(hits.map((hit) => hit.impactTick)).toEqual([12, 12]);
   });
 });
 

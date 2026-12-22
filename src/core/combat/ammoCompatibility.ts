@@ -18,7 +18,9 @@ const DRAGON_BOLT_WEAPON_IDS: ReadonlySet<number> = new Set([11785, 21012, 26374
 // (/w/Diamond_ascension_bolts_(e), rev 15417605). Dizana's quiver holds any bolts.
 const ASCENSION_BOLT_WEAPON_IDS: ReadonlySet<number> = new Set([34681]);
 
-const STANDARD_ARROW_NAME = /^(?:bronze|iron|steel|mithril|adamant|rune|broad|amethyst)(?: fire)? arrows?/i;
+// Ice arrows need "Yew or stronger" (https://oldschool.runescape.wiki/w/Arrows?oldid=15402238;
+// https://oldschool.runescape.wiki/w/Ice_arrows?oldid=15397285), which every arrow bow above is.
+const STANDARD_ARROW_NAME = /^(?:bronze|iron|steel|mithril|adamant|rune|broad|amethyst|ice)(?: fire)? arrows?/i;
 const DRAGON_ARROW_NAME = /^dragon(?: fire)? arrow/i;
 const STANDARD_BOLT_NAME =
   /^(?:bronze|blurite|iron|steel|mithril|adamant|runite|silver|broad|amethyst broad|opal|jade|pearl|topaz|sapphire|emerald|ruby|diamond|dragonstone|onyx) bolts?/i;

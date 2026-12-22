@@ -2057,6 +2057,50 @@ describe('Snapshot profile', () => {
     );
   });
 
+  // Void counts for Snapshot's accuracy and not its max hit (/w/Magic_shortbow § Special attack, rev 15183117).
+  it('takes accuracy but no damage from elite ranged void, which raises both on the ordinary shot', () => {
+    const shot = (isSpecialAttack: boolean, voidSet: 'none' | 'elite_ranged') => {
+      const profile = selectPlayerAttackProfile({
+        weaponId: 12788,
+        formulaStyle: 'ranged',
+        targetSize: 1,
+        isSpecialAttack,
+        resources: { kind: 'ammo', source: 'equipped', ammoId: 21326 },
+      });
+      if (profile === null) throw new TypeError('Expected a profile');
+      const plan = planPlayerAttack({
+        attacker: { ...ATTACKER, levels: { ...ATTACKER.levels, ranged: 112 }, stance: 'Accurate', voidSet },
+        target: TARGET,
+        formulaStyle: 'ranged',
+        equipmentStats: { ...createEmptyStats(), attackRanged: 75, rangedStrength: 55 },
+        ammoRangedStrength: 55,
+        prayerMultipliers: NO_PRAYER,
+        attackSpeedTicks: 3,
+        delivery: { style: 'range', attackKind: 'range_arrow', impactDelayTicks: 3 },
+        application: { outgoingDamageMultiplier: 1, specialAttackDamageMultiplier: 1 },
+        profile,
+        rangedDefenceType: 'standard',
+      });
+      if (plan.kind !== 'ready') throw new TypeError('Expected a ready plan');
+      return plan.hits.map(({ accuracy, damage }) => {
+        if (accuracy.kind !== 'roll' || damage.kind !== 'uniform') throw new TypeError('Expected a rolled hit');
+        return { chance: accuracy.chance, maxHit: damage.maximumInclusive };
+      });
+    };
+    const [plain, plainSecond] = shot(true, 'none');
+    const [elite, eliteSecond] = shot(true, 'elite_ranged');
+    if (!plain || !plainSecond || !elite || !eliteSecond) throw new TypeError('Expected two arrows');
+    expect(elite.chance).toBeGreaterThan(plain.chance);
+    expect(eliteSecond.chance).toBeGreaterThan(plainSecond.chance);
+    expect([plain, plainSecond, elite, eliteSecond].map(({ maxHit }) => maxHit)).toEqual([23, 23, 23, 23]);
+
+    const [ordinary] = shot(false, 'none');
+    const [eliteOrdinary] = shot(false, 'elite_ranged');
+    if (!ordinary || !eliteOrdinary) throw new TypeError('Expected an ordinary shot');
+    expect(eliteOrdinary.chance).toBeGreaterThan(ordinary.chance);
+    expect(eliteOrdinary.maxHit).toBeGreaterThan(ordinary.maxHit);
+  });
+
   it('costs 55% energy, or 50% imbued', () => {
     expect(getSpecialAttackDef(861)?.energyCost).toBe(55);
     expect(getSpecialAttackDef(12788)?.energyCost).toBe(50);

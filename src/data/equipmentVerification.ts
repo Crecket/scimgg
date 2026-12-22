@@ -411,6 +411,8 @@ const HALBERD_RED_SWEEP_ASSUMED = 'Sweep graphic color assumed.';
 const MAGIC_SHORTBOW_LIMITATIONS: Gaps = [
   'Attacks not captured; animations and sounds assumed.',
   "Second Snapshot arrow's launch graphic not shown.",
+  'Independent Snapshot rolls assumed.',
+  'Arrow poison not simulated.',
 ];
 const SPECIAL_UNAVAILABLE: Gaps = ['Special attack unavailable.'];
 const VENATOR_BOW_GAPS: Gaps = [

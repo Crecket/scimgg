@@ -99,7 +99,8 @@ export interface EngineRunBootstrap {
 // a tick after its shock, instead of hitting on the drink tick and every 2 ticks after. Version 31
 // plays back only.
 // Version 33: the magic shortbow and its (i) (861, 12788) fire arrows and have Snapshot; an imported setup
-// could already carry them, which attacked as if unarmed before. Version 32 plays back only.
+// could already carry them, which attacked as if unarmed before. Every bow that fires arrows also fires
+// ice arrows (78), which none did. Version 32 plays back only.
 export const ENGINE_RUN_BOOTSTRAP_VERSION = 33;
 
 export interface EngineRunConfig {

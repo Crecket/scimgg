@@ -200,6 +200,31 @@ describe('resolveAttackResources', () => {
     expect(resolve(weaponId, combatSupplies, 'ranged')).toEqual({ kind: 'ammo', source: 'quiver', ammoId: 21326 });
   });
 
+  // "Yew or stronger" (/w/Arrows, rev 15402238; /w/Ice_arrows, rev 15397285).
+  it.each([
+    861, 12788, 11235, 20997, 27610, 29591,
+  ])('fires ice arrows from bow %i, worn or in the quiver', (weaponId) => {
+    const ammoId = 78;
+    expect(resolve(weaponId, supplies({ equippedAmmo: { id: ammoId } }), 'ranged')).toEqual({
+      kind: 'ammo',
+      source: 'equipped',
+      ammoId,
+    });
+    expect(resolve(weaponId, supplies({ quiverAmmo: { id: ammoId } }), 'ranged')).toEqual({
+      kind: 'ammo',
+      source: 'quiver',
+      ammoId,
+    });
+  });
+
+  it('stores ice arrows in the quiver but does not fire them from a crossbow', () => {
+    expect(isQuiverStorableAmmo(78)).toBe(true);
+    expect(resolve(9185, supplies({ equippedAmmo: { id: 78 }, quiverAmmo: { id: 78 } }), 'ranged')).toEqual({
+      kind: 'unavailable',
+      source: 'none',
+    });
+  });
+
   it('recognizes Scorching bow arrows without accepting an ammo-slot blessing', () => {
     expect(isAmmoCompatible(29591, 11212)).toBe(true);
     expect(isAmmoCompatible(29591, 22947)).toBe(false);

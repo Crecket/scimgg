@@ -885,7 +885,8 @@ function swarmProfile(input: PlayerAttackProfileSelectionInput): PlayerAttackPro
 }
 
 /**
- * Snapshot: two arrows, each with its own rolls, landing together (docs/research/magic-shortbow.md).
+ * Snapshot: two arrows landing together (docs/research/magic-shortbow.md). Whether their accuracy rolls
+ * are independent is unconfirmed; rolling accuracy and damage for each arrow is a simulator policy.
  * The max hit is its own formula, which gear bonuses added later leave alone; void, prayer and a
  * Slayer helmet still count for accuracy.
  */

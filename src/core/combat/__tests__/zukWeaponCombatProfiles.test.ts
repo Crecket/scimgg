@@ -14,6 +14,7 @@ import {
   ITEM_WEAPON_CATEGORY,
 } from '../../../types/attackStyles';
 import { calculateProjectileEndTime, hitDelayFromEndTime, PROJ_ANIM_TIMINGS } from '../hitDelay';
+import { getSpecialAttackDef } from '../player/specialAttacks/registry';
 import { getEffectiveCombatParams, getFormulaStyle, getHitDelayModel, getProjectileTiming } from '../weaponCombatData';
 
 const RANGED_WEAPONS = [
@@ -133,6 +134,22 @@ describe('Zuk preset ranged weapon profiles', () => {
     const timing = getProjectileTiming(23983);
     if (!timing) throw new Error('Missing crystal bow timing');
     expect(hitDelayFromEndTime(calculateProjectileEndTime(timing, distance))).toBe(wikiTicks + 1);
+  });
+
+  // The bow table above. Snapshot keeps the bow's timing, though its drawn arrows fly on their own.
+  it.each([
+    { weaponId: 861, special: false },
+    { weaponId: 861, special: true },
+    { weaponId: 12788, special: false },
+    { weaponId: 12788, special: true },
+  ])('lands a magic shortbow $weaponId shot (special $special) on the wiki bow table', ({ weaponId, special }) => {
+    // A registry delay would replace the projectile's for the special.
+    expect(getSpecialAttackDef(weaponId)).not.toHaveProperty('hitDelayTicks');
+    const timing = getProjectileTiming(weaponId, special);
+    if (!timing) throw new Error('Missing magic shortbow timing');
+    expect([2, 3, 8, 9].map((distance) => hitDelayFromEndTime(calculateProjectileEndTime(timing, distance)))).toEqual([
+      2, 3, 3, 4,
+    ]);
   });
 
   it('fires the crystal bow glow arrow on the Bowfa launch profile', () => {
