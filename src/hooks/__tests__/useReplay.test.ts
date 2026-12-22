@@ -767,6 +767,7 @@ describe('useReplay core playback', () => {
       actionAt?: (tick: number) => EngineAction | undefined;
       beforeTick?: (engine: SimulationEngine, tick: number) => void;
       getPresentationState?: () => ReplayPresentationState;
+      getOverlays?: () => ReplayOverlays | null;
     }) {
       // A retired kind (`zuk`) records as the encounter that owns it, at its run setup, as entering does.
       const entry = resolveEncounterEntry(options.encounter?.kind ?? 'yama_p3');
@@ -799,6 +800,7 @@ describe('useReplay core playback', () => {
           objTypeLoader: null,
           onTakeOver,
           getPresentationState: options.getPresentationState,
+          getOverlays: options.getOverlays,
         }),
       );
       act(() => {
@@ -1032,6 +1034,34 @@ describe('useReplay core playback', () => {
         expect(engineRef.current.currentTick).toBe(9);
         expect(diffResumableState(recordedTarget, engineRef.current.getState())).toEqual([]);
         expect(result.current.replayPractice.message).toBeNull();
+      });
+
+      it.each([
+        true,
+        false,
+      ])("records a taken-over run with the viewer's own overlays, recorded ones: %s", async (had) => {
+        const overlays = (showTileMarkers: boolean): ReplayOverlays => ({
+          tileMarkers: [],
+          showTileMarkers,
+          showTileMarkerLabels: false,
+          lineMarkers: [],
+          showLineMarkers: false,
+          showLineMarkerLabels: false,
+          lineMarkerWidth: 1,
+        });
+        let current: ReplayOverlays | null = had ? overlays(true) : null;
+        const { result } = recordRealRun({ ticks: 10, getOverlays: () => current });
+        const recording = result.current.exportReplayData();
+        act(() => result.current.loadExternalReplay(recording));
+        current = overlays(false);
+        act(() => result.current.controlProps.onSeek(6));
+        await act(async () => {
+          await result.current.controlProps.onTakeOver();
+        });
+
+        const branch = result.current.exportReplayData();
+        expect(branch.overlays).toEqual(overlays(false));
+        expect(branch.capture?.overlays).toEqual({ provenance: 'bounded-v1', stoppedAtMs: null, reason: null });
       });
 
       it('opens Change at the saved frame in ordinary paused replay, and an earlier successful takeover clears it', async () => {

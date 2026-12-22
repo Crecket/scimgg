@@ -2,7 +2,7 @@ import type { GamePanelTab } from '../hooks/keybindStore';
 import type { ReplayClickType } from '../input/replayClickFeedback';
 import type { ReplayEffectContextFrame } from '../render/core/replayEffectContext';
 import { freshReplayCapture, type ReplayCapture, type ReplayCaptureLimits } from '../replay/format/capture';
-import { MAX_REPLAY_FRAME_TIMING_MS } from '../replay/format/limits';
+import { MAX_REPLAY_FRAME_TIMING_MS, MAX_REPLAY_NPC_HIGHLIGHTS } from '../replay/format/limits';
 import { type Coordinate, type DamageHistoryEntry, OSRS_TICK_MS, type SimulationState } from '../types/simulation';
 import { BackgroundClock } from '../util/BackgroundClock';
 import { type GameFrameRect, toReplayCursorPoint } from '../util/viewportBounds';
@@ -763,13 +763,32 @@ export class ReplayRecorder {
    * Replaces the run-start snapshot with the player's current markers and plugin settings until the
    * fight starts: their first attack, or the first damage they take. Setup done after entering the
    * arena (or a restart) but before fighting is what the recording should show; anything changed
-   * once the fight is on replays as it stood when the fight began. Returns whether it was taken.
+   * once the fight is on replays as it stood when the fight began, except the default outlines of
+   * `seededNpcTypeIds`, NPC types just seen for the first time: the player did not choose those, and
+   * a type that first spawns mid-fight has no earlier moment to be saved. Returns whether anything
+   * was taken.
    */
-  refreshOverlays(overlays: ReplayOverlays): boolean {
+  refreshOverlays(overlays: ReplayOverlays, seededNpcTypeIds: readonly number[] = []): boolean {
     if (this.clip !== null || this.overlays === null) return false;
     const latest = this.frames.at(-1)?.state;
-    if (!latest || latest.lastAttackTarget != null || this.cumulativeDamageHistory.length > 0) return false;
-    if (!this.captureBudget.accept('overlays', { tMs: 0, value: overlays, previous: this.overlays })) return false;
+    if (!latest) return false;
+    const fightStarted = latest.lastAttackTarget != null || this.cumulativeDamageHistory.length > 0;
+    const next = fightStarted ? withSeededHighlights(this.overlays, overlays, seededNpcTypeIds) : overlays;
+    return next !== null && this.storeOverlays(next);
+  }
+
+  /**
+   * Replaces the snapshot with the player's own, whatever the fight's state: a taken-over run is
+   * theirs from the fork on, and must replay as they see it, not as the original recorder did.
+   */
+  adoptOverlays(overlays: ReplayOverlays): boolean {
+    this.captureBudget.beginOverlays();
+    return this.storeOverlays(overlays);
+  }
+
+  private storeOverlays(overlays: ReplayOverlays): boolean {
+    const previous = this.overlays ?? undefined;
+    if (!this.captureBudget.accept('overlays', { tMs: 0, value: overlays, previous })) return false;
     this.overlays = structuredClone(overlays);
     return true;
   }
@@ -1211,6 +1230,32 @@ export class ReplayRecorder {
       overlays: this.overlays,
     };
   }
+}
+
+/** `saved` with the default outlines `current` holds for `seededNpcTypeIds`; null when that adds none. */
+function withSeededHighlights(
+  saved: ReplayOverlays,
+  current: ReplayOverlays,
+  seededNpcTypeIds: readonly number[],
+): ReplayOverlays | null {
+  if (!saved.plugins || !current.plugins || seededNpcTypeIds.length === 0) return null;
+  const entries = saved.plugins.npcHighlights.entries;
+  const added = current.plugins.npcHighlights.entries
+    .filter(
+      (entry) =>
+        entry.mode === 'trueTile' &&
+        seededNpcTypeIds.includes(entry.npcTypeId) &&
+        !entries.some((existing) => existing.npcTypeId === entry.npcTypeId && existing.mode === entry.mode),
+    )
+    .slice(0, Math.max(0, MAX_REPLAY_NPC_HIGHLIGHTS - entries.length));
+  if (added.length === 0) return null;
+  return {
+    ...saved,
+    plugins: {
+      ...saved.plugins,
+      npcHighlights: { ...saved.plugins.npcHighlights, entries: [...entries, ...added] },
+    },
+  };
 }
 
 // Only readonly frame metadata may be shared; SimulationState remains mutable to its readers.

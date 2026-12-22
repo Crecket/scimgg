@@ -214,6 +214,7 @@ export function useNpcHighlights() {
     highlights,
     showHighlights,
     colorMenuEntries,
+    seededBossDefaults: state.seededBossDefaults,
     lastColor,
     groupedByNpc,
     toggleHighlight,

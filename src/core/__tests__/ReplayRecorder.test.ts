@@ -6,6 +6,7 @@ import { interpolateReplayViewportState } from '../../render/projections/replayV
 import type { ReplayCaptureTrack } from '../../replay/format/capture';
 import { MAX_REPLAY_FRAME_TIMING_MS } from '../../replay/format/limits';
 import { ReplayPresentationStateSchema } from '../../replay/format/presentationFormat';
+import { normalizeReplayPluginSettings } from '../../replay/replayPluginSettings';
 import { yamaSnapshot } from '../../test/helpers/encounterSnapshot';
 import {
   LEGACY_INFERNO_EVENTS,
@@ -21,6 +22,7 @@ import { validPresentationSample } from '../../test/helpers/replayFixtures';
 import { createEmptyCombatSupplies } from '../../types/encounterLoadout';
 import { createEmptyStats as createEmptyEquipmentStats } from '../../types/equipmentStats';
 import { createEmptyInventory } from '../../types/inventory';
+import type { NpcHighlightEntry } from '../../types/npcHighlight';
 import {
   createDefaultRunEnergy,
   createDefaultSpecialAttack,
@@ -484,6 +486,53 @@ describe('ReplayRecorder pre-fight overlay refresh', () => {
 
     expect(recorder.refreshOverlays(markers(false))).toBe(false);
     expect(recorder.getOverlays()?.showTileMarkers).toBe(true);
+  });
+});
+
+describe('ReplayRecorder overlay snapshot after the fight starts', () => {
+  const highlight = (npcTypeId: number): NpcHighlightEntry => ({
+    npcName: `NPC ${npcTypeId}`,
+    npcTypeId,
+    mode: 'trueTile',
+    color: '#00ffff',
+  });
+  const withHighlights = (entries: NpcHighlightEntry[], label?: string): ReplayOverlays => ({
+    tileMarkers: [{ x: 31, y: 37, color: '#ff0000', opacity: 1, ...(label ? { label } : {}) }],
+    lineMarkers: [],
+    showTileMarkers: true,
+    showTileMarkerLabels: false,
+    showLineMarkers: false,
+    showLineMarkerLabels: false,
+    lineMarkerWidth: 1,
+    plugins: normalizeReplayPluginSettings({ npcHighlights: { entries } }) ?? undefined,
+  });
+
+  it('adds only the default outline of an NPC type first seen mid-fight', () => {
+    const recorder = new ReplayRecorder();
+    recorder.startRun(RUN_CONFIG, withHighlights([highlight(1)]));
+    recorder.recordFrame(1, START, { ...makeState(1), lastAttackTarget: 'npc-1' as ActorId }, [], 600);
+
+    // 2 was just seeded; 3 is the player's own tag and the label their own edit, both made mid-fight.
+    const current = withHighlights([highlight(2), highlight(3)], 'late');
+    expect(recorder.refreshOverlays(current, [2])).toBe(true);
+
+    expect(recorder.getOverlays()?.plugins?.npcHighlights.entries).toEqual([highlight(1), highlight(2)]);
+    expect(recorder.getOverlays()?.tileMarkers[0]).not.toHaveProperty('label');
+    expect(recorder.refreshOverlays(current, [2])).toBe(false);
+  });
+
+  it('keeps the accepted snapshot in force when a replacement does not fit the budget', () => {
+    const opening = withHighlights([]);
+    const probe = new ReplayRecorder();
+    probe.startRun(RUN_CONFIG, opening);
+    const recorder = new ReplayRecorder({ ancillaryBytes: probe.getStats().ancillaryBytes });
+    recorder.startRun(RUN_CONFIG, opening);
+    recorder.recordFrame(0, START, makeState(0), [], 0);
+
+    expect(recorder.refreshOverlays(withHighlights([highlight(1)], 'too long to fit'))).toBe(false);
+
+    expect(recorder.getOverlays()).toEqual(opening);
+    expect(recorder.getCapture().overlays.stoppedAtMs).toBeNull();
   });
 });
 

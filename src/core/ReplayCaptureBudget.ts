@@ -76,6 +76,9 @@ export class ReplayCaptureBudget {
       (replacing ? replayJsonBytes(candidate.previous) : 0) +
       (track === 'overlays' ? -4 : replacing || count === 0 ? 0 : 1);
     if (this.bytes + delta > this.limits.ancillaryBytes) {
+      // The overlays are one snapshot, not a track with an end: a replacement that does not fit
+      // leaves the accepted one in force, where stopping would hide it for the whole replay.
+      if (track === 'overlays' && replacing) return false;
       this.stop(track, candidate.tMs, 'byte-limit');
       return false;
     }
@@ -103,6 +106,15 @@ export class ReplayCaptureBudget {
       }
     }
     this.setCapture(capture);
+  }
+
+  /** Marks a loaded recording that carried no overlay snapshot as recording one from here. */
+  beginOverlays(): void {
+    if (this.capture.overlays.provenance !== 'not-recorded') return;
+    this.setCapture({
+      ...this.capture,
+      overlays: { provenance: 'bounded-v1', stoppedAtMs: null, reason: null },
+    });
   }
 
   fork(data: ReplayAncillaryData, boundaryMs: number): void {

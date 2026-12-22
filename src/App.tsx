@@ -1382,10 +1382,18 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   );
   const pluginsReadOnly = replayPlugins !== null;
   // Setup changed after entering the arena still reaches the recording, up to the fight's start.
+  // The default outline of an NPC type first seen later in the fight reaches it too.
   const refreshReplayOverlays = replay.refreshOverlays;
+  const seededBossDefaults = npcHighlightState.seededBossDefaults;
+  const recordedSeedsRef = useRef(seededBossDefaults);
   useEffect(() => {
-    refreshReplayOverlays(liveOverlays);
-  }, [refreshReplayOverlays, liveOverlays]);
+    const earlier = recordedSeedsRef.current;
+    recordedSeedsRef.current = seededBossDefaults;
+    refreshReplayOverlays(
+      liveOverlays,
+      seededBossDefaults.filter((id) => !earlier.includes(id)),
+    );
+  }, [refreshReplayOverlays, liveOverlays, seededBossDefaults]);
   const updatePluginSetting: typeof updateSetting = pluginsReadOnly ? ignoreMarkerEdit : updateSetting;
   const {
     tileGridEnabled,

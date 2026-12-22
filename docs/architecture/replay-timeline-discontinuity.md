@@ -71,7 +71,13 @@ An exhausted track keeps its accepted history and publishes an immutable `stoppe
 entry/byte-limit reason; coverage is exclusive at that timestamp. Playback hides unavailable cursor,
 click, menu and held-input tracks, drops an unavailable recorded layout, and falls back to per-tick
 camera snapshots after the continuous track stops. An omitted oversized marker snapshot stays empty
-(never the viewer's markers). The Replay control and replay bar show capture notices.
+(never the viewer's markers); a later replacement that does not fit leaves the accepted snapshot in
+force. The Replay control and replay bar show capture notices.
+
+The overlay snapshot (markers and plugin settings) follows the player's changes until the fight
+starts. After that it only gains the default outlines of NPC types seen for the first time. Take Over
+replaces it with the viewer's own.
+
 Forking strictly before a cutoff reopens the track; at or after it does not erase the gap.
 Export/load preserves provenance and cutoffs, and loading requires the capture metadata. Fresh
 recordings mark the overlay snapshot `not-recorded` until a run starts with one, and every other
