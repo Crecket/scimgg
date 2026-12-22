@@ -151,7 +151,7 @@ export const VERZIK_CONTROLS: EncounterControls = {
     {
       key: VERZIK_START_KEY,
       label: 'Start',
-      info: 'P2 opens with the pillar collapse and continues into P3. Webs opens P3 on the web spin.',
+      info: 'P2 opens with the pillar collapse and continues into P3. Webs opens P3 as she walks in to spin the webs.',
       choices: [
         { value: 'phase-two-entry', label: 'P2' },
         { value: 'phase-three', label: 'P3' },
@@ -340,9 +340,9 @@ export class VerzikEncounter implements Encounter {
     this.jumpTornadoDue = false;
     this.tornadoMovesAt = 1;
     this.pendingTornadoHeal = 0;
-    // The Webs start opens where a walk from her Phase 3 spawn ends: on the anchor, facing south, the
-    // walk done before the run (`createPhaseThreeBoss`). Her first turn spins, with the first spin's
-    // rules (webSpins 0).
+    // The Webs start opens on the web walk, north of the anchor and facing south
+    // (`createPhaseThreeBoss`). She walks in and spins on arrival, with the first spin's rules
+    // (webSpins 0).
     this.nextSpecial = this.start === 'webs' ? SPECIALS.indexOf('webs') : 0;
     this.basics = this.start === 'webs' ? 4 : 0;
     this.previousProjectileStyle = null;

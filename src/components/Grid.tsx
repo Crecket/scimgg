@@ -144,6 +144,7 @@ import {
   type TileMarker,
 } from '../types/tileMarkers';
 import { type TzhaarHpTrackerOptions, tzhaarMenuColor } from '../types/tzhaarHpTracker';
+import { DEFAULT_VISUAL_TICKS_OPTIONS, layoutVisualTicks, type VisualTicksOptions } from '../types/visualTicks';
 import { readActualZukSetCountdown } from '../types/zukSetTimer';
 import { equipmentEqual } from '../util/loadoutUtils';
 import type { TickColorOverrides } from '../util/tickColor';
@@ -155,6 +156,7 @@ import { Chatbox } from './Chatbox';
 import {
   ContextMenuOverlay,
   ContextMenuProvider,
+  filterInteractiveSceneryLocs,
   type Ray3D,
   rayFindInteractiveLoc,
   rayFindInteractiveLocWithCoord,
@@ -211,6 +213,7 @@ import {
 import type { TooltipProbe } from './Tooltip/tooltipTypes';
 import { useLayoutMeasure } from './useLayoutMeasure';
 import { ViewportStatusOverlay } from './ViewportStatusOverlay';
+import { VisualTicksOverlay } from './VisualTicksOverlay';
 import { XP_DROP_PANEL, XpDropOverlay } from './XpDropOverlay';
 import type { HintToastAnchor } from './ZoomHintToast';
 import { ZUK_SET_TIMER_PANEL_HEIGHT, ZukSetTimerOverlay } from './ZukSetTimerOverlay';
@@ -548,6 +551,10 @@ export interface GridProps {
   prayerFlickEnabled?: boolean;
   prayerFlickPosition?: UIPosition | null;
   onPrayerFlickPositionChange?: (position: UIPosition) => void;
+  /** Visual Ticks' options; null while the plugin is off. */
+  visualTicks?: VisualTicksOptions | null;
+  visualTicksPosition?: UIPosition | null;
+  onVisualTicksPositionChange?: (position: UIPosition) => void;
   showDetailedDps?: boolean;
   dpsOverlayShowDetails?: boolean;
   detailedDpsPosition?: UIPosition | null;
@@ -648,6 +655,8 @@ export interface GridProps {
   /** Attack Timer Metronome's cooldown number; null when hidden. */
   attackCooldownTicks?: OverheadNumberPlacement | null;
   showNpcAttackTimerMetronome?: boolean;
+  /** The Animation Smoothing plugin is on. */
+  animationSmoothing?: boolean;
   /** Entity Hider plugin's options; null while it is off. */
   entityHider?: EntityHiderOptions | null;
   /** TzHaar HP Tracker plugin's options; null while it is off. */
@@ -728,6 +737,8 @@ export interface GridProps {
   showNpcHighlights?: boolean;
   /** The highlights the scene draws (`sceneNpcHighlights`): the player's while their plugin is on, plus the encounter's declared ones. Absent, the scene draws the player's while `showNpcHighlights`. The menu and panel read only `npcHighlights`. */
   sceneNpcHighlights?: SceneNpcHighlight[];
+  /** In a replay whose encounter declares its own, `sceneNpcHighlights` for the frame a viewport draws. */
+  getReplayNpcHighlights?: (state: SimulationState) => SceneNpcHighlight[];
   /** NPC Highlights plugin: paint a highlighted NPC's menu entries in its color. */
   npcHighlightColorMenuEntries?: boolean;
   customMenuSwapsEnabled?: boolean;
@@ -1162,7 +1173,7 @@ const ViewportEntityBridge: React.FC<{
         }
         const { locs } = entityContext;
         if (locs && locs.length > 0) {
-          const locType = rayFindInteractiveLoc(ray, locs);
+          const locType = rayFindInteractiveLoc(ray, locs, entityContext.locGroundZ);
           if (locType) {
             const tooltip = buildLocTooltip(locType);
             if (tooltip) {
@@ -1368,6 +1379,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     prayerFlickEnabled = false,
     prayerFlickPosition,
     onPrayerFlickPositionChange,
+    visualTicks = null,
+    visualTicksPosition,
+    onVisualTicksPositionChange,
     showDetailedDps = false,
     dpsOverlayShowDetails = false,
     detailedDpsPosition,
@@ -1418,6 +1432,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     showAttackTimerMetronome,
     attackCooldownTicks = null,
     showNpcAttackTimerMetronome,
+    animationSmoothing = false,
     entityHider = null,
     tzhaarHpTracker = null,
     overheadTextPlugins,
@@ -1459,6 +1474,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     npcHighlights = [],
     showNpcHighlights = true,
     sceneNpcHighlights,
+    getReplayNpcHighlights,
     npcHighlightColorMenuEntries = true,
     customMenuSwapsEnabled = false,
     customMenuSwaps = '',
@@ -1807,6 +1823,13 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
         size: { width: aidWidth, height: ZUK_SET_TIMER_PANEL_HEIGHT * effectiveOverlayScale },
       });
     }
+    if (visualTicks) {
+      const { width, height } = layoutVisualTicks(visualTicks);
+      aids.push({
+        id: 'visualTicks',
+        size: { width: width * effectiveOverlayScale, height: height * effectiveOverlayScale },
+      });
+    }
     const tools = toolsInWindow
       ? mobileToolsRects.map((rect) => windowToFrame(rect, framePlacement))
       : mobileToolsRects;
@@ -1857,6 +1880,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     detailedDpsHeight,
     prayerFlickEnabled,
     zukSetTimer?.timer,
+    visualTicks,
     effectiveOverlayScale,
     mobileToolsRects,
     toolsInWindow,
@@ -2481,16 +2505,15 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     return resolveEffectiveLocs(mapLocs, resolveEncounterLocRenderOptions(encounterRenderConfig), locModelLoader);
   }, [mapLocs, locModelLoader, encounterRenderConfig]);
   const hiddenLocIds = hiddenSceneLocIds(hiddenPillarLocIds(pillarAdditions), displayEdits);
-  const interactionLocs = useMemo(
-    () =>
-      hiddenLocIds.size === 0 ? renderedLocs : renderedLocs?.filter(({ location }) => !hiddenLocIds.has(location.id)),
-    [renderedLocs, hiddenLocIds],
-  );
-
   // The encounter's usable objects, and the ground they stand on: the arena's own level
   // (`EncounterDescriptor.mapLevel`), so a click box sits on its object and not at level 0 beneath
   // it. The heights are read at pick time: the terrain loads after this first renders.
   const locInteractions = useMemo(() => getEncounterLocInteractions(encounterKind), [encounterKind]);
+  const nonInteractiveLocIds = encounterRenderConfig?.nonInteractiveLocIds;
+  const interactionLocs = useMemo(
+    () => filterInteractiveSceneryLocs(renderedLocs, hiddenLocIds, nonInteractiveLocIds, locInteractions),
+    [renderedLocs, hiddenLocIds, nonInteractiveLocIds, locInteractions],
+  );
   const locGroundZ = useCallback<ViewportGroundZ>(
     (x, y) => -getTerrainHeightInterpolated(sceneBuilder.getTerrainHeights?.() ?? null, x, y) / 128,
     [sceneBuilder],
@@ -2652,7 +2675,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
       }
 
       if (entityContext.locs && entityContext.locs.length > 0) {
-        const result = rayFindInteractiveLocWithCoord(ray, entityContext.locs);
+        const result = rayFindInteractiveLocWithCoord(ray, entityContext.locs, entityContext.locGroundZ);
         if (result) {
           wrappedOnTileClick(result.coord, ctrlKey, null);
           return true;
@@ -3086,6 +3109,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         tileIndicatorConfig={tileIndicatorConfig}
                         showNpcHighlights={drawnNpcHighlights.length > 0}
                         npcHighlights={drawnNpcHighlights}
+                        getReplayNpcHighlights={getReplayNpcHighlights}
                         showTileMarkerLabels={showTileMarkerLabels}
                         tileMarkerWidth={tileMarkerWidth}
                         showLineMarkers={showLineMarkers}
@@ -3126,6 +3150,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         playerOverheadNumbers={playerOverheadNumbers}
                         showAttackTimerMetronome={showAttackTimerMetronome}
                         showNpcAttackTimerMetronome={showNpcAttackTimerMetronome}
+                        animationSmoothing={animationSmoothing}
                         entityHider={entityHider}
                         tzhaarHpTracker={tzhaarHpTracker}
                         overheadTextPlugins={overheadTextPlugins}
@@ -3180,6 +3205,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         tileIndicatorConfig={tileIndicatorConfig}
                         showNpcHighlights={drawnNpcHighlights.length > 0}
                         npcHighlights={drawnNpcHighlights}
+                        getReplayNpcHighlights={getReplayNpcHighlights}
                         showTileMarkerLabels={showTileMarkerLabels}
                         tileMarkerWidth={tileMarkerWidth}
                         showLineMarkers={showLineMarkers}
@@ -3203,6 +3229,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         playerOverheadNumbers={playerOverheadNumbers}
                         showAttackTimerMetronome={showAttackTimerMetronome}
                         showNpcAttackTimerMetronome={showNpcAttackTimerMetronome}
+                        animationSmoothing={animationSmoothing}
                         entityHider={entityHider}
                         tzhaarHpTracker={tzhaarHpTracker}
                         overheadTextPlugins={overheadTextPlugins}
@@ -3831,6 +3858,22 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         enabled={prayerFlickEnabled}
                         position={prayerFlickPosition ?? mobileHud?.aid('prayerFlick')}
                         onPositionChange={mobileHud && !mobileLayoutEditing ? undefined : onPrayerFlickPositionChange}
+                        locked={mobileHud !== null && !mobileLayoutEditing}
+                        editDrag={mobileLayoutEditing}
+                        viewportWidth={size.width}
+                        viewportHeight={size.height}
+                        exclusionRects={mobileHud?.aidExclusions ?? allExclusionRects}
+                      />
+                    )}
+                    {viewportMeasured && (
+                      <VisualTicksOverlay
+                        overlayScale={effectiveOverlayScale}
+                        enabled={visualTicks !== null}
+                        options={visualTicks ?? DEFAULT_VISUAL_TICKS_OPTIONS}
+                        currentTick={simulationState.currentTick}
+                        timelineKey={replayTimelineKey}
+                        position={visualTicksPosition ?? mobileHud?.aid('visualTicks')}
+                        onPositionChange={mobileHud && !mobileLayoutEditing ? undefined : onVisualTicksPositionChange}
                         locked={mobileHud !== null && !mobileLayoutEditing}
                         editDrag={mobileLayoutEditing}
                         viewportWidth={size.width}

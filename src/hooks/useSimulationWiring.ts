@@ -34,6 +34,7 @@ import type { ReplayOverlays, ReplayPresentationState } from '../core/replayPres
 import { type EngineAction, type EquipmentInputState, SimulationEngine } from '../core/SimulationEngine';
 import { resolveEquipmentItemName } from '../data/equipmentCatalog';
 import type { ItemActionOption } from '../data/itemEffects';
+import { getSpellCastInfo } from '../data/spellCatalog';
 import { formatLoadout } from '../debug/dumpLoadout';
 import { LobbyEncounter } from '../encounters/lobby/LobbyEncounter';
 import {
@@ -168,12 +169,13 @@ interface UseSimulationWiringParams {
   updateAttackStylePerCategory: (next: Record<string, number>) => void;
   /**
    * A restart's fresh engine where its setup builds a different encounter than the running one
-   * (`useEncounterManager.createRestartEngine`), else null and the running engine is reset.
-   * Omitted: every restart resets the running engine.
+   * (`useEncounterManager.createRestartEngine`), else null and the running engine is reset. Always a
+   * fresh one for an engine rebuilt `fromReplay`. Omitted: every restart resets the running engine.
    */
   readonly createRestartEngine?: (
     current: SimulationEngine,
     runMechanics?: Readonly<Partial<MechanicsConfig>>,
+    fromReplay?: boolean,
   ) => SimulationEngine | null;
 }
 
@@ -223,6 +225,18 @@ const NO_PRAYERS: readonly PrayerType[] = [];
 const NO_PRAYER_SET_PREVIEW: PrayerSetPreview = [false, NO_PRAYERS];
 const NO_PRAYER_BITS: PrayerBits = {};
 const NO_SENT_STAMP = (): void => {};
+
+/**
+ * The most lateness the next tick makes up. A tick waits for an animation frame, so nearly every one
+ * runs a few milliseconds late; carrying that forward would slow the whole fight (about 610 ms a tick
+ * at 60 Hz). A longer stall is not made up: the tick after it keeps its full interval to react in.
+ */
+const MAX_TICK_CATCH_UP_MS = 50;
+
+/** When the tick after one that was due at `scheduledMs` and ran at `ranAtMs` is due. */
+function nextTickBoundaryMs(scheduledMs: number, ranAtMs: number, intervalMs: number): number {
+  return (ranAtMs - scheduledMs <= MAX_TICK_CATCH_UP_MS ? scheduledMs : ranAtMs) + intervalMs;
+}
 
 /**
  * The running tick loop's schedule, on the active clock. Shared with the reset and engine-swap
@@ -410,6 +424,8 @@ export function committedPrayerPresentation(state: {
 export interface UseSimulationWiringReturn {
   readonly focusPaused: boolean;
   engine: SimulationEngine;
+  /** The engine was rebuilt from a recording (Take Over, Practice) and no fresh run has started since. */
+  engineFromReplay: boolean;
   engineRef: MutableRefObject<SimulationEngine>;
   /** Route a player input through the simulated-latency buffer (or apply it instantly when lag is off). */
   dispatchInput: (apply: () => void) => void;
@@ -600,6 +616,8 @@ export function useSimulationWiring({
   const handleSceneReady = useCallback(() => setIsSceneReady(true), []);
   const getReplayUiStateRef = useRef(getReplayUiState);
   getReplayUiStateRef.current = getReplayUiState;
+  const getEncounterSuppliesRef = useRef(getEncounterSupplies);
+  getEncounterSuppliesRef.current = getEncounterSupplies;
   const playerEquipmentRef = useRef(playerConfig.equipment);
   const playerStatsRef = useRef(playerConfig.stats);
   const playerInventoryRef = useRef<Inventory>(createEmptyInventory());
@@ -612,6 +630,14 @@ export function useSimulationWiring({
   const runLoadoutBaselineRef = useRef<WornLoadout | null>(null);
   const [targetTile, setTargetTile] = useState<Coordinate | null>(null);
   const targetTileRef = useRef<Coordinate | null>(null);
+  /**
+   * A tick's UI state for the recording: the destination on screen once the tick has kept or discarded
+   * its walk. An opening frame records none: the target then still belongs to the run it replaces.
+   */
+  const getTickUiState = useCallback(
+    (): ReplayUiState => ({ ...getReplayUiStateRef.current(), destinationTile: targetTileRef.current }),
+    [],
+  );
   const tickTimingRef = useRef(new TickTimingMonitor());
   const instantInventoryPreviewRef = useRef<EquipmentInputState | null>(null);
   const [instantInventoryResetToken, setInstantInventoryResetToken] = useState(0);
@@ -686,6 +712,12 @@ export function useSimulationWiring({
   const takeOverEngineRef = useRef(false);
   /** The presses a takeover's retained recording holds, seeded into this run's once its engine is adopted. */
   const takeOverPressesRef = useRef<readonly InterfacePress[]>(NO_INTERFACE_PRESSES);
+  /**
+   * The engine a takeover or Practice rebuilt from a recording, until a fresh run starts: its stats,
+   * starting hitpoints, modifiers and loadout are the recorder's. Outlives `replay.restoredPresentation`,
+   * which any new recording on the same engine (training claiming the run) already drops.
+   */
+  const replayEngineRef = useRef<SimulationEngine | null>(null);
   /** A restart's fresh engine, which `resetRun` has already seeded and started recording. */
   const restartedEngineRef = useRef<SimulationEngine | null>(null);
   const prevEngineRef = useRef<SimulationEngine | null>(null);
@@ -1083,6 +1115,7 @@ export function useSimulationWiring({
     objTypeLoader,
     onTakeOver: (newEngine, newState, uiState, resumeTarget, history) => {
       takeOverEngineRef.current = true;
+      replayEngineRef.current = newEngine;
       // An interface open across the takeover keeps answering the presses made before it, as the replay showed them.
       takeOverPressesRef.current = interfacePressesIn(history);
       inputLagBufferRef.current.clear();
@@ -1501,6 +1534,8 @@ export function useSimulationWiring({
     prevEngineRef.current = currentEngine;
 
     if (isNewEngine) {
+      // Any other engine is a new run, and the one rebuilt from a replay is gone with its scene.
+      if (replayEngineRef.current !== currentEngine) replayEngineRef.current = null;
       // A swapped engine (encounter change or replay takeover) invalidates any
       // input still parked in the latency buffer: those closures captured the
       // previous engine + scene, so flushing them against the new engine would
@@ -1781,10 +1816,12 @@ export function useSimulationWiring({
    *
    * - The first animation frame at or after the scheduled boundary runs the tick, then and there.
    *   A frame that arrives late makes the tick late, and the tick before it longer, the way a
-   *   lagging server's tick is; nothing is shortened to make up for it.
+   *   lagging server's tick is.
    * - The tick takes every input that arrived strictly before it actually ran, including those
    *   from the late stretch.
-   * - The next boundary is one full interval after the tick actually ran.
+   * - The next boundary is one interval after this tick was due, so waiting for a frame shortens the
+   *   next tick instead of slowing the fight. After a stall longer than {@link MAX_TICK_CATCH_UP_MS}
+   *   it is one full interval after the tick actually ran.
    * - Time the tick is not running is excluded from it: suspended time by the clock, and time the
    *   engine cannot advance (a tutorial hold) or the loop is stopped (a manual pause, a covering
    *   modal, a 3D view that cannot draw, the start-of-fight countdown, a speed change, replay
@@ -1792,8 +1829,8 @@ export function useSimulationWiring({
    *   Each freeze starts when the pause does: a tick or its subscribers stopping the engine
    *   freeze at that tick's run time, {@link setTutorialPaused} at its call, the loop stopping in
    *   its cleanup. Only a pause set straight on the engine waits for the next frame to find it.
-   *   The recorder freezes and resumes with it, so every tick's frame lasts its interval plus
-   *   exactly the lateness recorded for the next one, and no paused time reaches the replay.
+   *   The recorder freezes and resumes with it, so every tick's frame lasts exactly as long
+   *   as the tick ran, short or long, and no paused time reaches the replay.
    * - A new recording normally starts a full tick from then. A genuine countdown release
    *   instead runs tick 1 in that release turn for a fresh fight. A restored boundary opens a
    *   full input interval at GO, without spending the next simulation tick before the player acts.
@@ -1908,7 +1945,7 @@ export function useSimulationWiring({
         if (ranAtMs >= schedule.boundaryMs) {
           const scheduledMs = schedule.countdownKey !== null ? ranAtMs : schedule.boundaryMs;
           tickTimingRef.current.recordTick();
-          schedule.boundaryMs = ranAtMs + tickIntervalMs;
+          schedule.boundaryMs = nextTickBoundaryMs(scheduledMs, ranAtMs, tickIntervalMs);
           // Published before the tick's inputs are applied and its subscribers run, so an input
           // they dispatch is measured against the tick that has just started.
           nextTickBoundaryRef.current = schedule.boundaryMs;
@@ -1936,7 +1973,7 @@ export function useSimulationWiring({
           const jumped = practiceJump?.engine === engine && practiceJump.tick === newState.currentTick;
           const tickEvents = engine.getLastTickEvents();
           replay.recordFrame(newState.currentTick, moveTarget, newState, tickEvents, {
-            uiState: getReplayUiStateRef.current(),
+            uiState: getTickUiState(),
             recordedAtMs: timestamp,
             liveTick: { ranAtMs, speedMultiplier },
           });
@@ -1946,7 +1983,7 @@ export function useSimulationWiring({
           // The tick window the Prayer Flick bars are measured against. This
           // loop owns that clock, so it is published from here rather than
           // reconstructed from a tick number after the fact.
-          prayerFlickTimeline.recordTickWindow(newState.currentTick, ranAtMs, tickIntervalMs);
+          prayerFlickTimeline.recordTickWindow(newState.currentTick, ranAtMs, schedule.boundaryMs - ranAtMs);
           replay.recordFrameTiming({
             lateByMs: ranAtMs - scheduledMs,
             ...(rafGapMs === undefined ? {} : { rafGapMs }),
@@ -2011,6 +2048,7 @@ export function useSimulationWiring({
     resetInstantInventoryPreview,
     publishEngineState,
     commitStartPreparation,
+    getTickUiState,
   ]);
 
   /**
@@ -2057,6 +2095,7 @@ export function useSimulationWiring({
     // Read before the reset, which replaces the run whose gear this is.
     const worn = keepWornEquipment ? engineRef.current.getState().playerEquipment : null;
     const fresh = freshEngine?.() ?? null;
+    replayEngineRef.current = null;
     if (fresh) {
       // In the ref now, so everything below and the countdown after it act on the new run's engine;
       // the swap's own effect then leaves it alone (`restartedEngineRef`).
@@ -2150,15 +2189,21 @@ export function useSimulationWiring({
    * which the engine records but never saves, so the next plain restart uses the player's setup.
    * Either opens where the encounter says (the Inferno: where the player stands), else its default,
    * and keeps the gear worn now where the restarted run offers countdown movement. Where the setup
-   * now builds a different encounter (a modifier set saved, edited or reset since), the run starts
-   * on a fresh engine, as an entry would build it; a changed start wave alone resets this one.
+   * now builds a different encounter (a modifier set saved, edited or reset since), or the engine was
+   * rebuilt from a recording, the run starts on a fresh engine, as an entry would build it; a changed
+   * start wave alone resets this one.
    */
   const restartFight = (practiceRestart?: EncounterPracticeRestart, keepWornEquipment = true, restoring = false) => {
     const startPosition = practiceRestart
       ? practiceRestart.startPosition
       : (engineRef.current.planRestartStart() ?? undefined);
     const freshEngine = createRestartEngine
-      ? () => createRestartEngine(engineRef.current, practiceRestart?.runMechanics)
+      ? () =>
+          createRestartEngine(
+            engineRef.current,
+            practiceRestart?.runMechanics,
+            engineRef.current === replayEngineRef.current,
+          )
       : undefined;
     if (
       resetSceneRun({ practiceRestart, startPosition, keepWornEquipment, freshEngine, restoring }) &&
@@ -2235,7 +2280,7 @@ export function useSimulationWiring({
         }
         const newState = engine.getState();
         const tickEvents = engine.getLastTickEvents();
-        replay.recordFrame(newState.currentTick, moveTarget, newState, tickEvents, getReplayUiStateRef.current());
+        replay.recordFrame(newState.currentTick, moveTarget, newState, tickEvents, { uiState: getTickUiState() });
         tickBus.publish(newState.currentTick, tickEvents);
         guard += 1;
       }
@@ -2243,7 +2288,14 @@ export function useSimulationWiring({
       if (guard > 0) restartLiveTickSchedule();
       publishEngineState(engine.getState());
     },
-    [replay.replayMode, replay.recordFrame, publishEngineState, restartLiveTickSchedule, commitStartPreparation],
+    [
+      replay.replayMode,
+      replay.recordFrame,
+      publishEngineState,
+      restartLiveTickSchedule,
+      commitStartPreparation,
+      getTickUiState,
+    ],
   );
 
   /**
@@ -2895,15 +2947,25 @@ export function useSimulationWiring({
         setSimulationState(engineRef.current.getState());
         return;
       }
-      const nextSupplies = engineRef.current.getCombatSupplies();
-      playerCombatSuppliesRef.current = nextSupplies;
       const activeEncounter =
         sceneState.kind === 'encounter'
           ? sceneState.encounterKind
           : sceneState.kind === 'loading'
             ? sceneState.targetEncounter
             : 'lobby';
-      setEncounterSupplies(activeEncounter, nextSupplies);
+      if (engineRef.current === replayEngineRef.current) {
+        // The run's supplies are the recorder's, so only the pick itself joins the player's own saved
+        // ones, and only where their spellbook has it. Read as the input lands: under input lag they may
+        // have changed since the pick.
+        const own = getEncounterSuppliesRef.current(activeEncounter);
+        if (getSpellCastInfo(spellName)?.spellbook === own.spellbook) {
+          setEncounterSupplies(activeEncounter, { ...own, selectedSpell: spellName });
+        }
+      } else {
+        const nextSupplies = engineRef.current.getCombatSupplies();
+        playerCombatSuppliesRef.current = nextSupplies;
+        setEncounterSupplies(activeEncounter, nextSupplies);
+      }
       retirePreview();
       setSimulationState(engineRef.current.getState());
     });
@@ -3018,6 +3080,7 @@ export function useSimulationWiring({
   return {
     focusPaused,
     engine,
+    engineFromReplay: engine === replayEngineRef.current,
     engineRef,
     dispatchInput,
     handleAttackStyleChange,

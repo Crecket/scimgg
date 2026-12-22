@@ -86,6 +86,8 @@ interface RenderViewportProps {
   tileIndicatorConfig?: TileIndicatorConfig;
   showNpcHighlights?: boolean;
   npcHighlights?: SceneNpcHighlight[];
+  /** A replay's highlights for the frame on screen, a scrub preview included; replaces `npcHighlights`. */
+  getReplayNpcHighlights?: (state: SimulationState) => SceneNpcHighlight[];
   showTileMarkerLabels?: boolean;
   tileMarkerWidth?: number;
   showLineMarkers?: boolean;
@@ -118,6 +120,8 @@ interface RenderViewportProps {
   playerOverheadNumbers?: PlayerOverheadNumbers;
   showAttackTimerMetronome?: boolean;
   showNpcAttackTimerMetronome?: boolean;
+  /** The Animation Smoothing plugin is on. */
+  animationSmoothing?: boolean;
   /** Entity Hider plugin's options; null while it is off. */
   entityHider?: EntityHiderOptions | null;
   /** TzHaar HP Tracker plugin's options; null while it is off. */
@@ -157,6 +161,7 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   tileIndicatorConfig,
   showNpcHighlights = true,
   npcHighlights = [],
+  getReplayNpcHighlights,
   showTileMarkerLabels = true,
   tileMarkerWidth = DEFAULT_TILE_MARKER_WIDTH,
   showLineMarkers = true,
@@ -181,6 +186,7 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   playerOverheadNumbers,
   showAttackTimerMetronome = false,
   showNpcAttackTimerMetronome = false,
+  animationSmoothing = false,
   entityHider = null,
   tzhaarHpTracker = null,
   overheadTextPlugins,
@@ -827,6 +833,8 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   tileIndicatorConfigRef.current = tileIndicatorConfig;
   const npcHighlightsRef = useRef(npcHighlights);
   npcHighlightsRef.current = npcHighlights;
+  const getReplayNpcHighlightsRef = useRef(getReplayNpcHighlights);
+  getReplayNpcHighlightsRef.current = getReplayNpcHighlights;
   // Not React state: the hover highlight must reach the frame being drawn now,
   // not the one after a re-render of this whole viewport.
   const hoveredTileRef = useRef<Coordinate | null>(null);
@@ -888,6 +896,8 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
   showAttackTimerMetronomeRef.current = showAttackTimerMetronome;
   const showNpcAttackTimerMetronomeRef = useRef(showNpcAttackTimerMetronome);
   showNpcAttackTimerMetronomeRef.current = showNpcAttackTimerMetronome;
+  const animationSmoothingRef = useRef(animationSmoothing);
+  animationSmoothingRef.current = animationSmoothing;
   const entityHiderRef = useRef(entityHider);
   entityHiderRef.current = entityHider;
   const tzhaarHpTrackerRef = useRef(tzhaarHpTracker);
@@ -1021,6 +1031,7 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
 
       const projectionWithCamera = createProjectionWithCameraRef.current(cameraOffsetRef.current);
 
+      const replayNpcHighlights = replayPresentation && getReplayNpcHighlightsRef.current?.(state);
       const ctx: RenderContext = {
         simulationState: state,
         events: replayPresentation?.events ?? eventOverridesRef.current ?? engineRef.current?.getLastTickEvents() ?? [],
@@ -1029,7 +1040,7 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
           showCoordinates: showCoordinatesRef.current,
           showNpcClickbox: false,
           showTileMarkers: showTileMarkersRef.current,
-          showNpcHighlights: showNpcHighlightsRef.current,
+          showNpcHighlights: replayNpcHighlights !== undefined || showNpcHighlightsRef.current,
           showTileMarkerLabels: showTileMarkerLabelsRef.current,
           tileMarkerWidth: tileMarkerWidthRef.current,
           showLineMarkers: showLineMarkersRef.current,
@@ -1039,6 +1050,7 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
           playerOverheadNumbers: playerOverheadNumbersRef.current,
           showAttackTimerMetronome: showAttackTimerMetronomeRef.current,
           showNpcAttackTimerMetronome: showNpcAttackTimerMetronomeRef.current,
+          animationSmoothing: animationSmoothingRef.current,
           entityHider: entityHiderRef.current,
           tzhaarHpTracker: tzhaarHpTrackerRef.current,
           overheadTextPlugins: overheadTextPluginsRef.current,
@@ -1052,7 +1064,11 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
         },
         interaction: {
           hoveredTile: hoveredTileRef.current,
-          targetTile: getTargetTileRef.current ? getTargetTileRef.current() : (targetTileRef.current ?? null),
+          targetTile: replayPresentation
+            ? replayPresentation.destinationTile
+            : getTargetTileRef.current
+              ? getTargetTileRef.current()
+              : (targetTileRef.current ?? null),
         },
         interpolatedTick,
         frameDeltaMs: restoredSample?.deltaMs,
@@ -1061,7 +1077,7 @@ export const RenderViewport: React.FC<RenderViewportProps> = ({
         speedMultiplier: speedMultiplierRef.current,
         tileMarkers: tileMarkersRef.current,
         lineMarkers: lineMarkersRef.current,
-        npcHighlights: npcHighlightsRef.current,
+        npcHighlights: replayNpcHighlights ?? npcHighlightsRef.current,
         replayPaused: paused,
         replayHistory: replayPresentation?.replayHistory,
         timeline: {

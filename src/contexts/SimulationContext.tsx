@@ -107,6 +107,7 @@ export type SimulationGridContextValue = Pick<
   | 'showInventoryTags'
   | 'showNpcHighlights'
   | 'sceneNpcHighlights'
+  | 'getReplayNpcHighlights'
   | 'showTileMarkerLabels'
   | 'showTileMarkers'
   | 'tileMarkerWidth'

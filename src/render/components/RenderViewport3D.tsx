@@ -237,6 +237,8 @@ interface RenderViewport3DProps {
   tileIndicatorConfig?: TileIndicatorConfig;
   showNpcHighlights?: boolean;
   npcHighlights?: SceneNpcHighlight[];
+  /** A replay's highlights for the frame on screen, a scrub preview included; replaces `npcHighlights`. */
+  getReplayNpcHighlights?: (state: SimulationState) => SceneNpcHighlight[];
   showTileMarkerLabels?: boolean;
   tileMarkerWidth?: number;
   showLineMarkers?: boolean;
@@ -282,6 +284,8 @@ interface RenderViewport3DProps {
   playerOverheadNumbers?: PlayerOverheadNumbers;
   showAttackTimerMetronome?: boolean;
   showNpcAttackTimerMetronome?: boolean;
+  /** The Animation Smoothing plugin is on. */
+  animationSmoothing?: boolean;
   /** Entity Hider plugin's options; null while it is off. */
   entityHider?: EntityHiderOptions | null;
   /** TzHaar HP Tracker plugin's options; null while it is off. */
@@ -353,6 +357,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   tileIndicatorConfig,
   showNpcHighlights = true,
   npcHighlights = [],
+  getReplayNpcHighlights,
   showTileMarkerLabels = true,
   tileMarkerWidth = DEFAULT_TILE_MARKER_WIDTH,
   showLineMarkers = true,
@@ -393,6 +398,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   playerOverheadNumbers,
   showAttackTimerMetronome = false,
   showNpcAttackTimerMetronome = false,
+  animationSmoothing = false,
   entityHider = null,
   tzhaarHpTracker = null,
   overheadTextPlugins,
@@ -536,6 +542,8 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   const tileMarkersRef = useRef(tileMarkers);
   const showNpcHighlightsRef = useRef(showNpcHighlights);
   const npcHighlightsRef = useRef(npcHighlights);
+  const getReplayNpcHighlightsRef = useRef(getReplayNpcHighlights);
+  getReplayNpcHighlightsRef.current = getReplayNpcHighlights;
   const showTileMarkerLabelsRef = useRef(showTileMarkerLabels);
   const tileMarkerWidthRef = useRef(tileMarkerWidth);
   const showLineMarkersRef = useRef(showLineMarkers);
@@ -550,6 +558,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   const playerOverheadNumbersRef = useRef(playerOverheadNumbers);
   const showAttackTimerMetronomeRef = useRef(showAttackTimerMetronome);
   const showNpcAttackTimerMetronomeRef = useRef(showNpcAttackTimerMetronome);
+  const animationSmoothingRef = useRef(animationSmoothing);
   const entityHiderRef = useRef(entityHider);
   const tzhaarHpTrackerRef = useRef(tzhaarHpTracker);
   const overheadTextPluginsRef = useRef(overheadTextPlugins);
@@ -714,6 +723,9 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   useEffect(() => {
     showNpcAttackTimerMetronomeRef.current = showNpcAttackTimerMetronome;
   }, [showNpcAttackTimerMetronome]);
+  useEffect(() => {
+    animationSmoothingRef.current = animationSmoothing;
+  }, [animationSmoothing]);
   useEffect(() => {
     entityHiderRef.current = entityHider;
   }, [entityHider]);
@@ -2157,6 +2169,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         onHoveredTileChangeRef.current?.(newTile, pos);
       }
 
+      const replayNpcHighlights = replayPresentation && getReplayNpcHighlightsRef.current?.(currentState);
       const ctx: RenderContext = {
         simulationState: currentState,
         events: replayPresentation?.events ?? eventOverridesRef.current ?? engineRef.current?.getLastTickEvents() ?? [],
@@ -2166,7 +2179,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
           tileGrid: tileGridRef.current,
           showNpcClickbox: showNpcClickboxRef.current,
           showTileMarkers: showTileMarkersRef.current,
-          showNpcHighlights: showNpcHighlightsRef.current,
+          showNpcHighlights: replayNpcHighlights !== undefined || showNpcHighlightsRef.current,
           showTileMarkerLabels: showTileMarkerLabelsRef.current,
           tileMarkerWidth: tileMarkerWidthRef.current,
           showLineMarkers: showLineMarkersRef.current,
@@ -2176,6 +2189,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
           playerOverheadNumbers: playerOverheadNumbersRef.current,
           showAttackTimerMetronome: showAttackTimerMetronomeRef.current,
           showNpcAttackTimerMetronome: showNpcAttackTimerMetronomeRef.current,
+          animationSmoothing: animationSmoothingRef.current,
           entityHider: entityHiderRef.current,
           tzhaarHpTracker: tzhaarHpTrackerRef.current,
           overheadTextPlugins: overheadTextPluginsRef.current,
@@ -2189,7 +2203,11 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         },
         interaction: {
           hoveredTile: sceneRuntimeRef.current.hoveredTile,
-          targetTile: getTargetTileRef.current ? getTargetTileRef.current() : targetTileRef.current,
+          targetTile: replayPresentation
+            ? replayPresentation.destinationTile
+            : getTargetTileRef.current
+              ? getTargetTileRef.current()
+              : targetTileRef.current,
         },
         interpolatedTick,
         frameDeltaMs: replayPresentation ? replayDeltaMs / speedMultiplierRef.current : actorDeltaMs,
@@ -2198,7 +2216,7 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
         playerVisual,
         tileMarkers: tileMarkersRef.current,
         lineMarkers: lineMarkersRef.current,
-        npcHighlights: npcHighlightsRef.current,
+        npcHighlights: replayNpcHighlights ?? npcHighlightsRef.current,
         replayPaused: paused,
         timeline: {
           timelineKey: replayTimelineKeyRef.current ?? 'live',

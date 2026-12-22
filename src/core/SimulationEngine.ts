@@ -194,7 +194,14 @@ import {
   projectPendingPrayerInput,
 } from './inputOps';
 import type { ItemActionState } from './itemActions';
-import { applyCooldown, applyEffects, canUseAction, consumeItem, isItemActionRefused } from './itemActions';
+import {
+  applyCooldown,
+  applyEffects,
+  canUseAction,
+  consumeItem,
+  isItemActionRefused,
+  restoreRunEnergy,
+} from './itemActions';
 import { type MovementResult, playerMoveAutopath, playerMoveToApproachTiles, playerMoveToNpc } from './movement';
 import { isNpcMovementSuppressed } from './npcCombatMovement';
 import {
@@ -675,6 +682,7 @@ export class SimulationEngine {
       disableProtectionPrayersUntil: (untilTick: number): void => this.disableProtectionPrayersUntil(untilTick),
       teleportPlayer: (position: Coordinate, facing: number): void => this.teleportPlayer(position, facing),
       forceMovePlayer: (position, options): void => this.forceMovePlayer(position, options),
+      walkPlayerTo: (position: Coordinate): void => this.walkPlayerTo(position),
       drainPlayerPrayer: (points: number): void => this.applyPrayerPointsDelta(-points),
       lockPlayerActionsUntil: (unlockTick: number): void => this.lockPlayerActionsUntil(unlockTick),
       bindPlayerMovementUntil: (unbindTick: number): void => this.bindPlayerMovementUntil(unbindTick),
@@ -784,6 +792,17 @@ export class SimulationEngine {
     });
   }
 
+  /** See {@link EncounterContext.walkPlayerTo}. */
+  private walkPlayerTo(position: Coordinate): void {
+    const player = this.player();
+    const from = player.position;
+    const tile = [...position] as Coordinate;
+    player.pendingItemPickup = null;
+    this.walkTargetDiscarded = true;
+    const didMove = this.applyPlayerMovement(player, { position: tile, stepTiles: [tile] });
+    this.recordPlayerMovement(player, from, didMove, this.worldState.tick);
+  }
+
   /** See {@link EncounterContext.lockPlayerActionsUntil}. */
   private lockPlayerActionsUntil(unlockTick: number): void {
     if (!Number.isSafeInteger(unlockTick)) {
@@ -825,8 +844,8 @@ export class SimulationEngine {
    * Whether the tick just advanced discarded the walk target it was given: the player's actions were
    * locked ({@link EncounterContext.lockPlayerActionsUntil}), as the game drops clicks made while the
    * player is delayed, the player's movement was bound ({@link EncounterContext.bindPlayerMovementUntil}),
-   * or the player was teleported or force-moved ({@link EncounterContext.teleportPlayer},
-   * {@link EncounterContext.forceMovePlayer}), which ends the queued walk.
+   * or the player was teleported, force-moved or walked by script ({@link EncounterContext.teleportPlayer},
+   * {@link EncounterContext.forceMovePlayer}, {@link EncounterContext.walkPlayerTo}), which ends the queued walk.
    * Every caller that carries a walk target into the next tick (the live loop,
    * a manual step, the tutorial fast-forward, a replay takeover's resume target) clears it when this
    * is true, so any further state that drops the walk belongs here. A reconstructed engine answers for its last
@@ -1734,23 +1753,7 @@ export class SimulationEngine {
     }
     const didMove = this.applyPlayerMovement(player, movementResult);
 
-    this.recordActorHistory(player.history, nextTick, player.position);
-
-    if (didMove) {
-      this.logEvent({
-        tick: nextTick,
-        type: EventType.PLAYER_MOVE,
-        from: [...prevPlayerPos] as Coordinate,
-        to: [...player.position] as Coordinate,
-      });
-
-      this.tickEvents.emit({
-        type: 'movement',
-        actorId: player.id,
-        from: [...prevPlayerPos] as Coordinate,
-        to: [...player.position] as Coordinate,
-      });
-    }
+    this.recordPlayerMovement(player, prevPlayerPos, didMove, nextTick);
 
     // BAND 4 — PLAYER post-move interaction. A forced move holds it for the tick, target kept, so an
     // attack due now fires next tick (Great Olm Crystal Burst recordings: 0 of 16 fired on the shove).
@@ -1882,6 +1885,24 @@ export class SimulationEngine {
       );
     }
     return didMove;
+  }
+
+  /** Record where `tick`'s movement left the player and, if it changed tile, the move itself. */
+  private recordPlayerMovement(player: PlayerActor, from: Coordinate, didMove: boolean, tick: number): void {
+    this.recordActorHistory(player.history, tick, player.position);
+    if (!didMove) return;
+    this.logEvent({
+      tick,
+      type: EventType.PLAYER_MOVE,
+      from: [...from] as Coordinate,
+      to: [...player.position] as Coordinate,
+    });
+    this.tickEvents.emit({
+      type: 'movement',
+      actorId: player.id,
+      from: [...from] as Coordinate,
+      to: [...player.position] as Coordinate,
+    });
   }
 
   /**
@@ -3806,6 +3827,7 @@ export class SimulationEngine {
         itemRules?.blockHealing &&
         (effect.op === 'heal' ||
           effect.op === 'heal_formula' ||
+          effect.op === 'heal_limited_overheal' ||
           effect.op === 'overheal' ||
           effect.op === 'overheal_formula' ||
           effect.op === 'delayed_heal')
@@ -4106,6 +4128,9 @@ export class SimulationEngine {
           const cappedHeal = Math.min(player.vitals.maxHp, player.vitals.hp + effect.data.amount);
           player.vitals.hp = Math.max(player.vitals.hp, cappedHeal);
           this.syncVitalsToStats();
+          if (effect.data.runEnergy !== undefined) {
+            player.runEnergy = restoreRunEnergy(player.runEnergy, effect.data.runEnergy);
+          }
         } else if (effect.type === 'overload' && player.alive) {
           // On expiry: heals 50 HP and combat boosts wear off
           // (https://oldschool.runescape.wiki/w/Overload_(Nightmare_Zone)?oldid=15184317);

@@ -200,11 +200,13 @@ export interface UseEncounterManagerReturn {
    * null where resetting `current` starts the same setup. A set that follows the setup is resolved by
    * the encounter itself, so a changed start wave alone needs no new engine. `runMechanics` are a
    * practice restart's run-only mechanics. The engine keeps `current`'s intro setting and
-   * completion ownership; its loadout and recording are the restart's to set.
+   * completion ownership; its loadout and recording are the restart's to set. Never null for a
+   * `current` rebuilt `fromReplay`: a reset would keep the recorder's stats and starting hitpoints.
    */
   createRestartEngine: (
     current: SimulationEngine,
     runMechanics?: Readonly<Partial<MechanicsConfig>>,
+    fromReplay?: boolean,
   ) => SimulationEngine | null;
   saveEncounterStartingHp: (encounterKind: string, hitpoints: number) => void;
   /**
@@ -886,7 +888,11 @@ export function useEncounterManager({
   );
 
   const createRestartEngine = useCallback(
-    (current: SimulationEngine, runMechanics: Readonly<Partial<MechanicsConfig>> = {}): SimulationEngine | null => {
+    (
+      current: SimulationEngine,
+      runMechanics: Readonly<Partial<MechanicsConfig>> = {},
+      fromReplay = false,
+    ): SimulationEngine | null => {
       if (sceneState.kind !== 'encounter') return null;
       const scene = sceneState;
       const kind = scene.encounterKind;
@@ -894,7 +900,7 @@ export function useEncounterManager({
       // The same setup a fresh entry resolves, at the mechanics the restarted run starts with.
       const modifiers = resolveRunModifiers(kind, setup, { ...getSetupMechanics(kind, setup), ...runMechanics });
       const { bootstrap, completionOwnership } = current.getRunConfig();
-      if (builtWithModifiers(bootstrap?.encounterConfig, kind, modifiers)) return null;
+      if (!fromReplay && builtWithModifiers(bootstrap?.encounterConfig, kind, modifiers)) return null;
       const engine = buildEngineForScene(scene, {
         tutorial: setup,
         modifiers,

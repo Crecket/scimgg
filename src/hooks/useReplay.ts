@@ -166,7 +166,7 @@ export interface UseReplayParams {
   getReplayDpsProjection?: () => ReturnType<SimulationEngine['getAdjustedTheoreticalDps']>;
   /** Reads the layout to snapshot at run start, so a run that never changes it still has one. */
   getPresentationState?: () => ReplayPresentationState | null;
-  /** Reads the markers to snapshot at run start. Overlays are not tracked over time. */
+  /** Reads the markers and plugin settings to snapshot at run start and on Take Over. */
   getOverlays?: () => ReplayOverlays | null;
   speedMultiplier: number;
   mechanicsConfig: MechanicsConfig;
@@ -174,7 +174,8 @@ export interface UseReplayParams {
   /**
    * `state` is the restored anchor (the tick before the one the viewer chose), and
    * `resumeTarget` is the move target that anchor tick was advanced with, or null when that tick
-   * discarded it (`SimulationEngine.didLastTickDiscardWalkTarget`), as live play would have. The
+   * discarded it (`SimulationEngine.didLastTickDiscardWalkTarget`), as live play would have, or the
+   * player had no destination (`ReplayUiState.destinationTile` recorded as null). The
    * live tick loop reads its own target ref on the very next tick, so without it a takeover
    * inherits whatever tile the viewer had queued before entering replay and walks the player off
    * on resume.
@@ -212,8 +213,15 @@ export interface UseReplayReturn {
   displayViewportState?: ReplayViewportState;
   /** Recorder's layout at the playhead. Null while recording, or when the recording has none. */
   displayPresentationState: ReplayPresentationState | null;
-  /** Recorder's markers for the whole run. Null while recording, or when the recording has none. */
+  /** Recorder's markers and plugin settings for the whole run. Null while recording, or when the recording has none. */
   displayOverlays: ReplayOverlays | null;
+  /**
+   * Hands the recorder the player's current markers and plugin settings, which replace the recorded
+   * snapshot until the fight starts, and after that only add the default outlines of the NPC types
+   * just seeded (`ReplayRecorder.refreshOverlays`). Leaving a replay does the same. Ignored while a replay is on
+   * screen, so a viewer's settings never reach the recording they are watching.
+   */
+  refreshOverlays: (overlays: ReplayOverlays, seededNpcTypeIds?: readonly number[]) => void;
   displayEvents: GameEvent[] | undefined;
   /**
    * The recorder's own frame array, never a copy. Its identity is what the frame store publishes
@@ -1002,6 +1010,11 @@ export function useReplay({
     onExitReplay?.();
     if (externalReplayLoadedRef.current) {
       startRun(engineRef.current.getRunConfig(), engineRef.current.getState());
+    } else {
+      // A change made while watching (another tab's) reached the player's setup but was kept from the
+      // recording on screen. It is their live run again; the recorder still refuses it once the fight is on.
+      const overlays = getOverlaysRef.current?.();
+      if (overlays) recorderRef.current.refreshOverlays(overlays);
     }
     recorderRef.current.recordMenuState(speedMultiplier, performance.now(), getLiveReplayMenuState());
   }, [onExitReplay, setReplayPlaying, setClipPreview, speedMultiplier, startRun, engineRef, setTrimRange]);
@@ -1260,6 +1273,7 @@ export function useReplay({
       // later takeover needs to reconstruct from.
       const forkTimeMs = performance.now();
       recorder.forkAt(frameIndex, forkTimeMs);
+      recorder.adoptOverlays(getOverlaysRef.current?.() ?? null);
       externalReplayLoadedRef.current = false;
 
       engineRef.current = newEngine;
@@ -1286,8 +1300,11 @@ export function useReplay({
       setClipPreview(null);
       replayFrameStoreRef.current.setHistory(undefined);
       setReplayPlaying(false);
-      // The frame records the target its tick was given, even one that tick discarded.
-      const resumeTarget = newEngine.didLastTickDiscardWalkTarget() ? null : targetFrame.input;
+      // The frame records the target its tick was given, even one that tick discarded, and the tile the
+      // player stood on where a click on an NPC had cleared the walk. A recorded "no destination" says
+      // so; recordings from before destinations have no field and keep their input.
+      const walkCleared = newEngine.didLastTickDiscardWalkTarget() || targetFrame.uiState.destinationTile === null;
+      const resumeTarget = walkCleared ? null : targetFrame.input;
       onTakeOver(newEngine, reconstructed, targetFrame.uiState, resumeTarget, recorder.getDisplayFrames());
       recordLivePresentationBaseline(forkTimeMs);
       return true;
@@ -1484,6 +1501,10 @@ export function useReplay({
     setReplayFrameIndex(0);
     setReplayPlayheadMs(0);
   }, [setReplayPlayheadMs, setReplayPlaying, setClipPreview, clearPractice, setTrimRange]);
+  const refreshOverlays = useCallback((overlays: ReplayOverlays, seededNpcTypeIds?: readonly number[]) => {
+    if (replayModeRef.current || externalReplayLoadedRef.current || runPurposeRef.current === 'training') return;
+    recorderRef.current.refreshOverlays(overlays, seededNpcTypeIds);
+  }, []);
   const exportReplayData = useCallback(() => {
     if (runPurposeRef.current === 'training') throw new Error('A training run has no exportable replay.');
     return recorderRef.current.exportData();
@@ -1572,8 +1593,8 @@ export function useReplay({
     isReplayTrackAvailable(capture, 'presentationSamples', replayPlayheadMsRef.current)
       ? (presentationTrack[presentationIndex]?.state ?? null)
       : null;
-  // Markers are a run-start snapshot, so unlike the layout there is no playhead to
-  // resolve against — the whole replay shows the set the recorder started with.
+  // Overlays are one snapshot, so unlike the layout there is no playhead to resolve
+  // against: the whole replay shows the set the fight began with.
   const displayOverlays = replayMode
     ? capture.overlays.stoppedAtMs !== null
       ? EMPTY_REPLAY_OVERLAYS
@@ -1712,6 +1733,7 @@ export function useReplay({
     displayViewportState,
     displayPresentationState,
     displayOverlays,
+    refreshOverlays,
     displayEvents,
     displayHistory: displayFrames,
     cursorTrack,

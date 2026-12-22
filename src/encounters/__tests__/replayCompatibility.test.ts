@@ -40,7 +40,7 @@ import { GRAARDOR_ACTOR_ID } from '../bandos/BandosEncounter';
 import { BANDOS_ALTAR_KEY, BANDOS_DOOR_KEY, BANDOS_PLAYER_START } from '../bandos/constants';
 import { BANDOS_APPEARANCE_KEY } from '../bandos/controls';
 import { baseEncounterKind, ENCOUNTER_CATALOG, encounterReplayVersion, REGISTERED_CATALOG_KINDS } from '../catalog';
-import { OLM_FIRE_DOUSED_EVENT } from '../greatOlm/constants';
+import { OLM_BARRIER_KEY, OLM_FIRE_DOUSED_EVENT, OLM_PLAYER_START } from '../greatOlm/constants';
 import { LEVIATHAN_STUN_TICKS } from '../leviathan/constants';
 import { LEVIATHAN_START_PHASE_KEY } from '../leviathan/controls';
 import { PATHFINDER_NPC_ID } from '../leviathan/pathfinder';
@@ -1147,6 +1147,40 @@ const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    // Starts outside the Mystical Barrier, Quick-passes through (p_arrivedelay + 1-tick post-cross bind),
+    // runs north into the room while Olm rises on the 4-tick room clock, and engages Left Claw.
+    id: 'great_olm/barrier-entry',
+    kind: 'great_olm',
+    mechanics: { olmSide: 'east', olmStartPhase: '1', olmElement: 'flame', olmAttacks: true, olmSpecials: true },
+    seeds: { encounterSeed: 0x0130 },
+    combatSeed: 0x0131,
+    startPosition: OLM_PLAYER_START,
+    equipment: { weapon: DRAGON_HUNTER_LANCE },
+    ticks: 45,
+    script: {
+      1: { object: OLM_BARRIER_KEY },
+      4: { walk: [32, 44], actions: [protect(PrayerType.ProtectMagic)] },
+      13: { walk: [37, 38] },
+      20: { actions: [attack(OLM_LEFT_CLAW_ACTOR_ID)] },
+    },
+    verify(run) {
+      const olm = (state: SimulationState) => (state.encounter.kind === 'great_olm' ? state.encounter.state : null);
+      expect(run.states[0].playerPosition).toEqual(OLM_PLAYER_START);
+      expect(olm(run.states[0])?.awaitingEntry).toBe(true);
+      expect(run.states[0].npcs).toEqual([]);
+      // Tick 1 walks to [32, 32] (p_arrivedelay); tick 2 crosses to [32, 34]; tick 3 stays bound; tick 4 runs north.
+      expect(run.states[1].playerPosition).toEqual([32, 32]);
+      expect(run.states[2].playerPosition).toEqual([32, 34]);
+      expect(olm(run.states[2])?.awaitingEntry).toBe(false);
+      expect(run.states[3].playerPosition).toEqual([32, 34]);
+      expect(run.states[4].playerPosition[1]).toBeGreaterThan(34);
+      const spawnTick = run.states.find((state) => state.npcs.length > 0)?.currentTick ?? -1;
+      expect(spawnTick).toBeGreaterThanOrEqual(9);
+      expect(spawnTick).toBeLessThanOrEqual(12);
+      expectExchange(run, OLM_LEFT_CLAW_ACTOR_ID);
+    },
+  },
+  {
     // Attacks Left Claw from Thumb, crosses to LHS to turn Olm's head, eats, and moves to Pinky.
     id: 'great_olm/opening-and-turn',
     kind: 'great_olm',
@@ -1547,15 +1581,15 @@ const SCENARIOS: readonly Scenario[] = [
       14: { walk: [30, 20] },
     },
     verify: ({ states, events }) => {
-      expect(states[0].npcs).toEqual([expect.objectContaining({ npcTypeId: 8374, hp: 2625, position: [29, 21] })]);
-      expect(states[2].npcs).toEqual([expect.objectContaining({ npcTypeId: 8374, position: [29, 21] })]);
+      expect(states[0].npcs).toEqual([expect.objectContaining({ npcTypeId: 8374, hp: 2625, position: [29, 26] })]);
+      expect(states[5].npcs).toEqual([expect.objectContaining({ npcTypeId: 8374, position: [29, 21] })]);
       const cues = events.flat().filter(isEncounterVisualEvent);
       const bossClips = cues.flatMap(({ tick, animations }) =>
         animations.filter(({ actorId }) => actorId === VERZIK_PHASE_THREE_ID).map(({ clipId }) => ({ tick, clipId })),
       );
-      expect(bossClips[0]).toEqual({ tick: 1, clipId: 'web' });
+      expect(bossClips[0]).toEqual({ tick: 6, clipId: 'web' });
       const volleys = cues.filter(({ projectiles }) => projectiles.some(({ spotAnimId }) => spotAnimId === 1601));
-      expect(volleys.map(({ tick }) => tick)).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+      expect(volleys.map(({ tick }) => tick)).toEqual([10, 11, 12, 13, 14, 15, 16]);
     },
   },
 ];

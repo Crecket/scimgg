@@ -110,7 +110,9 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     // 4: Colosseum NPCs take turns in server index order, bees teleport from their death sequence,
     // colossi and the Manticore wait a tick after stepping out from under the player, and warband
     // and Minotaur melee lands only if swung while alive. Version 3 plays back only.
-    replayVersion: 4,
+    // 5: Sol's molten sand is drawn from tiles inside his arena, his enrage burst rolls six tiles, and
+    // the enrage singles start 5-7 ticks after it. Version 4 plays back only.
+    replayVersion: 5,
   },
   {
     kind: 'inferno',
@@ -136,7 +138,7 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 2 },
   { kind: LEVIATHAN_KIND, variantKinds: [], slug: 'awakened-leviathan', registered: true, replayVersion: 2 },
   { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 2 },
-  { kind: 'great_olm', variantKinds: [], slug: 'olm', registered: true, replayVersion: 8 },
+  { kind: 'great_olm', variantKinds: [], slug: 'olm', registered: true, replayVersion: 9 },
   {
     kind: BANDOS_KIND,
     variantKinds: [],
@@ -158,8 +160,9 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   },
   // 1: First released version.
   // 2: the Webs start and jump open on the web anchor and spin on her first turn, without the walk.
-  // Version 1 plays back only.
-  { kind: 'verzik', variantKinds: [], slug: 'verzik', registered: true, replayVersion: 2 },
+  // 3: the Webs start and jump open five tiles north of the anchor and walk in before the spin.
+  // Versions 1 and 2 play back only.
+  { kind: 'verzik', variantKinds: [], slug: 'verzik', registered: true, replayVersion: 3 },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(
