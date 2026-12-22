@@ -12,6 +12,7 @@ Research for a solo Xarpus encounter (Theatre of Blood, room 5). The simulator's
 | logs | 387 finished Xarpus rooms in one player's private Advanced Raid Tracker logs: 3 solo Normal, 8 solo Entry, 1 solo Hard, the rest teams. They hold each heal orb's launch, his health bar in thousandths each tick, and the screech and end ticks. The event meanings come from the plugin's `XarpusHandler.java` (BSD-2-Clause, `d66a7075d6d2b7d3d21f82dad6de40f73a76c7fc`) |
 | S1 | One solo Normal kill on Blert, [76f6bcd5](https://blert.io/raids/tob/76f6bcd5-ff8b-4284-9f23-0d11e78dcc8f/xarpus), cited by Blert tick. It records new acid pools, not every splash, so a splash on an existing pool is not visible |
 | S103 | 103 solo Normal kills on Blert from February to December 2026, S1 among them, from 26 players with at most 20 each. Kills from before 2026 carry no splats and are left out. From November 2026 Blert gives his real hitpoints, with a maximum of 4,870; before that it estimated them against 3,810 |
+| S246 | S103 plus 143 more solo Normal rooms from 2026 with no limit per player, most of them from raids that later wiped. 207 reach the screech |
 | Roe | `docs/bosses/xarpus.md` in [roe69/osrs-boss-simulator](https://github.com/roe69/osrs-boss-simulator) at `359ff00e297ad7dedaa10cbfa3086af4adbd55ce`, measured by its author from 44 recorded kills. The license is MIT with an added condition: a work derived from it must show a visible link to the repository. Used for facts only; its recordings were not available to check |
 | OpenScim | [realkadera/OpenScim#402](https://github.com/realkadera/OpenScim/pull/402) at `cf5a8aba2990b56e2db1cf09b6691e6bd8d3b43a` (MIT or Apache-2.0), data file only. Most of its numbers come from Roe, so it is not independent of it |
 
@@ -76,7 +77,7 @@ A spit lands `max(2, d - 1)` ticks after it is spat, with `d` the Chebyshev dist
 
 When the player stands under his 5 × 5 on the tick the target is read, he does not spit. S1 has 25 such slots, and none left a direct pool or a bounce. That tick explains all 25 with no false case; reading the player's position a tick earlier or later explains 2 at most. S103 has 2,525 such slots, not counting his corner tiles, and none left a pool; on a corner he still spat in 23 of 25. The slot is spent: the next spit still comes 4 ticks later. The Wiki says his close-range attack interrupts the poison. A player under him is hit for each tick there instead (guano, graphic 1557). (S1, wiki)
 
-That hit lands 2 ticks later and costs 7 to 13, most often 10, in the poison and stare phases alike and however many exhumed he absorbed. S103 has over 1,100 single ticks under him that show it. On the tick right after he aims a spit he drops nothing: 23 of 27 steps under him then cost nothing. The Wiki calls the damage light, up to 9.
+That hit lands 2 ticks later and costs 7 to 13, most often 10, in the poison and stare phases alike and however many exhumed he absorbed. S103 has over 1,100 single ticks under him that show it. On the tick right after he aims a spit he drops nothing: 23 of 27 steps under him then cost nothing. The Wiki calls the damage light, up to 9. S246 agrees: 46 of 56 such steps cost nothing.
 
 ### Splatters
 
@@ -85,9 +86,9 @@ With one player, each landing throws one or two splatters, and each goes to a ra
 - S1 has 56 real spits: 82 attack labels, less the 25 cancelled slots and the last label, where he screeched instead. They leave 80 new bounce pools: 25 spits left two, 30 left one, and one (t171) left none, which is unexplained.
 - Simulating S1's own spits, uncovered tiles with a 46% chance of two predict 76 to 90 new pools (95% range). Any tile, covered or not, predicts 56 to 72, with 4 to 14 spits leaving none.
 - Two splatters came from 25 of 56 spits (45%). Roe counts 264 of 575 (46%) from the projectiles themselves. This count matters: S1 alone would also allow any tile if two splatters were much likelier, about 76%.
-- The row comes first. In 7,401 bounce pools from S103, a random row and then a random uncovered tile in it fits the count per row (chi-squared 21.2 on 14 degrees of freedom), where an even draw over the uncovered floor (347) and a random column first (594) do not. It is the likelier rule in 81 of 103 kills. The three rows through him have 10 open tiles instead of 15, so their tiles get about 1.5 times the average, and the tiles north and south of him about 0.8 times. Distance from the landing and from the player shows no clear effect.
+- The row comes first. In 7,401 bounce pools from S103, a random row and then a random uncovered tile in it fits the count per row (chi-squared 21.2 on 14 degrees of freedom), where an even draw over the uncovered floor (347) and a random column first (594) do not. It is the likelier rule in 81 of 103 kills. The three rows through him have 10 open tiles instead of 15, so their tiles get about 1.5 times the average, and the tiles north and south of him about 0.8 times. Distance from the landing and from the player shows no clear effect. S246 agrees over 17,221 bounce pools: 20.2 for the row rule, 732 for the even draw and 1,301 for a random column.
 
-S103 agrees over 5,059 spits. New pools per spit fall only from 1.47 on a nearly clean floor to 1.25 with 50% to 60% covered, where any tile would give about 0.66. Two new pools came from 45% of spits.
+S103 agrees over 5,059 spits. New pools per spit fall only from 1.47 on a nearly clean floor to 1.25 with 50% to 60% covered, where any tile would give about 0.66. Two new pools came from 45% of spits. S246 has 11,814 spits, with 1.46 falling to 1.31 and two new pools from 45%.
 
 The Wiki states the uncovered rule for a lone player. Roe and OpenScim use any random tile, which does not fit S1 at Roe's own 46%.
 
@@ -97,15 +98,15 @@ In teams the splatters go to the next one or two players instead. (wiki, Roe)
 
 ### Pools
 
-A pool stays until he dies. A player who ends a tick on one is hit about 2 ticks later: 13 of the 16 isolated steps in S1, 1,142 of 1,339 in S103, and 11 of 13 in Roe. Running across one costs the same on the same delay: 133 of 159 isolated crossings in S103. The base damage is 4 to 8, raised by a percentage for the exhumed he absorbed ([Mod Kieren](https://twitter.com/JagexKieren/status/1126920270479015941)). A landing also hits players within one tile of it and can poison them.
+A pool stays until he dies. A player who ends a tick on one is hit about 2 ticks later: 13 of the 16 isolated steps in S1, 1,142 of 1,339 in S103, and 11 of 13 in Roe. Running across one costs the same on the same delay: 133 of 159 isolated crossings in S103. The base damage is 4 to 8, raised by a percentage for the exhumed he absorbed ([Mod Kieren](https://twitter.com/JagexKieren/status/1126920270479015941)). A landing also hits players within one tile of it and can poison them. In S246, 235 of 242 isolated pool hits cost 4 to 8.
 
 ## Phase 3: stare
 
 He screeches on a target-read tick once his hitpoints are at or below **one third** of what he started phase 2 with, not the Wiki's 25%. In S1 his health is 34.1% of its phase 2 start at t428 and 32.8% on the last slot before the t432 screech. The last solo Normal log samples before the screech read 30.6% to 32.6% of the peak. Roe finds the same bracket in all 44 kills, and in S103 the last sample before the screech is 31.4% to 33.3%. He stops spitting.
 
-He first stares at a quadrant 8 ticks after the screech and turns every 8 ticks: S1 has 17 stares from t440 to t568, all 8 apart, as are all 1,508 in S103. He never picks the same quadrant twice in a row. (S1, wiki, Roe)
+He first stares at a quadrant 8 ticks after the screech and turns every 8 ticks: S1 has 17 stares from t440 to t568, all 8 apart, as are all 1,508 in S103. He never picks the same quadrant twice in a row. (S1, wiki, Roe) So are all 2,858 in S246.
 
-An attack made from the stared quadrant is answered the same tick with a typeless hit of 50 to 75 base damage, plus 40% of the percentage his stats gained from absorbing exhumed ([Mod Ash](https://twitter.com/JagexAsh/status/1279697326571913216), [Mod Ash](https://twitter.com/JagexAsh/status/1441720356948086784)). The quadrants include his centre row and column, which belong to both neighbours. (Roe)
+An attack made from the stared quadrant is answered the same tick with a typeless hit of 50 to 75 base damage, plus 40% of the percentage his stats gained from absorbing exhumed ([Mod Ash](https://twitter.com/JagexAsh/status/1279697326571913216), [Mod Ash](https://twitter.com/JagexAsh/status/1441720356948086784)). The quadrants include his centre row and column, which belong to both neighbours. (Roe) In S246 ten players with 12 to 78 hitpoints died exactly 1 tick after a scythe attack made within 4 tiles of him in the stare phase, with no other known hit large enough. That fits a retaliation landing 1 tick after the attack. None survived one, so the kills give no upper or lower limit.
 
 With a 5-tick weapon, 8 attacks fit in 40 ticks, or five stares. That gives the players' "22121" pattern of attacks per stare.
 
