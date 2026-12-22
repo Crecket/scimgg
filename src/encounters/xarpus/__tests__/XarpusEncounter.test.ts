@@ -218,8 +218,8 @@ describe('Xarpus acid', () => {
     expect(landing?.visuals.pools[0].tile).toEqual(FAR_SOUTH);
     expect(landing && splatters(landing).length).toBeGreaterThan(0);
     expect(hitsOf(run, 'Xarpus acid splash')[0]?.tick).toBe(22);
-    // Standing on it, the first pool hit comes 2 ticks after the first tick that ended there.
-    expect(hitsOf(run, 'Xarpus acid pool')[0]?.tick).toBe(24);
+    // It landed on the tile the player ended tick 21 on, so the first pool hit comes 2 ticks after that.
+    expect(hitsOf(run, 'Xarpus acid pool')[0]?.tick).toBe(23);
 
     const counts = new Set<number>();
     const open = new Set(XARPUS_OPEN_TILES.map(String));
@@ -272,6 +272,48 @@ describe('Xarpus acid', () => {
     run.tick([34, 30]);
     run.tick([34, 30]);
     expect(hitsOf(run, 'Xarpus acid pool').some(({ tick }) => tick === crossed.tick + 2)).toBe(true);
+  });
+
+  it('hits twice for running across one pool onto another', () => {
+    const run = new Run('base', FAR_SOUTH, 7, false);
+    // Spits aimed on 16 and 20 leave pools side by side; the ones after go to [38, 29].
+    for (let i = 1; i <= 16; i++) run.tick(FAR_SOUTH);
+    for (let i = 17; i <= 20; i++) run.tick([35, 29]);
+    for (let i = 21; i <= 34; i++) run.tick([37, 29]);
+    const pools = run.frames[33].visuals.pools.map(({ tile }) => String(tile));
+    expect(pools).toEqual(expect.arrayContaining(['34,29', '35,29']));
+    run.tick([36, 29]);
+    const crossed = run.tick([34, 29]);
+    expect(crossed.state.playerPosition).toEqual([34, 29]);
+    run.tick([32, 29]);
+    run.tick([32, 29]);
+    expect(hitsOf(run, 'Xarpus acid pool').filter(({ tick }) => tick === crossed.tick + 2)).toHaveLength(2);
+  });
+
+  it('hits by where the player stood when the acid landed', () => {
+    // The first spit is aimed on tick 16 at [34, 29] and lands on 22.
+    const leaveOn = (tick: number, to: Coordinate, seed: number) => {
+      const run = new Run('base', FAR_SOUTH, seed, false);
+      for (let i = 1; i <= 25; i++) run.tick(i < tick ? FAR_SOUTH : to);
+      const near = (source: string) => hitsOf(run, source).filter((hit) => hit.tick <= 24);
+      return { splash: near('Xarpus acid splash'), pool: near('Xarpus acid pool') };
+    };
+    for (let seed = 1; seed <= 12; seed++) {
+      // Stepping off on the landing tick is too late: the splash, then one hit from the pool under them.
+      const late = leaveOn(22, [36, 29], seed);
+      expect(late.splash.map(({ tick }) => tick)).toEqual([22]);
+      expect(late.pool.map(({ tick }) => tick)).toEqual([23]);
+      expect(late.splash[0].baseDamage).toBeGreaterThanOrEqual(5);
+      expect(late.splash[0].baseDamage).toBeLessThanOrEqual(9);
+      // Beside the tile: the smaller splash alone. Two tiles away: nothing.
+      const beside = leaveOn(19, [35, 29], seed);
+      expect(beside.splash.map(({ tick }) => tick)).toEqual([22]);
+      expect(beside.pool).toEqual([]);
+      expect(beside.splash[0].baseDamage).toBeGreaterThanOrEqual(3);
+      expect(beside.splash[0].baseDamage).toBeLessThanOrEqual(6);
+      const clear = leaveOn(21, [36, 29], seed);
+      expect([...clear.splash, ...clear.pool]).toEqual([]);
+    }
   });
 });
 

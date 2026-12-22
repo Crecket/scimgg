@@ -74,7 +74,9 @@ export const XARPUS_TWO_SPLATTERS_CHANCE = 0.46;
 /** Policy: the severity whose first hit is the Wiki's 2. */
 export const XARPUS_POISON_SEVERITY = 10;
 export const XARPUS_ACID_DAMAGE: readonly [number, number] = [4, 8];
-export const XARPUS_SPLASH_DAMAGE: readonly [number, number] = [3, 8];
+/** Acid landing on the player's own tile, and beside them. */
+export const XARPUS_DIRECT_SPLASH_DAMAGE: readonly [number, number] = [5, 9];
+export const XARPUS_SPLASH_DAMAGE: readonly [number, number] = [3, 6];
 /** One range per dropping. Only their total, 7 to 13, is measured; the split is policy. */
 export const XARPUS_GUANO_DAMAGE: readonly (readonly [number, number])[] = [
   [3, 6],

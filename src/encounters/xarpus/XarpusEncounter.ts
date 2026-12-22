@@ -31,6 +31,7 @@ import {
   XARPUS_DEATH_FORM_ID,
   XARPUS_DEATH_FORM_NPC_ID,
   XARPUS_DEATH_REMOVE_TICKS,
+  XARPUS_DIRECT_SPLASH_DAMAGE,
   XARPUS_EXHUMED_COUNT,
   XARPUS_EXHUMED_INTERVAL,
   XARPUS_EXHUMED_LIFE,
@@ -249,7 +250,6 @@ export class XarpusEncounter implements Encounter {
     this.tickStartHp = ctx.world.getNpc(XARPUS_ID)?.vitals.hp ?? 0;
     if (this.outcome.phase !== 'active') return [];
     const damages: EnvironmentalDamage[] = [];
-    this.stepOnPools(ctx);
     this.hits = this.hits.filter((hit) => {
       if (hit.tick > ctx.tick) return true;
       damages.push(hit.damage);
@@ -257,6 +257,8 @@ export class XarpusEncounter implements Encounter {
     });
     this.advanceExhumed(ctx);
     this.landAcid(ctx, damages, mechanics[XARPUS_BOUNCES_KEY] !== false);
+    // After the landings: acid that lands where the player just stood or ran counts as touched.
+    this.stepOnPools(ctx);
     // With a spit aimed, he drops nothing on a player who then steps under him.
     if (!this.spitTarget && ctx.world.getNpc(XARPUS_ID)?.alive && isUnderXarpus(ctx.playerPos)) this.dropGuano(ctx);
     return damages;
@@ -447,21 +449,23 @@ export class XarpusEncounter implements Encounter {
     );
   }
 
-  /** One hit for each tick that ended on a pool or ran across one. */
+  /** One hit for each pool the last tick ended on or ran across, so running over one onto another hits twice. */
   private stepOnPools(ctx: EncounterContext): void {
     if (this.pools.size === 0) return;
     const path = ctx.world.getPlayer()?.movementPath ?? [];
-    if (![...path, ctx.playerPos].some((tile) => this.pools.has(tileKey(tile)))) return;
-    this.hits.push({
-      tick: ctx.tick - 1 + XARPUS_POOL_HIT_DELAY,
-      damage: {
-        source: 'Xarpus acid pool',
-        attackType: 'typeless',
-        baseDamage: scaled(XARPUS_ACID_DAMAGE, this.uplift),
-        applyPoison: XARPUS_POISON_SEVERITY,
-        hitsplatType: 'poison',
-      },
-    });
+    for (const key of new Set([...path, ctx.playerPos].map(tileKey))) {
+      if (!this.pools.has(key)) continue;
+      this.hits.push({
+        tick: ctx.tick - 1 + XARPUS_POOL_HIT_DELAY,
+        damage: {
+          source: 'Xarpus acid pool',
+          attackType: 'typeless',
+          baseDamage: scaled(XARPUS_ACID_DAMAGE, this.uplift),
+          applyPoison: XARPUS_POISON_SEVERITY,
+          hitsplatType: 'poison',
+        },
+      });
+    }
   }
 
   private advanceExhumed(ctx: EncounterContext): void {
@@ -518,11 +522,12 @@ export class XarpusEncounter implements Encounter {
       const isNew = !this.pools.has(tileKey(tile));
       if (isNew) this.pools.set(tileKey(tile), { tile, spawnTick: ctx.tick });
       this.emitSound(ctx.tickEvents, isNew ? 'pool' : 'splash', tile);
-      if (chebyshevDistance(tile, ctx.playerPos) <= 1) {
+      const distance = chebyshevDistance(tile, ctx.playerPos);
+      if (distance <= 1) {
         damages.push({
           source: 'Xarpus acid splash',
           attackType: 'typeless',
-          baseDamage: [...XARPUS_SPLASH_DAMAGE],
+          baseDamage: [...(distance === 0 ? XARPUS_DIRECT_SPLASH_DAMAGE : XARPUS_SPLASH_DAMAGE)],
           applyPoison: XARPUS_POISON_SEVERITY,
           hitsplatType: 'poison',
         });

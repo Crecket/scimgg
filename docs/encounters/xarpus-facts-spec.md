@@ -98,7 +98,14 @@ In teams the splatters go to the next one or two players instead. (wiki, Roe)
 
 ### Pools
 
-A pool stays until he dies. A player who ends a tick on one is hit about 2 ticks later: 13 of the 16 isolated steps in S1, 1,142 of 1,339 in S103, and 11 of 13 in Roe. Running across one costs the same on the same delay: 133 of 159 isolated crossings in S103. The base damage is 4 to 8, raised by a percentage for the exhumed he absorbed ([Mod Kieren](https://twitter.com/JagexKieren/status/1126920270479015941)). A landing also hits players within one tile of it and can poison them. In S246, 235 of 242 isolated pool hits cost 4 to 8.
+A pool stays until he dies. A player who ends a tick on one is hit about 2 ticks later: 13 of the 16 isolated steps in S1, 1,142 of 1,339 in S103, and 11 of 13 in Roe. Running across one costs the same on the same delay: 133 of 159 isolated crossings in S103. The base damage is 4 to 8, raised by a percentage for the exhumed he absorbed ([Mod Kieren](https://twitter.com/JagexKieren/status/1126920270479015941)). In S246, 235 of 242 isolated pool hits cost 4 to 8.
+
+S246 settles which tiles count, using only events with no other poison nearby:
+
+- **Landing beside the player.** The tile the player ended the previous tick on decides it, and the hit comes on the landing tick. Within one tile of the landing on that tick, 89 of 103 lost hitpoints at once, wherever they stepped next. From two tiles away none of the 76 who stepped next to it as it landed did, and neither did 488 of 490 who stayed two away. The loss is 3 to 6 beside the landing (104 of 110) and 5 to 9 on its own tile (all 28). A landing can also poison.
+- **Landing on the player.** The pool counts at once: a player who steps off on the landing tick still takes one pool hit a tick later, and one who had just run across the tile is hit for it too (4 of 5).
+- **Running past.** Only tiles the run touches count. A run of two tiles one way and one the other steps straight first, then diagonally: a pool on the straight tile hit 29 of 36, and one on the diagonal tile 2 of 202.
+- **Running over one pool onto another.** Each pool hits: 9 to 14 in 10 of 12, against 4 to 8 for one.
 
 ## Phase 3: stare
 

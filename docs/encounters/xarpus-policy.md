@@ -10,7 +10,7 @@ What the simulator chooses where the [facts spec](./xarpus-facts-spec.md) has no
 | 4 | Enrage opens at a third of that, with his Defence undrained | The Defence left at the screech depends on the player's specials |
 | 5 | His four corner tiles do not count as under him | Pools land there, and in 103 solo Normal kills from Blert he still spat in 23 of the 25 slots with the player on a corner |
 | 6 | Being under him hits twice a tick, for 3 to 6 and 4 to 7 | S103 gives only the total, 7 to 13. Two hits, one per dropping, fit how often each total comes up |
-| 7 | A pool hits 2 ticks after each tick that ended on it or ran across it | 13 of 16 isolated steps in S1. S103 shows the same delay for running across |
+| 7 | A pool hits 2 ticks after each tick that ended on it or ran across it, and two pools touched in one tick hit separately | 13 of 16 isolated steps in S1. S103 shows the same delay for running across, and S246 the double hit |
 | 8 | Acid poisons at severity 10, a first hit of 2 | The Wiki's starting damage |
 | 9 | Pool and retaliation damage grow with his hitpoint gain from the exhumed | The sources give a percentage uplift, not its size |
 | 10 | Two splatters from one landing never pick the same tile, but one can pick a tile another is already flying to | Not recorded |
