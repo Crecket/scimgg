@@ -229,6 +229,9 @@ describe('MobileToolWindow in the app', () => {
     // Browse lists destinations only; Menu brings the links back.
     fireEvent.click(within(menu).getByRole('button', { name: 'Browse' }));
     expect(menu).toHaveClass('osm-tools__menu--browse');
+    expect(
+      Array.from(menu.querySelectorAll('[data-mobile-menu-page="browse"]'), (button) => button.textContent),
+    ).toEqual(['Return to Lobby', 'Encounters']);
     expect(within(menu).queryByRole('link')).toBeNull();
     fireEvent.click(within(menu).getByRole('button', { name: 'Back to Menu' }));
     expect(within(menu).getAllByRole('link')).toHaveLength(2);
