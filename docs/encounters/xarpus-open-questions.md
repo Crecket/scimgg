@@ -4,7 +4,7 @@ What the sources in the [facts spec](./xarpus-facts-spec.md) do not settle for a
 
 | # | Question | Evidence so far | What would settle it |
 | --- | --- | --- | --- |
-| 1 | Can a splatter pick a tile that another splatter is already flying to, the player's tile, or the tile the spit just hit? | None of S1's 80 bounce pools is on the player's tile at landing. An even draw would rarely choose it, so this proves little | Projectile targets from a packet capture |
+| 1 | Can a splatter pick a tile that another splatter is already flying to, the player's tile, or the tile the spit just hit? | None of S1's 80 bounce pools is on the player's tile at landing. A random draw would rarely choose it, so this proves little | Projectile targets from a packet capture |
 | 2 | Why do many splatters arrive a tick late? | 64% in S103, at every spit distance (21 of 80 in S1). Roe's projectiles land on `d + 1` | Projectile start and end cycles next to the pool's spawn tick |
 | 3 | Why do some spits leave no new bounce pool? | 378 of 5,059 in S103, from 2% on a clean floor to 13% at 40% to 50% covered. In 293 the spit landed on an old pool, where the source of a bounce can be hard to match | Projectiles for every landing in a solo kill |
 | 4 | How much do pools, landings and guano hit in solo, and how do absorbed exhumed scale them? | Base 4 to 8 (Mod Kieren). Splats seen: pools 3 to 9, landings 3 to 8, guano 2 (Roe). S1 gives only net hitpoint changes | Solo hitsplats at a known number of absorbed orbs |
@@ -13,4 +13,4 @@ What the sources in the [facts spec](./xarpus-facts-spec.md) do not settle for a
 | 7 | What is the retaliation range? | Mod Ash: 50 to 75 base. Roe saw 37 to 72 in Normal Mode, below that minimum. The cause is unknown | Solo retaliation hits with food and armour known |
 | 8 | Is the next stare an even choice among the other three quadrants? | OpenScim counts 33 stares with no repeats. The strategy guide's "never look in the same corner twice" can only mean twice in a row, as S1 has 17 stares | Facing across several long third phases |
 | 9 | Are solo Hard Mode's exhumed 12 ticks apart? | One solo log says 12. OpenScim and Roe use 4 without a recording | A second solo Hard Mode kill |
-| 10 | Where do exhumed rise? | Random free tiles in Roe, with no pattern found. S1 has seven | More solo openings |
+| 10 | Where do exhumed rise? | Random free tiles in Roe, with no pattern found. S103 favors a random row first, on 441 exhumed | More solo openings |

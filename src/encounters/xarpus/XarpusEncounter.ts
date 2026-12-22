@@ -638,8 +638,16 @@ export class XarpusEncounter implements Encounter {
     this.deathFormTick = null;
   }
 
+  /**
+   * A random row, then a random tile in it: rows with fewer tiles, such as those he sits on, draw
+   * more per tile (docs/encounters/xarpus-facts-spec.md, "Splatters").
+   */
   private drawTile(tiles: readonly Coordinate[]): Coordinate | null {
-    return tiles.length === 0 ? null : tiles[Math.floor(this.random() * tiles.length)];
+    if (tiles.length === 0) return null;
+    const rows = [...new Set(tiles.map(([, y]) => y))];
+    const row = rows[Math.floor(this.random() * rows.length)];
+    const inRow = tiles.filter(([, y]) => y === row);
+    return inRow[Math.floor(this.random() * inRow.length)];
   }
 
   private emitProjectiles(events: TickEvents, projectiles: readonly NpcProjectileCue[]): void {

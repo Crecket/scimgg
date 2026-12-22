@@ -51,6 +51,7 @@ Pools never land on his 5 × 5 except its four corners. S1 has two there, (3172,
 | Fact | Solo Normal | Evidence |
 | --- | --- | --- |
 | Exhumed | 7, one every 12 ticks | S1: they rise at t8, 20, 32, 44, 56, 68 and 80. Logs: 16 of 17 gaps between orb streams are 12 ticks and the other is 24 |
+| Tile | Random row, then a random tile in it, as for splatters | S103, 441 exhumed: chi-squared per row 8.8 on 14 degrees of freedom, against 18.9 for an even draw |
 | Life | 11 ticks | S1: all seven |
 | Orbs | One a tick from +3 to +10 while nobody stands on it | Roe 903/903. S1: every recorded heal tick is +3 or +4. Logs: no solo Normal stream is longer than 8 |
 | Heal | 20 per orb | S1, and the solo Normal health-bar steps |
@@ -76,12 +77,12 @@ When the player stands under his 5 × 5 on the tick the target is read, he does 
 
 ### Splatters
 
-With one player, each landing throws one or two splatters, and each goes to a random tile **without a pool**. They do not splatter again.
+With one player, each landing throws one or two splatters, and each goes to a random row, then a random tile **without a pool** in that row. They do not splatter again.
 
 - S1 has 56 real spits: 82 attack labels, less the 25 cancelled slots and the last label, where he screeched instead. They leave 80 new bounce pools: 25 spits left two, 30 left one, and one (t171) left none, which is unexplained.
 - Simulating S1's own spits, uncovered tiles with a 46% chance of two predict 76 to 90 new pools (95% range). Any tile, covered or not, predicts 56 to 72, with 4 to 14 spits leaving none.
 - Two splatters came from 25 of 56 spits (45%). Roe counts 264 of 575 (46%) from the projectiles themselves. This count matters: S1 alone would also allow any tile if two splatters were much likelier, about 76%.
-- The tiles look evenly drawn from the uncovered floor. Mean distance from him, from the landing and from the player, and the east-west and north-south means, are all within 1.4 standard errors of an even draw.
+- The row comes first. In 7,401 bounce pools from S103, a random row and then a random uncovered tile in it fits the count per row (chi-squared 21.2 on 14 degrees of freedom), where an even draw over the uncovered floor (347) and a random column first (594) do not. It is the likelier rule in 81 of 103 kills. The three rows through him have 10 open tiles instead of 15, so their tiles get about 1.5 times the average, and the tiles north and south of him about 0.8 times. Distance from the landing and from the player shows no clear effect.
 
 S103 agrees over 5,059 spits. New pools per spit fall only from 1.47 on a nearly clean floor to 1.25 with 50% to 60% covered, where any tile would give about 0.66. Two new pools came from 45% of spits.
 

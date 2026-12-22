@@ -215,6 +215,23 @@ describe('Xarpus acid', () => {
     expect(counts).toEqual(new Set([1, 2]));
   });
 
+  it('throws as many splatters into the short rows he sits on as into full ones', () => {
+    let near = 0;
+    let all = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const run = new Run(undefined, FAR_SOUTH, seed);
+      for (let i = 0; i < 250; i++) run.tick();
+      for (const { target } of run.frames.flatMap(splatters)) {
+        if (target.kind !== 'tile') throw new Error('expected a tile');
+        all++;
+        if (Math.abs(target.position[1] - 35) <= 1) near++;
+      }
+    }
+    // Three of 15 rows. An even draw over the floor would give 30 of 204 tiles, 15%.
+    expect(near / all).toBeGreaterThan(0.175);
+    expect(near / all).toBeLessThan(0.225);
+  });
+
   it('hits a player who only runs across a pool', () => {
     const run = new Run();
     run.until(({ visuals }) => visuals.pools.length > 0);
