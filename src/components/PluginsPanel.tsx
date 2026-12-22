@@ -439,6 +439,8 @@ interface PluginToggleProps {
    * name: the tour and tests find a row by its exact label.
    */
   scope?: string;
+  /** The RuneLite plugin this one is based on, credited and linked under the description. */
+  basedOn?: { readonly name: string; readonly url: string };
 }
 
 const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = ({
@@ -451,6 +453,7 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
   toggleDisabled,
   absentOptions,
   scope,
+  basedOn,
   children,
 }) => {
   const scopeId = useId();
@@ -517,6 +520,15 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
         // and the note, only where there are options to change, says when they take effect.
         <div className="plugin-body">
           <p className="plugin-description">{PLUGIN_DESCRIPTIONS[pluginKey]}</p>
+          {basedOn && (
+            <p className="plugin-credit">
+              Based on{' '}
+              <a href={basedOn.url} target="_blank" rel="noopener noreferrer" tabIndex={-1}>
+                {basedOn.name}
+              </a>{' '}
+              for RuneLite.
+            </p>
+          )}
           {children && onToggle && isOn === false && (
             <p className="plugin-off-note">Plugin is off. Changes apply when enabled.</p>
           )}
@@ -3149,6 +3161,10 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               onToggle={onVisualTicksToggle}
               expanded={expandedPlugins.visualTicks}
               onToggleExpand={() => toggleExpand('visualTicks')}
+              basedOn={{
+                name: "mcscoobe's Visual Ticks plugin",
+                url: 'https://runelite.net/plugin-hub/show/visual-ticks',
+              }}
             >
               <VisualTicksSettings
                 options={visualTicks}
