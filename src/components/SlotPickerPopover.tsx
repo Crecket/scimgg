@@ -29,6 +29,19 @@ const INVENTORY_FILTERS = [
   { key: 'gear', label: 'Gear' },
 ] as const;
 const QUICK_SUPPLIES = [13441, 3144, 6685, 3024, 10925, 12695, 27641, 27281];
+/** Anglerfish, cooked karambwan, cooked moonlight antelope and halibut: what most fights are fought with. */
+const MAIN_FOODS = [13441, 3144, 29143, 32336];
+
+/** Position in `pinned`, or after all of them. */
+function pinnedRank(pinned: readonly number[], id: number): number {
+  const index = pinned.indexOf(id);
+  return index === -1 ? pinned.length : index;
+}
+
+/** Files a part-eaten food ("1/2 anchovy pizza", "Half a meat pie", "Slice of cake") under the whole one. */
+function wholeFoodName(name: string): string {
+  return name.replace(/^(\d\/\d|half an?|slice of) /i, '').replace(/^chocolate slice$/i, 'chocolate cake');
+}
 
 // Keep canvases out of the scrolling text layer: Blink otherwise drops its LCD text AA.
 const ResultSprites: React.FC<{
@@ -377,13 +390,15 @@ export const SlotPickerPopover: React.FC<SlotPickerPopoverProps> = ({
     );
     if (!hasCategories) return filtered;
     return filtered.sort((left, right) => {
-      if (trimmed === '' && category === 'all') {
-        const rank = (id: number) => {
-          const index = QUICK_SUPPLIES.indexOf(id);
-          return index === -1 ? QUICK_SUPPLIES.length : index;
-        };
-        const order = rank(left.id) - rank(right.id);
-        if (order !== 0) return order;
+      const pinned = trimmed !== '' ? [] : category === 'all' ? QUICK_SUPPLIES : category === 'food' ? MAIN_FOODS : [];
+      const order = pinnedRank(pinned, left.id) - pinnedRank(pinned, right.id);
+      if (order !== 0) return order;
+      if (left.category === 'food' && right.category === 'food') {
+        // Within one food, ids run from whole to last bite except in the later pies, so the whole one is
+        // found by its unshortened name.
+        const [a, b] = [wholeFoodName(left.name), wholeFoodName(right.name)];
+        const isPart = Number(a !== left.name) - Number(b !== right.name);
+        return a.localeCompare(b, undefined, { sensitivity: 'base' }) || isPart || left.id - right.id;
       }
       if (left.category === 'potions' && right.category === 'potions') {
         const a = /^(.*)\((\d+)\)$/.exec(left.name);
@@ -409,7 +424,8 @@ export const SlotPickerPopover: React.FC<SlotPickerPopoverProps> = ({
             item.name.toLowerCase().includes(trimmed),
         ).length;
 
-  const shown = matches.slice(0, RESULT_LIMIT);
+  // Food is short enough to scroll, and a cut list would hide everyday food late in the alphabet.
+  const shown = category === 'food' ? matches : matches.slice(0, RESULT_LIMIT);
   // Resolved against the distinguished list, which is where the held id is guaranteed to have
   // survived its group — a lookup in the raw catalog would find it under its unlabeled name
   // and pin a row whose text disagrees with the identical-looking one in the list below.
@@ -428,7 +444,7 @@ export const SlotPickerPopover: React.FC<SlotPickerPopoverProps> = ({
     name: item.name,
     itemId: item.id,
     unverified: !item.verified,
-    // Looked up per shown row, never per catalog entry: at most RESULT_LIMIT lookups a query.
+    // Looked up per shown row, never per catalog entry.
     notes: item.verified ? verifiedItemNotes(item.id) : undefined,
   }));
 

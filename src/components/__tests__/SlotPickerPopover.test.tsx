@@ -137,6 +137,33 @@ describe('SlotPickerPopover', () => {
     ).toEqual(['Super restore(4)', 'Super restore(3)', 'Super restore(2)', 'Super restore(1)']);
   });
 
+  it('lists all food, the four main ones first and each part-eaten food after its whole one', () => {
+    renderPopover({ catalog: getInventoryCatalog() });
+    fireEvent.click(screen.getByRole('button', { name: 'Food' }));
+    const names = within(screen.getByRole('listbox'))
+      .getAllByRole('option')
+      .map((row) => row.textContent);
+    expect(names.slice(0, 5)).toEqual([
+      'Anglerfish',
+      'Cooked karambwan',
+      'Cooked moonlight antelope',
+      'Halibut',
+      'Admiral pie',
+    ]);
+    expect(names).toHaveLength(getInventoryCatalog().filter((item) => item.category === 'food').length);
+    const cake = names.indexOf('Cake');
+    expect(names.slice(cake, cake + 3)).toEqual(['Cake', '2/3 cake', 'Slice of cake']);
+    const chocolateCake = names.indexOf('Chocolate cake');
+    expect(names.slice(chocolateCake, chocolateCake + 3)).toEqual([
+      'Chocolate cake',
+      '2/3 chocolate cake',
+      'Chocolate slice',
+    ]);
+    const mushroomPie = names.indexOf('Mushroom pie');
+    expect(names[mushroomPie + 1]).toBe('Half a mushroom pie');
+    expect(names).toContain('Tuna');
+  });
+
   it('does not claim hidden gear matches inside a food search', () => {
     renderPopover({ catalog: getInventoryCatalog() });
     fireEvent.click(screen.getByRole('button', { name: 'Food' }));
