@@ -16,7 +16,7 @@ Hits land on the ordinary bow table, `1 + floor((3 + distance) / 6)`, plus the t
 ## Snapshot
 
 - **Energy.** 55%, or 50% imbued.
-- **Hits.** Two arrows. Both hits are rolled separately, which the page does not state. They land on the same tick: the wiki's Snapshot.gif shows both hitsplats (1 and 6) appear together, and /w/Hit_delay excepts only the dark bow's second arrow from the bow table.
+- **Hits.** Two arrows, rolled separately (user-confirmed OSRS rule; the page does not state it). They land on the same tick: the wiki's Snapshot.gif shows both hitsplats (1 and 6) appear together, and /w/Hit_delay excepts only the dark bow's second arrow from the bow table.
 - **Accuracy.** "Looks to me like it's a 43% buff, not a nerf" (Mod Ash, 18 September 2018, cited there), which the page reads as 10/7. Prayers count (Mod Ash, 23 May 2021), and so do void and a Slayer helmet, which the page excludes from damage only.
 - **Max hit.** `floor(0.5 + (visible Ranged level + 10) × (ammo ranged strength + 64) / 640)`. The level includes potion boosts. Prayer, void, the Slayer helmet (i), stance and all worn ranged strength are ignored. At 112 Ranged, amethyst arrows give 23 and rune arrows 22.
 
