@@ -107,6 +107,28 @@ describe('food', () => {
     expect(fish.getState().playerHP).toBe(60);
   });
 
+  // https://oldschool.runescape.wiki/w/Food/Fast_foods, "Pseudo combo eating": a 1-tick food, then the
+  // three-food combo on the next tick.
+  it.each([
+    ['anchovy pizza', 2297, 9],
+    ['wild pie', 7208, 11],
+  ])('quad eats: a bite of %s, then marlin, Saradomin brew and karambwan on the next tick', (_name, id, bite) => {
+    const engine = createEngine([id, 32352, 6685, 3144], 20);
+    eat(engine);
+    expect(engine.getState().playerHP).toBe(20 + bite);
+    for (const slot of [1, 2, 3]) engine.queueItemAction(slot);
+    advance(engine);
+    expect(engine.getState().playerHP).toBe(20 + bite + 24 + 16 + 18);
+  });
+
+  it('refuses the main food on the same tick as the pizza bite', () => {
+    const engine = createEngine([2297, 32352, 6685, 3144], 20);
+    for (const slot of [0, 1, 2, 3]) engine.queueItemAction(slot);
+    advance(engine);
+    expect(engine.getState().playerHP).toBe(20 + 9 + 16 + 18);
+    expect(engine.inventory[1]).toEqual({ id: 32352 });
+  });
+
   it('heals above maximum with haddock by at most 10', () => {
     const full = createEngine([32320], 99);
     eat(full);
