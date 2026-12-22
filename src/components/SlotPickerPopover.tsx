@@ -393,19 +393,18 @@ export const SlotPickerPopover: React.FC<SlotPickerPopoverProps> = ({
       const pinned = trimmed !== '' ? [] : category === 'all' ? QUICK_SUPPLIES : category === 'food' ? MAIN_FOODS : [];
       const order = pinnedRank(pinned, left.id) - pinnedRank(pinned, right.id);
       if (order !== 0) return order;
-      if (left.category === 'food' && right.category === 'food') {
-        // Within one food, ids run from whole to last bite except in the later pies, so the whole one is
-        // found by its unshortened name.
-        const [a, b] = [wholeFoodName(left.name), wholeFoodName(right.name)];
-        const isPart = Number(a !== left.name) - Number(b !== right.name);
-        return a.localeCompare(b, undefined, { sensitivity: 'base' }) || isPart || left.id - right.id;
-      }
       if (left.category === 'potions' && right.category === 'potions') {
         const a = /^(.*)\((\d+)\)$/.exec(left.name);
         const b = /^(.*)\((\d+)\)$/.exec(right.name);
         if (a && b && a[1] === b[1]) return Number(b[2]) - Number(a[2]);
       }
-      return left.name.localeCompare(right.name);
+      // Each name is derived from its own item alone, so mixed categories still sort consistently.
+      const leftName = left.category === 'food' ? wholeFoodName(left.name) : left.name;
+      const rightName = right.category === 'food' ? wholeFoodName(right.name) : right.name;
+      // Within one food, ids run from whole to last bite except in the later pies, so the whole one is
+      // found by its unshortened name.
+      const isPart = Number(leftName !== left.name) - Number(rightName !== right.name);
+      return leftName.localeCompare(rightName, undefined, { sensitivity: 'base' }) || isPart || left.id - right.id;
     });
   }, [category, hasCategories, offered, trimmed]);
 

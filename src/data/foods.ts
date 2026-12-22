@@ -8,6 +8,11 @@ import type { EffectOp, ItemActionDef } from './itemEffects';
  * for every food listed there, at 75590423cde5fbd6a7e6fe089b8a0c9a60ed68b1.
  *
  * The worm and toad batta pages say 12 Hitpoints; both tables and RuneLite say 11, used here.
+ * The All food table says cooked chompy heals 11; its page
+ * (https://oldschool.runescape.wiki/w/Cooked_chompy?oldid=15373796) and RuneLite say 10, used here.
+ * That table also puts hunter meat's second heal at 3 seconds; the meat pages (such as
+ * https://oldschool.runescape.wiki/w/Cooked_dashing_kebbit?oldid=15373819) say 7 ticks (4.2 seconds),
+ * used here.
  * Boosts to skills the simulator does not model (Fishing, Slayer and so on) are left out.
  */
 interface FoodDef {

@@ -7,6 +7,9 @@ import type { CombatSystem } from '../combat/CombatSystem';
 import { SimulationEngine } from '../SimulationEngine';
 import type { WorldState } from '../WorldState';
 
+/** Standing still at 99 Agility: floor(99 / 10) + 15, in hundredths of a percent. */
+const RUN_REGEN_PER_TICK = 24;
+
 function createEngine(itemIds: readonly number[], hp = 40): SimulationEngine {
   const engine = new SimulationEngine({ encounter: new YamaEncounter(), startPos: [31, 37] });
   engine.setMechanicsConfig({ yamaMageRange: false, waves: false, fireballs: false, voidFlares: false });
@@ -163,6 +166,13 @@ describe('food', () => {
     expect(shark.getState().playerHP).toBe(99);
   });
 
+  it('limits haddock to 20% above base when that is under 10', () => {
+    const engine = createEngine([32320]);
+    engine.setPlayerStats({ ...engine.stats, hitpoints: { current: 49, max: 49 } });
+    eat(engine);
+    expect(engine.getState().playerHP).toBe(49 + 9);
+  });
+
   it('never lowers Hitpoints already above the haddock limit', () => {
     const engine = createEngine([32320], 121);
     eat(engine);
@@ -177,11 +187,11 @@ describe('food', () => {
     expect(bluefin.prayerState.points).toBe(25);
     expect(bluefin.getState().playerHP).toBe(62);
 
-    const effects = FOOD_ACTIONS[32328].effects;
-    expect(effects).toEqual([
-      { op: 'heal', amount: 19 },
-      { op: 'restore_run', amount: 2000 },
-    ]);
+    const yellowfin = createEngine([32328]);
+    yellowfin.runEnergy.energy = 1000;
+    eat(yellowfin);
+    expect(yellowfin.getState().playerHP).toBe(40 + 19);
+    expect(yellowfin.runEnergy.energy).toBe(1000 + 2000 + RUN_REGEN_PER_TICK);
   });
 
   it('lands the second heal of a dashing kebbit 7 ticks later, with its run energy', () => {
@@ -195,6 +205,33 @@ describe('food', () => {
     advance(engine);
     expect(engine.getState().playerHP).toBe(63);
     expect(engine.runEnergy.energy - before).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('drops a pending dashing kebbit heal, and its run energy, for a moonlight antelope', () => {
+    const engine = createEngine([29134, 29143]);
+    engine.runEnergy.energy = 1000;
+    eat(engine);
+    advance(engine, 2);
+    eat(engine, 1);
+    expect(engine.getState().playerHP).toBe(40 + 13 + 14);
+    // Tick 8, when the kebbit's second heal was due.
+    advance(engine, 4);
+    expect(engine.getState().playerHP).toBe(67);
+    expect(engine.runEnergy.energy).toBe(1000 + 8 * RUN_REGEN_PER_TICK);
+    advance(engine, 2);
+    expect(engine.getState().playerHP).toBe(67);
+    // Tick 11, 7 ticks after the antelope.
+    advance(engine);
+    expect(engine.getState().playerHP).toBe(67 + 12);
+    expect(engine.runEnergy.energy).toBe(1000 + 11 * RUN_REGEN_PER_TICK);
+  });
+
+  it('leaves the boosts of wild pie, summer pie and t-bone steak out of Auto-Prepot', () => {
+    const engine = createEngine([7208, 7218, 33109]);
+    engine.setMechanicsConfig({ autoPrepot: true });
+    engine.applyPrepotEffects();
+    const { ranged, agility, strength } = engine.stats;
+    expect([ranged.current, agility.current, strength.current]).toEqual([ranged.max, agility.max, strength.max]);
   });
 
   it('changes the levels that wild pie, summer pie, t-bone steak and wine say they do', () => {

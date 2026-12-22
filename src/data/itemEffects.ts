@@ -554,5 +554,7 @@ export function getPrepotEffects(effects: readonly EffectOp[]): EffectOp[] {
 }
 
 export function isPrepottable(def: ItemActionDef): boolean {
+  // Food that boosts a stat has to be eaten for it.
+  if (def.track === 'food' || def.track === 'combo_food') return false;
   return def.effects.some((effect) => PREPOT_EFFECT_OPS.has(effect.op));
 }

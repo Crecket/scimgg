@@ -164,6 +164,22 @@ describe('SlotPickerPopover', () => {
     expect(names).toContain('Tuna');
   });
 
+  it('files a part-eaten food under its whole one among other categories too', () => {
+    renderPopover({
+      catalog: [
+        { id: 2303, name: '1/2 pineapple pizza', category: 'food', verified: true },
+        { id: 556, name: 'Air rune', category: 'runes', verified: true },
+        { id: 319, name: 'Anchovies', category: 'food', verified: true },
+        { id: 2301, name: 'Pineapple pizza', category: 'food', verified: true },
+      ],
+    });
+    expect(
+      within(screen.getByRole('listbox'))
+        .getAllByRole('option')
+        .map((row) => row.textContent),
+    ).toEqual(['Air rune', 'Anchovies', 'Pineapple pizza', '1/2 pineapple pizza']);
+  });
+
   it('does not claim hidden gear matches inside a food search', () => {
     renderPopover({ catalog: getInventoryCatalog() });
     fireEvent.click(screen.getByRole('button', { name: 'Food' }));
