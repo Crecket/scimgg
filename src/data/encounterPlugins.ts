@@ -7,6 +7,8 @@ import { baseEncounterKind, isEncounterListed } from '../encounters/catalog';
  * Keyed by the row's `pluginKey`; `label` is the line under the row's name saying where it acts.
  */
 export const ENCOUNTER_PLUGINS = {
+  // Its sounds are all Xarpus' own (audio/annoyanceMute.ts).
+  annoyanceMute: { encounters: ['xarpus'], label: 'Xarpus' },
   // Only the Colosseum's pillar LOCs (types/pillarAdditions.ts).
   colosseumAdditions: { encounters: ['sol_heredit'], label: 'Colosseum' },
   // Only the Inferno's pillar LOCs (types/pillarAdditions.ts).
@@ -35,6 +37,7 @@ const ENCOUNTER_PLUGIN_SECTION_NAMES: Readonly<Record<string, string>> = {
   // Players name the fight by its boss; his arena has no other name in use.
   vardorvis: 'Vardorvis',
   verzik: 'Verzik Vitur',
+  xarpus: 'Xarpus',
 };
 
 /** Whether `plugin` applies in the loaded encounter (a variant counts as its base encounter). */

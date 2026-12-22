@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { XARPUS_ANNOYANCE_SOUNDS } from './audio/annoyanceMute';
 import { INTERFACE_SOUNDS, type PlayInterfaceSound } from './audio/interfaceSounds';
 import './App.css';
 import './components/LoadingScreen.css';
@@ -438,6 +439,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     entityHider,
     tzhaarHpTrackerEnabled,
     tzhaarHpTracker,
+    annoyanceMuteEnabled,
     tobMistakesEnabled,
     infernoAdditionsEnabled,
     infernoAdditions,
@@ -696,6 +698,16 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     tobMistakesEnabled,
     TOB_OVERHEAD_TEXT_PLUGINS,
   );
+  const mutedSounds = encounterPluginOptions(
+    'annoyanceMute',
+    settledEncounterKind,
+    annoyanceMuteEnabled,
+    XARPUS_ANNOYANCE_SOUNDS,
+  );
+  useEffect(() => {
+    audioEngine.setMutedSounds(mutedSounds);
+    return () => audioEngine.setMutedSounds(null);
+  }, [audioEngine, mutedSounds]);
   const activeTzhaarHpTracker = encounterPluginOptions(
     'tzhaarHpTracker',
     settledEncounterKind,
@@ -3775,6 +3787,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
               updateSetting('entityHider', { ...entityHider, [option]: !entityHider[option] })
             }
             tzhaarHpTrackerEnabled={tzhaarHpTrackerEnabled}
+            annoyanceMuteEnabled={annoyanceMuteEnabled}
+            onAnnoyanceMuteToggle={() => updateSetting('annoyanceMuteEnabled', !annoyanceMuteEnabled)}
             tobMistakesEnabled={tobMistakesEnabled}
             onTobMistakesToggle={() => updateSetting('tobMistakesEnabled', !tobMistakesEnabled)}
             onTzhaarHpTrackerToggle={() => updateSetting('tzhaarHpTrackerEnabled', !tzhaarHpTrackerEnabled)}

@@ -358,6 +358,8 @@ interface PluginsPanelProps {
   tzhaarHpTrackerEnabled: boolean;
   tobMistakesEnabled: boolean;
   onTobMistakesToggle: () => void;
+  annoyanceMuteEnabled: boolean;
+  onAnnoyanceMuteToggle: () => void;
   onTzhaarHpTrackerToggle: () => void;
   tzhaarHpTracker: TzhaarHpTrackerOptions;
   onTzhaarHpTrackerChange: (options: TzhaarHpTrackerOptions) => void;
@@ -1100,6 +1102,8 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   tzhaarHpTrackerEnabled,
   tobMistakesEnabled,
   onTobMistakesToggle,
+  annoyanceMuteEnabled,
+  onAnnoyanceMuteToggle,
   onTzhaarHpTrackerToggle,
   tzhaarHpTracker,
   onTzhaarHpTrackerChange,
@@ -1164,6 +1168,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   const showSetTimer = !!setTimer && isEncounterPluginShown('setTimer', encounterKind);
   const showLeviathanAdditions = isEncounterPluginShown('leviathanAdditions', encounterKind);
   const showVardorvisAdditions = isEncounterPluginShown('vardorvisAdditions', encounterKind);
+  const showAnnoyanceMute = isEncounterPluginShown('annoyanceMute', encounterKind);
   const showTobMistakes = isEncounterPluginShown('tobMistakes', encounterKind);
   const hasEncounterPlugins =
     showHpTracker ||
@@ -1172,7 +1177,8 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
     showSetTimer ||
     showLeviathanAdditions ||
     showVardorvisAdditions ||
-    showTobMistakes;
+    showTobMistakes ||
+    showAnnoyanceMute;
   const encounterSectionName = hasEncounterPlugins ? encounterPluginSectionName(encounterKind) : null;
   // A pick made before the layout changed would otherwise sit armed behind the disabled slots and
   // complete a swap on the first click after switching back.
@@ -1261,6 +1267,18 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             {/* The loaded encounter's plugins lead, under its name; elsewhere neither group is
                 labeled. Alphabetical within each group, as the tour follows. */}
             {encounterSectionName && <h3 className="plugins-group-label">{encounterSectionName}</h3>}
+            {showAnnoyanceMute && (
+              <PluginRow
+                label="Annoyance Mute"
+                pluginKey="annoyanceMute"
+                scope={ENCOUNTER_PLUGINS.annoyanceMute.label}
+                isOn={annoyanceMuteEnabled}
+                onToggle={onAnnoyanceMuteToggle}
+                expanded={expandedPlugins.annoyanceMute}
+                onToggleExpand={() => toggleExpand('annoyanceMute')}
+              />
+            )}
+
             {showColosseumAdditions && (
               <PluginRow
                 label="Colosseum Additions"

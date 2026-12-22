@@ -691,6 +691,11 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
 
 const PLUGIN_ENTRIES: SearchEntry[] = [
   // Panel order: the encounter plugins first, then the general list.
+  plugin('annoyanceMute', 'Annoyance Mute', {
+    availability: 'At Xarpus',
+    whenUnavailable: { reason: 'Available at Xarpus.' },
+    keywords: ['annoyance mute', 'xarpus', 'wing flap', 'wingflap', 'flapping', 'mute sounds', 'sound effects'],
+  }),
   ...pillarAdditionsEntries('colosseumAdditions', 'Colosseum Additions', {
     scope: IN_COLOSSEUM,
     pillars: "the Colosseum's four pillars",

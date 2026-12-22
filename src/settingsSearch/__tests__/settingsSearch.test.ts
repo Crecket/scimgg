@@ -88,6 +88,7 @@ describe('search over the sidebar index', () => {
     ['tob mistakes', ['plugins.tobMistakes']],
     ['tob mistake tracker', ['plugins.tobMistakes']],
     ['verzik', ['plugins.tobMistakes']],
+    ['wing flap', ['plugins.annoyanceMute']],
     ['tile marker', ['plugins.tileMarkers']],
     ['ground markers', ['plugins.tileMarkers']],
     ['mark tile', ['plugins.tileMarkers']],

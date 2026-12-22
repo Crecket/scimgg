@@ -544,6 +544,7 @@ export interface PersistedSettings {
   tzhaarHpTrackerEnabled: boolean;
   tzhaarHpTracker: TzhaarHpTrackerOptions;
   tobMistakesEnabled: boolean;
+  annoyanceMuteEnabled: boolean;
   /** Inferno Additions plugin: Tzhaar/Colo Additions' (plugin hub) pillar options for the Inferno. Presentation only. */
   infernoAdditionsEnabled: boolean;
   infernoAdditions: PillarAdditionsOptions;
@@ -852,6 +853,7 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   tzhaarHpTrackerEnabled: false,
   tzhaarHpTracker: DEFAULT_TZHAAR_HP_TRACKER_OPTIONS,
   tobMistakesEnabled: true,
+  annoyanceMuteEnabled: true,
   infernoAdditionsEnabled: false,
   infernoAdditions: DEFAULT_PILLAR_ADDITIONS_OPTIONS,
   colosseumAdditionsEnabled: false,
@@ -1383,6 +1385,7 @@ const PersistedSettingsShape = {
   tzhaarHpTrackerEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.tzhaarHpTrackerEnabled),
   tzhaarHpTracker: z.unknown().transform(parseTzhaarHpTrackerOptions),
   tobMistakesEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.tobMistakesEnabled),
+  annoyanceMuteEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.annoyanceMuteEnabled),
   infernoAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.infernoAdditionsEnabled),
   infernoAdditions: z.unknown().transform(parsePillarAdditionsOptions),
   colosseumAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.colosseumAdditionsEnabled),

@@ -276,6 +276,7 @@ const MALFORMED_SETTINGS = {
   tzhaarHpTrackerEnabled: 1,
   tzhaarHpTracker: { showHp: 'sideways', highlightStyle: 'hull', recolorMenu: 'no', hideDead: null },
   tobMistakesEnabled: 0,
+  annoyanceMuteEnabled: 0,
   infernoAdditionsEnabled: 'on',
   infernoAdditions: {
     hidePillars: 1,
