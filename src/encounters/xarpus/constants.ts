@@ -60,8 +60,6 @@ export const XARPUS_FEEDING_MAX_HP =
 export const XARPUS_FIRST_EXHUMED: readonly [number, number] = [8, 11];
 export const XARPUS_LAST_EXHUMED_TO_RISE = 20;
 
-/** Policy: a run that skips the exhumed opens as if nine orbs had landed, the typical solo count. */
-export const XARPUS_SKIPPED_ORBS = 9;
 /** Policy: ticks a base start leaves before he gets up, and an enrage start before he screeches. */
 export const XARPUS_LEAD_IN_TICKS = 8;
 

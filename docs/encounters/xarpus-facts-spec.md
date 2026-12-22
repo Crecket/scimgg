@@ -11,6 +11,7 @@ Research for a solo Xarpus encounter (Theatre of Blood, room 5). The simulator's
 | runelite | RuneLite `gameval` constant names (BSD-2-Clause) at `75590423cde5fbd6a7e6fe089b8a0c9a60ed68b1` |
 | logs | 387 finished Xarpus rooms in one player's private Advanced Raid Tracker logs: 3 solo Normal, 8 solo Entry, 1 solo Hard, the rest teams. They hold each heal orb's launch, his health bar in thousandths each tick, and the screech and end ticks. The event meanings come from the plugin's `XarpusHandler.java` (BSD-2-Clause, `d66a7075d6d2b7d3d21f82dad6de40f73a76c7fc`) |
 | S1 | One solo Normal kill on Blert, [76f6bcd5](https://blert.io/raids/tob/76f6bcd5-ff8b-4284-9f23-0d11e78dcc8f/xarpus), cited by Blert tick. It records new acid pools, not every splash, so a splash on an existing pool is not visible |
+| S103 | 103 solo Normal kills on Blert from February to December 2026, S1 among them, from 26 players with at most 20 each. Kills from before 2026 carry no splats and are left out. From November 2026 Blert gives his real hitpoints, with a maximum of 4,870; before that it estimated them against 3,810 |
 | Roe | `docs/bosses/xarpus.md` in [roe69/osrs-boss-simulator](https://github.com/roe69/osrs-boss-simulator) at `359ff00e297ad7dedaa10cbfa3086af4adbd55ce`, measured by its author from 44 recorded kills. The license is MIT with an added condition: a work derived from it must show a visible link to the repository. Used for facts only; its recordings were not available to check |
 | OpenScim | [realkadera/OpenScim#402](https://github.com/realkadera/OpenScim/pull/402) at `cf5a8aba2990b56e2db1cf09b6691e6bd8d3b43a` (MIT or Apache-2.0), data file only. Most of its numbers come from Roe, so it is not independent of it |
 
@@ -37,7 +38,7 @@ Entry Mode uses NPCs 10766 to 10769 and Hard Mode 10770 to 10773, in the same or
 
 Normal Mode: combat 960, Defence 250, Magic 220, Ranged 100, Attack and Strength 1. Defence bonuses are 0 for melee and magic and +160 for ranged. Air weakness 50%. Immune to poison and venom, not to burn. Hard Mode has Defence 200. (wiki)
 
-Hitpoints scale to 75% of the five-player 5,000 for one to three players. He starts phase 1 at that full scaled value, about 3,750, and heals above it. The Wiki's "starts with 75% of his health" describes the health bar, whose maximum includes every heal he could receive: 3,752 / (3,752 + 7 × 8 × 20) is 77.0%, and the solo Normal logs read 77.4% or 77.8% once the first orbs land. (logs, Roe)
+Hitpoints scale to 75% of the five-player 5,000 for one to three players. He starts phase 1 at that full scaled value, about 3,750, and heals above it. The Wiki's "starts with 75% of his health" describes the health bar, whose maximum includes every heal he could receive: 3,752 / (3,752 + 7 × 8 × 20) is 77.0% of 4,870, the maximum Blert records, and the solo Normal logs read 77.4% or 77.8% once the first orbs land. (logs, Roe)
 
 ## Arena
 
@@ -71,7 +72,7 @@ A spit lands `max(2, d - 1)` ticks after it is spat, with `d` the Chebyshev dist
 
 ### Standing under him cancels the spit
 
-When the player stands under his 5 × 5 on the tick the target is read, he does not spit. S1 has 25 such slots, and none left a direct pool or a bounce. That tick explains all 25 with no false case; reading the player's position a tick earlier or later explains 2 at most. Over the first 60 solo Normal kills downloaded from Blert it held in all 1,030 such slots, not counting his corner tiles. The slot is spent: the next spit still comes 4 ticks later. The Wiki says his close-range attack interrupts the poison. A player under him takes light damage each tick instead (guano, graphic 1557). (S1, wiki)
+When the player stands under his 5 × 5 on the tick the target is read, he does not spit. S1 has 25 such slots, and none left a direct pool or a bounce. That tick explains all 25 with no false case; reading the player's position a tick earlier or later explains 2 at most. S103 has 2,525 such slots, not counting his corner tiles, and none left a pool; on a corner he still spat in 23 of 25. The slot is spent: the next spit still comes 4 ticks later. The Wiki says his close-range attack interrupts the poison. A player under him takes light damage each tick instead (guano, graphic 1557). (S1, wiki)
 
 ### Splatters
 
@@ -82,21 +83,23 @@ With one player, each landing throws one or two splatters, and each goes to a ra
 - Two splatters came from 25 of 56 spits (45%). Roe counts 264 of 575 (46%) from the projectiles themselves. This count matters: S1 alone would also allow any tile if two splatters were much likelier, about 76%.
 - The tiles look evenly drawn from the uncovered floor. Mean distance from him, from the landing and from the player, and the east-west and north-south means, are all within 1.4 standard errors of an even draw.
 
+S103 agrees over 5,059 spits. New pools per spit fall only from 1.47 on a nearly clean floor to 1.25 with 50% to 60% covered, where any tile would give about 0.66. Two new pools came from 45% of spits.
+
 The Wiki states the uncovered rule for a lone player. Roe and OpenScim use any random tile, which does not fit S1 at Roe's own 46%.
 
-A splatter lands `d + 1` ticks after its spit lands, with `d` the Chebyshev distance from the landing tile. S1 fits this for 59 of 80. The other 21 land one tick later, and all 21 came from spits that landed 3 tiles from his centre, out of 22 such bounces.
+A splatter lands `d + 1` ticks after its spit lands, with `d` the Chebyshev distance from the landing tile. S1 fits this for 59 of 80. The other 21 land one tick later, and all 21 came from spits that landed 3 tiles from his centre, out of 22 such bounces. That pattern is S1's own: in S103, 4,458 of 6,971 matched splatters land a tick late, at every distance.
 
 In teams the splatters go to the next one or two players instead. (wiki, Roe)
 
 ### Pools
 
-A pool stays until he dies. A player who ends a tick on one is hit about 2 ticks later: 13 of the 16 isolated steps in S1, and 11 of 13 in Roe. The base damage is 4 to 8, raised by a percentage for the exhumed he absorbed ([Mod Kieren](https://twitter.com/JagexKieren/status/1126920270479015941)). A landing also hits players within one tile of it and can poison them.
+A pool stays until he dies. A player who ends a tick on one is hit about 2 ticks later: 13 of the 16 isolated steps in S1, 1,142 of 1,339 in S103, and 11 of 13 in Roe. The base damage is 4 to 8, raised by a percentage for the exhumed he absorbed ([Mod Kieren](https://twitter.com/JagexKieren/status/1126920270479015941)). A landing also hits players within one tile of it and can poison them.
 
 ## Phase 3: stare
 
-He screeches on a target-read tick once his hitpoints are at or below **one third** of what he started phase 2 with, not the Wiki's 25%. In S1 his health is 34.1% of its phase 2 start at t428 and 32.8% on the last slot before the t432 screech. The last solo Normal log samples before the screech read 30.6% to 32.6% of the peak. Roe finds the same bracket in all 44 kills. He stops spitting.
+He screeches on a target-read tick once his hitpoints are at or below **one third** of what he started phase 2 with, not the Wiki's 25%. In S1 his health is 34.1% of its phase 2 start at t428 and 32.8% on the last slot before the t432 screech. The last solo Normal log samples before the screech read 30.6% to 32.6% of the peak. Roe finds the same bracket in all 44 kills, and in S103 the last sample before the screech is 31.4% to 33.3%. He stops spitting.
 
-He first stares at a quadrant 8 ticks after the screech and turns every 8 ticks: S1 has 17 stares from t440 to t568, all 8 apart. He never picks the same quadrant twice in a row. (S1, wiki, Roe)
+He first stares at a quadrant 8 ticks after the screech and turns every 8 ticks: S1 has 17 stares from t440 to t568, all 8 apart, as are all 1,508 in S103. He never picks the same quadrant twice in a row. (S1, wiki, Roe)
 
 An attack made from the stared quadrant is answered the same tick with a typeless hit of 50 to 75 base damage, plus 40% of the percentage his stats gained from absorbing exhumed ([Mod Ash](https://twitter.com/JagexAsh/status/1279697326571913216), [Mod Ash](https://twitter.com/JagexAsh/status/1441720356948086784)). The quadrants include his centre row and column, which belong to both neighbours. (Roe)
 

@@ -94,17 +94,17 @@ describe('Xarpus starts', () => {
   it('opens on the base phase by default: 8 ticks before he gets up, then 9 more to the first spit', () => {
     const run = new Run();
     expect(run.engine.getState().npcs).toEqual([
-      expect.objectContaining({ id: XARPUS_FEEDING_ID, hp: 3930, position: [33, 34], size: 3 }),
+      expect.objectContaining({ id: XARPUS_FEEDING_ID, hp: 3750, position: [33, 34], size: 3 }),
     ]);
     const up = run.until(({ state }) => boss(state) !== undefined);
     expect(up.tick).toBe(8);
-    expect(up.state.npcs).toEqual([expect.objectContaining({ hp: 3930, position: [32, 33], size: 5 })]);
+    expect(up.state.npcs).toEqual([expect.objectContaining({ hp: 3750, position: [32, 33], size: 5 })]);
     expect(run.until((frame) => spits(frame).length > 0).tick).toBe(17);
   });
 
   it('opens enrage at a third of his hitpoints, 8 ticks before the screech', () => {
     const run = new Run('enrage');
-    expect(boss(run.engine.getState())?.hp).toBe(1310);
+    expect(boss(run.engine.getState())?.hp).toBe(1250);
     expect(run.until((frame) => says(frame, 'Screeeeech!')).tick).toBe(8);
     expect(run.until(({ fight }) => fight.stare !== undefined).tick).toBe(16);
     expect(run.frames.flatMap(spits)).toEqual([]);

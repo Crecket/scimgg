@@ -56,7 +56,6 @@ import {
   XARPUS_RETALIATION_DAMAGE,
   XARPUS_RETALIATION_UPLIFT,
   XARPUS_SIZE,
-  XARPUS_SKIPPED_ORBS,
   XARPUS_SOUND_EVENT,
   XARPUS_SPIT_INTERVAL,
   XARPUS_SPLASH_DAMAGE,
@@ -403,14 +402,13 @@ export class XarpusEncounter implements Encounter {
     this.firstExhumedTick = null;
     this.riseTick = null;
     this.firstReadTick = Number.POSITIVE_INFINITY;
-    this.poisonStartHp = XARPUS_START_HP + XARPUS_SKIPPED_ORBS * XARPUS_HEAL;
+    this.poisonStartHp = XARPUS_START_HP;
     switch (this.start) {
       case 'exhumed': {
         const [low, high] = XARPUS_FIRST_EXHUMED;
         this.firstExhumedTick = tick + low + Math.floor(this.random() * (high - low + 1));
         this.riseTick =
           this.firstExhumedTick + (XARPUS_EXHUMED_COUNT - 1) * XARPUS_EXHUMED_INTERVAL + XARPUS_LAST_EXHUMED_TO_RISE;
-        this.poisonStartHp = XARPUS_START_HP;
         break;
       }
       case 'base':

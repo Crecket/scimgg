@@ -1368,7 +1368,7 @@ const SCENARIOS: readonly Scenario[] = [
     ticks: 60,
     script: { 26: { walk: [39, 31] }, 38: { walk: [34, 35] }, 44: { walk: [29, 38] } },
     verify: ({ states, hits }) => {
-      expect(states[8].npcs).toEqual([expect.objectContaining({ id: XARPUS_ID, hp: 3930 })]);
+      expect(states[8].npcs).toEqual([expect.objectContaining({ id: XARPUS_ID, hp: 3750 })]);
       const sources = new Set(hits.map(({ source }) => source));
       for (const source of ['Xarpus acid splash', 'Xarpus acid pool', 'Under Xarpus'])
         expect(sources).toContain(source);

@@ -563,11 +563,16 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
   },
   'xarpus/exhumed-orbs': {
     'engine=32,xarpus=1': '79644b80',
+    'engine=32,xarpus=2': '79644b80',
   },
   'xarpus/base-spits': {
     'engine=32,xarpus=1': '47a89a93',
+    // Version 2: a start that skips the exhumed gives him 3,750 hitpoints, not 3,930.
+    'engine=32,xarpus=2': 'a589cc6f',
   },
   'xarpus/enrage-retaliation': {
     'engine=32,xarpus=1': '489cfdf3',
+    // Version 2: his hitpoints follow the 3,750 start.
+    'engine=32,xarpus=2': 'c2108a56',
   },
 };
