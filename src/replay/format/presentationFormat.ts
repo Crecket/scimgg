@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { MAX_REPLAY_FILTER_ENTRIES, MAX_REPLAY_OVERLAY_MARKERS, MAX_REPLAY_SPELLBOOKS } from './limits';
+import {
+  MAX_REPLAY_FILTER_ENTRIES,
+  MAX_REPLAY_INVENTORY_TAGS,
+  MAX_REPLAY_NPC_HIGHLIGHTS,
+  MAX_REPLAY_OVERLAY_MARKERS,
+  MAX_REPLAY_PLUGIN_SETTINGS,
+  MAX_REPLAY_SPELLBOOKS,
+} from './limits';
 import { failFastReplayArray } from './parseArray';
 
 export { MAX_REPLAY_OVERLAY_MARKERS } from './limits';
@@ -199,6 +206,72 @@ export const ReplayLineMarkerSchema = z
   })
   .strict();
 
+const MAX_REPLAY_NPC_NAME_LENGTH = 64;
+const MAX_REPLAY_SETTING_KEY_LENGTH = 64;
+
+function boundedRecord<Value>(value: z.ZodType<Value>, maxKeys: number, maxKeyLength: number) {
+  return z
+    .record(z.string().max(maxKeyLength), value)
+    .refine((record) => Object.keys(record).length <= maxKeys, { message: `At most ${maxKeys} entries` });
+}
+
+/** One NPC Highlights entry (`NpcHighlightEntry` in src/types/npcHighlight.ts). */
+const ReplayNpcHighlightSchema = z
+  .object({
+    npcName: z.string().max(MAX_REPLAY_NPC_NAME_LENGTH),
+    npcTypeId: z.number().int().nonnegative(),
+    mode: z.enum(['trueTile', 'swTile', 'clickbox']),
+    color: ReplayMarkerColorSchema,
+  })
+  .strict();
+
+const ReplayTileIndicatorStyleSchema = z
+  .object({
+    enabled: z.boolean(),
+    color: ReplayMarkerColorSchema,
+    opacity: ReplayMarkerOpacitySchema,
+    width: ReplayMarkerWidthSchema,
+    cornerOnly: z.boolean(),
+  })
+  .strict();
+
+/**
+ * The recorder's plugin settings (`ReplayPluginSettings`). The exception to "every field mirrored":
+ * `settings` is a bounded record, not one schema per plugin option, so adding an option to a plugin
+ * is not a format change. Playback never trusts it as read: each value goes through the setting's
+ * own stored-value parser first (`normalizeReplayPluginSettings`), as a settings blob from storage does.
+ */
+export const ReplayPluginSettingsSchema = z
+  .object({
+    settings: boundedRecord(z.unknown(), MAX_REPLAY_PLUGIN_SETTINGS, MAX_REPLAY_SETTING_KEY_LENGTH),
+    npcHighlights: z
+      .object({
+        entries: failFastReplayArray(ReplayNpcHighlightSchema, { max: MAX_REPLAY_NPC_HIGHLIGHTS }),
+        show: z.boolean(),
+        colorMenuEntries: z.boolean(),
+      })
+      .strict(),
+    tileIndicators: z
+      .object({
+        enabled: z.boolean(),
+        config: z
+          .object({
+            trueTile: ReplayTileIndicatorStyleSchema,
+            hoverTile: ReplayTileIndicatorStyleSchema,
+            destinationTile: ReplayTileIndicatorStyleSchema,
+          })
+          .strict(),
+      })
+      .strict(),
+    inventoryTags: z
+      .object({
+        tags: boundedRecord(ReplayMarkerColorSchema, MAX_REPLAY_INVENTORY_TAGS, 16),
+        show: z.boolean(),
+      })
+      .strict(),
+  })
+  .strict();
+
 export const ReplayOverlaysSchema = z
   .object({
     tileMarkers: failFastReplayArray(ReplayTileMarkerSchema, { max: MAX_REPLAY_OVERLAY_MARKERS }),
@@ -211,6 +284,7 @@ export const ReplayOverlaysSchema = z
     showLineMarkerLabels: z.boolean(),
     /** `LINE_MARKER_WIDTH_MAX` in src/types/lineMarkers.ts. */
     lineMarkerWidth: ReplayMarkerWidthSchema,
+    plugins: ReplayPluginSettingsSchema.optional(),
   })
   .strict();
 

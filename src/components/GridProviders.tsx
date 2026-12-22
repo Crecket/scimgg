@@ -450,6 +450,7 @@ export function GridProviders({
     displayUiState,
     replayMode,
     replayFrameStore,
+    displayMechanicsConfig,
   } = replay;
   const { hud, scene } = resolveDisplayLayers({ state: displayState, events: displayEvents }, trainingSceneFrame);
   const effectiveDisplayState = hud.state;
@@ -462,14 +463,16 @@ export function GridProviders({
   // The encounter's display options and its plugin add highlights the scene draws beside the player's own, never stored
   // with them.
   const declareNpcHighlights = presentationModule?.npcHighlights;
+  // A replay draws its recorder's display options, as it draws their markers.
+  const highlightMechanics = displayMechanicsConfig ?? activeMechanicsConfig;
   const drawnNpcHighlights = useMemo(() => {
-    const declared = declareNpcHighlights?.(activeMechanicsConfig) ?? [];
+    const declared = declareNpcHighlights?.(highlightMechanics) ?? [];
     return sceneNpcHighlights(
       npcHighlights,
       showHighlights,
       pluginNpcHighlights.length === 0 ? declared : [...declared, ...pluginNpcHighlights],
     );
-  }, [npcHighlights, showHighlights, declareNpcHighlights, activeMechanicsConfig, pluginNpcHighlights]);
+  }, [npcHighlights, showHighlights, declareNpcHighlights, highlightMechanics, pluginNpcHighlights]);
   const npcTypeLoader = useMemo(() => {
     if (!cacheNpcTypeLoader || !localNpcTypes) return cacheNpcTypeLoader;
     return {

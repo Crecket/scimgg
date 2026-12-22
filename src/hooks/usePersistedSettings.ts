@@ -1459,6 +1459,26 @@ export function normalizeSettings(stored: unknown): PersistedSettings {
   return withoutEmptyOverrides;
 }
 
+/**
+ * Some settings from another source (a recording) as trusted values, by the same per-key rules as
+ * {@link normalizeSettings}: a value that does not parse takes the default.
+ */
+export function normalizeSettingValues<K extends keyof PersistedSettings>(
+  keys: readonly K[],
+  raw: unknown,
+): Pick<PersistedSettings, K> {
+  const parsedSource = UnknownRecordSchema.safeParse(raw);
+  const source = parsedSource.success ? parsedSource.data : {};
+  const values = {} as Pick<PersistedSettings, K>;
+  for (const key of keys) {
+    const parsed = (PersistedSettingsShape[key] as unknown as z.ZodType<PersistedSettings[K]>).safeParse(
+      key in source ? source[key] : PERSISTED_SETTINGS_DEFAULTS[key],
+    );
+    values[key] = parsed.success ? parsed.data : PERSISTED_SETTINGS_DEFAULTS[key];
+  }
+  return values;
+}
+
 function load(): PersistedSettings {
   const stored = loadSetting<unknown>(STORAGE_KEY);
   return stored ? normalizeSettings(stored) : { ...PERSISTED_SETTINGS_DEFAULTS };

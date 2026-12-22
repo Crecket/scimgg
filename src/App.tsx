@@ -127,7 +127,7 @@ import { usePlayerStats } from './hooks/usePlayerStats';
 import { useRouting } from './hooks/useRouting';
 import { useSafeAreaInsets } from './hooks/useSafeAreaInsets';
 import { useSimulationWiring } from './hooks/useSimulationWiring';
-import { useTileIndicators } from './hooks/useTileIndicators';
+import { effectiveTileIndicatorConfig, useTileIndicators } from './hooks/useTileIndicators';
 import { useTileMarkerClipboard } from './hooks/useTileMarkerClipboard';
 import { useTileMarkers } from './hooks/useTileMarkers';
 import { lessonPlaceMarkers, useTraining } from './hooks/useTraining';
@@ -146,6 +146,7 @@ import type { StepMarksInput } from './render/ghost/stepMarksInput';
 import { getLobbyEffectDefaults } from './render/scene/lobbyEffectConfig';
 import { capturePanelLayout } from './replay/capturePanelLayout';
 import { projectReplayOverlays, projectReplayPresentation } from './replay/replayCapture';
+import { normalizeReplayPluginSettings } from './replay/replayPluginSettings';
 import { preloadUiAssets } from './services/AssetPreloader';
 import { KEYBOARD_SHORTCUTS_REFERENCE_ID } from './settingsSearch/ids';
 import { TrainingPointer } from './training/components/TrainingPointer';
@@ -428,25 +429,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     tickAudioMetronomeEnabled,
     tickAudioMetronomeTock,
     tickAudioMetronomeVolume,
-    tileGridEnabled,
-    tileGridColor,
-    tileGridOpacity,
-    tileGridWidth,
     statusBarsEnabled,
     statusBarsShowValues,
-    entityHiderEnabled,
-    entityHider,
-    tzhaarHpTrackerEnabled,
-    tzhaarHpTracker,
-    tobMistakesEnabled,
-    infernoAdditionsEnabled,
-    infernoAdditions,
-    colosseumAdditionsEnabled,
-    colosseumAdditions,
-    leviathanAdditionsEnabled,
-    leviathanAdditions,
-    vardorvisAdditionsEnabled,
-    vardorvisAdditions,
     touchLongPressMs,
     touchMenuRowHeight,
     touchHapticsEnabled,
@@ -690,49 +674,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   );
   const settledEncounterKind =
     sceneState.kind === 'encounter' ? sceneState.encounterKind : sceneState.kind === 'lobby' ? 'lobby' : null;
-  const overheadTextPlugins = encounterPluginOptions(
-    'tobMistakes',
-    settledEncounterKind,
-    tobMistakesEnabled,
-    TOB_OVERHEAD_TEXT_PLUGINS,
-  );
-  const activeTzhaarHpTracker = encounterPluginOptions(
-    'tzhaarHpTracker',
-    settledEncounterKind,
-    tzhaarHpTrackerEnabled,
-    tzhaarHpTracker,
-  );
-  const activeInfernoAdditions = encounterPluginOptions(
-    'infernoAdditions',
-    settledEncounterKind,
-    infernoAdditionsEnabled,
-    infernoAdditions,
-  );
-  const activeColosseumAdditions = encounterPluginOptions(
-    'colosseumAdditions',
-    settledEncounterKind,
-    colosseumAdditionsEnabled,
-    colosseumAdditions,
-  );
-  const pillarAdditions = useMemo(
-    () =>
-      activeInfernoAdditions || activeColosseumAdditions
-        ? { inferno: activeInfernoAdditions, colosseum: activeColosseumAdditions }
-        : null,
-    [activeInfernoAdditions, activeColosseumAdditions],
-  );
-  const activeLeviathanAdditions = encounterPluginOptions(
-    'leviathanAdditions',
-    settledEncounterKind,
-    leviathanAdditionsEnabled,
-    leviathanAdditions,
-  );
-  // Drawn beside the player's own NPC Highlights by the same rule as an encounter's declared outlines (`sceneNpcHighlights`).
-  const pluginNpcHighlights = useMemo(() => leviathanMarkers(activeLeviathanAdditions), [activeLeviathanAdditions]);
-  // The same object while the choice holds (vardorvisDisplayEdits).
-  const displayEdits = vardorvisDisplayEdits(
-    encounterPluginOptions('vardorvisAdditions', settledEncounterKind, vardorvisAdditionsEnabled, vardorvisAdditions),
-  );
   // Restarts and the Combat tab's autocast pick read and write the scene's saved loadout.
   const getActiveSetupEquipment = useCallback(
     (kind: string) => getActiveSetupLoadout(kind).equipment,
@@ -1225,6 +1166,16 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       showLineMarkers,
       showLineMarkerLabels,
       lineMarkerWidth,
+      plugins: {
+        settings,
+        npcHighlights: {
+          entries: npcHighlightState.highlights,
+          show: npcHighlightState.showHighlights,
+          colorMenuEntries: npcHighlightState.colorMenuEntries,
+        },
+        tileIndicators: { enabled: tileIndicatorState.enabled, config: tileIndicatorState.config },
+        inventoryTags: { tags: inventoryTagState.tags, show: inventoryTagState.showTags },
+      },
     });
     if (omitted.tileMarkers > 0 || omitted.lineMarkers > 0) {
       log.warn(
@@ -1242,6 +1193,14 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     showLineMarkers,
     showLineMarkerLabels,
     lineMarkerWidth,
+    settings,
+    npcHighlightState.highlights,
+    npcHighlightState.showHighlights,
+    npcHighlightState.colorMenuEntries,
+    tileIndicatorState.enabled,
+    tileIndicatorState.config,
+    inventoryTagState.tags,
+    inventoryTagState.showTags,
   ]);
   const liveOverlaysRef = useRef(liveOverlays);
   liveOverlaysRef.current = liveOverlays;
@@ -1411,6 +1370,131 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     updateAttackStylePerCategory: (next) => updateSetting('attackStylePerCategory', next),
     createRestartEngine,
   });
+  /**
+   * The plugins a replay carries (`REPLAY_PLUGIN_SETTING_KEYS`) draw as the recorder had them while
+   * one is on screen, by the same rule as its markers: the viewer's settings are shadowed, never
+   * written, and every edit to them waits until the replay ends. A recording without them shows the
+   * viewer's own.
+   */
+  const replayPlugins = useMemo(
+    () => normalizeReplayPluginSettings(replay.displayOverlays?.plugins),
+    [replay.displayOverlays?.plugins],
+  );
+  const pluginsReadOnly = replayPlugins !== null;
+  const updatePluginSetting: typeof updateSetting = pluginsReadOnly ? ignoreMarkerEdit : updateSetting;
+  const {
+    tileGridEnabled,
+    tileGridColor,
+    tileGridOpacity,
+    tileGridWidth,
+    entityHiderEnabled,
+    entityHider,
+    tzhaarHpTrackerEnabled,
+    tzhaarHpTracker,
+    tobMistakesEnabled,
+    infernoAdditionsEnabled,
+    infernoAdditions,
+    colosseumAdditionsEnabled,
+    colosseumAdditions,
+    leviathanAdditionsEnabled,
+    leviathanAdditions,
+    vardorvisAdditionsEnabled,
+    vardorvisAdditions,
+  } = replayPlugins?.settings ?? settings;
+  const overheadTextPlugins = encounterPluginOptions(
+    'tobMistakes',
+    settledEncounterKind,
+    tobMistakesEnabled,
+    TOB_OVERHEAD_TEXT_PLUGINS,
+  );
+  const activeTzhaarHpTracker = encounterPluginOptions(
+    'tzhaarHpTracker',
+    settledEncounterKind,
+    tzhaarHpTrackerEnabled,
+    tzhaarHpTracker,
+  );
+  const activeInfernoAdditions = encounterPluginOptions(
+    'infernoAdditions',
+    settledEncounterKind,
+    infernoAdditionsEnabled,
+    infernoAdditions,
+  );
+  const activeColosseumAdditions = encounterPluginOptions(
+    'colosseumAdditions',
+    settledEncounterKind,
+    colosseumAdditionsEnabled,
+    colosseumAdditions,
+  );
+  const pillarAdditions = useMemo(
+    () =>
+      activeInfernoAdditions || activeColosseumAdditions
+        ? { inferno: activeInfernoAdditions, colosseum: activeColosseumAdditions }
+        : null,
+    [activeInfernoAdditions, activeColosseumAdditions],
+  );
+  const activeLeviathanAdditions = encounterPluginOptions(
+    'leviathanAdditions',
+    settledEncounterKind,
+    leviathanAdditionsEnabled,
+    leviathanAdditions,
+  );
+  // Drawn beside the player's own NPC Highlights by the same rule as an encounter's declared outlines (`sceneNpcHighlights`).
+  const pluginNpcHighlights = useMemo(() => leviathanMarkers(activeLeviathanAdditions), [activeLeviathanAdditions]);
+  // The same object while the choice holds (vardorvisDisplayEdits).
+  const displayEdits = vardorvisDisplayEdits(
+    encounterPluginOptions('vardorvisAdditions', settledEncounterKind, vardorvisAdditionsEnabled, vardorvisAdditions),
+  );
+  // The rendering's identity holds while the recording's or the viewer's state does, so these change only with it.
+  const shownNpcHighlightState = useMemo(
+    () =>
+      replayPlugins
+        ? {
+            ...npcHighlightState,
+            highlights: [...replayPlugins.npcHighlights.entries],
+            showHighlights: replayPlugins.npcHighlights.show,
+            colorMenuEntries: replayPlugins.npcHighlights.colorMenuEntries,
+            toggleHighlight: ignoreMarkerEdit,
+            removeHighlight: ignoreMarkerEdit,
+            removeAllForNpc: ignoreMarkerEdit,
+            updateColor: ignoreMarkerEdit,
+            setHighlightColor: ignoreMarkerEdit,
+            setShowHighlights: ignoreMarkerEdit,
+            setColorMenuEntries: ignoreMarkerEdit,
+            clearAll: ignoreMarkerEdit,
+          }
+        : npcHighlightState,
+    [replayPlugins, npcHighlightState],
+  );
+  const shownTileIndicatorState = useMemo(
+    () =>
+      replayPlugins
+        ? {
+            ...tileIndicatorState,
+            enabled: replayPlugins.tileIndicators.enabled,
+            config: effectiveTileIndicatorConfig(
+              replayPlugins.tileIndicators.enabled,
+              replayPlugins.tileIndicators.config,
+            ),
+            toggleEnabled: ignoreMarkerEdit,
+            updateTileStyle: ignoreMarkerEdit,
+          }
+        : tileIndicatorState,
+    [replayPlugins, tileIndicatorState],
+  );
+  const shownInventoryTagState = useMemo(() => {
+    if (!replayPlugins) return inventoryTagState;
+    const { tags, show } = replayPlugins.inventoryTags;
+    return {
+      ...inventoryTagState,
+      tags,
+      showTags: show,
+      getTag: (itemId: number): string | undefined => tags[itemId.toString()],
+      setTag: ignoreMarkerEdit,
+      removeTag: ignoreMarkerEdit,
+      clearAll: ignoreMarkerEdit,
+      toggleShowTags: ignoreMarkerEdit,
+    };
+  }, [replayPlugins, inventoryTagState]);
   // The render loop's interpolated tick: the grid's timers and training's pointer read the same one.
   const tickProgressStore = useRef(new TickProgressStore()).current;
   const devStepMarks = useDevStepMarks(devWaveCue ? HOME : simulationState.playerPosition, simulationState.currentTick);
@@ -3218,10 +3302,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             instantInventoryResetToken,
                             inputPresentation,
                             prayerPresentation,
-                            inventoryTagState,
+                            inventoryTagState: shownInventoryTagState,
                             loaders,
                             mapLocs,
-                            npcHighlightState,
+                            npcHighlightState: shownNpcHighlightState,
                             pluginNpcHighlights,
                             removeMarker: markerEdits.removeMarker,
                             replay: effectiveReplay,
@@ -3246,7 +3330,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             onTooltipProbeChange: training.onTooltipProbeChange,
                             presentationAttempt,
                             targetTile,
-                            tileIndicatorState,
+                            tileIndicatorState: shownTileIndicatorState,
                             tileMarkerLastColor: lastColor,
                             tileMarkerLastOpacity: lastOpacity,
                             tileMarkers: displayTileMarkers,
@@ -3397,7 +3481,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             displayEdits={displayEdits}
                             customMenuSwapsEnabled={customMenuSwapsEnabled}
                             customMenuSwaps={customMenuSwaps}
-                            npcHighlightColorMenuEntries={npcHighlightState.colorMenuEntries}
+                            npcHighlightColorMenuEntries={shownNpcHighlightState.colorMenuEntries}
                             xpDropsEnabled={xpDropState.enabled}
                             onXpDropsToggle={xpDropState.toggleEnabled}
                             xpDropsShowPredictedHit={xpDropState.showPredictedHit}
@@ -3572,10 +3656,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                   }
                 : undefined
             }
-            tileIndicatorsEnabled={tileIndicatorState.enabled}
-            onTileIndicatorsToggle={tileIndicatorState.toggleEnabled}
-            tileIndicatorConfig={tileIndicatorState.config}
-            onTileIndicatorStyleChange={tileIndicatorState.updateTileStyle}
+            tileIndicatorsEnabled={shownTileIndicatorState.enabled}
+            onTileIndicatorsToggle={shownTileIndicatorState.toggleEnabled}
+            tileIndicatorConfig={shownTileIndicatorState.config}
+            onTileIndicatorStyleChange={shownTileIndicatorState.updateTileStyle}
             showTickCounter={showTickCounter}
             onShowTickCounterToggle={() => updateSetting('showTickCounter', !showTickCounter)}
             showTickCounterOverhead={showTickCounterOverhead}
@@ -3657,16 +3741,19 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onRemoveLineMarker={markerEdits.removeLineMarker}
             onClearAllLineMarkers={markerEdits.clearAllLineMarkers}
             markersReadOnly={markersReadOnly}
-            npcHighlights={npcHighlightState.highlights}
-            showNpcHighlights={npcHighlightState.showHighlights}
-            npcHighlightColorMenuEntries={npcHighlightState.colorMenuEntries}
+            pluginsReadOnly={pluginsReadOnly}
+            npcHighlights={shownNpcHighlightState.highlights}
+            showNpcHighlights={shownNpcHighlightState.showHighlights}
+            npcHighlightColorMenuEntries={shownNpcHighlightState.colorMenuEntries}
             onToggleNpcHighlightColorMenuEntries={() =>
-              npcHighlightState.setColorMenuEntries(!npcHighlightState.colorMenuEntries)
+              shownNpcHighlightState.setColorMenuEntries(!shownNpcHighlightState.colorMenuEntries)
             }
-            onToggleShowNpcHighlights={() => npcHighlightState.setShowHighlights(!npcHighlightState.showHighlights)}
-            onRemoveNpcHighlight={npcHighlightState.removeHighlight}
-            onRemoveAllNpcHighlightsForNpc={npcHighlightState.removeAllForNpc}
-            onClearAllNpcHighlights={npcHighlightState.clearAll}
+            onToggleShowNpcHighlights={() =>
+              shownNpcHighlightState.setShowHighlights(!shownNpcHighlightState.showHighlights)
+            }
+            onRemoveNpcHighlight={shownNpcHighlightState.removeHighlight}
+            onRemoveAllNpcHighlightsForNpc={shownNpcHighlightState.removeAllForNpc}
+            onClearAllNpcHighlights={shownNpcHighlightState.clearAll}
             antiDragEnabled={antiDragState.enabled}
             onAntiDragToggle={antiDragState.toggleEnabled}
             dragOnShiftOnly={antiDragState.onShiftOnly}
@@ -3757,45 +3844,51 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             tickAudioMetronomeVolume={tickAudioMetronomeVolume}
             onTickAudioMetronomeVolumeChange={(volume) => updateSetting('tickAudioMetronomeVolume', volume)}
             tileGridEnabled={tileGridEnabled}
-            onTileGridToggle={() => updateSetting('tileGridEnabled', !tileGridEnabled)}
+            onTileGridToggle={() => updatePluginSetting('tileGridEnabled', !tileGridEnabled)}
             tileGridColor={tileGridColor}
-            onTileGridColorChange={(color) => updateSetting('tileGridColor', color)}
+            onTileGridColorChange={(color) => updatePluginSetting('tileGridColor', color)}
             tileGridOpacity={tileGridOpacity}
-            onTileGridOpacityChange={(opacity) => updateSetting('tileGridOpacity', opacity)}
+            onTileGridOpacityChange={(opacity) => updatePluginSetting('tileGridOpacity', opacity)}
             tileGridWidth={tileGridWidth}
-            onTileGridWidthChange={(width) => updateSetting('tileGridWidth', width)}
+            onTileGridWidthChange={(width) => updatePluginSetting('tileGridWidth', width)}
             statusBarsEnabled={statusBarsEnabled}
             onStatusBarsToggle={() => updateSetting('statusBarsEnabled', !statusBarsEnabled)}
             statusBarsShowValues={statusBarsShowValues}
             onStatusBarsShowValuesToggle={() => updateSetting('statusBarsShowValues', !statusBarsShowValues)}
             entityHiderEnabled={entityHiderEnabled}
-            onEntityHiderToggle={() => updateSetting('entityHiderEnabled', !entityHiderEnabled)}
+            onEntityHiderToggle={() => updatePluginSetting('entityHiderEnabled', !entityHiderEnabled)}
             entityHider={entityHider}
             onEntityHiderOptionToggle={(option) =>
-              updateSetting('entityHider', { ...entityHider, [option]: !entityHider[option] })
+              updatePluginSetting('entityHider', { ...entityHider, [option]: !entityHider[option] })
             }
             tzhaarHpTrackerEnabled={tzhaarHpTrackerEnabled}
             tobMistakesEnabled={tobMistakesEnabled}
-            onTobMistakesToggle={() => updateSetting('tobMistakesEnabled', !tobMistakesEnabled)}
-            onTzhaarHpTrackerToggle={() => updateSetting('tzhaarHpTrackerEnabled', !tzhaarHpTrackerEnabled)}
+            onTobMistakesToggle={() => updatePluginSetting('tobMistakesEnabled', !tobMistakesEnabled)}
+            onTzhaarHpTrackerToggle={() => updatePluginSetting('tzhaarHpTrackerEnabled', !tzhaarHpTrackerEnabled)}
             tzhaarHpTracker={tzhaarHpTracker}
-            onTzhaarHpTrackerChange={(options) => updateSetting('tzhaarHpTracker', options)}
+            onTzhaarHpTrackerChange={(options) => updatePluginSetting('tzhaarHpTracker', options)}
             infernoAdditionsEnabled={infernoAdditionsEnabled}
-            onInfernoAdditionsToggle={() => updateSetting('infernoAdditionsEnabled', !infernoAdditionsEnabled)}
+            onInfernoAdditionsToggle={() => updatePluginSetting('infernoAdditionsEnabled', !infernoAdditionsEnabled)}
             infernoAdditions={infernoAdditions}
-            onInfernoAdditionsChange={(options) => updateSetting('infernoAdditions', options)}
+            onInfernoAdditionsChange={(options) => updatePluginSetting('infernoAdditions', options)}
             colosseumAdditionsEnabled={colosseumAdditionsEnabled}
-            onColosseumAdditionsToggle={() => updateSetting('colosseumAdditionsEnabled', !colosseumAdditionsEnabled)}
+            onColosseumAdditionsToggle={() =>
+              updatePluginSetting('colosseumAdditionsEnabled', !colosseumAdditionsEnabled)
+            }
             colosseumAdditions={colosseumAdditions}
-            onColosseumAdditionsChange={(options) => updateSetting('colosseumAdditions', options)}
+            onColosseumAdditionsChange={(options) => updatePluginSetting('colosseumAdditions', options)}
             leviathanAdditionsEnabled={leviathanAdditionsEnabled}
-            onLeviathanAdditionsToggle={() => updateSetting('leviathanAdditionsEnabled', !leviathanAdditionsEnabled)}
+            onLeviathanAdditionsToggle={() =>
+              updatePluginSetting('leviathanAdditionsEnabled', !leviathanAdditionsEnabled)
+            }
             leviathanAdditions={leviathanAdditions}
-            onLeviathanAdditionsChange={(options) => updateSetting('leviathanAdditions', options)}
+            onLeviathanAdditionsChange={(options) => updatePluginSetting('leviathanAdditions', options)}
             vardorvisAdditionsEnabled={vardorvisAdditionsEnabled}
-            onVardorvisAdditionsToggle={() => updateSetting('vardorvisAdditionsEnabled', !vardorvisAdditionsEnabled)}
+            onVardorvisAdditionsToggle={() =>
+              updatePluginSetting('vardorvisAdditionsEnabled', !vardorvisAdditionsEnabled)
+            }
             vardorvisAdditions={vardorvisAdditions}
-            onVardorvisAdditionsChange={(options) => updateSetting('vardorvisAdditions', options)}
+            onVardorvisAdditionsChange={(options) => updatePluginSetting('vardorvisAdditions', options)}
             uiScale={uiScale}
             stretchedModePluginEnabled={stretchedModePluginEnabled}
             onStretchedModePluginToggle={() => updateSetting('stretchedModePluginEnabled', !stretchedModePluginEnabled)}
@@ -3818,10 +3911,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onCompactOrbsLayoutChange={(layout) => updateSetting('compactOrbsLayout', layout)}
             compactOrbsOrder={compactOrbsOrder}
             onCompactOrbsOrderChange={(order) => updateSetting('compactOrbsOrder', order)}
-            showInventoryTags={inventoryTagState.showTags}
-            onToggleShowInventoryTags={inventoryTagState.toggleShowTags}
-            inventoryTagCount={Object.keys(inventoryTagState.tags).length}
-            onClearAllInventoryTags={inventoryTagState.clearAll}
+            showInventoryTags={shownInventoryTagState.showTags}
+            onToggleShowInventoryTags={shownInventoryTagState.toggleShowTags}
+            inventoryTagCount={Object.keys(shownInventoryTagState.tags).length}
+            onClearAllInventoryTags={shownInventoryTagState.clearAll}
             availablePresets={getPresetsForEncounter(activeEncounterKind)}
             activePresetIds={activePresetIds}
             onTogglePreset={markerEdits.togglePreset}

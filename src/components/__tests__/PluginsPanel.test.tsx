@@ -1309,6 +1309,33 @@ describe('PluginsPanel tile marker width', () => {
   });
 });
 
+describe('PluginsPanel replay plugin settings', () => {
+  function rowNamed(container: HTMLElement, name: string): HTMLElement {
+    const row = Array.from(container.querySelectorAll<HTMLElement>('.plugin-row')).find(
+      (candidate) => candidate.querySelector('.plugin-name')?.textContent === name,
+    );
+    if (!row) throw new Error(`${name} row not found`);
+    return row;
+  }
+
+  it("shows a carried plugin as the recorder's, refusing its toggle and options", () => {
+    const { container } = render(<PluginsPanel {...baseProps} pluginsReadOnly />);
+    const row = rowNamed(container, 'Tile Grid');
+    fireEvent.click(row.querySelector<HTMLButtonElement>('.plugin-title-btn') as HTMLButtonElement);
+
+    expect(row.querySelector<HTMLButtonElement>('.plugin-header [role="switch"]')?.disabled).toBe(true);
+    expect(row.textContent).toContain("This replay is using its recorder's settings.");
+    expect(row.querySelector('.plugin-body [inert]')).not.toBeNull();
+  });
+
+  it('leaves plugins a replay does not carry editable', () => {
+    const { container } = render(<PluginsPanel {...baseProps} pluginsReadOnly />);
+    const row = rowNamed(container, 'Tick Counter');
+
+    expect(row.querySelector<HTMLButtonElement>('.plugin-header [role="switch"]')?.disabled).toBe(false);
+  });
+});
+
 function expandTickCounter(container: HTMLElement): HTMLElement {
   const row = Array.from(container.querySelectorAll<HTMLElement>('.plugin-row')).find(
     (candidate) => candidate.querySelector('.plugin-name')?.textContent === 'Tick Counter',

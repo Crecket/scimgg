@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ReplayOverlays, ReplayPresentationState } from '../../core/replayPresentation';
+import {
+  REPLAY_PLUGIN_SETTING_KEYS,
+  type ReplayOverlays,
+  type ReplayPluginSettings,
+  type ReplayPresentationState,
+} from '../../core/replayPresentation';
+import { normalizeSettingValues, PERSISTED_SETTINGS_DEFAULTS } from '../../hooks/usePersistedSettings';
 import { osmChromeScale } from '../../layout/osmClientLayout';
 import type { WorkspacePresentationGeometry } from '../../layout/workspaceLayout';
 import type { LineMarker } from '../../types/lineMarkers';
@@ -49,6 +55,31 @@ function validOverlays(): ReplayOverlays {
     showLineMarkers: true,
     showLineMarkerLabels: false,
     lineMarkerWidth: 2,
+  };
+}
+
+/** A recorder who turned the defaults off: the case a replay must not show as the viewer's. */
+function validPlugins(): ReplayPluginSettings {
+  return {
+    settings: normalizeSettingValues(REPLAY_PLUGIN_SETTING_KEYS, {
+      tileGridEnabled: true,
+      vardorvisAdditionsEnabled: true,
+      vardorvisAdditions: { ...PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditions, drawPillars: false, hidePillars: true },
+    }),
+    npcHighlights: {
+      entries: [{ npcName: 'Vardorvis', npcTypeId: 12223, mode: 'trueTile', color: '#00ffff' }],
+      show: false,
+      colorMenuEntries: true,
+    },
+    tileIndicators: {
+      enabled: true,
+      config: {
+        trueTile: { enabled: false, color: '#0E8FDB', opacity: 0.84, width: 1.5, cornerOnly: false },
+        hoverTile: { enabled: true, color: '#ED2420', opacity: 1, width: 1.5, cornerOnly: true },
+        destinationTile: { enabled: true, color: '#FFFFFF', opacity: 0.5, width: 2, cornerOnly: false },
+      },
+    },
+    inventoryTags: { tags: { '4151': '#ff0000' }, show: true },
   };
 }
 
@@ -348,6 +379,51 @@ describe('projectReplayOverlays', () => {
     expect(rejected).toEqual([]);
   });
 
+  it('projects every corrupted plugin setting onto something the replay schema accepts', () => {
+    const withPlugins = { ...validOverlays(), plugins: validPlugins() };
+    const rejected: string[] = [];
+    for (const path of leafPaths(withPlugins.plugins)) {
+      for (const hostile of HOSTILE_VALUES) {
+        const candidate = withValueAt(withPlugins, ['plugins', ...path], hostile);
+        const { overlays } = projectReplayOverlays(candidate);
+        if (!ReplayOverlaysSchema.safeParse(overlays).success) {
+          rejected.push(`plugins.${path.join('.')} = ${String(hostile)}`);
+        }
+      }
+    }
+
+    expect(rejected).toEqual([]);
+  });
+
+  it("carries the recorder's plugin settings through untouched, the ones they turned off included", () => {
+    const plugins = validPlugins();
+
+    const { overlays } = projectReplayOverlays({ ...validOverlays(), plugins });
+
+    expect(overlays.plugins).toEqual(plugins);
+    expect(overlays.plugins?.settings.vardorvisAdditions.drawPillars).toBe(false);
+  });
+
+  it('records no plugins when the settings give none, so playback keeps the viewer’s', () => {
+    const { overlays } = projectReplayOverlays(validOverlays());
+
+    expect(overlays).not.toHaveProperty('plugins');
+  });
+
+  it('puts a plugin setting the viewer could not store back to its default', () => {
+    const plugins = validPlugins();
+    const hostile = {
+      ...plugins,
+      settings: { ...plugins.settings, tileGridOpacity: 7, vardorvisAdditions: 'nope', unknownSetting: 1 },
+    };
+
+    const { overlays } = projectReplayOverlays({ ...validOverlays(), plugins: hostile as unknown as ReplayPluginSettings });
+
+    expect(overlays.plugins?.settings.tileGridOpacity).toBe(1);
+    expect(overlays.plugins?.settings.vardorvisAdditions).toEqual(PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditions);
+    expect(overlays.plugins?.settings).not.toHaveProperty('unknownSetting');
+  });
+
   it('carries a valid tile marker width through untouched', () => {
     const { overlays } = projectReplayOverlays({ ...validOverlays(), tileMarkerWidth: 4.5 });
 
@@ -463,10 +539,24 @@ describe('presentation schema coverage', () => {
       DeepMutable<ReplayWirePresentationState>,
       DeepMutable<ReplayPresentationState>
     > = true;
-    const overlaysMatch: Exact<DeepMutable<ReplayWireOverlays>, DeepMutable<ReplayOverlays>> = true;
+    const overlaysMatch: Exact<
+      DeepMutable<Omit<ReplayWireOverlays, 'plugins'>>,
+      DeepMutable<Omit<ReplayOverlays, 'plugins'>>
+    > = true;
+    // Plugin settings cross as a bounded record, normalized on read (`ReplayPluginSettingsSchema`).
+    const pluginsMatch: Exact<
+      DeepMutable<Omit<NonNullable<ReplayWireOverlays['plugins']>, 'settings'>>,
+      DeepMutable<Omit<NonNullable<ReplayOverlays['plugins']>, 'settings'>>
+    > = true;
     const tileMarkersMatch: Exact<DeepMutable<ReplayWireTileMarker>, DeepMutable<TileMarker>> = true;
     const lineMarkersMatch: Exact<DeepMutable<ReplayWireLineMarker>, DeepMutable<LineMarker>> = true;
 
-    expect([presentationMatches, overlaysMatch, tileMarkersMatch, lineMarkersMatch]).toEqual([true, true, true, true]);
+    expect([presentationMatches, overlaysMatch, pluginsMatch, tileMarkersMatch, lineMarkersMatch]).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
   });
 });

@@ -230,6 +230,8 @@ interface PluginsPanelProps {
    * this is what makes that visible instead of swallowing the click.
    */
   markersReadOnly?: boolean;
+  /** A replay is drawing its recorder's settings for the plugins it carries (`ReplayPluginSettings`). */
+  pluginsReadOnly?: boolean;
   npcHighlights: NpcHighlightEntry[];
   showNpcHighlights: boolean;
   onToggleShowNpcHighlights: () => void;
@@ -417,6 +419,11 @@ interface PluginToggleProps {
   /** Leaves the row readable and expandable, but refuses the toggle. */
   toggleDisabled?: boolean;
   /**
+   * The row shows a replay's recorded settings: readable and expandable, with the toggle and every
+   * option refused until the replay ends.
+   */
+  replayReadOnly?: boolean;
+  /**
    * Search ids of options this row will not show when it opens (an encounter with no presets),
    * so a reveal can say so while the row is still collapsed and its options unmounted.
    */
@@ -436,6 +443,7 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
   expanded,
   onToggleExpand,
   toggleDisabled,
+  replayReadOnly,
   absentOptions,
   scope,
   children,
@@ -491,7 +499,7 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
           <OsrsToggle
             checked={!!isOn}
             onChange={() => onToggle()}
-            disabled={toggleDisabled}
+            disabled={toggleDisabled || replayReadOnly}
             size="default"
             accessibleLabel={label}
           />
@@ -504,10 +512,14 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
         // and the note, only where there are options to change, says when they take effect.
         <div className="plugin-body">
           <p className="plugin-description">{PLUGIN_DESCRIPTIONS[pluginKey]}</p>
-          {children && onToggle && isOn === false && (
-            <p className="plugin-off-note">Plugin is off. Changes apply when enabled.</p>
+          {replayReadOnly ? (
+            <p className="plugin-off-note">This replay is using its recorder's settings.</p>
+          ) : (
+            children &&
+            onToggle &&
+            isOn === false && <p className="plugin-off-note">Plugin is off. Changes apply when enabled.</p>
           )}
-          {children}
+          {replayReadOnly && children ? <div inert>{children}</div> : children}
         </div>
       )}
     </div>
@@ -976,6 +988,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onRemoveLineMarker,
   onClearAllLineMarkers,
   markersReadOnly = false,
+  pluginsReadOnly = false,
   npcHighlights,
   showNpcHighlights,
   onToggleShowNpcHighlights,
@@ -1265,6 +1278,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               <PluginRow
                 label="Colosseum Additions"
                 pluginKey="colosseumAdditions"
+                replayReadOnly={pluginsReadOnly}
                 scope={ENCOUNTER_PLUGINS.colosseumAdditions.label}
                 isOn={colosseumAdditionsEnabled}
                 onToggle={onColosseumAdditionsToggle}
@@ -1283,6 +1297,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               <PluginRow
                 label="Inferno Additions"
                 pluginKey="infernoAdditions"
+                replayReadOnly={pluginsReadOnly}
                 scope={ENCOUNTER_PLUGINS.infernoAdditions.label}
                 isOn={infernoAdditionsEnabled}
                 onToggle={onInfernoAdditionsToggle}
@@ -1301,6 +1316,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               <PluginRow
                 label="Leviathan Additions"
                 pluginKey="leviathanAdditions"
+                replayReadOnly={pluginsReadOnly}
                 scope={ENCOUNTER_PLUGINS.leviathanAdditions.label}
                 isOn={leviathanAdditionsEnabled}
                 onToggle={onLeviathanAdditionsToggle}
@@ -1315,6 +1331,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               <PluginRow
                 label="ToB Mistake Tracker"
                 pluginKey="tobMistakes"
+                replayReadOnly={pluginsReadOnly}
                 scope={ENCOUNTER_PLUGINS.tobMistakes.label}
                 isOn={tobMistakesEnabled}
                 onToggle={onTobMistakesToggle}
@@ -1327,6 +1344,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               <PluginRow
                 label="TzHaar HP Tracker"
                 pluginKey="tzhaarHpTracker"
+                replayReadOnly={pluginsReadOnly}
                 scope={ENCOUNTER_PLUGINS.tzhaarHpTracker.label}
                 isOn={tzhaarHpTrackerEnabled}
                 onToggle={onTzhaarHpTrackerToggle}
@@ -1484,6 +1502,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               <PluginRow
                 label="Vardorvis Additions"
                 pluginKey="vardorvisAdditions"
+                replayReadOnly={pluginsReadOnly}
                 scope={ENCOUNTER_PLUGINS.vardorvisAdditions.label}
                 isOn={vardorvisAdditionsEnabled}
                 onToggle={onVardorvisAdditionsToggle}
@@ -1982,6 +2001,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             <PluginRow
               label="Entity Hider"
               pluginKey="entityHider"
+              replayReadOnly={pluginsReadOnly}
               isOn={entityHiderEnabled}
               onToggle={onEntityHiderToggle}
               expanded={expandedPlugins.entityHider}
@@ -2031,6 +2051,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             <PluginRow
               label="Inventory Tags"
               pluginKey="inventoryTags"
+              replayReadOnly={pluginsReadOnly}
               isOn={showInventoryTags}
               onToggle={onToggleShowInventoryTags}
               expanded={expandedPlugins.inventoryTags}
@@ -2258,6 +2279,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             <PluginRow
               label="NPC Highlights"
               pluginKey="npcHighlights"
+              replayReadOnly={pluginsReadOnly}
               isOn={showNpcHighlights}
               onToggle={onToggleShowNpcHighlights}
               expanded={expandedPlugins.npcHighlights}
@@ -2649,6 +2671,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             <PluginRow
               label="Tile Grid"
               pluginKey="tileGrid"
+              replayReadOnly={pluginsReadOnly}
               isOn={tileGridEnabled}
               onToggle={onTileGridToggle}
               expanded={expandedPlugins.tileGrid}
@@ -2726,6 +2749,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
             <PluginRow
               label="Tile Indicators"
               pluginKey="tileIndicators"
+              replayReadOnly={pluginsReadOnly}
               isOn={tileIndicatorsEnabled}
               onToggle={onTileIndicatorsToggle}
               expanded={expandedPlugins.tileIndicators}

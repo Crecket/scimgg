@@ -22,6 +22,7 @@ import {
   ReplayWorkspaceSchema,
   replayWorkspaceMatchesFrame,
 } from './format/presentationFormat';
+import { normalizeReplayPluginSettings } from './replayPluginSettings';
 
 /**
  * The exact replay schema rejects the entire replay for one bad field, but its inputs cannot
@@ -207,7 +208,7 @@ export function projectReplayOverlays(candidate: ReplayOverlays): ReplayOverlayP
     .filter(
       (marker): marker is ReplayOverlays['lineMarkers'][number] => ReplayLineMarkerSchema.safeParse(marker).success,
     );
-  const overlays: ReplayOverlays = {
+  let overlays: ReplayOverlays = {
     tileMarkers: tileMarkers.slice(0, MAX_REPLAY_OVERLAY_MARKERS),
     showTileMarkers: candidate.showTileMarkers === true,
     showTileMarkerLabels: candidate.showTileMarkerLabels === true,
@@ -217,6 +218,8 @@ export function projectReplayOverlays(candidate: ReplayOverlays): ReplayOverlayP
     showLineMarkerLabels: candidate.showLineMarkerLabels === true,
     lineMarkerWidth: accepted(ReplayMarkerWidthSchema, candidate.lineMarkerWidth, DEFAULT_LINE_MARKER_WIDTH),
   };
+  const plugins = normalizeReplayPluginSettings(candidate.plugins);
+  if (plugins) overlays = { ...overlays, plugins };
 
   const omitted = {
     tileMarkers: candidateTiles.length - overlays.tileMarkers.length,

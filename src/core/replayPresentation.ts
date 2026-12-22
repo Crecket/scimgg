@@ -1,5 +1,5 @@
 import type { GamePanelTab } from '../hooks/keybindStore';
-import type { InfoboxPinTarget, UIPosition } from '../hooks/usePersistedSettings';
+import type { InfoboxPinTarget, PersistedSettings, UIPosition } from '../hooks/usePersistedSettings';
 import type { SafeAreaInsets } from '../hooks/useSafeAreaInsets';
 import { JAGEX_BOSSING_HOTKEYS, type OsmHotkeySlot } from '../layout/osmHotkeys';
 import type { ClientLayoutMode } from '../layout/osrsClientLayout';
@@ -8,7 +8,9 @@ import type { WorkspacePresentationGeometry } from '../layout/workspaceLayout';
 import type { CompactOrbId, CompactOrbsLayout } from '../types/compactOrbs';
 import type { EquipmentPanelView, SettingsSubTab } from '../types/gamePanelViews';
 import type { LineMarker } from '../types/lineMarkers';
+import type { NpcHighlightEntry } from '../types/npcHighlight';
 import type { PrayerFilterOptions, SpellCategory, SpellFilterOptions } from '../types/panelFilters';
+import type { TileIndicatorConfig } from '../types/tileIndicators';
 import type { TileMarker } from '../types/tileMarkers';
 
 /**
@@ -336,6 +338,47 @@ export interface ReplayOverlays {
   readonly showLineMarkers: boolean;
   readonly showLineMarkerLabels: boolean;
   readonly lineMarkerWidth: number;
+  /** Absent in recordings from before plugins were carried: those play back with the viewer's own. */
+  readonly plugins?: ReplayPluginSettings;
+}
+
+/**
+ * The plugin settings that change what the scene highlights, hides or draws, carried so a replay
+ * shows the fight as its recorder saw it. Snapshotted with the markers, by the same rule. Plugins
+ * that only change input, sound, camera or the viewer's own HUD stay the viewer's.
+ */
+export const REPLAY_PLUGIN_SETTING_KEYS = [
+  'tileGridEnabled',
+  'tileGridColor',
+  'tileGridOpacity',
+  'tileGridWidth',
+  'entityHiderEnabled',
+  'entityHider',
+  'tzhaarHpTrackerEnabled',
+  'tzhaarHpTracker',
+  'tobMistakesEnabled',
+  'infernoAdditionsEnabled',
+  'infernoAdditions',
+  'colosseumAdditionsEnabled',
+  'colosseumAdditions',
+  'leviathanAdditionsEnabled',
+  'leviathanAdditions',
+  'vardorvisAdditionsEnabled',
+  'vardorvisAdditions',
+] as const satisfies readonly (keyof PersistedSettings)[];
+
+export type ReplayPluginSettingKey = (typeof REPLAY_PLUGIN_SETTING_KEYS)[number];
+
+export interface ReplayPluginSettings {
+  readonly settings: Pick<PersistedSettings, ReplayPluginSettingKey>;
+  readonly npcHighlights: {
+    readonly entries: readonly NpcHighlightEntry[];
+    readonly show: boolean;
+    readonly colorMenuEntries: boolean;
+  };
+  readonly tileIndicators: { readonly enabled: boolean; readonly config: TileIndicatorConfig };
+  /** Item id to color. */
+  readonly inventoryTags: { readonly tags: Readonly<Record<string, string>>; readonly show: boolean };
 }
 
 export interface ReplayPresentationSample {
