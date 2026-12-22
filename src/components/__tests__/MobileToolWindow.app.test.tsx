@@ -200,7 +200,7 @@ describe('MobileToolWindow in the app', () => {
     expect(windowEl()).toHaveAttribute('hidden');
   }, 30_000);
 
-  it('lists four destinations and the Discord and GitHub links in the Menu, and nothing over the minimap', async () => {
+  it('lists its destinations and the Discord and GitHub links in the Menu, and nothing over the minimap', async () => {
     const { toolTab } = await mountMobile(0);
     fireEvent.click(toolTab('menu'));
     const menu = document.querySelector<HTMLElement>('.osm-tools__menu') as HTMLElement;
@@ -212,7 +212,7 @@ describe('MobileToolWindow in the app', () => {
           !button.classList.contains('osm-tools__browse'),
       )
       .map((button) => button.querySelector('span')?.textContent ?? button.textContent);
-    expect(entries.sort()).toEqual(['Encounters', 'Lessons', 'Plugins', 'Settings']);
+    expect(entries.sort()).toEqual(['Encounters', 'Lessons', 'Plugins', 'Return to Lobby', 'Settings']);
     // The community links are one tap from the Menu, opening outside the app, marks only.
     const discord = within(menu).getByRole('link', { name: 'Join the Scim.GG Discord' });
     const github = within(menu).getByRole('link', { name: 'View the Scim.GG source on GitHub' });
