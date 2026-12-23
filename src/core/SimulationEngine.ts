@@ -2990,6 +2990,9 @@ export class SimulationEngine {
   public projectSpecialAttackState(additionalOps: readonly PendingInputOp[] = []): boolean {
     const player = this.player();
     let active = player.isSpecialAttackActive;
+    const opQueues = [player.pendingInputOps, additionalOps];
+    // Only a toggle turns it on, and this runs on every live render: skip working out the queued loadout.
+    if (!active && !opQueues.some((ops) => ops.some((op) => op.type === 'special_attack_toggle'))) return false;
     let loadout: EquipmentInputState = {
       inventory: player.inventory,
       equipment: player.equipment,
@@ -2997,7 +3000,7 @@ export class SimulationEngine {
     };
     let itemState = this.getItemActionState(this.worldState.tick + 1);
     let tracklessItemUsed = false;
-    for (const ops of [player.pendingInputOps, additionalOps]) {
+    for (const ops of opQueues) {
       for (const op of ops) {
         switch (op.type) {
           case 'equip':
@@ -5221,6 +5224,11 @@ export class SimulationEngine {
 
   public get markOfDarknessActive(): boolean {
     return this.player().combatTimers.markOfDarknessActiveTicks > 0;
+  }
+
+  /** The live position, as `getState().playerPosition` holds it. */
+  public get playerPosition(): Coordinate {
+    return this.player().position;
   }
 
   public get playerEquipment(): PlayerEquipment {

@@ -97,7 +97,9 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 1-4 play back only.
   // 6: adding Verzik Vitur moved the statue blockers and walled off tiles between neighbors. Versions
   // 1-5 play back only.
-  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 6 },
+  // 7-10: the blockers moved to three stations, then five, then farther apart twice.
+  // 11: all ten statues now block at their permanent gallery positions. Versions 1-10 play back only.
+  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 11 },
   // 2: the Fortis Colosseum waves before Sol, the Quartet warbander leaving at its death sequence + 3
   // and exploding with Volatility, molten pools, and a tick-zero start-wave edit rebuilding the opening
   // and its default modifiers; 1 plays back only.
@@ -112,7 +114,10 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     // and Minotaur melee lands only if swung while alive. Version 3 plays back only.
     // 5: Sol's molten sand is drawn from tiles inside his arena, his enrage burst rolls six tiles, and
     // the enrage singles start 5-7 ticks after it. Version 4 plays back only.
-    replayVersion: 5,
+    // 6: Sol's dropped prayer no longer stays refused through the next hit, beams hit on the fire tick near the crystal and
+    // a tick later, unless the player moved, farther out, crystal spawn tiles are rolled, and beams can be
+    // ready 21 ticks after a fire. Version 5 plays back only.
+    replayVersion: 6,
   },
   {
     kind: 'inferno',

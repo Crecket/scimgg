@@ -31,8 +31,15 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,lobby=5': '5cf5d845',
     // Version 6: the Verzik statue moved the blockers, none on this run's walk: the same run.
     'engine=32,lobby=6': '5cf5d845',
+    // Versions 7-11 moved the statue blockers. This walk stays within five tiles of the center, clear of them all.
+    'engine=32,lobby=7': '5cf5d845',
+    'engine=32,lobby=8': '5cf5d845',
+    'engine=32,lobby=9': '5cf5d845',
+    'engine=32,lobby=10': '5cf5d845',
+    'engine=32,lobby=11': '5cf5d845',
     'engine=33,lobby=6': '5cf5d845',
     'engine=34,lobby=6': '5cf5d845',
+    'engine=34,lobby=11': '5cf5d845',
   },
   'inferno/wave1': {
     'engine=17,inferno=1': '9208b313',
@@ -299,6 +306,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,sol_heredit=4': 'eac86462',
     // Unchanged: the run ends before any molten sand.
     'engine=34,sol_heredit=5': 'eac86462',
+    // Unchanged: the run ends before any triple or beam.
+    'engine=34,sol_heredit=6': 'eac86462',
   },
   'sol_heredit/colosseum-modifiers': {
     'engine=17,sol_heredit=1': '6bf76cc7',
@@ -325,6 +334,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,sol_heredit=4': '1e444d01',
     // Unchanged: the run ends before any molten sand.
     'engine=34,sol_heredit=5': '1e444d01',
+    // Unchanged: the run ends before any triple or beam.
+    'engine=34,sol_heredit=6': '1e444d01',
   },
   'duke/feed-and-opening': {
     'engine=17,duke=1': '8b346f41',

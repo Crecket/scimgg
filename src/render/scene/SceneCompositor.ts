@@ -85,7 +85,7 @@ import type {
   StrokeStyle,
   TerrainMesh3DCommand,
 } from '../core/commands';
-import { createQueue, resetQueue } from '../core/commands';
+import { createQueue, nextContentsRevision, resetQueue } from '../core/commands';
 import { calculateVisualPlayerPosition } from '../core/interpolation';
 import { ImmutableMeshSource, type MeshUploadData } from '../core/meshSource';
 import { sharedModelTextureIndex } from '../core/modelTextures';
@@ -231,6 +231,23 @@ const PRIMARY_NPC_DEATH_SPOTANIM_GROUP = 'primary-npc-death';
 /** One minute of client cycles: at most 60 animation updates per NPC animation clock catch-up. */
 const MAX_NPC_ANIMATION_CATCH_UP_CYCLES = 3000;
 
+type OutlineGeometry = Pick<NpcMesh3DCommand, 'positions' | 'normals' | 'perVertexHslColors' | 'perVertexAlphas'>;
+
+/**
+ * Outlines kept built before the cache starts over. An outline under a gliding NPC has a new id every frame, so the
+ * cache needs a limit; this one is well above the markers a scene shows, and one-tile outlines at it take about 3 MB.
+ */
+const MAX_CACHED_OUTLINES = 2048;
+
+/** A marker list's 3D fill and outline commands, and what they were built from; see `reuseMarkerMeshes`. */
+interface MarkerMeshes {
+  readonly markers: readonly (TileMarker | LineMarker)[];
+  readonly width: number;
+  /** `cachedOutlineGeometry`'s map, which is a new one whenever the terrain a marker lies on changes. */
+  readonly terrain: ReadonlyMap<string, OutlineGeometry>;
+  readonly commands: readonly RenderCommand[];
+}
+
 export const Z_LAYERS = {
   BACKGROUND: 0,
   GRID: 10,
@@ -367,6 +384,15 @@ export class SceneCompositor {
   private arenaBlock: readonly MapSquareBlockEntry[] = getMapSquareBlock();
   /** The Tile Grid mesh and the terrain it was built on; see buildTileGrid3D. */
   private cachedTileGrid: { readonly heights: Int32Array[]; readonly command: NpcMesh3DCommand } | null = null;
+  /** Built outlines by mesh id, and the terrain they were built on; see cachedOutlineGeometry. */
+  private cachedOutlines: {
+    readonly heights: Int32Array[] | null;
+    readonly bounds: ArenaBounds | null;
+    readonly floors: ReadonlyMap<string, number>;
+    readonly byMeshId: Map<string, OutlineGeometry>;
+  } | null = null;
+  private tileMarkerMeshes: MarkerMeshes | null = null;
+  private lineMarkerMeshes: MarkerMeshes | null = null;
   protected encounterRenderConfig: EncounterRenderConfig | undefined;
   private smoothTerrain = false;
   private terrainVersion = 0;
@@ -1112,10 +1138,13 @@ export class SceneCompositor {
     return result;
   }
 
+  /** Every rebuild of the player's mesh writes the same buffers and ends here, so this is where their revision changes. */
   private applyPlayerAnimatedMesh(meshPair: PlayerAnimatedMeshPair): void {
     if (this.cachedPlayerMeshes.length === 0) return;
 
+    const contentsRevision = nextContentsRevision();
     for (const cmd of this.cachedPlayerMeshes) {
+      cmd.contentsRevision = contentsRevision;
       const isOpaque = cmd.meshId.endsWith('-opaque');
       const part = isOpaque ? meshPair.opaque : meshPair.transparent;
       if (part) {
@@ -1956,6 +1985,9 @@ export class SceneCompositor {
     this.surfaceHeightResolver.clear();
     this.terrainBounds = null;
     this.cachedTileGrid = null;
+    this.cachedOutlines = null;
+    this.tileMarkerMeshes = null;
+    this.lineMarkerMeshes = null;
     this.walkableLookup.clear();
     this.arenaWalkabilityChecker = null;
     this.arenaWalkabilityCheckerSource = null;
@@ -3916,6 +3948,51 @@ export class SceneCompositor {
     zIndex: number = Z_LAYERS.HOVER,
     opacity: number = 1,
   ): NpcMesh3DCommand {
+    const meshId = `outline-${minTileX}-${minTileY}-${maxTileX}-${maxTileY}-${hslColor}-${opacity}-${lineWidth}${this.overlayHeightKey}`;
+    const outlines = this.cachedOutlineGeometry();
+    let geometry = outlines.get(meshId);
+    if (!geometry) {
+      geometry = this.buildOutlineGeometry(minTileX, minTileY, maxTileX, maxTileY, hslColor, lineWidth, opacity);
+      if (outlines.size >= MAX_CACHED_OUTLINES) outlines.clear();
+      outlines.set(meshId, geometry);
+    }
+    return {
+      kind: 'mesh3d',
+      meshId,
+      materialId: 'tile-outline',
+      cullFace: 'none',
+      modelMatrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+      ...geometry,
+      depth: 'none',
+      zIndex,
+    };
+  }
+
+  /**
+   * The outlines built on the current terrain, emptied when anything an outline reads besides its mesh id changes. The
+   * surface resolver's terrain needs no check of its own: `buildTerrainMeshes3D` replaces it together with the bounds,
+   * which are a new object on every load. The arrays are shared by every command for an outline: never write to them.
+   */
+  private cachedOutlineGeometry(): Map<string, OutlineGeometry> {
+    const { terrainHeights: heights, terrainBounds: bounds, floorHeights: floors } = this;
+    const cached = this.cachedOutlines;
+    if (cached && cached.heights === heights && cached.bounds === bounds && cached.floors === floors) {
+      return cached.byMeshId;
+    }
+    const byMeshId = new Map<string, OutlineGeometry>();
+    this.cachedOutlines = { heights, bounds, floors, byMeshId };
+    return byMeshId;
+  }
+
+  private buildOutlineGeometry(
+    minTileX: number,
+    minTileY: number,
+    maxTileX: number,
+    maxTileY: number,
+    hslColor: number,
+    lineWidth: number,
+    opacity: number,
+  ): OutlineGeometry {
     const heightOffset = 0.01;
     const hw = lineWidth / 2;
     const cornerHeight = this.overlayCornerHeight(minTileX, minTileY, maxTileX, maxTileY);
@@ -4016,17 +4093,10 @@ export class SceneCompositor {
       }
     }
 
-    const result: NpcMesh3DCommand = {
-      kind: 'mesh3d',
-      meshId: `outline-${minTileX}-${minTileY}-${maxTileX}-${maxTileY}-${hslColor}-${opacity}-${lineWidth}${this.overlayHeightKey}`,
-      materialId: 'tile-outline',
-      cullFace: 'none',
-      modelMatrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+    const result: OutlineGeometry = {
       positions: new Float32Array(positions),
       normals: new Float32Array(normals),
       perVertexHslColors: new Float32Array(hslColors),
-      depth: 'none',
-      zIndex,
     };
     if (opacity < 1) {
       const vertexCount = positions.length / 3;
@@ -4306,6 +4376,22 @@ export class SceneCompositor {
     }
   }
 
+  /**
+   * `cached` while its marker list, width and terrain are unchanged, else the same built anew. Marker lists are replaced,
+   * never edited in place, so the list's identity stands for its contents. The commands are queued again every frame:
+   * never write to them.
+   */
+  private reuseMarkerMeshes(
+    cached: MarkerMeshes | null,
+    markers: MarkerMeshes['markers'],
+    width: number,
+    build: () => RenderCommand[],
+  ): MarkerMeshes {
+    const terrain = this.cachedOutlineGeometry();
+    if (cached && cached.markers === markers && cached.width === width && cached.terrain === terrain) return cached;
+    return { markers, width, terrain, commands: build() };
+  }
+
   private buildTileMarkers(
     queue: RenderQueue,
     projection: Projection2D,
@@ -4318,9 +4404,9 @@ export class SceneCompositor {
 
     const width = clampTileWidth(uiWidth);
 
-    for (const marker of markers) {
-      const fillAlpha = marker.fillOpacity ?? 0;
-      if (is2D) {
+    if (is2D) {
+      for (const marker of markers) {
+        const fillAlpha = marker.fillOpacity ?? 0;
         queue.commands.push(
           tilePolygonCommand(
             projection,
@@ -4330,39 +4416,12 @@ export class SceneCompositor {
             Z_LAYERS.TILE_MARKERS,
           ),
         );
-      } else {
-        const packedHsl = this.hexToPackedHsl(marker.color);
-        if (fillAlpha > 0) {
-          // Alpha is baked into the vertex buffers and the meshId is the VAO cache
-          // key, so it belongs in the id — without it the cache keeps serving the
-          // buffers built at the previous fill and the slider stops doing anything.
-          this.pushTileMesh3D(
-            queue,
-            marker.x,
-            marker.y,
-            TILE_MARKER_FILL_HSL,
-            fillAlpha,
-            `tile-marker-fill-${fillAlpha}`,
-            0.008,
-            Z_LAYERS.TILE_MARKERS - 1,
-          );
-        }
-        // A fully transparent border means "fill only", so skip outline meshes that draw nothing.
-        if (marker.opacity > 0) {
-          queue.commands.push(
-            this.createOutlineMesh3D(
-              marker.x,
-              marker.y,
-              marker.x,
-              marker.y,
-              packedHsl,
-              markerWidthWorld(width),
-              Z_LAYERS.TILE_MARKERS,
-              marker.opacity,
-            ),
-          );
-        }
       }
+    } else {
+      this.tileMarkerMeshes = this.reuseMarkerMeshes(this.tileMarkerMeshes, markers, width, () =>
+        this.createTileMarkerMeshes(markers, width),
+      );
+      for (const command of this.tileMarkerMeshes.commands) queue.commands.push(command);
     }
 
     if (!showLabels) return;
@@ -4424,6 +4483,44 @@ export class SceneCompositor {
     }
   }
 
+  private createTileMarkerMeshes(markers: readonly TileMarker[], width: number): RenderCommand[] {
+    const meshes = createQueue();
+    for (const marker of markers) {
+      const fillAlpha = marker.fillOpacity ?? 0;
+      if (fillAlpha > 0) {
+        // Alpha is baked into the vertex buffers and the meshId is the VAO cache
+        // key, so it belongs in the id — without it the cache keeps serving the
+        // buffers built at the previous fill and the slider stops doing anything.
+        this.pushTileMesh3D(
+          meshes,
+          marker.x,
+          marker.y,
+          TILE_MARKER_FILL_HSL,
+          fillAlpha,
+          `tile-marker-fill-${fillAlpha}`,
+          0.008,
+          Z_LAYERS.TILE_MARKERS - 1,
+        );
+      }
+      // A fully transparent border means "fill only", so skip outline meshes that draw nothing.
+      if (marker.opacity > 0) {
+        meshes.commands.push(
+          this.createOutlineMesh3D(
+            marker.x,
+            marker.y,
+            marker.x,
+            marker.y,
+            this.hexToPackedHsl(marker.color),
+            markerWidthWorld(width),
+            Z_LAYERS.TILE_MARKERS,
+            marker.opacity,
+          ),
+        );
+      }
+    }
+    return meshes.commands;
+  }
+
   private buildLineMarkers(
     queue: RenderQueue,
     projection: Projection2D,
@@ -4435,30 +4532,13 @@ export class SceneCompositor {
     if (!is2D && !this.terrainHeights) return;
 
     const width = clampLineWidth(uiWidth);
-    const styles = new Map<string, LineMarker[]>();
-    for (const line of lines) {
-      const key = `${line.color}-${line.opacity}`;
-      const group = styles.get(key);
-      if (group) group.push(line);
-      else styles.set(key, [line]);
-    }
-    for (const group of styles.values()) {
-      const { color, opacity } = group[0];
-      const edges = group.map((line) => {
-        const { ax, ay, bx, by } = lineMarkerEndpoints(line);
-        return [
-          [ax, ay],
-          [bx, by],
-        ] satisfies [Coordinate, Coordinate];
-      });
-      queue.commands.push(
-        ...this.createJoinedEdgeCommands(edges, is2D ? projection : null, {
-          color: rgbaFromHex(color, opacity),
-          widthPx: width,
-          hslColor: this.hexToPackedHsl(color),
-          zIndex: Z_LAYERS.TILE_MARKERS,
-        }),
+    if (is2D) {
+      for (const command of this.createLineMarkerCommands(lines, projection, width)) queue.commands.push(command);
+    } else {
+      this.lineMarkerMeshes = this.reuseMarkerMeshes(this.lineMarkerMeshes, lines, width, () =>
+        this.createLineMarkerCommands(lines, null, width),
       );
+      for (const command of this.lineMarkerMeshes.commands) queue.commands.push(command);
     }
 
     if (!showLabels) return;
@@ -4499,6 +4579,37 @@ export class SceneCompositor {
         });
       }
     }
+  }
+
+  /** The lines' commands, joined where lines of one style meet: meshes without a `projection`, as `createJoinedEdgeCommands`. */
+  private createLineMarkerCommands(
+    lines: readonly LineMarker[],
+    projection: Projection2D | null,
+    width: number,
+  ): RenderCommand[] {
+    const styles = new Map<string, LineMarker[]>();
+    for (const line of lines) {
+      const key = `${line.color}-${line.opacity}`;
+      const group = styles.get(key);
+      if (group) group.push(line);
+      else styles.set(key, [line]);
+    }
+    return [...styles.values()].flatMap((group) => {
+      const { color, opacity } = group[0];
+      const edges = group.map((line) => {
+        const { ax, ay, bx, by } = lineMarkerEndpoints(line);
+        return [
+          [ax, ay],
+          [bx, by],
+        ] satisfies [Coordinate, Coordinate];
+      });
+      return this.createJoinedEdgeCommands(edges, projection, {
+        color: rgbaFromHex(color, opacity),
+        widthPx: width,
+        hslColor: this.hexToPackedHsl(color),
+        zIndex: Z_LAYERS.TILE_MARKERS,
+      });
+    });
   }
 
   protected createJoinedEdgeCommands(

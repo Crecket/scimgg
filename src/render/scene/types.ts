@@ -32,6 +32,7 @@ import type { NpcTypeLoadConfig } from '../npc/NpcInstanceManager';
 import type { PlayerSpeechInput } from '../overlay/overheadSpeech';
 import type { PlayerOverheadNumbers } from '../overlay/UIOverlayRenderer';
 import type { ScriptedCameraPose } from '../projections/Projection3D';
+import type { LobbyExploreView } from './lobby/lobbyExploreCamera';
 
 export interface SceneOptions {
   renderMode?: '2d' | '3d';
@@ -68,11 +69,15 @@ export interface SceneOptions {
   pillarAdditions?: PillarAdditionsPlugins | null;
   /** The loaded encounter's plugin's drawing edits (Vardorvis Additions); absent or `null` for none. */
   displayEdits?: SceneDisplayEdits | null;
+  /** The encounters Explore frames in the lobby, while it is open; absent otherwise. */
+  lobbyExplore?: LobbyExploreView;
 }
 
 export interface InteractionState {
   hoveredTile: Coordinate | null;
   targetTile: Coordinate | null;
+  /** The lobby statue whose option the hover text names, in the 3D view; null or absent for none. */
+  hoveredNpcActorId?: string | null;
 }
 
 /**
@@ -159,6 +164,12 @@ export interface NpcHitTestData {
   useBoundingBox?: boolean;
   /** The NPC's size in tiles when its model's sunken part is clickable over those tiles only (`EncounterNpcTypeRenderConfig.sunken`). */
   sunkenSize?: number;
+  /**
+   * `true` ranks this model, where one of its faces is drawn under the cursor, above any hit that only
+   * reaches the cursor by its clickbox's margin, however near. For figures picked by sight, as the lobby's
+   * statues are; absent keeps the client's order by depth alone. Per-face hit testing only.
+   */
+  prefersDrawnFaces?: boolean;
 }
 
 export interface CoreSceneBuilder {

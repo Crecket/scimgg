@@ -106,12 +106,13 @@ export interface Mesh3DCommand {
   transparentOrder?: 'first';
   /**
    * Transparent pass only, for a translucent body that should read as one surface. The command
-   * draws after every other translucent command (far to near among such commands), first its depth
-   * alone (color writes off), then its color where a fragment lies at the depth it wrote. For faces
+   * draws its depth alone (color writes off), then its color where a fragment lies at the depth it
+   * wrote. These commands draw last, far to near, unless `transparentOrder: 'first'` gives them
+   * an explicit place in submission order (e.g. reflections under the glass). For faces
    * at distinct depths each pixel blends the body's nearest surface once; faces at exactly that
    * depth all blend, in command order, and a fragment tied with depth already in the scene may
-   * show. Drawing last means it can tint a translucent effect that is nearer the camera, but never
-   * hides one. Needs `depth: 'readwrite'`. Ignored on a command with an `instanceAtlas`.
+   * show. Drawing last means it can tint a nearer translucent effect. Drawing first writes depth
+   * that can hide later effects. Needs `depth: 'readwrite'`. Ignored on a command with an `instanceAtlas`.
    */
   depthPrepass?: true;
   /**
@@ -164,7 +165,21 @@ export type NpcMesh3DCommand = Mesh3DCommand & {
   /** Texture-array layer per vertex; 0 = untextured (shade from HSL instead). */
   perVertexTextureIds?: Float32Array;
   animated?: boolean;
+  /**
+   * For an animated mesh: names the contents of the arrays above, from {@link nextContentsRevision}. The renderer takes
+   * the same array at the same revision to hold the same bytes and does not look at them again, so whoever writes into
+   * an array this command holds must give it a new revision. A copy that swaps in another array may keep the revision,
+   * as long as that array is never written. Without one the renderer compares the contents on every draw.
+   */
+  contentsRevision?: number;
 };
+
+let lastContentsRevision = 0;
+
+/** A `contentsRevision` never handed out before, to any command, so no two writes can share one. */
+export function nextContentsRevision(): number {
+  return ++lastContentsRevision;
+}
 
 export interface Text2DCommand {
   kind: 'text2d';
