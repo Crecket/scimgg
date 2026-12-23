@@ -653,6 +653,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // The reduction's tail after a special and freezes during her chase, neither of which this scenario reaches.
     'engine=32,whisperer=13': '754c26b2',
     'engine=34,whisperer=13': '754c26b2',
+    // Melee recovery, the one change this scenario reaches; also uncovered Screech, full damage after the seeds and the next special.
+    'engine=34,whisperer=14': 'fbf35ea3',
   },
   'verzik/phase-two-urn-impact': {
     'engine=32,verzik=1': '206216aa',

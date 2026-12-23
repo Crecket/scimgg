@@ -57,7 +57,7 @@ import type { WhispererCommand } from './commands';
 import * as C from './constants';
 import { ENRAGE_PHASE, WHISPERER_CONTROLS, WHISPERER_START_PHASE_KEY, whispererStartPhase } from './controls';
 import { isFragment, withFragment } from './fragment';
-import { SCREECH_SOURCE, Screech } from './specials/screech';
+import { Screech } from './specials/screech';
 import { CorruptedSeeds, LEECHES_SOURCE } from './specials/seeds';
 import { SOULS_SOURCE, SoulSiphon } from './specials/souls';
 import type { RealmChangeContext, Special, SpecialFight } from './specials/special';
@@ -94,8 +94,8 @@ function isUnder([x, y]: Coordinate, { position: [bx, by] }: NpcActor): boolean 
 }
 
 const TENTACLE_SOURCE = 'Shadow tentacle';
-/** Wiki, Awakened mode: these take as much sanity as they deal damage. */
-const SANITY_SOURCES: ReadonlySet<string> = new Set([TENTACLE_SOURCE, SCREECH_SOURCE, LEECHES_SOURCE]);
+/** Wiki, Awakened mode: these take as much sanity as they deal damage. So does Screech, which takes it a tick before the damage. */
+const SANITY_SOURCES: ReadonlySet<string> = new Set([TENTACLE_SOURCE, LEECHES_SOURCE]);
 
 const SPECIALS: Readonly<Record<C.SpecialKind, new () => Special>> = {
   screech: Screech,
@@ -128,6 +128,8 @@ export class WhispererEncounter implements Encounter {
   private secondMelee: { readonly tick: number; readonly damage: number } | null = null;
   private rotation = 0;
   private specialsUsed = 0;
+  /** How long before her next attack a special can start. */
+  private specialLead: number = C.SPECIAL_LEAD_TICKS.volley;
   /** The special under way; `run` is null until the fragment pulses. */
   private special: { readonly kind: C.SpecialKind; readonly startTick: number; run: Special | null } | null = null;
   /** The share of a hit she takes, from each tick it changed on. A hit goes by the tick it was launched. */
@@ -206,6 +208,7 @@ export class WhispererEncounter implements Encounter {
     this.rotation = this.startPhase.rotation ?? rotation;
     this.specialsUsed = specialsPassed(this.startPhase.hp);
     this.special = null;
+    this.specialLead = C.SPECIAL_LEAD_TICKS.volley;
     this.damageShares = [];
     this.reducedUntilTick = null;
     this.fragmentReady = false;
@@ -289,6 +292,7 @@ export class WhispererEncounter implements Encounter {
     this.clearSpecial(ctx);
     const boss = ctx.world.getNpc(WHISPERER_ID);
     if (phase === ENRAGE_PHASE) this.enrage = { startTick: ctx.tick, shots: 0 };
+    this.specialLead = C.SPECIAL_LEAD_TICKS.volley;
     if (boss) boss.combat.nextActionTick = ctx.tick + 1;
   }
 
@@ -395,6 +399,12 @@ export class WhispererEncounter implements Encounter {
       amount: gained,
       hitsplatType: 'sanity_restore',
     });
+  }
+
+  private loseSanity(amount: number, ctx: EncounterContext): void {
+    const lost = -this.changeSanity(-amount);
+    if (lost <= 0) return;
+    ctx.tickEvents.emit({ type: 'hitsplat_spawned', targetId: 'player', amount: lost, hitsplatType: 'sanity_drain' });
   }
 
   private say(ctx: EncounterContext, message: keyof typeof C.WHISPERER_MESSAGES): void {
@@ -546,7 +556,7 @@ export class WhispererEncounter implements Encounter {
     const due = actor.combat.nextActionTick;
     if (
       !this.volley &&
-      ctx.tick >= due - C.SPECIAL_LEAD_TICKS &&
+      ctx.tick >= due - this.specialLead &&
       actor.vitals.hp <= (C.SPECIAL_HP[this.specialsUsed] ?? 0)
     ) {
       this.startSpecial(actor, ctx);
@@ -664,6 +674,7 @@ export class WhispererEncounter implements Encounter {
       damages,
       hitLater: (ticks, damage) => this.laterHits.push({ tick: ctx.tick + ticks, damage }),
       gainSanity: (amount) => this.gainSanity(amount, ctx),
+      loseSanity: (amount) => this.loseSanity(amount, ctx),
       closeFragment: () => this.closeFragment(ctx),
       say: (message) => this.say(ctx, message),
     };
@@ -712,7 +723,7 @@ export class WhispererEncounter implements Encounter {
     special.run?.clear(ctx);
     this.special = null;
     // The reduction outlasts the special; crossings before it runs out are noted at their realm's share.
-    this.reducedUntilTick = ctx.tick + C.SPECIAL_DAMAGE_TAIL_TICKS;
+    this.reducedUntilTick = ctx.tick + C.SPECIAL_DAMAGE_TAIL_TICKS[special.kind];
     this.noteDamageShare(ctx.tick);
     this.damageShares.push({ tick: this.reducedUntilTick, percent: 100 });
     this.installArena();
@@ -734,7 +745,7 @@ export class WhispererEncounter implements Encounter {
     const player = ctx.world.getPlayer();
     if (!player) return;
     this.bindCastTick = ctx.tick;
-    this.schedule(actor, ctx.tick, C.BIND_NEXT_VOLLEY_TICKS);
+    this.schedule(actor, ctx.tick, C.BIND_NEXT_VOLLEY_TICKS, C.SPECIAL_LEAD_TICKS.bind);
     emitWhispererAudio(ctx.tickEvents, 'bindCast');
     const target = actorVisualTarget(player);
     emitEncounterVisual(ctx.tickEvents, {
@@ -804,7 +815,13 @@ export class WhispererEncounter implements Encounter {
     return this.shoot(shot % 2 === 0 ? 'magic' : 'range', shot, actor, ctx);
   }
 
-  private schedule(actor: NpcActor, tick: number, ticks: number): void {
+  private schedule(
+    actor: NpcActor,
+    tick: number,
+    ticks: number,
+    specialLead: number = C.SPECIAL_LEAD_TICKS.volley,
+  ): void {
+    this.specialLead = specialLead;
     actor.combat.nextActionTick = tick + ticks;
     actor.combat.attackSpeed = ticks;
   }
@@ -865,9 +882,9 @@ export class WhispererEncounter implements Encounter {
   }
 
   private melee(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
-    // The volley goes, and its tentacles with it (the latter UNVERIFIED, question 5).
+    // The volley goes, and its tentacles with it (recorded in the regular fight).
     this.clearAttacks();
-    this.schedule(actor, ctx.tick, C.MELEE_RECOVERY_TICKS);
+    this.schedule(actor, ctx.tick, C.MELEE_RECOVERY_TICKS, C.SPECIAL_LEAD_TICKS.melee);
     const [low, high] = C.MELEE_DAMAGE;
     const damage = low + Math.floor(this.random() * (high - low + 1));
     this.secondMelee = { tick: ctx.tick + 1, damage };

@@ -16,6 +16,7 @@ export interface SpecialFight {
   /** The same, `ticks` from now, even once the special is over. */
   hitLater(ticks: number, damage: EnvironmentalDamage): void;
   gainSanity(amount: number): void;
+  loseSanity(amount: number): void;
   closeFragment(): void;
   say(message: keyof typeof WHISPERER_MESSAGES): void;
 }

@@ -27,7 +27,6 @@ import {
   SCREECH_DAMAGE,
   SCREECH_EVERY_TICKS,
   SCREECH_FIRST_TICKS,
-  SCREECH_REACH_TICKS,
   SCREECH_SHOT_TICKS,
   SCREECH_TILE,
   SEEDS_FAIL_HIT_TICKS,
@@ -63,7 +62,14 @@ import {
   AWAKENED_SCREECH_ATTACKS,
 } from './fixtures/awakenedCapture';
 import { RisingWhisperer } from './fixtures/risingWhisperer';
-import { CAPTURE_CHARGE, CAPTURE_COVER } from './fixtures/whispererCapture';
+import {
+  CAPTURE_CHARGE,
+  CAPTURE_COVER,
+  CAPTURE_FULL_DAMAGE,
+  CAPTURE_MELEE,
+  CAPTURE_NEXT_SPECIAL,
+  CAPTURE_UNCOVERED,
+} from './fixtures/whispererCapture';
 
 let arena: ReturnType<typeof getArenaConfig>;
 let unbounded: boolean;
@@ -323,6 +329,40 @@ describe('WhispererEncounter', () => {
     expect(first.damage).toBeLessThanOrEqual(72);
   });
 
+  it('starts her next volley as recorded after a melee, the canceled one raising no tentacles', () => {
+    const { engine, cues, hits, advance } = start();
+    advance(FIRST_VOLLEY_DELAY_TICKS);
+    while (!hits.some(({ style }) => style === 'melee')) advance(1, [32, 35]);
+    const [{ tick }] = hits.filter(({ style }) => style === 'melee');
+    cues.length = 0;
+    while (shots(cues).length === 0) {
+      advance(1, [32, 42]);
+      expect(engine.getState().npcs.some((npc) => npc.npcTypeId === WHISPERER_TENTACLE_NPC_ID)).toBe(false);
+    }
+    expect(shots(cues)[0].tick).toBe(tick + CAPTURE_MELEE.nextVolley);
+  });
+
+  it('starts a special that is already due as recorded after a chase or the melee that ends it', () => {
+    for (const [from, tile] of [
+      ['bind', [32, 49]],
+      ['melee', [32, 40]],
+    ] as const) {
+      const { engine, encounter, cues, hits, advance } = start('souls', [...tile]);
+      const casts = () =>
+        cues.filter(({ cue }) => cue.projectiles.some(({ spotAnimId }) => spotAnimId === SPECIAL_SPOTANIMS.bind));
+      while (casts().length === 0) advance(1);
+      const cast = casts()[0].tick;
+      hits.length = 0;
+      // Her health is under the next mark from here on.
+      Object.assign(encounter, { specialsUsed: 0 });
+      while (!whisperer(engine).special) advance(1);
+      const melees = hits.filter(({ style }) => style === 'melee');
+      expect(melees, from).toHaveLength(from === 'melee' ? 2 : 0);
+      const since = from === 'melee' ? melees[0].tick : cast;
+      expect(CAPTURE_NEXT_SPECIAL[from], from).toContain(engine.getState().currentTick - since);
+    }
+  });
+
   it('reaches her footprint and the tiles beside it, not the corners', () => {
     expect(isInMeleeReach([32, 33], WHISPERER_TILE)).toBe(true);
     expect(isInMeleeReach([32, 35], WHISPERER_TILE)).toBe(true);
@@ -468,10 +508,6 @@ describe('WhispererEncounter', () => {
         .getState()
         .npcs.filter(({ id, hp }) => id.startsWith('whisperer-column') && hp > 0)
         .map(({ position }) => String(position));
-    const toBlast = (run: ReturnType<typeof start>) => {
-      while (!run.cues.some(({ cue }) => cue.animations.some(({ clipId }) => clipId === 'screechBlast')))
-        run.advance(1);
-    };
     const blastAge = blastTick();
     const recorded = [...CAPTURE_COVER.map((seen) => ({ ...seen, before: seen.blast, shot: 1 })), ...AWAKENED_COVER];
     for (const { before, blast, next, column, shot } of recorded) {
@@ -490,11 +526,23 @@ describe('WhispererEncounter', () => {
       expect(tiles(run.engine)).not.toContain(String(column));
       expect(run.hits).toEqual([]);
     }
-    const run = start('screech', undefined, false);
-    toBlast(run);
-    const tick = run.engine.getState().currentTick;
-    run.advance(SCREECH_REACH_TICKS + SCREECH_SHOT_TICKS);
-    expect(run.hits).toMatchObject([{ tick: tick + SCREECH_REACH_TICKS, damage: SCREECH_DAMAGE }]);
+  });
+
+  it('takes the sanity of a player without cover as the shot leaves and the health as it lands, as recorded', () => {
+    const blastAge = blastTick();
+    for (const { before, blast, next, sanity, damage } of CAPTURE_UNCOVERED) {
+      const run = start('screech', [...before], false);
+      run.advance(blastAge - 1);
+      const tick = run.engine.getState().currentTick + 1;
+      const left: number[] = [];
+      for (const tile of [blast, next, next]) {
+        run.advance(1, [...tile]);
+        left.push(whisperer(run.engine).sanity);
+      }
+      expect(left.findIndex((value) => value === 100 - SCREECH_DAMAGE)).toBe(sanity);
+      expect(left.at(-1)).toBe(100 - SCREECH_DAMAGE);
+      expect(run.hits).toMatchObject([{ tick: tick + damage, damage: SCREECH_DAMAGE }]);
+    }
   });
 
   it('hits a player who steps into cover only after the blast’s tick', () => {
@@ -639,8 +687,12 @@ describe('WhispererEncounter', () => {
     expect(whisperer(engine)).toMatchObject({ special: null, shadowRealm: false });
   });
 
-  it('takes less during a special, by the tick a hit was launched and the realm the player was in then', () => {
-    const { engine, encounter, advance } = start('seeds');
+  it.each([
+    'seeds',
+    'souls',
+  ] as const)('takes less during %s, by the tick a hit was launched and the realm the player was in then', (kind) => {
+    const tail = SPECIAL_DAMAGE_TAIL_TICKS[kind];
+    const { engine, encounter, advance } = start(kind);
     const tick = () => engine.getState().currentTick;
     const target = encounter.createNpcs()[0];
     const dealt = (launchTick: number) => {
@@ -665,20 +717,21 @@ describe('WhispererEncounter', () => {
     const ended = tick();
     while (whisperer(engine).shadowRealm) advance(1);
     const out = tick();
-    advance(SPECIAL_DAMAGE_TAIL_TICKS);
+    advance(tail);
     // Recorded: a hit fired before her teleport and landing in the special is full, and the share outlasts the
     // special by a few ticks, at the realm the player was in then.
-    expect(out - ended).toBeLessThan(SPECIAL_DAMAGE_TAIL_TICKS);
+    const share = (launchTick: number) => (launchTick >= ended + tail ? 100 : launchTick >= out ? 30 : 40);
+    for (const { launched } of CAPTURE_FULL_DAMAGE[kind]) expect(share(ended + launched)).toBe(100);
     for (const [launchTick, damage] of [
       [began - 1, 100],
       [began, 30],
       [crossed - 1, 30],
       [crossed, 40],
       [ended - 1, 40],
-      [ended, 40],
-      [out, 30],
-      [ended + SPECIAL_DAMAGE_TAIL_TICKS - 1, 30],
-      [ended + SPECIAL_DAMAGE_TAIL_TICKS, 100],
+      [ended, share(ended)],
+      [out, share(out)],
+      [ended + tail - 1, share(ended + tail - 1)],
+      [ended + tail, 100],
     ]) {
       expect(dealt(launchTick), `launched on ${launchTick}`).toMatchObject({ kind: 'damage', damage });
     }

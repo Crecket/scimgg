@@ -75,8 +75,10 @@ export const SPECIAL_HP = [2400, 2120, 1820, 1600, 1310, 1050, 800, 500] as cons
 export const VOLLEY_INTERVAL_TICKS = 10;
 export const LATE_VOLLEY_INTERVAL_TICKS = 8;
 export const LATE_VOLLEY_SPECIALS = 5;
-/** Recorded: a special starts this long before her next attack would. */
-export const SPECIAL_LEAD_TICKS = 1;
+/**
+ * Recorded: how long before her next attack a special can start, by what that attack follows. After an unfrozen chase it came 15 ticks after the bind's cast (regular fight, twice, her health already low enough), and after a melee that ended a chase a tick after that melee (regular fight, once).
+ */
+export const SPECIAL_LEAD_TICKS = { volley: 1, bind: 2, melee: 3 } as const;
 /** Recorded: she emerges with the Odd Figure's model, and takes her own as the clip ends. */
 export const EMERGE_TICKS = 4;
 /** Recorded, all in ticks: she holds her facing from emerging to 15 after it, through her teleport, and as the player crosses into the Shadow Realm. */
@@ -102,8 +104,8 @@ export const SHOT_MAX_HIT = { range: 53, magic: 45 } as const;
 /** Wiki, Awakened mode: 50-72 unprotected and 37-52 protected, the second hit the same as the first. */
 export const MELEE_DAMAGE = [50, 72] as const;
 export const MELEE_PROTECTED_DAMAGE = [37, 52] as const;
-/** UNVERIFIED (question 5): from a melee to her next action. */
-export const MELEE_RECOVERY_TICKS = 5;
+/** Recorded once, in the regular fight: from a melee to her next volley. UNVERIFIED in Awakened (question 5). */
+export const MELEE_RECOVERY_TICKS = 4;
 
 /** Recorded in both fights: from a volley's last shot to its tentacles' rise, so that they lash as that shot lands. */
 export const TENTACLE_DELAY_TICKS = 2;
@@ -143,9 +145,9 @@ export const SPECIAL_ROTATIONS: readonly (readonly SpecialKind[])[] = [
  */
 export const SPECIAL_DAMAGE_PERCENT = { outside: 30, shadowRealm: 40 } as const;
 /**
- * Recorded in Awakened: the reduction outlasts the special. Tumeken's shadow hits launched 1 to 3 ticks after the end of a Screech or Soul Siphon dealt 9, 8, 8, 18 and 5, where its full hits reached 54 to 65; one launched 4 ticks after Corrupted Seeds' end dealt 57, one 6 after a Screech's 54. UNVERIFIED (question 8): whether 4 holds after Screech and Soul Siphon, where nothing was launched 4 or 5 ticks after.
+ * Recorded in Awakened: the reduction outlasts the special. Tumeken's shadow hits launched 1 to 3 ticks after the end of a Screech or Soul Siphon dealt 9, 8, 8, 18 and 5, where its full hits reached 54 to 65; one launched 4 ticks after Corrupted Seeds' end dealt 57, one 6 after a Screech's 54. Recorded in the regular fight: full again for hits launched 2 ticks after Corrupted Seeds' end (63 and 64) and 4 after Soul Siphon's result (57). UNVERIFIED (question 8): whether Awakened's seeds match, and whether 4 holds after Screech, where nothing telling was launched 4 or 5 ticks after.
  */
-export const SPECIAL_DAMAGE_TAIL_TICKS = 4;
+export const SPECIAL_DAMAGE_TAIL_TICKS: Readonly<Record<SpecialKind, number>> = { seeds: 2, screech: 4, souls: 4 };
 /** Recorded: ticks from her teleport to the fragment's pulse, when the special starts. The message comes a tick after the teleport. */
 export const SPECIAL_ACTIVATION_TICKS: Readonly<Record<SpecialKind, number>> = { seeds: 6, screech: 5, souls: 3 };
 
@@ -250,10 +252,10 @@ export const COLUMN_BLAST_DAMAGE = 20;
 export const SCREECH_FIRST_TICKS = 12;
 export const SCREECH_EVERY_TICKS = 6;
 /**
- * From a blast to the shot at the column that covers the player, read off where they stood as the blast's own tick ended: in all 18 blasts recorded they were behind it by then, once having just arrived, and more than once leaving on the next tick. UNVERIFIED (question 8): an uncovered player is hit on the tick of that shot.
+ * From a blast to the shot at the column that covers the player, read off where they stood as the blast's own tick ended: in all 18 blasts recorded they were behind it by then, once having just arrived, and more than once leaving on the next tick. An uncovered player loses the sanity on the tick of that shot and the health with the columns' hit (regular fight, twice).
  */
 export const SCREECH_REACH_TICKS = 1;
-/** Recorded twice, both from one tile 6 from her: the shot leaves with the blast itself, and the rest follows a tick sooner too. The 16 blasts seen from 7 tiles or more all took the usual time, so the line is drawn between the two. */
+/** Recorded twice behind a column and once without cover (regular fight), all 6 tiles from her: the shot leaves with the blast itself, and the rest follows a tick sooner too. The 16 blasts seen from 7 tiles or more all took the usual time, so the line is drawn between the two. */
 export const SCREECH_NEAR_TILES = 6;
 /** Recorded: from that shot to the columns' hit. */
 export const SCREECH_SHOT_TICKS = 1;

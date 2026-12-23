@@ -1,6 +1,6 @@
 # Awakened Whisperer: open questions
 
-One regular kill and one Awakened attempt, through all eight specials and into the enrage, are recorded; their answers are in [whisperer-facts-spec.md](./whisperer-facts-spec.md). What is left below was not seen in either. Values still in doubt are marked UNVERIFIED in `src/encounters/whisperer/constants.ts`.
+Four regular kills and one Awakened attempt, through all eight specials and into the enrage, are recorded; their answers are in [whisperer-facts-spec.md](./whisperer-facts-spec.md). What is left below was not seen in them, or only in the regular fight. Values still in doubt are marked UNVERIFIED in `src/encounters/whisperer/constants.ts`.
 
 ## The fight
 
@@ -8,18 +8,18 @@ One regular kill and one Awakened attempt, through all eight specials and into t
 2. **Attack clips.** Answered.
 3. **Shots.** Answered, but for the flight at the far edge of the arena.
 4. **Tentacles.** How often the two rows come, 10 waves of 25 so far (in use: a coin flip from the fourth special on), and what picks their sides (in use: north and south, unless she stands there).
-5. **Melee.** Exact reach (are corners in?), recovery, and whether a canceled volley still raises its tentacles. In use: no corners, 5 ticks, no tentacles.
+5. **Melee.** Whether corners are in reach; in use: no. A canceled volley raises no tentacles, and the next one comes 4 ticks after the melee, or a special that is due 1 tick after it, each seen once in the regular fight. Whether Awakened matches.
 6. **Volley interval.** Answered.
 
 ## The specials and the enrage
 
 7. **Sanity.** Whether the damage at no sanity always starts at 10, 3 ticks after it runs out. Seen once; the Wiki starts at 5.
 8. **Specials.**
-   - Screech: the tick an uncovered player is hit. In use: 1 after the blast, as the shot at a column leaves. Where exactly the shot leaves a tick sooner: seen at 6 tiles from her, not at 7. Whether there are more column layouts than the three seen and the mirror of the third.
+   - Screech: whether an uncovered player is hit on the same ticks as in the regular fight. In use: the regular ones, sanity 1 tick after the blast and health 2, both a tick sooner within 6 tiles. Whether there are more column layouts than the three seen and the mirror of the third. All four regular Screeches had different ones, but five blasts leave Awakened less choice: each column that is needed next must be within reach before the next blast.
    - Soul Siphon: what sets the damage of a failed chant. Seen: 67, 67 and 62 with one set killed. In use: 60 to 75, the Wiki's 75 as the most. Whether the last soul's death ends the chant at once. Whether a failed chant takes sanity too when the Sanitas souls are left: they were killed all three times.
    - Corrupted Seeds: whether several light seeds left add up, 15 each to the Wiki's 75, as in use. A dark seed's hit is 55 to 65 on one Wiki page and 60 to 75 on another; in use: 55 to 65.
-   - The exact tick her damage is full again after Screech and Soul Siphon. It goes by the tick a hit is launched. In use: 4 ticks after any special ends. Seen reduced up to 3 ticks after both, full 4 after the seeds and 6 after the screech; nothing at 4 or 5 after those two.
-9. **The bind.** An unfrozen chase in Awakened: its length, the hold, and the volley after it. In use: the regular ones, 10 tiles, 13 and 17 ticks.
+   - The exact tick her damage is full again after Screech and Soul Siphon. It goes by the tick a hit is launched. In use: 2 ticks after Corrupted Seeds, 4 after the other two. Seen in Awakened: reduced up to 3 ticks after both, full 4 after the seeds and 6 after the screech. Seen in the regular fight: full 2 after the seeds (twice) and 4 after the souls (once). Nothing telling at 4 or 5 after the screech.
+9. **The bind.** An unfrozen chase in Awakened: its length, the hold, and the volley after it. In use: the regular ones, 10 tiles, 13 and 17 ticks, or 15 to a special that is due. One regular chase stopped after about 5 tiles, for no reason found.
 10. **Enrage.** Her second death in Awakened. In use: the regular fight's.
 11. **Regeneration.** Whether her hitpoints ever rise on their own.
 
@@ -35,7 +35,7 @@ Normal attempts are enough, failed ones included. On an attempt already lost, on
 
 1. **Seeds.** Leave two or more light seeds. (8)
 2. **Screech.** Take one blast without cover, with more than 70 hitpoints and sanity. (8)
-3. **Melee.** Step straight beside her during a volley. (5)
+3. **Melee.** Stand on a tile diagonal to her corner during a volley. (5)
 
 Keep attacking as each special ends: a big hit there narrows the tick her damage is full again. (8)
 

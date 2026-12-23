@@ -1,8 +1,8 @@
 # Awakened Whisperer: facts
 
-A local test version of the whole fight, from her opening volleys to the enrage. It is unlisted and reached at `/awakened-whisperer`. Its timings and visuals are fitted to one recorded kill of the **regular** fight and one recorded **Awakened** attempt that died in the enrage. Where the two differ, Awakened's value is in use. Each fact is one of:
+A local test version of the whole fight, from her opening volleys to the enrage. It is unlisted and reached at `/awakened-whisperer`. Its timings and visuals are fitted to four recorded kills of the **regular** fight and one recorded **Awakened** attempt that died in the enrage. Where the two differ, Awakened's value is in use. Each fact is one of:
 
-- **Recorded**: read from a regular kill made with the Scim recorder on 2026-12-15 (`20261215-170108-manual.jsonl`, private). The facts the tests need are in [`whispererCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/whispererCapture.ts). One kill is one case.
+- **Recorded**: read from a regular kill made with the Scim recorder on 2026-12-15 (`20261215-170108-manual.jsonl`, private). The facts the tests need are in [`whispererCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/whispererCapture.ts). Three more kills of 2026-12-23 (`20261223-145314-region-10595.jsonl`, `20261223-145605-Odd-Figure.jsonl`, `20261223-145901-Odd-Figure.jsonl`, private) settled the points marked with that date.
 - **Recorded in Awakened**: read from an attempt of 2026-12-18 (`20261218-172813-manual.jsonl`, private), through all eight specials. Its facts are in [`awakenedCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/awakenedCapture.ts).
 - **Cache**: read from the pinned cache 2772, with names from RuneLite gameval at `5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4`. The asset exists; how the game uses it is a separate claim.
 - **Wiki**: [The Whisperer](https://oldschool.runescape.wiki/w/The_Whisperer) and [its strategies](https://oldschool.runescape.wiki/w/The_Whisperer/Strategies), read 2026-12-13.
@@ -45,14 +45,17 @@ A local test version of the whole fight, from her opening volleys to the enrage.
 | Sanity | one clock through the whole fight, every 4 ticks |
 | Corrupted Seeds | each seed goes the tick after the step onto it, on every one in both recordings; the last light one then ends the special, and hatches instead of being squashed |
 | Screech | blasts 12 ticks after the pulse, then every 6; the column the player is behind as the blast's tick ends takes it, even if they leave or run behind another on the next (all 18 blasts of both recordings, by the player's server tile); the shot at it leaves 1 tick after the blast, and the columns are hit 1 after the shot. Both came a tick sooner the two times the player stood 6 tiles from her, where the other 16 blasts were from 7 or more; next breath 4 after each blast; over 8 after the last |
+| Screech without cover | 2026-12-23, twice, for 45 each: sanity 1 tick after the blast and health 2 from 7 tiles away; both a tick sooner from 6, where a step into cover on the blast's own tick came too late |
+| Melee | 2026-12-23: the volley it canceled fired no more and raised no tentacles, both hits were for the same damage, and the next volley came 4 ticks later (once); a special that was due came 1 tick after a melee that ended a chase (once) |
+| Full damage again | 2026-12-23: for hits launched 2 ticks after the seeds' end (63 and 64) and 4 after the souls' result (57) |
 | Columns | in the Shadow Realm a health bar over each, 40 wide (hers is 100); a splat for every blast, dimmed as another's damage (type 17), in both realms (the Wiki's screech clip shows it in the normal one); a broken one stands a tick longer, and blocks its tiles as long |
-| Column hitpoints | from the west 60, 40, 40, 20, 20, 20, 20, 20 in the one regular Screech |
+| Column hitpoints | from the west 60, 40, 40, 20, 20, 20, 20, 20 in the first regular Screech; 2026-12-23: 60, 20, 40, 20, 20, 20, 20, 20, then 40, 20, 20, 40, 40, 60, 20, 20, then 20, 20, 20, 40, 40, 60, 20, 20 |
 | Charge bar | in place of her health bar, 80 wide, draining evenly: Corrupted Seeds 40 ticks from the pulse, Screech 11 from the pulse and none between blasts, Soul Siphon 17 from the souls' appearance to the chant's end. Yellow on dark ([Wiki clips](https://oldschool.runescape.wiki/w/The_Whisperer/Strategies) of the Screech and the Lost Souls) |
 | Soul colors | all light blue outside the Shadow Realm; inside, type 12212 in its own yellow for Vita and recolored by the server for Oratio (blue), Sanitas (cyan) and Mors (green) (`SOUL_SET_COLORS`); the chant is plain yellow text |
 | Screech wave | every open tile within 19 steps of her centre, 3 cycles a step |
 | Soul Siphon | the regular 20 ticks run from the message; the result 3 ticks after the chant ends. They raise their arms on the first phrase after the player crosses over and on every other one from it; none speaks on the tick the chant ends. At the result graphic 2469 is on the player inside the Shadow Realm, 2468 outside it, and on her too when she heals; a Strange Whisper then names the sets left |
 | Bind after the result | Corrupted Seeds 4, Screech 2, Soul Siphon 5 ticks |
-| Bind | lands 6 ticks after the cast; she walks ten tiles from the 5th; next special at 16, next volley at 17 |
+| Bind | lands 6 ticks after the cast; she walks ten tiles from the 5th; next volley at 17; next special at 16, or at 15 when her health was already low enough (2026-12-23, twice) |
 | Enrage | she heals 1 tick after 0 hitpoints, the pull comes at 5, first shot at 8, then every 2 |
 | Sounds | [`whispererAudioRules.ts`](../../src/audio/whispererAudioRules.ts), listed in [audio-sound-ids.md](../architecture/audio-sound-ids.md) |
 

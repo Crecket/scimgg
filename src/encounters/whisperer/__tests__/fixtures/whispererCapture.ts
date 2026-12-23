@@ -75,6 +75,35 @@ export const CAPTURE_COVER: readonly {
   { blast: [23, 31], next: [24, 30], column: [22, 29] },
 ];
 
+// The four below come from three more regular kills on 2026-12-23 (schema 8): A 20261223-145314-region-10595.jsonl, B 20261223-145605-Odd-Figure.jsonl and C 20261223-145901-Odd-Figure.jsonl.
+
+/** Screech blasts taken without cover: the player's server tile as the tick before the blast, the blast's own and the next ended, and the ticks from the blast to the sanity and the health lost, 45 each. B, then C. */
+export const CAPTURE_UNCOVERED: readonly {
+  readonly before: Coordinate;
+  readonly blast: Coordinate;
+  readonly next: Coordinate;
+  readonly sanity: number;
+  readonly damage: number;
+}[] = [
+  { before: [31, 30], blast: [32, 29], next: [32, 29], sanity: 1, damage: 2 },
+  { before: [29, 28], blast: [28, 29], next: [28, 29], sanity: 0, damage: 1 },
+];
+
+/** C, a player who stepped beside her during the first volley: ticks from the melee, whose volley lost its last shot and its tentacles. */
+export const CAPTURE_MELEE = { secondHit: 1, nextVolley: 4 } as const;
+
+/** Hits launched after a special's end that dealt full damage: ticks from the end, and the damage. A and B after the seeds, B after the souls. */
+export const CAPTURE_FULL_DAMAGE = {
+  seeds: [
+    { launched: 2, damage: 63 },
+    { launched: 2, damage: 64 },
+  ],
+  souls: [{ launched: 4, damage: 57 }],
+} as const;
+
+/** Specials her health was already low enough for: from the bind's cast after an unfrozen chase (B, C), and from the melee that ended a chase (C). */
+export const CAPTURE_NEXT_SPECIAL = { bind: [15, 15], melee: [1] } as const;
+
 /** The light seeds of the one pattern seen, as they were stepped on. */
 export const CAPTURE_LIGHT_SEEDS: readonly Coordinate[] = [
   [33, 37],

@@ -7,24 +7,26 @@ Rules the simulator adopts where the [facts spec](./whisperer-facts-spec.md) set
 - From the fourth special on, each wave is the two rows on a coin flip, else the "X". Fitted: 10 of 25 recorded waves were rows (4).
 - The rows stand north and south of the player, or east and west when she is on one of those sides. Fitted: both recorded waves with her there (4).
 - The shot style that opens a volley, and the direction an "X" leaves out, are drawn evenly. Policy.
-- Her melee reaches no corners, takes 5 ticks to recover from, and cancels the volley's tentacles with it. Policy (5).
+- Her melee reaches no corners. Policy (5).
+- Her next volley comes 4 ticks after a melee, or a special that is due 1 tick after it, and the canceled volley raises no tentacles. Regular, one case each (5).
 
 ## Specials
 
 - The rotation is drawn evenly between the Wiki's two. Policy.
 - A column layout is drawn evenly from four: the three recorded and the mirror of the third, as the first two mirror each other. Fitted (8).
-- A blast without cover hits 1 tick after it, when the shot at a column would leave. Policy (8).
-- The shot at a column leaves with the blast for a player up to 6 tiles from her, and a tick later from 7. Fitted: two blasts at 6, sixteen at 7 or more (8).
+- A blast without cover takes the sanity as the shot leaves and the health a tick later, as the columns are hit. Regular: two cases (8).
+- The shot leaves with the blast for a player up to 6 tiles from her, and a tick later from 7. Fitted: three blasts at 6, the others at 7 or more (8).
 - Each seed pattern is drawn evenly from the Wiki's four. Policy.
 - Every light seed left deals 15 damage and takes 15 sanity, up to 75. Fitted: one recorded case, of a single seed (8).
 - A dark seed deals 55 to 65, the lower of the Wiki's two ranges. Policy (8).
 - A failed chant deals 60 to 75, evenly. Fitted: 67, 67 and 62, with the Wiki's 75 as the most (8). It takes 40 prayer points whichever sets are left, and no sanity. Fitted: three cases with only Sanitas killed (8).
 - The last soul's death ends the chant at once. Policy (8).
-- Hits launched 4 ticks after a special ends deal full damage, after every special. Fitted: reduced up to 3 ticks after Screech and Soul Siphon, full 4 after Corrupted Seeds (8).
+- Hits deal full damage again when launched 4 ticks after a Screech or Soul Siphon ends. Fitted: reduced up to 3 ticks after both in Awakened, full 4 after Soul Siphon in the regular fight (8).
+- After Corrupted Seeds it takes 2 ticks. Regular: two cases (8).
 
 ## After a special, and the end
 
-- An unfrozen chase lasts 10 tiles, with the hold and the next volley at 13 and 17 ticks from the cast. Regular (9).
+- An unfrozen chase lasts 10 tiles, with the hold and the next volley at 13 and 17 ticks from the cast, or a special that is due at 15. Regular (9).
 - With no sanity left, the hits run 10, 20 and on, doubling to 160, every 2 ticks. Fitted: the first two recorded, the cap is the Wiki's (7).
 - Each of the enrage's waves draws three of the eight directions, and may draw one twice. Fitted: 2 or 3 tentacles in all 13 recorded waves.
 - The player stays in the Shadow Realm through her second death. Regular (10).

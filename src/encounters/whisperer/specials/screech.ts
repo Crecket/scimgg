@@ -110,12 +110,10 @@ export class Screech implements Special {
       if (sinceBlast === 0) {
         this.shot = null;
         this.blast(fight);
-        if (this.coverOf(fight.ctx.playerPos) && tilesFrom(fight.boss, fight.ctx.playerPos) <= SCREECH_NEAR_TILES) {
-          this.shoot(age, fight);
-        }
+        if (tilesFrom(fight.boss, fight.ctx.playerPos) <= SCREECH_NEAR_TILES) this.shoot(age, fight);
       } else if (sinceBlast === SCREECH_REACH_TICKS && !this.shot) this.shoot(age, fight);
     }
-    if (this.shot && age === this.shot.age + SCREECH_SHOT_TICKS) this.land(this.shot.cover, fight.ctx);
+    if (this.shot && age === this.shot.age + SCREECH_SHOT_TICKS) this.land(this.shot.cover, fight);
     if (this.shot && age === this.shot.age + SCREECH_SHOT_TICKS + COLUMN_FALL_TICKS) this.dropBroken(fight.ctx);
     if (sinceBlast === SCREECH_BREATH_TICKS) {
       // Her next breath, and after the last blast the cast that ends it.
@@ -164,12 +162,12 @@ export class Screech implements Special {
     return this.columns.find(({ tile }) => isBehindColumn(player, tile));
   }
 
-  /** Read once, on her turn and so before the player's step: the column they stand behind takes it, wherever they go next. */
-  private shoot(age: number, { ctx, boss, damages }: SpecialFight): void {
+  /** Read once, on her turn and so before the player's step: the column they stand behind takes it, wherever they go next. Without one they lose the sanity now, and the health as it lands. */
+  private shoot(age: number, { ctx, boss, loseSanity }: SpecialFight): void {
     const covering = this.coverOf(ctx.playerPos);
     this.shot = { age, cover: covering?.id ?? null };
     if (!covering) {
-      damages.push({ source: SCREECH_SOURCE, attackType: 'typeless', baseDamage: SCREECH_DAMAGE });
+      loseSanity(SCREECH_DAMAGE);
       return;
     }
     emitEncounterVisual(ctx.tickEvents, {
@@ -191,8 +189,9 @@ export class Screech implements Special {
     });
   }
 
-  /** The columns lose their hitpoints, the covering one all of them. */
-  private land(cover: string | null, ctx: SpecialFight['ctx']): void {
+  /** The columns lose their hitpoints, the covering one all of them, and a player without cover takes the hit. */
+  private land(cover: string | null, { ctx, damages }: SpecialFight): void {
+    if (cover === null) damages.push({ source: SCREECH_SOURCE, attackType: 'typeless', baseDamage: SCREECH_DAMAGE });
     for (const column of this.columns) {
       const lost = column.id === cover ? column.hp : Math.min(column.hp, COLUMN_BLAST_DAMAGE);
       column.hp -= lost;
