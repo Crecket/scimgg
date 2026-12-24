@@ -731,4 +731,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
   'wardens/enrage-first-row': {
     'engine=35,wardens=1': '0375c696',
   },
+  'doom/delve-8-opening': {
+    'engine=34,doom=1': 'f5f45faa',
+    'engine=35,doom=1': 'f5f45faa',
+  },
 };

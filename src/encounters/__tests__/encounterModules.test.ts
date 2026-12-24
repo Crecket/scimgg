@@ -88,6 +88,7 @@ const BASE_KINDS = [
   'bandos',
   'verzik',
   'wardens',
+  'doom',
 ] as const;
 const BETA_ENCOUNTERS = [
   { kind: 'sol_heredit', displayName: 'Fortis Colosseum', actorId: 'lobby-npc-2' },
@@ -143,6 +144,7 @@ describe('encounter registration invariants', () => {
     ).sort();
     expect(beta).toEqual([
       'bandos',
+      'doom',
       'duke',
       'great_olm',
       'leviathan',
@@ -222,6 +224,77 @@ describe('encounter registration invariants', () => {
     expect(encounterRegistry.getDescriptor('bandos')?.description).not.toMatch(
       /evidence|incomplete|capture|packet|provisional|bug/i,
     );
+  });
+
+  it('registers the Doom of Mokhaiotl as an unlisted beta encounter routed at /doom: delve 8 alone', () => {
+    expect(ENCOUNTER_CATALOG.find((entry) => entry.kind === 'doom')).toEqual({
+      kind: 'doom',
+      variantKinds: [],
+      slug: 'doom',
+      registered: true,
+      unlisted: true,
+      replayVersion: 1,
+    });
+    // Unlisted: its route works, but the picker, the search and the lobby do not offer it yet.
+    expect(isEncounterListed('doom')).toBe(false);
+    expect(encounterRegistry.getDescriptor('doom')).toMatchObject({
+      displayName: 'Doom of Mokhaiotl',
+      mapSquare: { x: 55, y: 100 },
+      playerStart: [31, 30],
+      loadsMapLocs: true,
+      isWorkInProgress: true,
+      collision: { mode: 'auto', seed: [31, 30] },
+      victory: { narrative: 'LEVEL 8 COMPLETE' },
+    });
+    expect(encounterRegistry.getDescriptor('doom')?.mapSquareOffsets).toBeUndefined();
+    // "Built by Mango" under the title: the same display name and profile as the Bandos and Great Olm credits.
+    expect(encounterRegistry.getDescriptor('doom')?.credits).toEqual({
+      authors: [{ name: 'Mango', github: 'Mangodrink' }],
+    });
+    // No delve to choose: the fight is delve 8, and a new attempt is the ordinary Restart fight. Its one setup
+    // choice is the acid the floor opens with, delve 8's by default.
+    const controls = encounterControlsForKind('doom');
+    expect(controls?.mechanicsToggles.map((toggle) => toggle.key)).toEqual([
+      'doomStartingAcid',
+      'doomAttacks',
+      'doomLarvae',
+      'doomShieldTrueTile',
+      'infiniteHealth',
+      'infinitePrayer',
+      'infiniteSpecialAttack',
+    ]);
+    expect(controls?.mechanicsToggles.filter((toggle) => toggle.setup).map((toggle) => toggle.key)).toEqual([
+      'doomStartingAcid',
+    ]);
+    expect(controls?.mechanicsToggles[0]?.choices?.map((choice) => choice.value)).toEqual(['none', 'delve8', 'deep']);
+    expect(controls?.defaultMechanicsConfig).toMatchObject({
+      doomAttacks: true,
+      doomLarvae: true,
+      doomStartingAcid: 'delve8',
+      doomShieldTrueTile: true,
+    });
+    expect(controls?.defaultMechanicsConfig).not.toHaveProperty('doomStartDelve');
+    // He drops every larva, so their toggle hangs under his attacks. The two shields of the fight are told apart.
+    expect(controls?.mechanicsToggles.find((toggle) => toggle.key === 'doomLarvae')?.dependsOn).toBe('doomAttacks');
+    expect(controls?.mechanicsToggles.find((toggle) => toggle.key === 'doomShieldTrueTile')?.label).toBe(
+      'Earthen shield tiles',
+    );
+    expect(controls?.bossHpPresets?.map((preset) => preset.phase)).toEqual([
+      'opening',
+      'shield',
+      'burrow',
+      'shockwaves',
+    ]);
+    expect(SLUG_TO_KIND.get('doom')).toBe('doom');
+    expect(LOBBY_PORTALS.filter((portal) => portal.encounterKind === 'doom')).toEqual([]);
+    expect(encounterRegistry.getDescriptor('doom')?.description).not.toMatch(
+      /evidence|incomplete|capture|packet|provisional|bug/i,
+    );
+    // Policy 1: it says this is a practice start, not a real run's; the acid is the player's own choice.
+    expect(encounterRegistry.getDescriptor('doom')?.description).toMatch(
+      /practice start.*no Demonic Charge.*real run/i,
+    );
+    expect(encounterRegistry.getDescriptor('doom')?.description).not.toMatch(/acid/i);
   });
 
   it('declares the same usable objects on a descriptor as the live encounter answers with', () => {
@@ -932,6 +1005,7 @@ describe('encounter catalog invariants', () => {
         ['bandos', 'bandos'],
         ['verzik', 'verzik'],
         ['wardens', 'wardens'],
+        ['doom', 'doom'],
       ]),
     );
   });
@@ -1071,6 +1145,7 @@ describe('encounter catalog invariants', () => {
     }
     expect(portrayed.sort()).toEqual([
       'bandos',
+      'doom',
       'duke',
       'great_olm',
       'inferno',

@@ -31,9 +31,21 @@ import {
   BANDOS_PLAYER_START,
 } from './bandos/constants';
 import { buildBandosControls } from './bandos/controls';
-import { BANDOS_KIND, DUKE_KIND, LEGACY_DUKE_KIND, LEVIATHAN_KIND, VARDORVIS_KIND, WARDENS_KIND } from './catalog';
+import {
+  BANDOS_KIND,
+  DOOM_KIND,
+  DUKE_KIND,
+  LEGACY_DUKE_KIND,
+  LEVIATHAN_KIND,
+  VARDORVIS_KIND,
+  WARDENS_KIND,
+} from './catalog';
 import { colosseumDefaultModifiers } from './colosseum/modifiers/defaults';
 import { SOL_WAVE } from './colosseum/waves/waveTable';
+import { doomArrivalTile } from './doom/arena';
+import { DOOM_MAP_SQUARE } from './doom/constants';
+import { buildDoomControls, DOOM_DESCRIPTION } from './doom/controls';
+import { DoomEncounter } from './doom/DoomEncounter';
 import { START_TILE as DUKE_START } from './duke/arena';
 import { DUKE_MAP_SQUARE } from './duke/constants';
 import { DUKE_CONTROLS } from './duke/controls';
@@ -189,6 +201,15 @@ function createZulrahEncounter(options?: Record<string, unknown>): Encounter {
  */
 function createBandosEncounter(options?: Record<string, unknown>): Encounter {
   return new BandosEncounter(parseBandosOptions(options));
+}
+
+/** The Doom's run setup is mechanics and its run seed an encounter seed, so options are refused, as the Inferno's are. */
+function createDoomEncounter(options?: Record<string, unknown>): Encounter {
+  const unsupported = Object.keys(options ?? {});
+  if (unsupported.length > 0) {
+    throw new TypeError(`Encounter 'doom' accepts no constructor options; got: ${unsupported.join(', ')}`);
+  }
+  return new DoomEncounter();
 }
 
 function createGreatOlmEncounter(options?: Record<string, unknown>): Encounter {
@@ -553,6 +574,29 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     // Every start opens on a quiet moment of its own, so a retry goes straight back in.
     fightStartCountdown: (_mechanics, start) => start === 'entry',
     openingLabel: (opening) => ('command' in opening ? null : wardensOpeningLabel(opening.mechanics)),
+  },
+  {
+    kind: DOOM_KIND,
+    factory: createDoomEncounter,
+    descriptor: {
+      kind: DOOM_KIND,
+      displayName: 'Doom of Mokhaiotl',
+      description: DOOM_DESCRIPTION,
+      mapSquare: DOOM_MAP_SQUARE,
+      playerStart: doomArrivalTile(),
+      loadsMapLocs: true,
+      isWorkInProgress: true,
+      collision: { mode: 'auto', seed: doomArrivalTile() },
+      credits: { authors: [{ name: 'Mango', github: 'Mangodrink' }] },
+      victory: {
+        eyebrow: 'Triumphant',
+        title: 'VICTORY',
+        // The game's own end screen reads "Level 8 Complete!" (recordings).
+        narrative: 'LEVEL 8 COMPLETE',
+        accent: 'gold',
+      },
+    },
+    controls: buildDoomControls(),
   },
 ];
 

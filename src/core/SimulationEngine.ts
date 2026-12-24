@@ -2442,6 +2442,10 @@ export class SimulationEngine {
       spawnNpc: (actor) => this.spawnEncounterNpc(actor),
       despawnNpc: (npcId) => this.despawnEncounterNpc(npcId),
       resetPlayerAttackDelay: (): void => this.resetPlayerAttackDelay(this.player().id, this.worldState.tick),
+      // Only the player's own attack has a delay to waive: a thrall's launch leaves it alone.
+      waivePlayerAttackDelay: (): void => {
+        if (info.sourceId === this.player().id) this.combatSystem.waiveLastAttackDelay(info.sourceId, info.tick);
+      },
     });
   }
 

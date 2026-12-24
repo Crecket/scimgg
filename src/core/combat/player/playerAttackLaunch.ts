@@ -50,6 +50,8 @@ type PlayerAttackLaunchInput = {
    * and one that ends the attack interaction once launched.
    */
   readonly manualCast: boolean;
+  /** The attack starts though the attack delay is running (`EncounterEngineRules.playerAttackIgnoresDelay`). */
+  readonly ignoreAttackDelay?: boolean;
   readonly isSpecialAttack: boolean;
   readonly specialAttackDef: SpecialAttackDef | undefined;
   readonly outgoingDamageMultiplier: number;
@@ -219,6 +221,7 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
   if (
     !input.deps.combatSystem.processAttack(input.deps.world, input.player, input.target, playerAttackBridge, {
       acceptKillTickTarget: input.manualCast,
+      ignoreAttackDelay: input.ignoreAttackDelay === true,
     })
   )
     return;

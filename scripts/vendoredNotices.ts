@@ -222,7 +222,7 @@ ${BSD_2_CLAUSE_BODY}`,
       'src/rs/model/textureUv.ts — ModelDefinition.java, which carries no header of its own',
       'src/data/weaponCombatVisuals.generated.ts — projectile ids named from the generated gameval SpotanimID.java (no header)',
       'public/assets/ui/healthbar/default_*.png — not committed; `npm run setup` downloads them from runelite-client/src/main/resources/net/runelite/client/plugins/interfacestyles/2010/healthbar/ at commit ae11244136b396dcbf976b38974a3877bbe62cd6 (scripts/assets/runeliteHealthbars.ts)',
-      'public/assets/ui/healthbar/dark_back_*.png and yellow_front_*.png — recolored from those by the same script',
+      'public/assets/ui/healthbar/dark_back_*.png, yellow_front_*.png, teal_front_*.png and teal_back_*.png — recolored from those by the same script',
       'Everything in the RuneLite file entries below, which RuneLite distributes under this license too',
     ],
     attribution: [
@@ -458,6 +458,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.`,
     applies: [
       'src/data/tilePackPresets.ts — the "Yama No Fly" pack (id 66 in its tilePacks.jsonc), recolored',
       'src/data/tilePackPresets.ts — the six "CoX Olm" packs (ids 6, 33, 87, 88, 92 and 93), in their own colors',
+      'src/data/tilePackPresets.ts — the "Doom deep delve" pack (id 89), in its own colors',
     ],
     text: `BSD 2-Clause License
 
@@ -500,16 +501,18 @@ ${BSD_2_CLAUSE_BODY.slice(BSD_2_CLAUSE_BODY.indexOf('THIS SOFTWARE IS PROVIDED')
   },
   {
     component: 'RuneMarkers, by Jamie Young',
-    source: 'https://github.com/jamiegyoung/runemarkers/tree/b6fb9d0b3aa5706662267c2bdf0b00d4113dd158',
+    source: 'https://github.com/jamiegyoung/runemarkers/tree/a28088087d1bae5e0600ff1473d2e2d836a0824c',
     license: 'MIT',
     applies: [
       'src/data/tilePackPresets.ts — the Zuk Inferno pack, from its entities/inferno.json (We Do Raids tiles), recolored',
+      'src/data/tilePackPresets.ts — the Doom Double Park pack, from its entities/doom (double park).json, in its own colors',
     ],
     // RuneMarkers credits the tiles to the We Do Raids community's `!infernotiles` command,
     // and its UNSAFE label to Brew Time; passed on here as its own attribution.
     attribution: [
       "Tiles credited by RuneMarkers to the We Do Raids community's !infernotiles command,",
       'with the UNSAFE label courtesy of Brew Time.',
+      "The Doom Double Park tiles credited by RuneMarkers to Real Mango's guide (youtube.com/watch?v=ULu5XC2weus).",
     ],
     text: `MIT License
 
