@@ -351,15 +351,18 @@ export class XarpusEncounter implements Encounter {
       kind: 'game',
       segments: [{ text: 'Xarpus is staring in your direction and retaliates with a powerful attack!' }],
     });
-    this.hits.push({
-      tick: info.tick + Math.floor(endDelayCycles / 30) + 1,
-      damage: {
-        source: 'Xarpus retaliation',
-        attackType: 'typeless',
-        baseDamage: scaled(XARPUS_RETALIATION_DAMAGE, this.uplift * XARPUS_RETALIATION_UPLIFT),
-        hitsplatType: 'poison',
-      },
-    });
+    // Each hitsplat of the attack is answered, misses included, so a scythe swing takes three.
+    for (let i = 0; i <= (info.additionalHits?.length ?? 0); i++) {
+      this.hits.push({
+        tick: info.tick + Math.floor(endDelayCycles / 30) + 1,
+        damage: {
+          source: 'Xarpus retaliation',
+          attackType: 'typeless',
+          baseDamage: scaled(XARPUS_RETALIATION_DAMAGE, this.uplift * XARPUS_RETALIATION_UPLIFT),
+          hitsplatType: 'poison',
+        },
+      });
+    }
   }
 
   onPlayerAttackResolved(info: EncounterPlayerAttackInfo, { tickEvents }: EncounterPlayerAttackContext): void {

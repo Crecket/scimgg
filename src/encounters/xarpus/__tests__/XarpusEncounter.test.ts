@@ -15,6 +15,7 @@ import { XarpusSceneObjectController } from '../sceneObjects';
 import type { XarpusPublicState, XarpusQuadrant, XarpusVisuals } from '../snapshot';
 
 const SCYTHE = 22325;
+const WHIP = 4151;
 const BESIDE_NORTH: Coordinate = [34, 38];
 const FAR_SOUTH: Coordinate = [34, 29];
 
@@ -30,7 +31,13 @@ class Run {
   readonly frames: Frame[] = [];
   readonly engine: SimulationEngine;
 
-  constructor(phase?: XarpusPhase, startPosition: Coordinate = FAR_SOUTH, encounterSeed = 7, bounces?: boolean) {
+  constructor(
+    phase?: XarpusPhase,
+    startPosition: Coordinate = FAR_SOUTH,
+    encounterSeed = 7,
+    bounces?: boolean,
+    weapon = SCYTHE,
+  ) {
     const fresh = createSimulationEngineForNewRun({
       encounterConfig: {
         kind: 'xarpus',
@@ -43,7 +50,7 @@ class Run {
       enableIntro: false,
       stats: createDefaultStats(),
       inventory: createEmptyInventory(),
-      equipment: { weapon: SCYTHE },
+      equipment: { weapon },
       combatSupplies: createEmptyCombatSupplies(),
       attackStylePerCategory: {},
       combatSeed: 1,
@@ -352,6 +359,18 @@ describe('Xarpus stare', () => {
       expect(isInQuadrant(tile, stare as XarpusQuadrant)).toBe(false);
       expect(isInQuadrant([34, 35], stare as XarpusQuadrant)).toBe(true);
     }
+  });
+
+  it.each([
+    ['whip', WHIP, 1],
+    ['scythe', SCYTHE, 3],
+  ])('answers every hitsplat of a %s attack', (_, weapon, hitsplats) => {
+    const run = new Run('enrage', BESIDE_NORTH, 7, undefined, weapon);
+    for (let i = 0; i < 80; i++) run.tick(undefined, { type: 'attackTarget', targetId: XARPUS_ID });
+    const answered = run.frames.slice(0, -1).filter((frame) => says(frame, 'retaliates with a powerful attack'));
+    expect(answered.length).toBeGreaterThan(0);
+    for (const { tick } of answered)
+      expect(hitsOf(run, 'Xarpus retaliation').filter((hit) => hit.tick === tick + 1)).toHaveLength(hitsplats);
   });
 
   it('dies into his death form, clears the floor and ends in victory', () => {

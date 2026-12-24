@@ -569,6 +569,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 4: the first exhumed mostly rises on tick 8.
     'engine=32,xarpus=4': '3bc79c3c',
     'engine=32,xarpus=5': '3bc79c3c',
+    'engine=32,xarpus=6': '3bc79c3c',
   },
   'xarpus/base-spits': {
     'engine=32,xarpus=1': '47a89a93',
@@ -580,6 +581,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,xarpus=4': '2c78928f',
     // Version 5: acid splashes by distance, pools count from the tick they land, each pool crossed hits.
     'engine=32,xarpus=5': '4bca3b03',
+    'engine=32,xarpus=6': '4bca3b03',
   },
   'xarpus/enrage-retaliation': {
     'engine=32,xarpus=1': '489cfdf3',
@@ -588,5 +590,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,xarpus=3': 'c2108a56',
     'engine=32,xarpus=4': 'c2108a56',
     'engine=32,xarpus=5': 'c2108a56',
+    // Version 6: each hitsplat of an attack is answered; this one is unarmed, so its fight is unchanged.
+    'engine=32,xarpus=6': 'c2108a56',
   },
 };

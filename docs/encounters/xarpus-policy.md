@@ -21,3 +21,4 @@ What the simulator chooses where the [facts spec](./xarpus-facts-spec.md) has no
 | 15 | All pools end together 4 ticks after the killing tick | They end over several ticks in the game, which would delay the victory screen |
 | 16 | The Annoyance Mute plugin is on by default and silences his wing flaps (3541, 3975, 3964) and hit sound (4018) | Players mute them to hear the spit (3290), the cue to step back |
 | 17 | Practice can turn the random bounces off, and they are on by default. The spit still lands and leaves its own pool, and a bounce already in the air still lands | Practice without the floor filling up at random |
+| 18 | The retaliations to one attack land together and count its misses | Only their number is known. The sources say every hitsplat, and a miss shows one |
