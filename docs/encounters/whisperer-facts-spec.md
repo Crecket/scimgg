@@ -85,6 +85,7 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | Full damage again | for hits launched 4 ticks after the seeds' end and 6 after the screech's; hits launched 1 to 3 ticks after the end of a Screech or Soul Siphon were still reduced (five) |
 | Soul Siphon's end (RSProx) | the chant's end and the result come 36 and 39 ticks after the message in Awakened (3 of 3) and 20 and 23 in the regular fight (11 of 11), whether souls are left or not: in the two full clears the last soul had died at 30 and 26. At the end the fragment closes and her 10259 is sent with a delay of 60 cycles |
 | Soul Siphon, every soul dead (RSProx 3299, twice) | at the result 15 sanity, and graphic 2468 on the player, outside the Shadow Realm, and on her; a tick later one hit of 75 on her as another source's (hitsplat 17), after the player's own hit of that tick |
+| Regeneration (RSProx) | none: over the Awakened kill (3299, 435 ticks) she loses 2950 hitpoints to hits of 2950 in all, each update of her health continues from the last, and only the enrage's heal raises it |
 | Freezes on her | all eight Ice Barrages cast on her as she chased after a bind landed, none splashed, and each ended the chase |
 
 ## Rules built (Wiki)

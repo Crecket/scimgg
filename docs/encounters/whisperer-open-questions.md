@@ -23,7 +23,6 @@ Four regular kills and one Awakened attempt, through all eight specials and into
    - The exact tick her damage is full again after Screech and Soul Siphon. It goes by the tick a hit is launched. In use: 2 ticks after Corrupted Seeds, 4 after the other two. Seen in Awakened: reduced up to 3 ticks after both, full 4 after the seeds and 6 after the screech. Seen in the regular fight: full 2 after the seeds (twice) and 4 after the souls (once). Nothing telling at 4 or 5 after the screech.
 9. **The bind.** An unfrozen chase in Awakened: its length, the hold, and the volley after it. In use: the regular ones, 10 tiles, 13 and 17 ticks, or 15 to a special that is due. One regular chase stopped after about 5 tiles, for no reason found.
 10. **Enrage.** Her second death in Awakened. In use: the regular fight's.
-11. **Regeneration.** Whether her hitpoints ever rise on their own.
 
 ## Ideas
 

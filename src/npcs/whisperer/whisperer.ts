@@ -43,6 +43,9 @@ export function createWhisperer(position: Coordinate, attackSpeed: number, first
       facing: 1024,
       alive: true,
       ...(firstActionTick === null ? {} : { spawnTick: SIMULATION_START_TICK }),
+      // She never regenerates. Recorded: over the 435 ticks of the Awakened kill in RSProx archive capture 3299, each HP
+      // update (varbit 6099) continues from the last, and none rises but the enrage's heal.
+      hitpointRegenIntervalTicks: false,
       history: new Map(),
       vitals: { hp: WHISPERER_MAX_HP, maxHp: WHISPERER_MAX_HP },
       formulaStats,

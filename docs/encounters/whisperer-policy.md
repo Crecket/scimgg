@@ -32,7 +32,6 @@ Rules the simulator adopts where the [facts spec](./whisperer-facts-spec.md) set
 - With no sanity left, the hits run 10, 20 and on, doubling to 160, every 2 ticks, from 3 ticks after the tick it ran out, whatever took it. Fitted: the first two recorded, the cap is the Wiki's (7).
 - Each of the enrage's waves draws three of the eight directions, and may draw one twice. Fitted: 2 or 3 tentacles in all 13 recorded waves.
 - The player stays in the Shadow Realm through her second death. Regular (10).
-- Her hitpoints never rise on their own. Policy (11).
 
 ## Simulator only
 

@@ -2212,14 +2212,11 @@ describe('WhispererEncounter', () => {
       const { engine, cues, advance } = run;
       for (const key of SWITCHES) flip(run, key, false);
       for (const [used, hp] of SPECIAL_HP.slice(0, 3).entries()) {
+        engine.setBossHp(hp);
         playUntil(
           `special ${used + 1}`,
           () => whisperer(engine).specialsUsed === used + 1,
-          () => {
-            // Held at the mark: a boss regenerates a hitpoint every 100 ticks.
-            engine.setBossHp(hp);
-            advance(1);
-          },
+          () => advance(1),
         );
         expect(whisperer(engine).special).not.toBeNull();
         playUntil(
@@ -2241,6 +2238,15 @@ describe('WhispererEncounter', () => {
       advance(DEATH_TICKS + 2);
       expect(engine.getEncounterOutcome().phase).toBe('victory');
     });
+  });
+
+  it('never regenerates hitpoints', () => {
+    // Recorded: in the Awakened kill's 435 ticks only the enrage's heal raised them (RSProx archive capture 3299).
+    const { engine, advance } = start('opening', [32, 45]);
+    engine.setBossHp(2600);
+    // The default clock would heal 1 on 102 and again on 202.
+    advance(250);
+    expect(bossOf(engine)?.hp).toBe(2600);
   });
 
   it('moves an unstarted player to the start of a changed setup, but keeps a run’s own start', () => {
