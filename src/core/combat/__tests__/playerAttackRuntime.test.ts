@@ -271,6 +271,66 @@ describe('planPlayerAttackFromRuntime', () => {
     expect(lookupItemStats).not.toHaveBeenCalledWith(33595);
   });
 
+  // /w/Tumeken's_shadow, rev 15411592. Base max hit 34 at 99 Magic; the attack roll is effective level 110
+  // times the multiplied bonus + 64.
+  it.each([
+    { where: 'x3 outside', raid: undefined, attackMagic: 100, magicDamage: 20, factor: 3, maxHit: 54 },
+    { where: 'x4 in the Tombs', raid: 'tombs_of_amascut', attackMagic: 100, magicDamage: 20, factor: 4, maxHit: 61 },
+    { where: 'capped outside', raid: undefined, attackMagic: 0, magicDamage: 34, factor: 3, maxHit: 68 },
+    { where: 'x3 below the cap', raid: undefined, attackMagic: 0, magicDamage: 25, factor: 3, maxHit: 59 },
+    { where: 'at the cap', raid: 'tombs_of_amascut', attackMagic: 0, magicDamage: 25, factor: 4, maxHit: 68 },
+    { where: 'past the cap', raid: 'tombs_of_amascut', attackMagic: 0, magicDamage: 31, factor: 4, maxHit: 68 },
+    { where: 'negative x3', raid: undefined, attackMagic: -10, magicDamage: -5, factor: 3, maxHit: 28 },
+    { where: 'negative x4', raid: 'tombs_of_amascut', attackMagic: -10, magicDamage: -5, factor: 4, maxHit: 27 },
+  ] as const)("multiplies Tumeken's shadow's worn magic bonuses: $where", (row) => {
+    const plan = (weapon: number, attackMagic: number) =>
+      ready(
+        planPlayerAttackFromRuntime(
+          runtimeInput({
+            player: {
+              ...runtimeInput().player,
+              equipment: { weapon },
+              equipmentStats: equipment({ attackMagic, magicDamage: row.magicDamage }),
+            },
+            formulaStyle: 'magic',
+            resources: { kind: 'none', source: 'none' },
+            raid: row.raid,
+          }),
+        ),
+      );
+    const shadow = plan(27275, row.attackMagic);
+    expect(shadow.diagnostics?.baseMaxHit).toBe(row.maxHit);
+    // The same roll as another powered staff with the multiplied bonus, which the raid leaves alone.
+    const trident = plan(11907, row.attackMagic * row.factor);
+    expect(shadow.diagnostics?.baseAttackRoll).toBe(trident.diagnostics?.baseAttackRoll);
+  });
+
+  it.each([
+    undefined,
+    'tombs_of_amascut',
+  ] as const)("leaves a spell cast with Tumeken's shadow in hand on the worn bonuses (raid: %s)", (raid) => {
+    const cast = (weapon: number) =>
+      ready(
+        planPlayerAttackFromRuntime(
+          runtimeInput({
+            player: {
+              ...runtimeInput().player,
+              equipment: { weapon },
+              equipmentStats: equipment({ attackMagic: 162, magicDamage: 25 }),
+            },
+            formulaStyle: 'magic',
+            resources: { kind: 'spell', source: 'none', spellId: 'Ice Barrage' },
+            manualCast: true,
+            raid,
+          }),
+        ),
+      ).diagnostics;
+    const shadow = cast(27275);
+    // Ice Barrage's 30, with 25% magic damage.
+    expect(shadow?.baseMaxHit).toBe(37);
+    expect(shadow?.baseAttackRoll).toBe(cast(21006)?.baseAttackRoll);
+  });
+
   it('compiles the required semantic profile instead of an internal ordinary default', () => {
     const input = runtimeInput({
       profile: {

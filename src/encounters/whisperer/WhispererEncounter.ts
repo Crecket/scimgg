@@ -981,7 +981,9 @@ export class WhispererEncounter implements Encounter {
     if (!this.special?.run) return undefined;
     const { kind, startTick, run } = this.special;
     const bar = run.charge(tick - startTick - C.SPECIAL_ACTIVATION_TICKS[kind]);
-    return bar && bar.remaining > 0 ? bar : undefined;
+    if (!bar || bar.remaining <= 0) return undefined;
+    const endTick = tick + bar.remaining;
+    return { startTick: endTick - bar.total, endTick, countsDown: true };
   }
 
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {

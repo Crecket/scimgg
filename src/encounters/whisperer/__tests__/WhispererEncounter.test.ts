@@ -691,14 +691,19 @@ describe('WhispererEncounter', () => {
     };
     for (const [phase, length] of Object.entries(lengths)) {
       const { engine, advance } = start(phase, [32, 45]);
-      const bar = () => engine.getState().npcs.find(({ id }) => id === WHISPERER_ID)?.chargeBar;
+      const bar = () => bossOf(engine)?.chargeBar;
       playUntil(
         'a charge bar',
         () => bar() !== undefined,
         () => advance(1),
       );
+      const startTick = engine.getState().currentTick;
       for (let index = 0; index < length; index++) {
-        expect(bar(), `${phase}, tick ${index}`).toEqual({ remaining: length - index, total: length });
+        expect(bar(), `${phase}, tick ${index}`).toEqual({
+          startTick,
+          endTick: startTick + length,
+          countsDown: true,
+        });
         advance(1);
       }
       expect(bar(), phase).toBeUndefined();
@@ -1331,9 +1336,11 @@ describe('WhispererEncounter', () => {
         () => {
           advance(1);
           expect(whisperer(engine)).toMatchObject({ special: 'souls', fragmentReady: true });
+          const endTick = message + RSPROX_CHANTS.awakened.end;
           expect(bossOf(engine)?.chargeBar).toEqual({
-            remaining: RSPROX_CHANTS.awakened.end - at(),
-            total: AWAKENED_CHARGE.souls.total,
+            startTick: endTick - AWAKENED_CHARGE.souls.total,
+            endTick,
+            countsDown: true,
           });
         },
       );

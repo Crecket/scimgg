@@ -11,6 +11,7 @@ import { getTickColor } from '../../../util/tickColor';
 import type { Projection2D } from '../../core/camera';
 import type { OverheadIcon, RenderQueue, TickCounterOverlay } from '../../core/commands';
 import { OVERLAY_LAYER_Z_INDEX } from '../../core/commands';
+import { HEAD_BAR_SPRITE_WIDTHS } from '../headBar';
 import {
   type OverheadNumberPlacement,
   type PlayerOverheadNumbers,
@@ -207,7 +208,7 @@ describe('crawl overlay sampling', () => {
     expect(queue.overheadTexts?.[0]?.screenX).toBe(x);
   });
 
-  it('draws a charge in place of the health bar', () => {
+  it('draws a countdown in place of the health bar, a step a tick, and a filling charge under it', () => {
     const renderer = new UIOverlayRenderer();
     const npc = createNpcSnapshot({
       position: [11, 20],
@@ -215,18 +216,23 @@ describe('crawl overlay sampling', () => {
       size: 3,
       alwaysShowHealthBar: true,
     });
-    const draw = (snapshot: typeof npc) => {
+    const draw = (snapshot: typeof npc, fraction = 0) => {
       const queue = createQueue();
-      renderer.buildNpcHealthBars(queue, createMockProjection(), [snapshot], 11, new Set(), 0, 11);
-      renderer.buildNpcTimerBars(queue, createMockProjection(), [snapshot], 11, 0, 11);
+      renderer.buildNpcHealthBars(queue, createMockProjection(), [snapshot], 11 + fraction, new Set(), fraction, 11);
+      renderer.buildNpcTimerBars(queue, createMockProjection(), [snapshot], 11 + fraction, fraction, 11);
       return queue;
     };
     const health = draw(npc);
-    const charge = draw({ ...npc, chargeBar: { remaining: 8, total: 32 } });
+    const countdown = { ...npc, chargeBar: { startTick: -13, endTick: 19, countsDown: true as const } };
+    const charge = draw(countdown);
     expect(health.timerBars).toBeUndefined();
     expect(charge.healthBars).toBeUndefined();
     const { screenX, screenY, width } = health.healthBars![0]!;
     expect(charge.timerBars).toMatchObject([{ screenX, screenY, width, ratio: 0.25 }]);
+    expect(draw(countdown, 0.5).timerBars).toMatchObject([{ ratio: 0.25 }]);
+    const filling = draw({ ...npc, chargeBar: { startTick: 3, endTick: 19 } });
+    expect(filling.healthBars).toEqual(health.healthBars);
+    expect(filling.timerBars).toMatchObject([{ screenY: screenY + 9, ratio: 0.5 }]);
   });
 
   it('keeps fraction-zero overlays without crawl metadata on their authoritative tile', () => {
@@ -2181,6 +2187,52 @@ describe('NPC Attack Timer Metronome bars', () => {
       { key: 'npc-attack-timer-flare', screenY: 211 },
       { key: 'npc-attack-timer-yama', screenY: 202 },
     ]);
+  });
+
+  // The Doom of Mokhaiotl's charge, on a boss with a type 20 (120px) health bar.
+  const charging = (overrides: Partial<NpcSnapshot> = {}) =>
+    cooldownNpc(
+      'doom',
+      { nextAttackTick: 12, attackSpeed: 10 },
+      { npcTypeId: 14707, chargeBar: { startTick: 5, endTick: 10 }, ...overrides },
+    );
+  const bothTimerBars = (npcs: NpcSnapshot[], tick: number, fraction = 0) => {
+    const renderer = new UIOverlayRenderer();
+    renderer.setTerrainHeights(null);
+    renderer.setNpcHeadBarTypes(new Map([[14707, 20]]));
+    const queue = createQueue();
+    renderer.buildNpcTimerBars(queue, projection, npcs, tick + fraction, fraction, tick);
+    renderer.buildNpcAttackTimerBars(queue, projection, npcs, tick, fraction);
+    return queue.timerBars ?? [];
+  };
+
+  it('gives its row to the charge bar for exactly as long as that shows, leaving other NPCs alone', () => {
+    const other = cooldownNpc('other', { nextAttackTick: 12, attackSpeed: 10 });
+    const keysAt = (tick: number, fraction = 0) =>
+      bothTimerBars([charging(), other], tick, fraction).map((bar) => bar.key);
+
+    expect(keysAt(4, 0.9)).toEqual(['npc-attack-timer-doom', 'npc-attack-timer-other']);
+    for (const [tick, fraction] of [
+      [5, 0],
+      [7, 0.5],
+      [10, 0],
+      [11, 0],
+    ] as const) {
+      expect(keysAt(tick, fraction)).toEqual(['npc-chargebar-doom', 'npc-attack-timer-other']);
+    }
+    // A charge with no length draws no bar, so the metronome stays.
+    expect(bothTimerBars([charging({ chargeBar: { startTick: 5, endTick: 5 } })], 7).map((bar) => bar.key)).toEqual([
+      'npc-attack-timer-doom',
+    ]);
+  });
+
+  // Head bar definition 81 (cache 2772, config index 2 group 33): scale 100, sprites 2479/2480, both 100x5.
+  it("draws the charge bar at its own head bar's 100px, not the health bar's width", () => {
+    const [bar] = bothTimerBars([charging()], 7);
+    expect(bar).toMatchObject({ key: 'npc-chargebar-doom', width: 100, height: 7 });
+    expect(bar.ratio).toBeCloseTo(0.4);
+    // The viewports draw timer bars from the sprites setup makes at these widths.
+    expect(HEAD_BAR_SPRITE_WIDTHS).toContain(bar.width);
   });
 
   it('follows the interpolated NPC center while the NPC is moving', () => {

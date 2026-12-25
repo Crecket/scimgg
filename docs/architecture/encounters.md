@@ -58,9 +58,18 @@ targets are not in it, and an encounter that counts attacks still counts the lau
 poisoned weapon's), so an encounter can act on the roll without rolling again.
 `EncounterEngineRules.resolveTargetHitDamage` sees only the player's own hits unless the encounter
 sets `resolveCreditedTargetHits`: then it also resolves hits credited to the player (a thrall's,
-marked `via: 'thrall'`), which keep their own roll, so a thrall's 0 stays 0. The Great Olm and
-Verzik Vitur opt in. A `damage` resolution that blocks stat drains may also name a
+marked `via: 'thrall'`), which keep their own roll, so a thrall's 0 stays 0. The Great Olm, Verzik
+Vitur and the Doom of Mokhaiotl opt in. A `damage` resolution that blocks stat drains may also name a
 `defenceDrainBlockedMessage`, sent only when the hit really carried a landed Defence reduction.
+
+`EncounterEngineRules.playerAttackIgnoresDelay` lets an attack start while the player's attack delay
+is still running (on the Doom of Mokhaiotl's larvae and volatile earth, which "may be attacked on
+attack cooldown", and the melee punish of his charge). It is told the attack's target and the style it
+will be delivered in, a special attack's or a manual cast's included. The attack launches as any other
+and adds its own delay, which `onPlayerAttackStarted` may take back with `waivePlayerAttackDelay`: an
+earlier delay still running then runs on, with its own cycle, and otherwise the next attack may come
+the tick after. The rule is read on every tick the delay alone holds the attack back, so it must be
+free of side effects.
 
 ## NPC definitions and identity
 
@@ -141,6 +150,9 @@ name, not the combat options of the NPC that supplies the model.
 [`LOBBY_BOSS_NPCS`](../../src/encounters/lobby/metadata.ts) gives each statue its actor
 ID, footprint and facing. The [walkable floor](../../src/encounters/lobby/LobbyEncounter.ts),
 rendered NPCs and picking all use those same positions. A selection never moves a blocker.
+The player arrives level with the tips of the horseshoe, eleven tiles from the
+Leviathan and Zulrah. Six statues stand on each side of the open aisle north.
+From west to east the groups are Awakened, Raids, Waves and Bosses.
 Where two statues' click margins overlap, a face under the pointer wins over a margin
 alone. This preference is specific to the gallery and doesn't change combat targeting.
 
@@ -153,10 +165,10 @@ visible when looking south from the edge.
 live lobby, not another encounter. App routes encounter selection there in the playable
 lobby and uses the [dialog](./modal-family.md#encounter-selection) elsewhere. Grid hides
 the game controls and gives Explore the full frame, including in Fixed.
-The [gallery](../../src/components/lobbyExploreLayout.ts) keeps the same groups at every
-size. A swipe or wheel step from Awakened goes to Waves on a phone just as it does on
+The [gallery](../../src/components/lobbyExploreLayout.ts) keeps the same order at every
+size. A swipe or wheel step from Awakened goes to Raids on a phone just as it does on
 desktop. The section name opens the group; a mark beneath it picks a particular boss.
-A section with more than three encounters can span several views. Encounters
+All four Bosses share one view, with wrapped names on phones. Encounters
 without statues get their own views so their labels never point at the wrong figure.
 
 The [camera](../../src/render/scene/lobby/lobbyExploreCamera.ts) fits the figures' idle poses, not just
@@ -206,6 +218,8 @@ The gallery exposes the backs of models that normally sit against a wall.
 The [lobby's Duke loader](../../src/render/scene/lobby/lobbyDukeModel.ts) removes the ice
 alcove and closes the exposed rim with a rounded back that follows the idle animation.
 Picking uses that same geometry. The fight still loads the original model.
+Tumeken's Warden stands, here and in his setup portrait, as the whole figure of the raid's
+second phase (NPC 11756). The fight's own NPC (11762) is a legless torso.
 
 The 3D lobby treats camera travel, statue idles and ambient effects as game animation. They play even
 when the device requests reduced motion. This does not change how menus or panels animate.

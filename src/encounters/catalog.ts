@@ -82,6 +82,8 @@ export const LEVIATHAN_KIND = 'leviathan';
 export const VARDORVIS_KIND = 'vardorvis';
 export const WHISPERER_KIND = 'whisperer';
 export const BANDOS_KIND = 'bandos';
+export const WARDENS_KIND = 'wardens';
+export const DOOM_KIND = 'doom';
 
 export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 2: the `set-opening-style` command (a recorded encounter command) was removed. 1 plays back only.
@@ -99,7 +101,9 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 1-5 play back only.
   // 7-10: the blockers moved to three stations, then five, then farther apart twice.
   // 11: all ten statues now block at their permanent gallery positions. Versions 1-10 play back only.
-  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 11 },
+  // 12: blockers added for Tumeken's Warden and the Doom of Mokhaiotl, every other statue's but Yama's
+  // moved, and the arrival tile moved from (31, 25) to (31, 22). Versions 1-11 play back only.
+  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 12 },
   // 2: the Fortis Colosseum waves before Sol, the Quartet warbander leaving at its death sequence + 3
   // and exploding with Volatility, molten pools, and a tick-zero start-wave edit rebuilding the opening
   // and its default modifiers; 1 plays back only.
@@ -168,6 +172,10 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 3: the Webs start and jump open five tiles north of the anchor and walk in before the spin.
   // Versions 1 and 2 play back only.
   { kind: 'verzik', variantKinds: [], slug: 'verzik', registered: true, replayVersion: 3 },
+  // 2: the recorded settings gained four switches (Zebak, Ba-Ba, lightning, falling floor), which a version 1
+  // recording lacks, so its rebuilt state could never match. The fight is unchanged. Version 1 plays back only.
+  { kind: WARDENS_KIND, variantKinds: [], slug: 'wardens', registered: true, replayVersion: 2 },
+  { kind: DOOM_KIND, variantKinds: [], slug: 'doom', registered: true, replayVersion: 1 },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(

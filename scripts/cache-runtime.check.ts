@@ -42,10 +42,12 @@ import { getAutocastableSpells } from '../src/data/spellCatalog';
 import { DEATH_CHARGE_SPELL, getSpellRuneRequirement, RUNE } from '../src/data/spellRunes';
 import { getMeleeSweep, getWeaponCombatVisuals } from '../src/data/weaponCombatVisuals';
 import {
+  DOOM_KIND,
   DUKE_KIND,
   isRetiredEncounterKind,
   LEVIATHAN_KIND,
   VARDORVIS_KIND,
+  WARDENS_KIND,
   WHISPERER_KIND,
 } from '../src/encounters/catalog';
 import { DUKE_BILE_POOL_LOC_ID } from '../src/encounters/duke/constants';
@@ -85,6 +87,7 @@ import {
   VERZIK_THRONE_DEPARTURE,
 } from '../src/encounters/verzik/phaseTwoOpening';
 import { VERZIK_START_KEY } from '../src/encounters/verzik/VerzikEncounter';
+import { WARDENS_START_KEY } from '../src/encounters/wardens/controls';
 import { WHISPERER_START_PHASE_KEY } from '../src/encounters/whisperer/controls';
 import { isFragment } from '../src/encounters/whisperer/fragment';
 import { COLOSSEUM_SPOTANIMS } from '../src/npcs/colosseum/constants';
@@ -112,6 +115,7 @@ import { createEmptyCombatSupplies } from '../src/types/encounterLoadout';
 import { createEmptyInventory, type Inventory } from '../src/types/inventory';
 import { DEFAULT_PLAYER_CONFIG } from '../src/types/player';
 import { createDefaultStats } from '../src/types/playerState';
+import type { Raid } from '../src/types/raid';
 import type { MechanicsConfig } from '../src/types/simulation';
 import { ALL_SPELLBOOKS, type SpellbookType } from '../src/types/spellbook';
 import { log } from '../src/util/Logger';
@@ -176,6 +180,12 @@ const ENCOUNTER_DYNAMIC_COVERAGE: Readonly<Record<string, readonly string[]>> = 
   bandos: fightAndDeath('bandos'),
   [WHISPERER_KIND]: [...fightAndDeath(WHISPERER_KIND), 'whisperer specials'],
   verzik: ['startup verzik', 'verzik phase transition and forced movement', ...fightAndDeath('verzik')],
+  // From the enrage, so the run brings his heal, the collapse and every phantom.
+  [WARDENS_KIND]: ['wardens enrage start', ...fightAndDeath(WARDENS_KIND)],
+  // Delve 8 from its opening (his plain form and the hole after the death), then a start taken through the
+  // demonic shield into the burrow: the shielded and burrowed forms, the rocks that fall, the dashes and slams,
+  // the giant larvae and the volatile earth after it.
+  [DOOM_KIND]: [...fightAndDeath(DOOM_KIND), 'doom delve 8 phases'],
 };
 
 const recorder = new ArchiveReadRecorder();
@@ -494,8 +504,10 @@ it('serves every archive the production runtime reads from the trimmed cache', a
     await runEncounterStartups();
     await runDuke();
     await runOlmDouse();
+    await runDoomDeepDelve();
     await runLeviathanEnrage();
     await runWhispererSpecials();
+    await runWardensEnrage();
     await runVerzik();
     await runItemActions();
     await runEquipment();
@@ -625,14 +637,23 @@ async function runEncounterStartups(): Promise<void> {
 // ---------------------------------------------------------------------------------------------
 // Family 4: item actions.
 
+/** Raid-only supplies and specials are refused elsewhere, so each is used in an encounter of its raid. */
+const RAID_ENCOUNTERS: ReadonlyMap<Raid, string> = new Map([['tombs_of_amascut', WARDENS_KIND]]);
+
 async function runItemActions(): Promise<void> {
-  const session = await openEncounter('lobby');
+  await runItemActionsIn('lobby', undefined);
+  for (const [raid, kind] of RAID_ENCOUNTERS) await runItemActionsIn(kind, raid);
+}
+
+/** Uses every item that needs `raid`, or needs none, in one run of `kind`. */
+async function runItemActionsIn(kind: string, raid: Raid | undefined): Promise<void> {
+  const session = await openEncounter(kind, {}, { mechanics: { infiniteHealth: raid !== undefined } });
   play(session, 2);
   const options: ItemActionOption[] = ['default', 'guzzle'];
   for (const itemId of Object.keys(ITEM_ACTIONS).map(Number)) {
     for (const option of options) {
       const def = getItemAction(itemId, option);
-      if (!def) continue;
+      if (!def || def.raid !== raid) continue;
       // An item with nothing to apply (an empty vial's "Drink") has no runtime assets to cover.
       if (def.effects.length === 0 && def.playerGraphic === undefined) continue;
       const label = option === 'default' ? `item action ${itemId}` : `item action ${itemId} ${option}`;
@@ -842,6 +863,8 @@ async function runGroundItems(): Promise<void> {
 const FIGHT_MECHANICS: Partial<MechanicsConfig> = {
   infiniteHealth: true,
   infiniteSpecialAttack: true,
+  // Some specials cost prayer points too, and one run fires many.
+  infinitePrayer: true,
   yamaMageRange: false,
   yamaMelee: false,
   waves: false,
@@ -901,13 +924,19 @@ async function fightBoss(
   let specialQueued = false;
   let specialArmed = false;
   let specialRefused = false;
-  const instantBefore = player.powerOfDeathUntilTick;
+  // An instant special launches no attack: it shows in its own graphic, or in the state it sets.
+  const powerOfDeathBefore = player.powerOfDeathUntilTick;
+  let castShown = false;
   for (let tick = 0; tick < (fight.ticks ?? 48) && !attack && !specialRefused; tick++) {
     const toggle = fight.special === true && !specialQueued && seen.length > 0 && !player.isSpecialAttackActive;
     if (toggle) specialQueued = true;
     play(session, 1, () => {
       if (toggle) engine.queueSpecialAttackToggle();
     });
+    const castGraphic = weaponId === undefined ? undefined : getSpecialAttackDef(weaponId)?.graphicId;
+    castShown ||=
+      toggle &&
+      session.events.some((event) => isCoreEvent(event, 'player_graphic_applied') && event.spotAnimId === castGraphic);
     for (const event of session.events) {
       if (isCoreEvent(event, 'attack_started') && event.sourceId === 'player') {
         seen.push(`${event.weaponId}${event.usingSpecialAttack ? '(spec)' : ''}`);
@@ -928,7 +957,8 @@ async function fightBoss(
   }
   if (fight.special && !attack && weaponId !== undefined) {
     if (getSpecialAttackDef(weaponId)?.instantEffect !== undefined) {
-      scenario.require(player.powerOfDeathUntilTick !== instantBefore, `${what}: instant special applied`);
+      const applied = castShown || player.powerOfDeathUntilTick !== powerOfDeathBefore;
+      scenario.require(applied, `${what}: instant special applied`);
       return;
     }
     // Only an unsupported special (no `profile`) may be refused; a supported one must launch.
@@ -1001,9 +1031,18 @@ function freeConsumableSlot(engine: SimulationEngine): void {
  * the loadout can make actually launches.
  */
 async function runPresetFights(): Promise<void> {
-  const session = await openEncounter('yama_p3', {}, { enableIntro: false, mechanics: FIGHT_MECHANICS });
+  const raidKinds = [...RAID_ENCOUNTERS.values()];
+  await runPresetFightsIn('yama_p3', (kind) => !raidKinds.includes(kind));
+  // A raid encounter's sets carry supplies and specials that work only there.
+  for (const raidKind of raidKinds) await runPresetFightsIn(raidKind, (kind) => kind === raidKind);
+}
+
+/** The presets of every kind `includes` accepts, fought in one run of `host`. */
+async function runPresetFightsIn(host: string, includes: (kind: string) => boolean): Promise<void> {
+  const session = await openEncounter(host, {}, { enableIntro: false, mechanics: FIGHT_MECHANICS });
   const { engine } = session;
   for (const [kind, presets] of Object.entries(EQUIPMENT_PRESETS)) {
+    if (!includes(kind)) continue;
     // A retired kind (the `zuk` alias) maps to its owning encounter's presets, fought under that kind.
     if (isRetiredEncounterKind(kind)) continue;
     if (!ALL_ENCOUNTER_KINDS.includes(kind)) throw new Error(`[cache-runtime] presets for unknown encounter ${kind}`);
@@ -1173,9 +1212,19 @@ async function runWeaponCatalogFights(): Promise<void> {
     if (!representatives.has(signature)) representatives.set(signature, weaponId);
   }
 
-  const session = await openEncounter('yama_p3', {}, { enableIntro: false, mechanics: FIGHT_MECHANICS });
+  const fightWith = async (kind: string, raid: Raid | undefined): Promise<void> => {
+    const weapons = [...representatives.values()].filter((id) => getSpecialAttackDef(id)?.raid === raid);
+    await runWeaponFights(kind, weapons, ammoIds);
+  };
+  await fightWith('yama_p3', undefined);
+  for (const [raid, kind] of RAID_ENCOUNTERS) await fightWith(kind, raid);
+}
+
+/** Each of `weaponIds` in every style, with its special and each ammo appearance, in one run of `kind`. */
+async function runWeaponFights(kind: string, weaponIds: readonly number[], ammoIds: readonly number[]): Promise<void> {
+  const session = await openEncounter(kind, {}, { enableIntro: false, mechanics: FIGHT_MECHANICS });
   const { engine } = session;
-  for (const weaponId of representatives.values()) {
+  for (const weaponId of weaponIds) {
     await runner.run('weapons and spells', `weapon ${weaponId} attacks`, async (scenario) => {
       // One compatible ammo per distinct ammo appearance; none for weapons that carry their own.
       const ammoChoices = new Map<string, number>();
@@ -1790,6 +1839,48 @@ async function runEncounterDynamics(): Promise<void> {
   await runSolModifiers();
 }
 
+/** The Doom of Mokhaiotl on delve 8, taken through the shield and the burrow with the boss-HP tool. */
+async function runDoomDeepDelve(): Promise<void> {
+  await runner.run('encounter dynamics', 'doom delve 8 phases', async (scenario) => {
+    const session = await openArmed(DOOM_KIND, { mechanics: fightMechanicsFor(DOOM_KIND) });
+    const { engine } = session;
+    const form = () => livingBoss(engine)?.npcTypeId;
+    try {
+      fightFor(session, 20);
+      // Under three quarters of 675: the shield comes up on his next attack turn.
+      engine.setBossHp(450);
+      let shielded = false;
+      for (let tick = 0; tick < 40 && !shielded; tick++) {
+        fightFor(session, 1);
+        shielded = form() === 14708;
+      }
+      scenario.require(shielded, 'the demonic shield came up');
+      // The shield's last points: the next demonbane hit breaks it and he burrows.
+      engine.setBossHp(2);
+      let burrowed = false;
+      for (let tick = 0; tick < 40 && !burrowed; tick++) {
+        fightFor(session, 1);
+        burrowed = form() === 14709;
+      }
+      scenario.require(burrowed, 'the shield broke and he burrowed');
+      let surfaced = false;
+      let earth = 0;
+      for (let tick = 0; tick < 90; tick++) {
+        fightFor(session, 1);
+        surfaced ||= form() === 14707;
+        earth = Math.max(
+          earth,
+          npcCount(session, (npc) => npc.archetypeId === 'doom_volatile_earth'),
+        );
+      }
+      scenario.require(surfaced, 'he came up after his dashes and slams');
+      scenario.require(earth > 0, `${earth} volatile earth after the burrow`);
+    } finally {
+      session.scene.dispose?.();
+    }
+  });
+}
+
 /** Exercise Duke's Feed interaction, captured sound rules, and the renderable enrage hazards. */
 async function runDuke(): Promise<void> {
   await runner.run('encounter dynamics', 'duke opening and enrage', async (scenario) => {
@@ -1930,6 +2021,23 @@ async function runWhispererSpecials(): Promise<void> {
       } finally {
         session.scene.dispose?.();
       }
+    }
+  });
+}
+
+/** A run started at the Warden's enrage: his heal, a row falling and both phantoms' attacks. */
+async function runWardensEnrage(): Promise<void> {
+  await runner.run('encounter dynamics', 'wardens enrage start', async (scenario) => {
+    const session = await openArmed(WARDENS_KIND, {
+      mechanics: { ...fightMechanicsFor(WARDENS_KIND), [WARDENS_START_KEY]: 'enrage' },
+    });
+    try {
+      const npcAttacks = fightFor(session, 30);
+      const { encounter } = session.engine.getState();
+      scenario.require(encounter.kind === 'wardens' && encounter.state.rowsStanding <= 8, 'a row has fallen');
+      scenario.require(npcAttacks > 0, `${npcAttacks} attacks or hits on the player over 30 ticks`);
+    } finally {
+      session.scene.dispose?.();
     }
   });
 }

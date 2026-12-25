@@ -14,6 +14,7 @@
  *
  */
 import type { ComponentType } from 'react';
+import { doomAudioRules } from '../audio/doomAudioRules';
 import { dukeAudioRules } from '../audio/dukeAudio';
 import type { SoundRules } from '../audio/EventAudioPlayer';
 import { leviathanAudioRules } from '../audio/leviathanAudioRules';
@@ -21,6 +22,7 @@ import { olmAudioRules } from '../audio/olmAudioRules';
 import { solHereditAudioRules } from '../audio/solHereditAudioRules';
 import { vardorvisAudioRules } from '../audio/vardorvisAudioRules';
 import { verzikAudioRules } from '../audio/verzikAudioRules';
+import { wardensAudioRules } from '../audio/wardensAudioRules';
 import { whispererAudioRules } from '../audio/whispererAudioRules';
 import { yamaAudioRules } from '../audio/yamaAudioRules';
 import { zukAudioRules } from '../audio/zukAudioRules';
@@ -30,6 +32,7 @@ import type { EmittableGameEvent } from '../core/events/TickEvents';
 import type { InterfaceClearArea } from '../layout/interfaceClearArea';
 import { GRAARDOR_NPC_ID, GRAARDOR_SEQS } from '../npcs/bandos/constants';
 import { SOL_NPC_ID } from '../npcs/colosseum/constants';
+import { DOOM_NPC_ID } from '../npcs/doom/actors';
 import { DUKE_NPC_ID } from '../npcs/duke/duke';
 import { ZUK_NPC_ID, ZUK_SEQS } from '../npcs/inferno/constants';
 import { LEVIATHAN_NPC_ID } from '../npcs/leviathan/leviathan';
@@ -37,13 +40,8 @@ import { OLM_HEAD_NPC_ID, OLM_LOC_FIGURE } from '../npcs/olm/constants';
 import { VARDORVIS_NPC_ID } from '../npcs/vardorvis/vardorvis';
 import { ZULRAH_RANGED_NPC_ID, ZULRAH_SEQS } from '../npcs/zulrah/constants';
 import type { BossPortraitConfig } from '../render/preview/bossPortraitFraming';
-import {
-  getOsrsCameraDistance,
-  OSRS_DEFAULT_PITCH,
-  OSRS_MIN_FOV_SCALE,
-  OSRS_VIEWPORT_MAGIC,
-  zoomToLensStrength,
-} from '../render/projections/Projection3D';
+import { OSRS_DEFAULT_PITCH, OSRS_MIN_FOV_SCALE } from '../render/projections/Projection3D';
+import { createDoomSceneBuilder } from '../render/scene/doomSceneBuilder';
 import { createDukeSceneBuilder, DUKE_ASLEEP_MENU_TYPE } from '../render/scene/dukeSceneBuilder';
 import { createLeviathanSceneBuilder } from '../render/scene/leviathanSceneBuilder';
 import { createLobbySceneBuilder } from '../render/scene/lobbySceneBuilder';
@@ -58,8 +56,18 @@ import type { NpcType } from '../rs/config/npctype/NpcType';
 import { YAMA_NPC_ID } from '../rs/model/NpcModelLoader';
 import type { SceneNpcHighlight } from '../types/npcHighlight';
 import type { Coordinate, MechanicsConfig } from '../types/simulation';
-import { BANDOS_KIND, DUKE_KIND, LEVIATHAN_KIND, VARDORVIS_KIND, WHISPERER_KIND } from './catalog';
+import {
+  BANDOS_KIND,
+  DOOM_KIND,
+  DUKE_KIND,
+  LEVIATHAN_KIND,
+  VARDORVIS_KIND,
+  WARDENS_KIND,
+  WHISPERER_KIND,
+} from './catalog';
 import { FIRST_COLOSSEUM_WAVE, LAST_COLOSSEUM_WAVE } from './colosseum/waves/waveTable';
+import { DOOM_SEQS } from './doom/constants';
+import { doomNpcHighlights } from './doom/trueTiles';
 import { DUKE_SEQS } from './duke/constants';
 import { FIRST_INFERNO_WAVE, INFERNO_PRACTICE_START_TILE, WAVE_67_JAD_TILE, ZUK_WAVE } from './inferno/constants';
 import { INFERNO_START_WAVE_KEY } from './inferno/controls';
@@ -67,7 +75,7 @@ import { LEVIATHAN_CENTER, START_TILE as LEVIATHAN_START_TILE } from './leviatha
 import { LEVIATHAN_SEQS } from './leviathan/constants';
 import { LEVIATHAN_START_PHASE_KEY } from './leviathan/controls';
 import { PATHFINDER_CORNERS } from './leviathan/pathfinder';
-import { LOBBY_BOSS_NPCS, LOBBY_CENTER, LOBBY_STATUE_SIZE } from './lobby/metadata';
+import { WARDEN_STANDING_NPC_ID } from './lobby/metadata';
 import { ENCOUNTER_CORE_MODULES, encounterKindsOf } from './modules';
 import { COLOSSEUM_START_WAVE_KEY } from './solHeredit/controls';
 import { vardorvisNpcHighlights } from './vardorvis/axeTrueTiles';
@@ -123,8 +131,8 @@ export interface EncounterPresentation {
   readonly wikiUrl?: string;
   /**
    * The live model `BossPortrait` draws in place of {@link thumb}. Its NPC must be one the
-   * encounter's render config loads, and an `idleSeqId` one it declares, so the trimmed cache
-   * keeps both (`encounterModules.test.ts`).
+   * encounter's render config loads or a lobby statue's, and an `idleSeqId` one that config
+   * declares, so the trimmed cache keeps both (`encounterModules.test.ts`).
    */
   readonly portrait?: BossPortraitConfig;
 }
@@ -281,57 +289,41 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     kind: 'lobby',
     sceneBuilder: (opts) => createLobbySceneBuilder(opts),
     defaultCamera: (viewport) => {
-      // The gallery opens as near as all ten statues stand clear: below the top buttons, inside the sides, and
-      // beside or below the minimap, which covers the top right corner of a full-size scene. Fixed draws its minimap
-      // beside the scene. The view stops at the game's own widest lens; where that would cut the outer pair (Fixed
-      // with its chat hidden), it looks down more steeply, which moves the camera away, but no more steeply than
-      // keeps the far heads in view. A portrait phone sees the middle of the gallery at any angle.
-      const opening: OpeningViewport = viewport && viewport.height > 0 ? viewport : { width: 1440, height: 900 };
-      const { width, height, logicalHeight = height } = opening;
-      const minimap = logicalHeight < 590 ? { width: 0, height: 0 } : { width: 204, height: 224 };
-      const statues = LOBBY_BOSS_NPCS.map(({ position, drawnWidth }) => ({
-        out: Math.abs(position[0] + LOBBY_STATUE_SIZE / 2 - LOBBY_CENTER.x) + drawnWidth / 2,
-        north: position[1] + LOBBY_STATUE_SIZE / 2 - LOBBY_CENTER.y,
-      }));
-      const headHeight = 4;
-      const bodyHeight = 1.5;
-      const widest = (height * zoomToLensStrength(OSRS_MIN_FOV_SCALE)) / OSRS_VIEWPORT_MAGIC;
-      const depthAt = (pitch: number, north: number, up: number) => {
-        const down = (-pitch * Math.PI) / 180;
-        return getOsrsCameraDistance(pitch, logicalHeight) + north * Math.cos(down) - up * Math.sin(down);
-      };
-      const holdsAll = (pitch: number, side = 0.49) =>
-        statues.every(({ out, north }) => (widest * out) / depthAt(pitch, north, bodyHeight) <= side * width);
-      const usualPitch = -42;
-      // Fixed alone names its logical height. With its chat hidden, any steeper lifts Vardorvis's axes behind the
-      // launchers in the top left corner, and any less steep cuts the outer pair: this leaves both a few pixels.
-      const steepest =
-        opening.logicalHeight === undefined
-          ? [-60, -63.5].find((pitch) => holdsAll(pitch))
-          : [-60.5].find((pitch) => holdsAll(pitch, 0.497));
-      const pitch = [usualPitch, -45, -48, -51, -54, -57].find((pitch) => holdsAll(pitch)) ?? steepest ?? usualPitch;
-      // Zulrah's wings reach further east than anything does west: with no room to spare, a slight turn evens the sides.
-      const yaw = pitch === usualPitch ? 0 : -2;
+      const { width, height, logicalHeight }: OpeningViewport =
+        viewport && viewport.height > 0 ? viewport : { width: 1440, height: 900 };
+      // Fixed keeps the HUD outside its scene. Its shorter camera arm needs a shallower pitch to clear the
+      // launchers; hiding chat lengthens the arm but narrows the frame. Magnification changes neither angle.
+      if (logicalHeight !== undefined) {
+        return { yaw: 0, pitch: logicalHeight === 334 ? -42 : -51, zoom: OSRS_MIN_FOV_SCALE };
+      }
+      const blend = (from: number, to: number, t: number) => from + (to - from) * Math.max(0, Math.min(1, t));
+      // The OSRS camera arm shortens between 434 and 334px. At the widest lens the posed gallery
+      // spans 0.93 scene heights on the long arm, 1.28 on the short one. Only below that fit limit
+      // give up the tips and lower the central group below the minimap.
+      const shortArm = blend(0, 1, (434 - height) / 100);
+      const spare = width / height - blend(0.93, 1.28, shortArm);
+      if (spare < 0) return { yaw: 0, pitch: -31, zoom: OSRS_MIN_FOV_SCALE };
 
-      const down = (-pitch * Math.PI) / 180;
-      // A point stands `focal * offset / depth` from the middle of the scene, so each limit on where a statue's
-      // outer top corner may stand is a limit on the focal length.
-      const focal = Math.min(
-        ...statues.map(({ out, north }) => {
-          const depth = depthAt(pitch, north, headHeight);
-          const up = north * Math.sin(down) + headHeight * Math.cos(down);
-          const across = (room: number) => (Math.max(1, room) * depth) / out;
-          const above = (room: number) => (Math.max(1, room) * depth) / up;
-          return Math.min(
-            across(0.48 * width),
-            above(height / 2 - 40),
-            Math.max(across(width / 2 - minimap.width), above(height / 2 - minimap.height)),
-          );
-        }),
-      );
-      // The lens doubles every 256 zoom units from 128 at zoom 0 (zoomToLensStrength).
-      const zoom = 256 * (Math.log2((focal * OSRS_VIEWPORT_MAGIC) / height) - 7);
-      return { yaw, pitch, zoom: Math.max(OSRS_MIN_FOV_SCALE, Math.round(zoom)) };
+      // Allow 216px for the minimap, or a tenth of the width on very large screens. With 0.34–0.385
+      // heights beside the player, unwind the 6° turn away from the inventory. From 0.40 to 0.48
+      // restore the desktop pitch, leaving 6% sky above the far heads. The wider of those views
+      // can zoom in from 0.435 heights of room until the wing reaches the minimap at zoom 166.
+      const room = Math.min(width / 2 - 216, width * 0.4) / height;
+      const yaw = blend(-6, 0, (room - 0.34) / 0.045);
+      const pitch = blend(-50, -47, (room - 0.4) / 0.08);
+      const zoom = blend(OSRS_MIN_FOV_SCALE, 166, (room - 0.435) / 0.045);
+      // Blend into the sideways phone framing from 490 to 390px. Below that flatten toward
+      // the launchers' clearance angle at 334px. The phone HUD needs a larger turn and full zoom-out.
+      const phone = (490 - height) / 100;
+      const phonePitch = blend(-42, -52, (height - 334) / 56);
+      // At the fit limit, center the two unequal wings with a 1° turn and pitch as steeply as
+      // the far heads permit. Ease back over the extra width the normal view needs on each arm.
+      const space = spare / blend(0.18, 0.4, shortArm);
+      return {
+        yaw: blend(-1, blend(yaw, -9.5, phone), space),
+        pitch: blend(blend(-58, -52, shortArm), blend(pitch, phonePitch, phone), space),
+        zoom: Math.round(blend(zoom, OSRS_MIN_FOV_SCALE, phone)),
+      };
     },
   },
   {
@@ -462,6 +454,35 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     },
   },
   {
+    // The common scene plus the earthen shield's glow on the player: the arena, the Doom's three forms, the
+    // larvae, the volatile earth and the earthen shield come from the render config
+    // (`encounters/renderConfigs.ts`); acid, rocks and the burrow hole are scene objects drawn from the
+    // snapshot (`encounters/doom/sceneObjects.ts`). The attack clips carry their own frame sounds; the
+    // server's own sounds are `doomAudioRules`.
+    kind: DOOM_KIND,
+    audioRules: doomAudioRules,
+    sceneBuilder: createDoomSceneBuilder,
+    // Facing north from the arrival tile toward where he surfaces. Simulator policy.
+    defaultCamera: { yaw: 0, pitch: -50, zoom: 200 },
+    presentation: {
+      title: 'Doom of Mokhaiotl',
+      tagline: 'Varlamore · Ruins of Mokhaiotl',
+      setupContext: 'Delve 8',
+      entryName: 'Delve 8',
+      wikiUrl: 'https://oldschool.runescape.wiki/w/Doom_of_Mokhaiotl/Strategies',
+      portrait: {
+        npcTypeId: DOOM_NPC_ID,
+        idleSeqId: DOOM_SEQS.idle,
+        // Square on, and wider than the rest: his two heads stand either side of his body, and a turn swings
+        // one across it. The span keeps his horn tips in the desktop header through the idle; the narrow
+        // phone header crops the horns and keeps both faces.
+        framing: { yaw: 0, pitch: -8, focusHeight: 0.42, span: 2.3 },
+      },
+    },
+    // The Earthen shield tiles option.
+    npcHighlights: doomNpcHighlights,
+  },
+  {
     // The common scene: the cues are `encounter_visual`, and the render config (`encounters/renderConfigs.ts`)
     // brings the forms' clips and the cloud locs.
     kind: 'zulrah',
@@ -503,10 +524,10 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
       title: 'The Leviathan',
       section: 'Awakened',
       tagline: 'The Leviathan · Awakened',
-      librarySummary: 'Opening or enrage',
+      librarySummary: 'Opening, tornado or enrage',
       setupContext: 'Awakened',
       entryName: 'Awakened',
-      blurb: 'Start at full health or jump straight to enrage.',
+      blurb: 'Start at full health or jump straight to the tornado or enrage.',
       wikiUrl: 'https://oldschool.runescape.wiki/w/The_Leviathan/Strategies#Awakened_mode',
       // Framing not yet tuned: the model rises about nine tiles out of the pool.
       portrait: {
@@ -616,6 +637,28 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
         npcTypeId: VERZIK_PHASE_THREE_NPC_ID,
         idleSeqId: VERZIK_PHASE_THREE_SEQS.idle,
         framing: { yaw: -30, pitch: -12, focusHeight: 0.63, span: 0.65 },
+      },
+    },
+  },
+  {
+    // The common scene: the cues are `encounter_visual`, and the render config brings the floor.
+    kind: WARDENS_KIND,
+    audioRules: wardensAudioRules,
+    // Facing south, from the floor toward the Warden. Simulator policy.
+    defaultCamera: { yaw: 180, pitch: -55, zoom: 220 },
+    presentation: {
+      title: "Tumeken's Warden",
+      section: 'Raids',
+      tagline: 'Tombs of Amascut · Wardens',
+      setupContext: 'Tombs of Amascut',
+      librarySummary: 'Enrage · 1–9 rows',
+      entryName: 'Solo enrage',
+      blurb: 'Dodge lightning as the floor falls away, down to the last row.',
+      wikiUrl: 'https://oldschool.runescape.wiki/w/Tombs_of_Amascut/Strategies',
+      portrait: {
+        // The lobby's standing figure, not the fight's torso, in its own idle. The span leaves his crest headroom.
+        npcTypeId: WARDEN_STANDING_NPC_ID,
+        framing: { yaw: -22, pitch: -8, focusHeight: 0.83, span: 0.38 },
       },
     },
   },

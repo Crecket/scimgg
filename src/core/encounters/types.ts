@@ -1,6 +1,7 @@
 import type { Inventory } from '../../types/inventory';
 import type { MonsterStatOverrides } from '../../types/monsterStatOverride';
 import type { RestorableStat } from '../../types/playerState';
+import type { Raid } from '../../types/raid';
 import type { Coordinate, FailCondition, MechanicsConfig, PrayerType, SimulationEvent } from '../../types/simulation';
 import type { NpcActor } from '../actors/NpcActor';
 import type { PlayerActor } from '../actors/PlayerActor';
@@ -103,6 +104,12 @@ export function resolveDynamic<T>(value: EncounterDynamic<T> | undefined, ctx: E
 }
 
 export interface EncounterEngineRules {
+  /**
+   * The raid the encounter takes place in. Raid-only items (`ItemActionDef.raid`), special attacks
+   * (`SpecialAttackDef.raid`) and passives (the Keris partisan of the sun's) work only where it matches;
+   * absent, they are refused or do nothing.
+   */
+  readonly raid?: Raid;
   /** Burst/Barrage fan-out and the Venator bow ricochet are off only where an encounter models single combat. */
   multiCombat?: boolean;
   prayerRestrictions?: {
@@ -115,6 +122,12 @@ export interface EncounterEngineRules {
     modifyDrainResistance?(params: EncounterPrayerDrainParams, ctx: EncounterEngineContext): number;
   };
   itemRestrictions?: {
+    /**
+     * Refuse every potion whose dose restores Hitpoints, mixes and teas included: the click spends
+     * nothing (the Tombs of Amascut's Dehydration). Unlike `blockHealing`, which lets the item be used
+     * without its heal, it does not reach special attacks or passives.
+     */
+    blockHealingPotions?: boolean;
     blockHealing?: boolean;
     blockPrayerRestore?: boolean;
     healingMultiplier?: number;
@@ -155,6 +168,14 @@ export interface EncounterEngineRules {
    */
   playerAttackAlwaysAccurate?(attack: EncounterPlayerAttackRef, ctx: EncounterEngineContext): boolean;
   validateAttack?(attackKind: AttackKind, targetId: ActorId, ctx: EncounterEngineContext): boolean | null;
+  /**
+   * Whether the player's attack on `attack.targetId` may start while their attack delay is still running: one that
+   * "may be attacked on attack cooldown". `attack.style` is the one it will be delivered in, a special attack's or a
+   * manual cast's included. The attack then launches as any other, and adds its own delay from its tick, which
+   * `onPlayerAttackStarted` may waive (`waivePlayerAttackDelay`). Read each tick the player would attack but for the
+   * delay, so it must be side-effect free.
+   */
+  playerAttackIgnoresDelay?(attack: EncounterPlayerAttackRef, ctx: EncounterEngineContext): boolean;
   incomingDamageMultiplier?: EncounterDynamic<number>;
   outgoingDamageMultiplier?: EncounterDynamic<number>;
   /**
@@ -567,16 +588,31 @@ export interface EncounterPlayerAttackContext {
   readonly resetPlayerAttackDelay: () => void;
 }
 
+export interface EncounterPlayerAttackStartedContext extends EncounterPlayerAttackContext {
+  /**
+   * The player's own attack this hook is running for adds no attack delay. The next attack comes when it would have
+   * had this one not been made (the delay still running from an earlier attack runs on), and no sooner than next
+   * tick. A thrall's launch has no delay, so for one it does nothing.
+   */
+  readonly waivePlayerAttackDelay: () => void;
+}
+
 export interface EncounterPlayerAttackResolvedContext extends EncounterPlayerAttackContext {
   /** Request an engine-owned target-specific pause through an absolute resume tick. */
   readonly pausePlayerAutoAttack: (targetId: ActorId, resumeTick: number) => void;
 }
 
-/** A player attack as `playerDamageRoll` and `playerAttackAlwaysAccurate` see it: its style, target and spell. */
+/**
+ * A player attack as `playerDamageRoll`, `playerAttackAlwaysAccurate` and `playerAttackIgnoresDelay` see it: the
+ * style it is delivered in, its target and its spell.
+ */
 export interface EncounterPlayerAttackRef {
   readonly style: DamageType;
   readonly targetId: ActorId;
-  /** The spell cast, by its catalog name (`getSpellCastInfo`); absent for any other attack. */
+  /**
+   * The spell cast, by its catalog name (`getSpellCastInfo`); absent for any other attack, and always for
+   * `playerAttackIgnoresDelay`, which is asked before the spell is resolved.
+   */
   readonly spellId?: string;
 }
 
@@ -642,7 +678,8 @@ export interface NpcAttackRequest {
    * behavior for essentially every NPC: accuracy and prayer are both decided on the
    * tick the NPC attacks, and the projectile flight is only a visual delay. Use
    * `{ afterLaunchTicks: n }` for an attack whose animation precedes its release by `n`
-   * ticks (JalTok-Jad), and `'impact'` only for a mechanic that genuinely resolves late.
+   * ticks (JalTok-Jad), and `'impact'` or `'impact-start'` (before that tick's clicks) only for a mechanic
+   * that genuinely resolves late.
    */
   readonly prayerCheckAt?: PrayerCheckTiming;
   /** The actor the hit counts as dealt by: `'player'` for the player's thrall. See {@link AttackResolution.creditedToId}. */
@@ -667,11 +704,12 @@ export interface EnvironmentalDamage {
   applyPoison?: number;
   /**
    * The splat a damaging hit shows instead of the red one (Duke's bile pools show a poison splat,
-   * Vardorvis' bleed its bleed splat). Presentation only: the hit is still a direct hit, not a poison
-   * pulse, so Redemption and the encounter's `onPlayerDamageTaken` treat it like any other. A zero
-   * still shows a block. The hit sound follows the splat's type (a bleed splat is silent).
+   * Vardorvis' bleed its bleed splat, the Doom's acid blood a venom splat). Presentation only: the hit is
+   * still a direct hit, not a poison pulse, so Redemption and the encounter's `onPlayerDamageTaken` treat it
+   * like any other. A zero still shows a block. The hit sound follows the splat's type (a bleed splat is
+   * silent).
    */
-  hitsplatType?: 'poison' | 'bleed';
+  hitsplatType?: 'poison' | 'venom' | 'bleed';
   /**
    * The hit switches protection prayers off and refuses them until this many ticks after it lands
    * ("You've been injured and can't use protection prayers!"). Captures of other bosses show the
@@ -732,6 +770,11 @@ export interface MechanicsToggleInfo {
    */
   choices?: readonly MechanicsChoice[];
   /**
+   * Show ordered choices as stops on a slider instead of segments. An unreadable saved value
+   * shows the encounter's fallback, which need not be the first stop.
+   */
+  choiceSlider?: { fallback: string };
+  /**
    * Disable this control when its parent is off and appears in the same settings list.
    * Separate setup pickers stay editable for preselection without changing their parent.
    */
@@ -746,9 +789,10 @@ export interface MechanicsToggleInfo {
    */
   info?: string | readonly MechanicsInfoSegment[];
   /**
-   * When this control takes effect, for one that is live now but whose moment comes later in the
-   * run: TzKal-Zuk's choices on an Inferno run that starts at wave 1. A few words at most, shown
-   * as the row's own trailing note; return null once it applies and the row shows nothing.
+   * When this control takes effect, for one that is live now but whose moment comes later: in the
+   * run (TzKal-Zuk's choices on an Inferno run that starts at wave 1), or in the next one (a setup
+   * choice changed since the run opened). A few words at most, shown as the row's own trailing note;
+   * return null once it applies and the row shows nothing.
    *
    * The control stays enabled either way. This is for settings that are DEFERRED, never for ones
    * that cannot apply — those belong disabled, with the reason beside them.
@@ -1051,7 +1095,7 @@ export interface Encounter {
    * state from this hook.
    */
   onPlayerAttackResolved?(info: EncounterPlayerAttackInfo, ctx: EncounterPlayerAttackResolvedContext): void;
-  onPlayerAttackStarted?(info: EncounterPlayerAttackStartedInfo, ctx: EncounterPlayerAttackContext): void;
+  onPlayerAttackStarted?(info: EncounterPlayerAttackStartedInfo, ctx: EncounterPlayerAttackStartedContext): void;
 
   /**
    * A pure query, asked synchronously at click time. It must NOT queue anything: the caller still

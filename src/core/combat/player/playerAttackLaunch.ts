@@ -16,6 +16,7 @@ import type { PendingConflictionAttack } from './confliction';
 import { updatePendingConflictionAttack } from './confliction';
 import { captureEquipmentHitEffects } from './equipmentHitEffects';
 import type { FirstPartyPlayerAttackResult } from './firstPartyPlayerAttack';
+import { kerisSunKillHeal } from './kerisPartisanOfTheSun';
 import { BLOOD_FURY_SPOTANIM, rollBloodFury, SANGUINESTI_HEAL_SPOTANIM, SANGUINESTI_STAFF } from './onHitPassives';
 import type { PlayerAutoAttackDeps } from './PlayerAutoAttackSystem';
 import { clearPlayerAttackIntent } from './playerAttackIntent';
@@ -49,6 +50,8 @@ type PlayerAttackLaunchInput = {
    * and one that ends the attack interaction once launched.
    */
   readonly manualCast: boolean;
+  /** The attack starts though the attack delay is running (`EncounterEngineRules.playerAttackIgnoresDelay`). */
+  readonly ignoreAttackDelay?: boolean;
   readonly isSpecialAttack: boolean;
   readonly specialAttackDef: SpecialAttackDef | undefined;
   readonly outgoingDamageMultiplier: number;
@@ -105,7 +108,11 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
     hpAtLaunch: supplemental.target.vitals.hp,
     forcedMisses: supplemental.hits.map((hit) => isForcedMiss(input, supplemental.target, hit)),
   }));
-  const onKillEffect = input.isSpecialAttack ? input.specialAttackDef?.onKillEffect : undefined;
+  const onKillEffect = input.isSpecialAttack
+    ? input.specialAttackDef?.onKillEffect
+    : input.manualCast
+      ? undefined
+      : kerisSunKillHeal(input.player.equipment.weapon, input.deps.encounterRules?.raid);
   const targetHpAtLaunch = input.target.vitals.hp;
   const equipmentHitEffects = captureEquipmentHitEffects(input.player.equipment, input.formulaStyle);
   const accuracySucceeded = !forcedMiss && firstHit.accurate;
@@ -214,6 +221,7 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
   if (
     !input.deps.combatSystem.processAttack(input.deps.world, input.player, input.target, playerAttackBridge, {
       acceptKillTickTarget: input.manualCast,
+      ignoreAttackDelay: input.ignoreAttackDelay === true,
     })
   )
     return;

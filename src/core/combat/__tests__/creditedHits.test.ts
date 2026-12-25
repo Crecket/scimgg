@@ -327,7 +327,17 @@ describe('notifyCreditedAttackStarted', () => {
     };
     engine.notifyCreditedAttackStarted(info);
     expect(encounter.started).toEqual([
-      { info, contextKeys: ['despawnNpc', 'resetPlayerAttackDelay', 'spawnNpc', 'tickEvents', 'world'] },
+      {
+        info,
+        contextKeys: [
+          'despawnNpc',
+          'resetPlayerAttackDelay',
+          'spawnNpc',
+          'tickEvents',
+          'waivePlayerAttackDelay',
+          'world',
+        ],
+      },
     ]);
   });
 });

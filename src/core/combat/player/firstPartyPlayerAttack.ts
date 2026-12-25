@@ -223,6 +223,8 @@ export function planFirstPartyPlayerAttack(
     targetMagicLevel: input.target.formulaStats?.levels.magic,
     targetMagicAttackBonus: input.target.formulaStats?.offensive.magic,
     targetCurrentHp: input.target.vitals?.hp,
+    targetMaxHp: input.target.vitals?.maxHp,
+    raid: input.encounterRules?.raid,
     playerCurrentHp: input.player.vitals?.hp ?? input.player.stats.hitpoints.current,
     playerMaxHp: input.player.vitals?.maxHp ?? input.player.stats.hitpoints.max,
     playerMissingPrayerPoints: input.player.stats.prayer.max - input.player.stats.prayer.current,
@@ -263,6 +265,7 @@ export function planFirstPartyPlayerAttack(
         : { ...input.application, targetHitCap: input.target.incomingHitCap },
     profile,
     manualCast: input.manualCast,
+    raid: input.encounterRules?.raid,
     standardAccuracyMode: input.standardAccuracyMode,
     ...specialDefenceStyle(input),
     ...(input.isSpecialAttack &&
