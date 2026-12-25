@@ -165,7 +165,7 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // recording lacks, so its rebuilt state could never match. The fight is unchanged. Version 1 plays back only.
   { kind: WARDENS_KIND, variantKinds: [], slug: 'wardens', registered: true, replayVersion: 2 },
   { kind: DOOM_KIND, variantKinds: [], slug: 'doom', registered: true, replayVersion: 1 },
-  { kind: 'xarpus', variantKinds: [], slug: 'xarpus', registered: true, replayVersion: 6 },
+  { kind: 'xarpus', variantKinds: [], slug: 'xarpus', registered: true, replayVersion: 7 },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(

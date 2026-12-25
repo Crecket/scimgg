@@ -16,6 +16,7 @@ import type { XarpusPublicState, XarpusQuadrant, XarpusVisuals } from '../snapsh
 
 const SCYTHE = 22325;
 const WHIP = 4151;
+const BOW_OF_FAERDHINEN = 25865;
 const BESIDE_NORTH: Coordinate = [34, 38];
 const FAR_SOUTH: Coordinate = [34, 29];
 
@@ -220,13 +221,13 @@ describe('Xarpus acid', () => {
     const run = new Run();
     for (let i = 0; i < 250; i++) run.tick();
     const landing = run.frames.find(({ visuals }) => visuals.pools.length > 0);
-    // Six tiles from his centre: spat on 17, landing 5 ticks later on the player's own tile.
-    expect(landing?.tick).toBe(22);
+    // Six tiles from his centre: spat on 17 and due 5 ticks later, but late with no hit on him.
+    expect(landing?.tick).toBe(23);
     expect(landing?.visuals.pools[0].tile).toEqual(FAR_SOUTH);
     expect(landing && splatters(landing).length).toBeGreaterThan(0);
-    expect(hitsOf(run, 'Xarpus acid splash')[0]?.tick).toBe(22);
-    // It landed on the tile the player ended tick 21 on, so the first pool hit comes 2 ticks after that.
-    expect(hitsOf(run, 'Xarpus acid pool')[0]?.tick).toBe(23);
+    expect(hitsOf(run, 'Xarpus acid splash')[0]?.tick).toBe(23);
+    // It landed on the tile the player ended tick 22 on, so the first pool hit comes 2 ticks after that.
+    expect(hitsOf(run, 'Xarpus acid pool')[0]?.tick).toBe(24);
 
     const counts = new Set<number>();
     const open = new Set(XARPUS_OPEN_TILES.map(String));
@@ -297,28 +298,74 @@ describe('Xarpus acid', () => {
     expect(hitsOf(run, 'Xarpus acid pool').filter(({ tick }) => tick === crossed.tick + 2)).toHaveLength(2);
   });
 
+  it('lands acid a tick late by distance and by the hits on him', () => {
+    // Every spit from a standing player, with its delay and whether hits landed as he spat and as it was due.
+    const delays = (tile: Coordinate, weapon: number, attackFrom = Number.POSITIVE_INFINITY) => {
+      const run = new Run('base', tile, 7, false, weapon);
+      const player = run.engine['worldState'].getPlayer();
+      if (!player) throw new Error('expected a player');
+      // No item data in this test, so the speed and range are set by hand.
+      player.equipmentStats = {
+        ...player.equipmentStats,
+        attackSpeed: 5,
+        attackRange: weapon === BOW_OF_FAERDHINEN ? 10 : 1,
+      };
+      for (let i = 0; i < 90; i++)
+        run.tick(undefined, ...(i >= attackFrom ? [{ type: 'attackTarget' as const, targetId: XARPUS_ID }] : []));
+      const hitTicks = new Set(
+        run.engine
+          .getState()
+          .damageHistory.filter((h) => h.targetId === XARPUS_ID)
+          .map((h) => h.tick),
+      );
+      const splashes = run.frames
+        .filter((frame) =>
+          frame.events
+            .filter(isEncounterVisualEvent)
+            .some(({ graphics }) => graphics.some(({ spotAnimId }) => spotAnimId === XARPUS_SPOTS.splash)),
+        )
+        .map(({ tick }) => tick);
+      const distance = Math.max(Math.abs(tile[0] - 34), Math.abs(tile[1] - 35));
+      return run.frames
+        .filter((frame) => spits(frame).length > 0 && frame.tick < 80)
+        .map(({ tick }) => {
+          const due = tick + Math.max(2, distance - 1);
+          expect(splashes.includes(due)).not.toBe(splashes.includes(due + 1));
+          return { late: splashes.includes(due + 1), onSpit: hitTicks.has(tick), onDue: hitTicks.has(due) };
+        });
+    };
+    for (const y of [28, 29]) expect(delays([34, y], WHIP).every(({ late }) => late)).toBe(true);
+    for (const y of [30, 31]) expect(delays([34, y], WHIP).some(({ late }) => late)).toBe(false);
+    // The bow keeps his four-tick rhythm, so its hits meet every spit or none, by the tick it starts on.
+    const far = [8, 9].flatMap((from) => delays(FAR_SOUTH, BOW_OF_FAERDHINEN, from));
+    const near = delays(BESIDE_NORTH, SCYTHE, 8);
+    for (const { late, onSpit } of far) expect(late).toBe(!onSpit);
+    for (const { late, onDue } of near) expect(late).toBe(!onDue);
+    for (const cases of [far, near]) expect(new Set(cases.map(({ late }) => late)).size).toBe(2);
+  });
+
   it('hits by where the player stood when the acid landed', () => {
-    // The first spit is aimed on tick 16 at [34, 29] and lands on 22.
+    // The first spit is aimed on tick 16 at [34, 29] and lands on 23.
     const leaveOn = (tick: number, to: Coordinate, seed: number) => {
       const run = new Run('base', FAR_SOUTH, seed, false);
-      for (let i = 1; i <= 25; i++) run.tick(i < tick ? FAR_SOUTH : to);
-      const near = (source: string) => hitsOf(run, source).filter((hit) => hit.tick <= 24);
+      for (let i = 1; i <= 26; i++) run.tick(i < tick ? FAR_SOUTH : to);
+      const near = (source: string) => hitsOf(run, source).filter((hit) => hit.tick <= 25);
       return { splash: near('Xarpus acid splash'), pool: near('Xarpus acid pool') };
     };
     for (let seed = 1; seed <= 12; seed++) {
       // Stepping off on the landing tick is too late: the splash, then one hit from the pool under them.
-      const late = leaveOn(22, [36, 29], seed);
-      expect(late.splash.map(({ tick }) => tick)).toEqual([22]);
-      expect(late.pool.map(({ tick }) => tick)).toEqual([23]);
+      const late = leaveOn(23, [36, 29], seed);
+      expect(late.splash.map(({ tick }) => tick)).toEqual([23]);
+      expect(late.pool.map(({ tick }) => tick)).toEqual([24]);
       expect(late.splash[0].baseDamage).toBeGreaterThanOrEqual(5);
       expect(late.splash[0].baseDamage).toBeLessThanOrEqual(9);
       // Beside the tile: the smaller splash alone. Two tiles away: nothing.
-      const beside = leaveOn(19, [35, 29], seed);
-      expect(beside.splash.map(({ tick }) => tick)).toEqual([22]);
+      const beside = leaveOn(20, [35, 29], seed);
+      expect(beside.splash.map(({ tick }) => tick)).toEqual([23]);
       expect(beside.pool).toEqual([]);
       expect(beside.splash[0].baseDamage).toBeGreaterThanOrEqual(3);
       expect(beside.splash[0].baseDamage).toBeLessThanOrEqual(6);
-      const clear = leaveOn(21, [36, 29], seed);
+      const clear = leaveOn(22, [36, 29], seed);
       expect([...clear.splash, ...clear.pool]).toEqual([]);
     }
   });
@@ -404,7 +451,7 @@ describe('Xarpus floor', () => {
     const { state } = run.until(({ visuals }) => visuals.pools.length > 0);
     const specs = new XarpusSceneObjectController().update({ state } as never);
     expect(specs[0]).toMatchObject({
-      id: 'xarpus-pool-34-29-22',
+      id: 'xarpus-pool-34-29-23',
       classification: 'groundDecal',
       data: { locId: 32744, modelType: 22, rotation: 0, level: 1 },
     });

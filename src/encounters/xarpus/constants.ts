@@ -70,6 +70,12 @@ export const XARPUS_LEAD_IN_TICKS = 8;
 
 export const XARPUS_FIRST_SPIT = 9;
 export const XARPUS_SPIT_INTERVAL = 4;
+/**
+ * Policy fitted to 246 recorded rooms: from this far, acid lands a tick late unless a hit lands on him the
+ * tick he spits, and at the near distance unless one lands the tick it is due. Between them it is on time.
+ */
+export const XARPUS_LATE_SPIT_FAR = 6;
+export const XARPUS_LATE_SPIT_NEAR = 3;
 export const XARPUS_TWO_SPLATTERS_CHANCE = 0.46;
 /** Policy: the severity whose first hit is the Wiki's 2. */
 export const XARPUS_POISON_SEVERITY = 10;

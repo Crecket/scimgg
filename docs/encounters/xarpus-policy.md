@@ -14,7 +14,7 @@ What the simulator chooses where the [facts spec](./xarpus-facts-spec.md) has no
 | 8 | Acid poisons at severity 10, a first hit of 2 | The Wiki's starting damage |
 | 9 | Pool and retaliation damage grow with his hitpoint gain from the exhumed | The sources give a percentage uplift, not its size |
 | 10 | Two splatters from one landing never pick the same tile, but one can pick a tile another is already flying to | Not recorded |
-| 11 | A splatter always lands `d + 1` ticks later | Roe's 1,163 projectiles. In S103 64% of spits, with their splatters, land a tick later, which is unexplained |
+| 11 | A splatter lands `d + 1` ticks after its spit (Roe's 1,163 projectiles). A spit lands a tick late, with its splatters, by a simple rule for each distance from his centre: at 6 and 7 tiles unless a hit lands on him the tick he spits, at 3 tiles unless one lands on him the tick it is due, and never at 2, 4 or 5 | The best simple rule at each distance in S246, right for 87% of spits at 6 tiles, 86% at 7, 79% at 3, 62% at 5 and 59% at 4. The game's own rule is unknown ([open question 2](./xarpus-open-questions.md)) |
 | 12 | A retaliation is judged on the tile the player started the tick on | Roe's reading. All three attacks from the faced quadrant in S246 were made standing still, so they do not test it |
 | 13 | Acid and hits in flight vanish when he dies | Not recorded |
 | 14 | A thrall's attack is not answered | Not recorded |

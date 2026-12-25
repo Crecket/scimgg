@@ -47,6 +47,8 @@ import {
   XARPUS_ID,
   XARPUS_KIND,
   XARPUS_LAST_EXHUMED_TO_RISE,
+  XARPUS_LATE_SPIT_FAR,
+  XARPUS_LATE_SPIT_NEAR,
   XARPUS_LEAD_IN_TICKS,
   XARPUS_NPC_ID,
   XARPUS_ORB_FIRST,
@@ -79,7 +81,13 @@ const QUADRANTS = Object.keys(STARE_FACING) as XarpusQuadrant[];
 const seedsSchema = z.object({ encounterSeed: z.number().int().min(0).max(0xffffffff) }).strict();
 
 type Tile = { readonly tile: Coordinate; readonly spawnTick: number };
-type Landing = { readonly tile: Coordinate; readonly tick: number; readonly splatters: boolean };
+type Landing = {
+  readonly tile: Coordinate;
+  readonly tick: number;
+  readonly splatters: boolean;
+  /** A spit that lands a tick late unless a hit reaches him on the tick it is due. */
+  readonly awaitsHit?: true;
+};
 type DueHit = { readonly tick: number; readonly damage: EnvironmentalDamage };
 
 const center = ([x, y]: Coordinate): Coordinate => [x + 0.5, y + 0.5];
@@ -146,6 +154,8 @@ export class XarpusEncounter implements Encounter {
   private exhumed: Tile[] = [];
   private pools = new Map<string, Tile>();
   private landings: Landing[] = [];
+  /** The last tick a hit landed on him, misses included. */
+  private lastHitTick = Number.NEGATIVE_INFINITY;
   private healTicks: number[] = [];
   private hits: DueHit[] = [];
   private tickStartHp = 0;
@@ -366,7 +376,9 @@ export class XarpusEncounter implements Encounter {
   }
 
   onPlayerAttackResolved(info: EncounterPlayerAttackInfo, { tickEvents }: EncounterPlayerAttackContext): void {
-    if (info.targetId === XARPUS_ID && info.effectiveDamage > 0) this.emitSound(tickEvents, 'hit', XARPUS_CENTER);
+    if (info.targetId !== XARPUS_ID) return;
+    this.lastHitTick = info.tick;
+    if (info.effectiveDamage > 0) this.emitSound(tickEvents, 'hit', XARPUS_CENTER);
   }
 
   onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
@@ -398,6 +410,7 @@ export class XarpusEncounter implements Encounter {
     this.exhumed = [];
     this.pools.clear();
     this.landings = [];
+    this.lastHitTick = Number.NEGATIVE_INFINITY;
     this.healTicks = [];
     this.hits = [];
     this.spitTarget = null;
@@ -520,7 +533,15 @@ export class XarpusEncounter implements Encounter {
   private landAcid(ctx: EncounterContext, damages: EnvironmentalDamage[], bounces: boolean): void {
     const due = this.landings.filter(({ tick }) => tick <= ctx.tick);
     this.landings = this.landings.filter(({ tick }) => tick > ctx.tick);
-    for (const { tile, splatters } of due) {
+    // This runs before the tick's hits land on him, so they are still queued.
+    const isHitNow = ctx.world.pendingHits.some(
+      ({ targetId, impactTick }) => targetId === XARPUS_ID && impactTick <= ctx.tick,
+    );
+    for (const { tile, splatters, awaitsHit } of due) {
+      if (awaitsHit && !isHitNow) {
+        this.landings.push({ tile, tick: ctx.tick + 1, splatters });
+        continue;
+      }
       this.emitGraphic(ctx.tickEvents, XARPUS_SPOTS.splash, tile);
       const isNew = !this.pools.has(tileKey(tile));
       if (isNew) this.pools.set(tileKey(tile), { tile, spawnTick: ctx.tick });
@@ -565,8 +586,16 @@ export class XarpusEncounter implements Encounter {
   }
 
   private spit(actor: NpcActor, tile: Coordinate, ctx: EncounterContext): void {
-    const ticks = Math.max(2, chebyshevDistance(tile, XARPUS_CENTER) - 1);
-    this.landings.push({ tile, tick: ctx.tick + ticks, splatters: true });
+    const distance = chebyshevDistance(tile, XARPUS_CENTER);
+    const ticks = Math.max(2, distance - 1);
+    // The projectile always arrives on time; only the acid is late. His hits land before he spits.
+    const late = distance >= XARPUS_LATE_SPIT_FAR && this.lastHitTick !== ctx.tick;
+    this.landings.push({
+      tile,
+      tick: ctx.tick + ticks + (late ? 1 : 0),
+      splatters: true,
+      ...(distance === XARPUS_LATE_SPIT_NEAR ? { awaitsHit: true as const } : {}),
+    });
     actor.combat.lastAttackTick = ctx.tick;
     emitEncounterVisual(ctx.tickEvents, {
       animations: [{ actorId: actor.id, clipId: 'spit', delayCycles: 0 }],
