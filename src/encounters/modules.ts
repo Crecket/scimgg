@@ -19,7 +19,7 @@
 import { z } from 'zod';
 import type { EncounterCommand } from '../core/encounters/commands';
 import type { EncounterDescriptor } from '../core/encounters/encounterFactory';
-import type { Encounter, EncounterControls, MechanicsToggleInfo } from '../core/encounters/types';
+import type { BossHpPreset, Encounter, EncounterControls, MechanicsToggleInfo } from '../core/encounters/types';
 import { COLOSSEUM_DEFAULT_PRESETS } from '../data/playerPresets';
 import type { MechanicsConfig } from '../types/simulation';
 import { BandosEncounter, parseBandosOptions } from './bandos/BandosEncounter';
@@ -161,21 +161,26 @@ export interface EncounterCoreModule {
   /**
    * Whether this Practice command replaces the fight with a new opening (a phase jump), which then
    * counts down from the tick it runs on as a fresh start does, where the fight-start countdown runs.
-   * Defaults to false: the other commands are aids within the running fight.
+   * Defaults to false: the other commands are aids within the running fight. The phase chips
+   * (`EncounterControls.bossHpPresets`) all count down, with nothing to opt in to.
    */
   readonly practiceJumpCountdown?: (command: EncounterCommand) => boolean;
   /**
    * The opening a fresh run (from its setup) or a practice jump (from its command) leads into, which
    * the arrival card shows as its subtitle and the countdown after the encounter's name, as in
-   * "Verzik Vitur · Phase 3 · Webs". Null, or absent, names none.
+   * "Verzik Vitur · Phase 3 · Webs". Null, or absent, names none. A phase chip is named by its own
+   * label, without asking this.
    */
-  readonly openingLabel?: (opening: EncounterOpening) => string | null;
+  readonly openingLabel?: (opening: ModuleNamedOpening) => string | null;
 }
 
-/** What a run opens on: a fresh run's setup, or the practice jump that replaced the fight. */
-export type EncounterOpening =
+/** The openings an encounter names itself ({@link EncounterCoreModule.openingLabel}). */
+type ModuleNamedOpening =
   | { readonly mechanics: Readonly<Partial<MechanicsConfig>> }
   | { readonly command: EncounterCommand };
+
+/** What a run opens on: a fresh run's setup, or the practice jump (a command or a phase chip) that replaced the fight. */
+export type EncounterOpening = ModuleNamedOpening | { readonly preset: Pick<BossHpPreset, 'hp' | 'phase'> };
 
 /**
  * Options are refused, not ignored the way Yama's factory ignores them: a recorded run whose
@@ -319,7 +324,6 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
           ? COLOSSEUM_DEFAULT_PRESETS.sol
           : COLOSSEUM_DEFAULT_PRESETS.waves,
       loadsMapLocs: true,
-      isWorkInProgress: true,
       // The open waves arena; Sol's shield warriors close it from his control tick
       // (`SolHereditEncounter.refineArenaConfig`), at once for a direct wave-12 start.
       collision: { mode: 'auto', seed: [...SOL_PLAYER_START] },
@@ -384,7 +388,6 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       mapSquare: DUKE_MAP_SQUARE,
       playerStart: [...DUKE_START],
       loadsMapLocs: true,
-      isWorkInProgress: true,
       collision: { mode: 'custom' },
       credits: { authors: [{ name: 'drgardner43', github: 'drgardner43' }] },
       victory: {
@@ -432,7 +435,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       loadsMapLocs: true,
       isWorkInProgress: true,
       collision: { mode: 'custom' },
-      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
+      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }], thanks: [{ name: 'Pokisal', github: 'Pokisal' }] },
       victory: {
         eyebrow: 'Triumphant',
         title: 'VICTORY',
@@ -475,7 +478,6 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       mapSquare: VARDORVIS_MAP_SQUARE,
       playerStart: [...VARDORVIS_START],
       loadsMapLocs: true,
-      isWorkInProgress: true,
       collision: { mode: 'custom' },
       credits: { authors: [{ name: 'Crecket', github: 'Crecket' }], thanks: [{ name: 'Swelly' }] },
       victory: {
@@ -530,7 +532,6 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       mapLevel: BANDOS_MAP_LEVEL,
       playerStart: [...BANDOS_PLAYER_START],
       loadsMapLocs: true,
-      isWorkInProgress: true,
       collision: { mode: 'auto', seed: [...BANDOS_COLLISION_SEED] },
       credits: { authors: [{ name: 'Mango', github: 'Mangodrink' }] },
       locInteractions: BANDOS_LOC_INTERACTIONS,
@@ -710,8 +711,18 @@ export function encounterCountsDownFightStart(
   return encounterModuleForKind(kind)?.fightStartCountdown?.(mechanics, start) ?? true;
 }
 
-/** The opening a `kind` run leads into, or null (see `openingLabel`). */
+/** The opening a `kind` run leads into, or null: a phase chip's own label, else the module's (see `openingLabel`). */
 export function encounterOpeningLabel(kind: string, opening: EncounterOpening): string | null {
+  if ('preset' in opening) {
+    // Both, since either can be shared: Doom's later phases start on one HP, Olm's Head chips on one phase.
+    // Then the phase alone: Practice caps a chip's HP at the bar on screen, which can be his shield's.
+    const { hp, phase } = opening.preset;
+    const presets = encounterControlsForKind(kind)?.bossHpPresets ?? [];
+    const named =
+      presets.find((preset) => preset.hp === hp && preset.phase === phase) ??
+      presets.find((preset) => phase !== undefined && preset.phase === phase);
+    return named?.label ?? null;
+  }
   return encounterModuleForKind(kind)?.openingLabel?.(opening) ?? null;
 }
 

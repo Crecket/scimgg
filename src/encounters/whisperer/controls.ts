@@ -47,7 +47,6 @@ export const WHISPERER_CONTROLS: EncounterControls = {
       label: 'Start at',
       setup: true,
       choices: START_PHASES.map(({ value, label }) => ({ value, label })),
-      info: 'Choose the phase and Hitpoints for the next attempt.',
       visibleInPractice: () => false,
     },
     {
