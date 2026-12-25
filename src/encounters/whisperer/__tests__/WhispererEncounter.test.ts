@@ -50,7 +50,6 @@ import {
   SEEDS_TICKS,
   SHOT_IMPACT_TICKS,
   SOULS_FAIL_DAMAGE,
-  SOULS_FAIL_HEAL,
   SOULS_FAIL_PRAYER,
   SOULS_FAIL_SANITY,
   SOULS_PAYOUT_TICKS,
@@ -1185,6 +1184,22 @@ describe('WhispererEncounter', () => {
     }
   });
 
+  it('deals 60 to 75 for a dark seed, as the Wiki has it in Awakened', () => {
+    const special = new CorruptedSeeds();
+    const damages: unknown[] = [];
+    const as = (playerPos: readonly number[]) =>
+      ({
+        ctx: { tickEvents: { emit() {} }, world: { getPlayer: () => null }, playerPos },
+        boss: { id: WHISPERER_ID },
+        random: () => 0,
+        shadowRealm: false,
+        damages,
+      }) as unknown as SpecialFight;
+    special.start(as([0, 0]));
+    special.step(1, as(special.seeds().find((seed) => !seed.light)!.tile));
+    expect(damages).toEqual([{ source: 'Corrupted seed', attackType: 'typeless', baseDamage: [60, 75] }]);
+  });
+
   it('hits for failed seeds a tick after the time runs out', () => {
     const { cues, hits, advance } = start('seeds', [32, 45], false);
     advance(FIRST_VOLLEY_DELAY_TICKS + 40);
@@ -1465,7 +1480,8 @@ describe('WhispererEncounter', () => {
       hits: [large],
       sanity: -15,
       prayer: SOULS_FAIL_PRAYER,
-      bossHeal: SOULS_FAIL_HEAL,
+      // Recorded with only Sanitas killed, whatever the constant says.
+      bossHeal: 100,
     });
     // Not recorded: each of the others left alone.
     expect(fail('vita', 'sanitas', 'mors')).toMatchObject({ hits: [], prayer: SOULS_FAIL_PRAYER });
