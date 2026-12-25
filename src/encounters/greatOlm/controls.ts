@@ -1,6 +1,7 @@
 import type { EncounterControls } from '../../core/encounters/types';
 import { getMonsterHp } from '../../data/monsterData';
 import { OLM_HEAD_NPC_ID } from '../../npcs/olm/constants';
+import type { MechanicsConfig } from '../../types/simulation';
 import { GREAT_OLM_DEBUG_ACTIONS } from './commands';
 import { OLM_ELEMENTS, type OlmElement } from './constants';
 
@@ -8,9 +9,19 @@ export const OLM_START_PHASE_KEY = 'olmStartPhase';
 export const OLM_SIDE_KEY = 'olmSide';
 export const OLM_ELEMENT_KEY = 'olmElement';
 
+/**
+ * Whether a Great Olm run with `mechanics` opens outside the Mystical Barrier (standard P1).
+ * Direct P2/P3/Head starts and `Start 4:1 (Mage Dead)` open already inside the chamber.
+ */
+export function greatOlmOpensAtBarrier(mechanics: Readonly<Partial<MechanicsConfig>> = {}): boolean {
+  const startPhase = mechanics[OLM_START_PHASE_KEY];
+  const isP1 = startPhase !== '2' && startPhase !== '3' && startPhase !== 'head';
+  return isP1 && mechanics.olmMageHandDead !== true;
+}
+
 const OLM_ELEMENT_LABELS: Readonly<Record<OlmElement, string>> = { acid: 'Acid', flame: 'Flame', crystal: 'Crystal' };
 
-/** Olm's phases, as the `Start Phase` setup choice and the phase chips name them. */
+/** Olm's phases, as the `Start at` setup choice and the phase chips name them. */
 const OLM_PHASE_CHOICES = [
   { value: '1', label: 'P1', hint: 'Restarts Phase 1 on this wall with both claws up.' },
   { value: '2', label: 'P2', hint: 'Restarts Phase 2 on this wall with both claws up.' },
@@ -45,7 +56,7 @@ export function buildGreatOlmControls(): EncounterControls {
     mechanicsToggles: [
       {
         key: OLM_START_PHASE_KEY,
-        label: 'Start Phase',
+        label: 'Start at',
         setup: true,
         choices: OLM_PHASE_CHOICES.map(({ value, label }) => ({ value, label })),
       },

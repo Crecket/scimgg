@@ -2,12 +2,18 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { BOLT_EFFECT_CUES } from '../../src/data/enchantedBolts';
+import { SPECIAL_ATTACK_ENUM_ID } from '../../src/data/specialAttacks';
+import { LOBBY_BOSS_NPCS } from '../../src/encounters/lobby/metadata';
+import { ENCOUNTER_CORE_MODULES } from '../../src/encounters/modules';
 import {
   collectDeclaredNpcSeqIds,
   collectDeclaredSpotAnimIds,
   ENCOUNTER_RENDER_CONFIGS,
 } from '../../src/encounters/renderConfigs';
 import { COLOSSEUM_SPOTANIMS } from '../../src/npcs/colosseum/constants';
+import { DEFAULT_MALE_APPEARANCE } from '../../src/rs/model/PlayerModelLoader';
+import { DEFAULT_PLAYER_CONFIG } from '../../src/types/player';
 import { type CacheRoots, collectCacheRoots } from '../cacheRoots';
 import { discoverCacheUsage } from '../discoverCacheUsage';
 
@@ -112,6 +118,14 @@ describe('collectCacheRoots', () => {
     expect(roots.spotAnims.get(3232)).toMatch(/^ITEM_ACTIONS\[\d+\]\.playerGraphic$/);
   });
 
+  it('roots every enchanted bolt effect graphic and sound without source discovery', () => {
+    const registryRoots = collectCacheRoots();
+    for (const [bolt, cue] of Object.entries(BOLT_EFFECT_CUES)) {
+      expect(registryRoots.spotAnims.get(cue.spotAnimId)).toBe(`BOLT_EFFECT_CUES.${bolt}`);
+      expect(registryRoots.soundEffects.get(cue.soundId)).toBe('ALL_SOUND_IDS');
+    }
+  });
+
   it('roots the Freezing Gaze model and both of its sequences from the render config', () => {
     const registryRoots = collectCacheRoots();
     const label = 'duke render config animated model 48318';
@@ -132,10 +146,40 @@ describe('collectCacheRoots', () => {
 
   it('roots the lobby bosses and the lobby map square with its terrain ring', () => {
     for (const npcTypeId of [7706, 14176, 12821, 7554]) expect(roots.npcs.has(npcTypeId)).toBe(true);
+    for (const statue of LOBBY_BOSS_NPCS) expect(roots.npcs.has(statue.npcTypeId), statue.actorId).toBe(true);
     for (const locId of [29881, 29884, 29887]) expect(roots.locs.has(locId)).toBe(true);
     for (const seqId of [7338, 7355, 7351]) expect(roots.seqs.has(seqId)).toBe(true);
     expect(roots.mapSquares.has('25,73')).toBe(true);
     expect(roots.mapSquares.has('24,72')).toBe(true);
+  });
+
+  it('draws only the squares an encounter or the lobby declares, not the terrain ring around them', () => {
+    expect(roots.drawnMapSquares.has('25,73')).toBe(true);
+    expect(roots.drawnMapSquares.has('24,72')).toBe(false);
+    for (const { descriptor, kind } of ENCOUNTER_CORE_MODULES) {
+      for (const { dx, dy } of descriptor.mapSquareOffsets ?? [{ dx: 0, dy: 0 }]) {
+        const square = `${descriptor.mapSquare.x + dx},${descriptor.mapSquare.y + dy}`;
+        expect(roots.drawnMapSquares.has(square), `${kind} ${square}`).toBe(true);
+      }
+    }
+    expect([...roots.drawnMapSquares.keys()].filter((square) => !roots.mapSquares.has(square))).toEqual([]);
+    expect(roots.drawnMapSquares.size).toBeLessThan(roots.mapSquares.size);
+  });
+
+  it('roots the worn models of exactly the genders the app draws', () => {
+    expect([...roots.wornGenders.keys()].sort()).toEqual(
+      [...new Set([DEFAULT_PLAYER_CONFIG.appearance.gender, DEFAULT_MALE_APPEARANCE.gender])].sort(),
+    );
+  });
+
+  it('roots the locs an encounter bakes into collision and the special-attack enum without source discovery', () => {
+    const registryRoots = collectCacheRoots();
+    for (const { descriptor, kind } of ENCOUNTER_CORE_MODULES) {
+      for (const { locId } of descriptor.collision?.dynamicLocs ?? []) {
+        expect(registryRoots.locs.has(locId), `${kind} loc ${locId}`).toBe(true);
+      }
+    }
+    expect([...registryRoots.enums]).toEqual([[SPECIAL_ATTACK_ENUM_ID, 'SPECIAL_ATTACK_ENUM_ID']]);
   });
 
   it('roots every wearable catalog item, including a variant whose models come from its base', () => {

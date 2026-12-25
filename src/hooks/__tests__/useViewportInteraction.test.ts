@@ -181,7 +181,9 @@ describe('useViewportInteraction', () => {
       });
 
       expect(engine.advanceTick).toHaveBeenCalledWith([32, 37]);
-      expect(replay.recordFrame).toHaveBeenCalledWith(1, [32, 37], makeState(1), events, TEST_REPLAY_UI_STATE);
+      expect(replay.recordFrame).toHaveBeenCalledWith(1, [32, 37], makeState(1), events, {
+        uiState: { ...TEST_REPLAY_UI_STATE, destinationTile: [32, 37] },
+      });
       expect(publishEngineState).toHaveBeenCalledWith(makeState(1));
       expect(listener).toHaveBeenCalledWith(1, events);
     } finally {

@@ -1,3 +1,4 @@
+import { frameStepLoopFrame, resolveFrameTween } from '../core/animationSmoothing';
 import { canReplacePrimary, type PrimarySample, type PrimarySpec, primaryPhase } from '../core/replayPrimaryIndex';
 import {
   type AnimationSignal,
@@ -43,6 +44,13 @@ export function npcPrimarySpec(clip: AnimClipRef, options: TriggerAttackOptions 
         : normalizeDurationTicks(options.durationClientTicks ?? clipDurationTicks(clip)),
     delay: Math.max(0, Math.floor(options.delayClientTicks ?? 0)),
     replaces: options.interrupts === true,
+    // A looping clip declared to play on (`resentAttackClipsPlayOn`) keeps running when it is sent again while it
+    // runs, unless its sequence's reply mode is 1 (`PrimarySpec.continues`).
+    continues:
+      clip.loops === true &&
+      clip.playsOnWhenResent === true &&
+      options.durationClientTicks === undefined &&
+      clip.seqType.replyMode !== 1,
   };
 }
 
@@ -86,6 +94,7 @@ export class NpcAnimationController {
   private heldRemainderMs = 0;
   private lastPoseKey: string | null = null;
   private _turnReleaseCount = 0;
+  private animationSmoothing = false;
 
   constructor(params: { animationSet: NpcAnimationSet; modelAdapter: NpcAnimModelAdapter }) {
     this.animationSet = params.animationSet;
@@ -174,6 +183,7 @@ export class NpcAnimationController {
   }
 
   update(input: NpcAnimationUpdateInput): void {
+    this.animationSmoothing = input.animationSmoothing === true;
     const scaledDeltaMs = Math.max(0, input.deltaMs) * Math.max(0, input.speedMultiplier);
     this.tickRemainderMs += scaledDeltaMs;
     const wholeTicks = Math.min(Math.floor(this.tickRemainderMs / CLIENT_TICK_MS), 50);
@@ -190,7 +200,7 @@ export class NpcAnimationController {
 
     // Death is terminal — play the death clip alone, no state transitions.
     if (this.primaryTrack && this.primaryTrack.state === 'death') {
-      this.applyPose();
+      if (!input.skipPose) this.applyPose();
       return;
     }
 
@@ -206,7 +216,7 @@ export class NpcAnimationController {
 
     this.updateBaseTrack(input, wholeTicks);
 
-    this.applyPose();
+    if (!input.skipPose) this.applyPose();
   }
 
   /**
@@ -289,8 +299,10 @@ export class NpcAnimationController {
       return { seqId: clip.seqId, seqType: clip.seqType, currentFrameIndex: frameIndex };
     }
     // The same pose can appear at different positions in a sequence with different frame sounds.
-    const frameIndex = this.sampleFrameIndex(clip, track.elapsedTicks, track.mode);
-    return frameIndex === null ? null : { seqId: clip.seqId, seqType: clip.seqType, currentFrameIndex: frameIndex };
+    const frameIndex = this.sampleFrame(clip, track.elapsedTicks, track.mode)?.index;
+    return frameIndex === undefined
+      ? null
+      : { seqId: clip.seqId, seqType: clip.seqType, currentFrameIndex: frameIndex };
   }
 
   private consumeSignalQueue(): void {
@@ -315,6 +327,17 @@ export class NpcAnimationController {
       return;
     }
     const spec = npcPrimarySpec(clip, signal);
+    // The same looping clip, already holding the slot: it plays on (`PrimarySpec.continues`).
+    const running = this.primaryTrack;
+    if (
+      spec.continues &&
+      !spec.replaces &&
+      running?.state === 'attack' &&
+      running.clip === clip &&
+      !this.isFinishedAttack(running)
+    ) {
+      return;
+    }
     this._turnReleaseCount = 0;
     this.setPrimary('attack', clip, primaryMode(clip), spec.duration, spec.delay);
   }
@@ -509,14 +532,7 @@ export class NpcAnimationController {
       }
     }
 
-    const poseKey = `${primaryClip.id}:${primaryFrameId}`;
-    if (poseKey === this.lastPoseKey) {
-      return;
-    }
-    this.modelAdapter.resetPose();
-    this.modelAdapter.applyFrame(primaryFrameId);
-    this.modelAdapter.commitPose();
-    this.lastPoseKey = poseKey;
+    this.applyTrackAlone(primary);
   }
 
   private applyTrackAlone(track: AnimTrack): void {
@@ -536,18 +552,25 @@ export class NpcAnimationController {
       return;
     }
 
-    const frameId = this.sampleFrameId(clip, track.elapsedTicks, track.mode);
-    if (frameId === null) {
+    const frame = this.sampleFrame(clip, track.elapsedTicks, track.mode);
+    if (frame === null) {
       return;
     }
 
-    const poseKey = `${clip.id}:${frameId}`;
+    const { index, cycles } = frame;
+    const frameId = clip.frameIds[index];
+    const loopFrame =
+      track.mode === 'loop' ? 0 : track.mode === 'loopFrameStep' ? frameStepLoopFrame(clip.seqType) : undefined;
+    const tween = this.animationSmoothing ? resolveFrameTween(clip.seqType, index, cycles, loopFrame) : null;
+    // A sequence can show one frame twice on the way to different ones, so a tween goes by its place
+    // in it, and by the sequence: two clips can share an id (Zulrah's two spawns).
+    const poseKey = tween ? `${clip.seqId}:${index}+${tween.interval}` : `${clip.id}:${frameId}`;
     if (poseKey === this.lastPoseKey) {
       return;
     }
 
     this.modelAdapter.resetPose();
-    this.modelAdapter.applyFrame(frameId);
+    this.modelAdapter.applyFrame(frameId, tween);
     this.modelAdapter.commitPose();
     this.lastPoseKey = poseKey;
   }
@@ -584,32 +607,37 @@ export class NpcAnimationController {
   }
 
   private sampleFrameId(clip: FrameClipRef, elapsedTicks: number, mode: AnimPlayMode): number | null {
-    const index = this.sampleFrameIndex(clip, elapsedTicks, mode);
-    return index === null ? null : clip.frameIds[index];
+    const frame = this.sampleFrame(clip, elapsedTicks, mode);
+    return frame && clip.frameIds[frame.index];
   }
 
-  private sampleFrameIndex(clip: FrameClipRef, elapsedTicks: number, mode: AnimPlayMode): number | null {
+  /** The frame showing and the client cycles it has shown for. */
+  private sampleFrame(
+    clip: FrameClipRef,
+    elapsedTicks: number,
+    mode: AnimPlayMode,
+  ): { index: number; cycles: number } | null {
     if (clip.frameIds.length === 0) {
       return null;
     }
 
     const totalDuration = this.getFrameDurationTicks(clip);
-    const localTick =
+    let cycles =
       mode === 'loopFrameStep'
         ? this.frameStepLocalTick(clip, elapsedTicks, totalDuration)
         : mode === 'loop'
           ? elapsedTicks % totalDuration
           : Math.min(elapsedTicks, totalDuration - 1);
 
-    let accumulated = 0;
-    for (let i = 0; i < clip.frameIds.length; i++) {
-      accumulated += this.getFrameLengthTicks(clip, i);
-      if (localTick < accumulated) {
-        return i;
+    for (let index = 0; index < clip.frameIds.length; index++) {
+      const length = this.getFrameLengthTicks(clip, index);
+      if (cycles < length) {
+        return { index, cycles };
       }
+      cycles -= length;
     }
 
-    return clip.frameIds.length - 1;
+    return { index: clip.frameIds.length - 1, cycles };
   }
 
   private baseModeFor(state: NpcAnimState): AnimPlayMode {

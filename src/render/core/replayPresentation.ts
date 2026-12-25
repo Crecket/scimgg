@@ -81,6 +81,8 @@ export function getReplayPresentation(snapshot: ReplayFrameSnapshot | undefined,
     timeMs: state.currentTick * OSRS_TICK_MS + renderElapsedMs,
     interpolatedTick: state.currentTick + tickProgress,
     playerVisual,
+    /** The recorder's destination in this frame; none where the recording has none, never the live one. */
+    destinationTile: recordedFrame?.uiState?.destinationTile ?? null,
     previewing: snapshot?.preview !== undefined,
     replayHistory: history ? { frames: history, throughFrameIndex: frameIndex } : undefined,
   };

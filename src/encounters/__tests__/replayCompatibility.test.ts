@@ -39,7 +39,9 @@ import { GRAARDOR_ACTOR_ID } from '../bandos/BandosEncounter';
 import { BANDOS_ALTAR_KEY, BANDOS_DOOR_KEY, BANDOS_PLAYER_START } from '../bandos/constants';
 import { BANDOS_APPEARANCE_KEY } from '../bandos/controls';
 import { baseEncounterKind, ENCOUNTER_CATALOG, encounterReplayVersion, REGISTERED_CATALOG_KINDS } from '../catalog';
-import { OLM_FIRE_DOUSED_EVENT } from '../greatOlm/constants';
+import { doomArrivalTile } from '../doom/arena';
+import { DOOM_BOSS_ID } from '../doom/constants';
+import { OLM_BARRIER_KEY, OLM_FIRE_DOUSED_EVENT, OLM_PLAYER_START } from '../greatOlm/constants';
 import { LEVIATHAN_STUN_TICKS } from '../leviathan/constants';
 import { LEVIATHAN_START_PHASE_KEY } from '../leviathan/controls';
 import { PATHFINDER_NPC_ID } from '../leviathan/pathfinder';
@@ -58,6 +60,8 @@ import { STRANGLE_DAMAGE_SOURCE } from '../vardorvis/strangle';
 import { AXE_BLEED_SOURCE, AXE_DAMAGE_SOURCE, HEAD_DAMAGE_SOURCE } from '../vardorvis/VardorvisEncounter';
 import { VERZIK_PHASE_THREE_ID, VERZIK_TORNADO_ID } from '../verzik/constants';
 import { VERZIK_START_KEY } from '../verzik/VerzikEncounter';
+import { WARDEN_ACTOR_ID } from '../wardens/constants';
+import { WARDENS_START_KEY } from '../wardens/controls';
 import { XARPUS_FEEDING_ID, XARPUS_ID } from '../xarpus/constants';
 import { XARPUS_START_KEY } from '../xarpus/controls';
 import { ZULRAH_ROTATION_KEY } from '../zulrah/controls';
@@ -1148,6 +1152,40 @@ const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    // Starts outside the Mystical Barrier, Quick-passes through (p_arrivedelay + 1-tick post-cross bind),
+    // runs north into the room while Olm rises on the 4-tick room clock, and engages Left Claw.
+    id: 'great_olm/barrier-entry',
+    kind: 'great_olm',
+    mechanics: { olmSide: 'east', olmStartPhase: '1', olmElement: 'flame', olmAttacks: true, olmSpecials: true },
+    seeds: { encounterSeed: 0x0130 },
+    combatSeed: 0x0131,
+    startPosition: OLM_PLAYER_START,
+    equipment: { weapon: DRAGON_HUNTER_LANCE },
+    ticks: 45,
+    script: {
+      1: { object: OLM_BARRIER_KEY },
+      4: { walk: [32, 44], actions: [protect(PrayerType.ProtectMagic)] },
+      13: { walk: [37, 38] },
+      20: { actions: [attack(OLM_LEFT_CLAW_ACTOR_ID)] },
+    },
+    verify(run) {
+      const olm = (state: SimulationState) => (state.encounter.kind === 'great_olm' ? state.encounter.state : null);
+      expect(run.states[0].playerPosition).toEqual(OLM_PLAYER_START);
+      expect(olm(run.states[0])?.awaitingEntry).toBe(true);
+      expect(run.states[0].npcs).toEqual([]);
+      // Tick 1 walks to [32, 32] (p_arrivedelay); tick 2 crosses to [32, 34]; tick 3 stays bound; tick 4 runs north.
+      expect(run.states[1].playerPosition).toEqual([32, 32]);
+      expect(run.states[2].playerPosition).toEqual([32, 34]);
+      expect(olm(run.states[2])?.awaitingEntry).toBe(false);
+      expect(run.states[3].playerPosition).toEqual([32, 34]);
+      expect(run.states[4].playerPosition[1]).toBeGreaterThan(34);
+      const spawnTick = run.states.find((state) => state.npcs.length > 0)?.currentTick ?? -1;
+      expect(spawnTick).toBeGreaterThanOrEqual(9);
+      expect(spawnTick).toBeLessThanOrEqual(12);
+      expectExchange(run, OLM_LEFT_CLAW_ACTOR_ID);
+    },
+  },
+  {
     // Attacks Left Claw from Thumb, crosses to LHS to turn Olm's head, eats, and moves to Pinky.
     id: 'great_olm/opening-and-turn',
     kind: 'great_olm',
@@ -1577,15 +1615,67 @@ const SCENARIOS: readonly Scenario[] = [
       14: { walk: [30, 20] },
     },
     verify: ({ states, events }) => {
-      expect(states[0].npcs).toEqual([expect.objectContaining({ npcTypeId: 8374, hp: 2625, position: [29, 21] })]);
-      expect(states[2].npcs).toEqual([expect.objectContaining({ npcTypeId: 8374, position: [29, 21] })]);
+      expect(states[0].npcs).toEqual([expect.objectContaining({ npcTypeId: 8374, hp: 2625, position: [29, 26] })]);
+      expect(states[5].npcs).toEqual([expect.objectContaining({ npcTypeId: 8374, position: [29, 21] })]);
       const cues = events.flat().filter(isEncounterVisualEvent);
       const bossClips = cues.flatMap(({ tick, animations }) =>
         animations.filter(({ actorId }) => actorId === VERZIK_PHASE_THREE_ID).map(({ clipId }) => ({ tick, clipId })),
       );
-      expect(bossClips[0]).toEqual({ tick: 1, clipId: 'web' });
+      expect(bossClips[0]).toEqual({ tick: 6, clipId: 'web' });
       const volleys = cues.filter(({ projectiles }) => projectiles.some(({ spotAnimId }) => spotAnimId === 1601));
-      expect(volleys.map(({ tick }) => tick)).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+      expect(volleys.map(({ tick }) => tick)).toEqual([10, 11, 12, 13, 14, 15, 16]);
+    },
+  },
+  {
+    // The heal, the first row falling under the player, and the walk back in to attack.
+    id: 'wardens/enrage-first-row',
+    kind: 'wardens',
+    mechanics: { [WARDENS_START_KEY]: 'enrage', infiniteHealth: true },
+    seeds: { encounterSeed: 0x7a11 },
+    combatSeed: 11,
+    startPosition: [32, 37],
+    equipment: { weapon: GHRAZI_RAPIER },
+    ticks: 40,
+    script: {
+      1: { walk: [32, 45] },
+      13: { actions: [attack(WARDEN_ACTOR_ID), protect(PrayerType.ProtectMagic)] },
+      28: { walk: [30, 38] },
+      31: { actions: [attack(WARDEN_ACTOR_ID)] },
+    },
+    verify: (run) => {
+      expectExchange(run, WARDEN_ACTOR_ID);
+      // The middle tile of the back row goes from under the player on H + 6.
+      expect(run.states[7]?.playerPosition).toEqual([32, 45]);
+      expect(run.states[8]?.playerPosition).toEqual([32, 44]);
+      expect(last(run).encounter).toMatchObject({ kind: 'wardens', state: { clock: 38, rowsStanding: 7 } });
+    },
+  },
+  {
+    // Delve 8 from its first tick: shots, prayer switches through his opening attacks, and the
+    // Practice pane's kill, which ends the run with the burrow hole and the victory. He appears on tick 4,
+    // so the first click on him is on tick 5.
+    id: 'doom/delve-8-opening',
+    kind: 'doom',
+    mechanics: { infiniteHealth: true },
+    seeds: { runSeed: 0x0d000001 },
+    combatSeed: 0x0d000002,
+    startPosition: doomArrivalTile(),
+    // A bow that needs no ammunition; without cache stats it shoots from beside him.
+    equipment: { weapon: BOW_OF_FAERDHINEN },
+    ticks: 41,
+    script: {
+      5: { actions: [attack(DOOM_BOSS_ID)] },
+      10: { actions: [protect(PrayerType.ProtectMagic)] },
+      14: { actions: [protect(PrayerType.ProtectRange)] },
+      18: { actions: [protect(PrayerType.ProtectMelee)] },
+      31: { actions: [{ type: 'setBossHp', hp: 0 }] },
+    },
+    verify(run) {
+      expectExchange(run, /^doom-boss$/);
+      const snapshot = last(run).encounter;
+      if (snapshot.kind !== 'doom') throw new Error('Expected a Doom run');
+      expect(snapshot.state).toMatchObject({ stage: 'complete' });
+      expect(dealtTo(run, DOOM_BOSS_ID).length, 'the Doom was attacked').toBeGreaterThan(0);
     },
   },
 ];

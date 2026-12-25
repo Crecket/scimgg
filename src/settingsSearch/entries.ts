@@ -186,7 +186,7 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
     panel: 'gamepanel',
     breadcrumb: ['Game panel', 'Settings'],
     kind: 'section',
-    description: 'Changes game-panel and plugin shortcuts, and the key used to close menus or cancel actions.',
+    description: 'Changes the game panel, camera and plugin keys, and the keys that close menus and move panels.',
     keywords: [
       'keybinds',
       'key bindings',
@@ -201,6 +201,11 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
       'close or cancel',
       'close menu',
       'cancel action',
+      'adjust layout',
+      'layout key',
+      'move panels key',
+      'resize panels key',
+      'alt key',
       'escape',
       'esc',
       'controls',
@@ -215,8 +220,22 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
     panel: 'gamepanel',
     breadcrumb: ['Game panel', 'Settings', 'Keybindings'],
     kind: 'setting',
-    description: 'Changes the keys that rotate and zoom the camera.',
-    keywords: ['camera keys', 'camera keybinds', 'rotate keys', 'arrow keys', 'wasd', 'zoom keys', 'rebind camera'],
+    description: 'Changes the keys that rotate the camera, and the key held to drag it with the mouse.',
+    keywords: [
+      'camera keys',
+      'camera keybinds',
+      'rotate keys',
+      'arrow keys',
+      'wasd',
+      'zoom keys',
+      'rebind camera',
+      'drag camera',
+      'alt drag',
+      'alt click',
+      'left click drag',
+      'mouse camera',
+      'rotate with mouse',
+    ],
     needsKeyboard: true,
   },
   {
@@ -857,6 +876,20 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     description: "Stops drawing the unnamed decorations on the arena's floor. Tendrils, axes and cracks stay drawn.",
     keywords: ['ground objects', 'floor clutter', 'decorations', 'clean floor', 'object hider'],
   }),
+  plugin('animationSmoothing', 'Animation Smoothing', {
+    keywords: [
+      'smooth animations',
+      'smoother',
+      'interpolation',
+      'interpolate',
+      'tween',
+      'tweening',
+      'choppy animations',
+      'player animations',
+      'npc animations',
+      'object animations',
+    ],
+  }),
   plugin('antiDrag', 'Anti Drag', {
     keywords: ['drag', 'misclick', 'accidental drag', 'drag delay', 'inventory drag', 'antidrag', 'shift drag'],
   }),
@@ -1351,6 +1384,64 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   pluginOption('tileMarkers', 'Tile Markers', 'Border width', {
     resultTitle: 'Tile marker border width',
     keywords: ['thickness', 'outline width', 'width'],
+  }),
+
+  plugin('visualTicks', 'Visual Ticks', {
+    keywords: ['visual metronome', 'metronome', 'orbs', 'circles', 'tick bar', 'tick timer', 'tick cycle', 'beat'],
+  }),
+  pluginOption('visualTicks', 'Visual Ticks', 'Number of ticks', {
+    resultTitle: 'Number of visual ticks',
+    description: 'How many ticks the cycle runs before it restarts.',
+    keywords: ['cycle', 'cycle length', 'amount', 'orbs'],
+  }),
+  pluginOption('visualTicks', 'Visual Ticks', 'Ticks per row', {
+    resultTitle: 'Visual ticks per row',
+    keywords: ['columns', 'rows', 'amount per row', 'vertical'],
+  }),
+  pluginOption('visualTicks', 'Visual Ticks', 'Shape', {
+    resultTitle: 'Visual tick shape',
+    keywords: ['circle', 'square', 'rounded', 'orb'],
+  }),
+  pluginOption('visualTicks', 'Visual Ticks', 'Size', {
+    resultTitle: 'Visual tick size',
+    keywords: ['orb size', 'bigger', 'smaller', 'pixels'],
+  }),
+  pluginOption('visualTicks', 'Visual Ticks', 'Color', {
+    resultTitle: 'Visual tick color',
+    keywords: ['colour', 'color', 'orb color'],
+  }),
+  pluginOption('visualTicks', 'Visual Ticks', 'Current tick color', {
+    resultTitle: 'Current visual tick color',
+    keywords: ['colour', 'color', 'active', 'lit'],
+  }),
+  pluginOption('visualTicks', 'Visual Ticks', 'Horizontal spacing', {
+    resultTitle: 'Visual ticks horizontal spacing',
+    keywords: ['gap', 'padding', 'space'],
+  }),
+  pluginOption('visualTicks', 'Visual Ticks', 'Vertical spacing', {
+    resultTitle: 'Visual ticks vertical spacing',
+    keywords: ['gap', 'padding', 'space'],
+  }),
+  pluginOption('visualTicks', 'Visual Ticks', 'Show numbers', {
+    resultTitle: 'Show visual tick numbers',
+    keywords: ['text', 'labels', 'digits'],
+  }),
+  pluginOption('visualTicks', 'Visual Ticks', 'Number size', {
+    resultTitle: 'Visual tick number size',
+    keywords: ['font size', 'text size'],
+  }),
+  pluginOption('visualTicks', 'Visual Ticks', 'Number color', {
+    resultTitle: 'Visual tick number color',
+    keywords: ['text colour', 'text color', 'colour'],
+  }),
+  pluginOption('visualTicks', 'Visual Ticks', 'Current number color', {
+    resultTitle: 'Current visual tick number color',
+    keywords: ['text colour', 'text color', 'colour'],
+  }),
+  pluginOption('visualTicks', 'Visual Ticks', 'Shortcut', {
+    resultTitle: 'Restart visual ticks shortcut',
+    description: 'Makes the current tick the first of the cycle.',
+    keywords: ['hotkey', 'keybind', 'reset', 'sync', 'align'],
   }),
 
   plugin('xpDrops', 'XP Drops', {

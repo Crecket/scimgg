@@ -58,9 +58,18 @@ targets are not in it, and an encounter that counts attacks still counts the lau
 poisoned weapon's), so an encounter can act on the roll without rolling again.
 `EncounterEngineRules.resolveTargetHitDamage` sees only the player's own hits unless the encounter
 sets `resolveCreditedTargetHits`: then it also resolves hits credited to the player (a thrall's,
-marked `via: 'thrall'`), which keep their own roll, so a thrall's 0 stays 0. The Great Olm and
-Verzik Vitur opt in. A `damage` resolution that blocks stat drains may also name a
+marked `via: 'thrall'`), which keep their own roll, so a thrall's 0 stays 0. The Great Olm, Verzik
+Vitur and the Doom of Mokhaiotl opt in. A `damage` resolution that blocks stat drains may also name a
 `defenceDrainBlockedMessage`, sent only when the hit really carried a landed Defence reduction.
+
+`EncounterEngineRules.playerAttackIgnoresDelay` lets an attack start while the player's attack delay
+is still running (on the Doom of Mokhaiotl's larvae and volatile earth, which "may be attacked on
+attack cooldown", and the melee punish of his charge). It is told the attack's target and the style it
+will be delivered in, a special attack's or a manual cast's included. The attack launches as any other
+and adds its own delay, which `onPlayerAttackStarted` may take back with `waivePlayerAttackDelay`: an
+earlier delay still running then runs on, with its own cycle, and otherwise the next attack may come
+the tick after. The rule is read on every tick the delay alone holds the attack back, so it must be
+free of side effects.
 
 ## NPC definitions and identity
 
@@ -133,9 +142,92 @@ registry, presentation, slug and lobby agreement, opening cameras, and an
 import boundary: no `src/core` runtime import from `src/encounters` (the pure catalog excepted),
 `src/render` or `src/components`.
 
+### Lobby and encounter library
+
+The player arrives on foot with the normal HUD. Clicking a statue opens its setup.
+Its hover text, menu and custom menu swaps all use **Configure** and the encounter
+name, not the combat options of the NPC that supplies the model.
+[`LOBBY_BOSS_NPCS`](../../src/encounters/lobby/metadata.ts) gives each statue its actor
+ID, footprint and facing. The [walkable floor](../../src/encounters/lobby/LobbyEncounter.ts),
+rendered NPCs and picking all use those same positions. A selection never moves a blocker.
+The player arrives level with the tips of the horseshoe, eleven tiles from the
+Leviathan and Zulrah. Six statues stand on each side of the open aisle north.
+From west to east the groups are Awakened, Raids, Waves and Bosses.
+Where two statues' click margins overlap, a face under the pointer wins over a margin
+alone. This preference is specific to the gallery and doesn't change combat targeting.
+
+The [causeway](../../src/render/scene/lobby/lobbyCauseway.ts) beyond the north edge
+uses the arena's glass panes, but its near span has collapsed. It is scenery, not
+walkable floor or an exit. The first piers stand far enough back to keep the player
+visible when looking south from the edge.
+
+**[Explore encounters](../../src/components/LobbyExplore.tsx)** is another view of that
+live lobby, not another encounter. App routes encounter selection there in the playable
+lobby and uses the [dialog](./modal-family.md#encounter-selection) elsewhere. Grid hides
+the game controls and gives Explore the full frame, including in Fixed.
+The [gallery](../../src/components/lobbyExploreLayout.ts) keeps the same order at every
+size. A swipe or wheel step from Awakened goes to Raids on a phone just as it does on
+desktop. The section name opens the group; a mark beneath it picks a particular boss.
+All four Bosses share one view, with wrapped names on phones. Encounters
+without statues get their own views so their labels never point at the wrong figure.
+
+The [camera](../../src/render/scene/lobby/lobbyExploreCamera.ts) fits the figures' idle poses, not just
+their tile footprints: a foot can reach well below the tile center on screen. The same
+projection places each name below its figure. On narrow screens, selecting a boss can
+bring it closer to make room for its controls. Tap the boss again or the group name
+to see the others. When adding or resizing a statue, check
+the [posed model tests](../../src/render/scene/lobby/__tests__/lobbyExploreCamera.test.ts)
+against the pinned cache before adjusting its outline.
+
+The camera signals when the new group lines up with its labels. Until then, the
+statues' names and hit targets stay hidden, so a click can't select a different boss
+as the camera turns. The section guide, swipes and search can interrupt the turn.
+
+Hovering over a statue previews its color in the light behind it. In the playable
+lobby, the light follows the tooltip's target, even when statues overlap. In
+Explore, clicking or tapping deepens the color and keeps it on the selected boss
+even when the pointer crosses another statue on the way to a control.
+
+The [compositor](../../src/render/scene/lobby/LobbySceneCompositor.ts) hides the player
+and fades other groups out of the shot. On a long turn, the statues between the two
+groups come briefly into view. A statue's lights and reflection fade with it.
+The first pose fixes its footprint. While the statue is fully hidden, its animation
+clock keeps running without having to rebuild and sort the mesh. The first visible
+frame uses the current pose, even when closing Explore restores the full gallery
+and the player's own camera in a single frame.
+
+Explore and the dialog use the same listed encounter cards. The section guide, swiping
+and search reach the full collection without walking.
+
+[Practice starts](../../src/components/lobbyStarts.ts) distinguish a match on the boss
+description from a specific wave, phase or contract. For example, choosing Verzik's Webs
+means starting at Webs even if the saved start was P2. The Inferno's
+[named wave jumps](../../src/encounters/inferno/waveInfo.ts) supply search terms as well
+as labels: `3 Jads` means wave 68, while `3` means wave 3. Browsing and searching do not
+edit a setup. **Start** and **Configure** pass the chosen encounter kind and its start overrides
+through the same entry points as a setup link. The remaining setup and loadout still come
+from the encounter manager.
+
+**Configure** opens [setup](./encounter-configurer.md#setup-persistence) over the current
+Explore view. The gallery keeps its camera and selection, but hides its controls while
+setup is open. Closing setup returns to the same boss with the latest saved phase, wave
+or contract. Starting the fight closes both views. Clicking a statue outside Explore
+still opens setup over the player's own view.
+
+The gallery exposes the backs of models that normally sit against a wall.
+The [lobby's Duke loader](../../src/render/scene/lobby/lobbyDukeModel.ts) removes the ice
+alcove and closes the exposed rim with a rounded back that follows the idle animation.
+Picking uses that same geometry. The fight still loads the original model.
+Tumeken's Warden stands, here and in his setup portrait, as the whole figure of the raid's
+second phase (NPC 11756). The fight's own NPC (11762) is a legless torso.
+
+The 3D lobby treats camera travel, statue idles and ambient effects as game animation. They play even
+when the device requests reduced motion. This does not change how menus or panels animate.
+
 ### Alias kinds
 
-Zuk is Inferno wave 69. `/zuk` and the Zuk lobby entry open `inferno` with start wave 69.
+Zuk is Inferno wave 69. `/zuk` and clicking the Zuk statue open `inferno` with start wave 69.
+The **Inferno** entry in Explore offers all waves, including the saved start.
 
 In code, `zuk` is an alias kind, listed in the Inferno's catalog entry as `retiredKinds` in
 [`catalog.ts`](../../src/encounters/catalog.ts). It has no factory and is never live.
@@ -188,8 +280,9 @@ square as mapSquare") and the registry test checks every descriptor.
 [`mapSquareBlock.ts`](../../src/rs/map/mapSquareBlock.ts) entries:
 
 - **Scene squares** (`sceneOffsets`), every declared square: the terrain mesh and locs (render
-  config `mapSquareOffsets`), `loadMapLocs`, the cache trim ([`cacheRoots.ts`](../../scripts/cacheRoots.ts))
-  and the collision bake (`CacheManager.buildArenaConfig`). A scene of several squares widens the
+  config `mapSquareOffsets`), `loadMapLocs`, the cache trim ([`cacheRoots.ts`](../../scripts/cacheRoots.ts),
+  which keeps only the terrain of the ring of squares around them) and the collision bake
+  (`CacheManager.buildArenaConfig`). A scene of several squares widens the
   loc filter's bounds to all of them; the origin alone keeps the encounter's own filter, or the
   default arena clip. The bake writes every square's static collision, and the descriptor's
   `dynamicLocs` (origin-local, so they may reach a neighbor), into one block map before it reads
@@ -308,9 +401,15 @@ Engine primitives on `EncounterContext` let an encounter run a cutscene or hold 
   Crystal Burst shove uses it. It may also be called from `processPostTick`, after the player's
   turn, as the Great Olm's Flame Wall leap does: the turn has then already run, so nothing is held,
   but the walk target is still discarded.
+- `walkPlayerTo(position)` walks the player one or two tiles in a single step, for a crossing the game
+  sends as an ordinary movement over tiles the player cannot path across (the Great Olm's Mystical
+  Barrier). It is called after the player's own step (`onLocInteraction`, `processPostTick`), on a tick
+  they took none, and records the same path, facing, history and `movement` event as a walked step. It
+  discards the walk target (and a pending pickup) as a teleport does
+  ([how it is drawn](movement-and-facing.md#scripted-walks)).
 - `bindPlayerMovementUntil(unbindTick)` binds the player's movement until `unbindTick`, the first tick they may step again (a freeze). Like the lock it is also offered on the `onTickStart` and `onPlayerDamageTaken` contexts and shares its deadline rules (safe integer or `RangeError`, extend never shorten, `reset()` clears it), with its own deadline, so the two stack. Each bound tick whose step is still to come takes no step and discards its walk target, so a walk in progress ends and a tile clicked while bound is not walked to afterwards (the simulator's policy). Only movement is restricted: the attack intent stays, so a target in reach is still attacked, and prayers and the inventory still apply. `releasePlayerMovementBind()` ends it early, freeing the step from the next tick whichever band calls it.
 
-A lock, a bind, a teleport or a forced move makes `didLastTickDiscardWalkTarget()` true for the tick, and every caller that
+A lock, a bind, a teleport, a forced move or a scripted walk makes `didLastTickDiscardWalkTarget()` true for the tick, and every caller that
 carries a walk target into the next tick drops it: the live loop, a manual step, the tutorial
 fast-forward and a replay takeover's resume target. A fresh click on the next tick walks again.
 Timers, prayers and pending hits run on. The Inferno's wave-69 intro uses the lock and the teleport.

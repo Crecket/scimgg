@@ -3468,6 +3468,21 @@ describe('CombatSystem — scheduled attack cycle + perfect-dodge speedup', () =
       expect(system.getAppliedAttackSpeedup('player')).toBe(0);
     });
 
+    it('is given back to the delay it shortened when a later attack made through that delay is waived', () => {
+      const { system, world, attacker, target, bridge } = setupAttacker();
+      system.processAttack(world, attacker, target, bridge); // tick 10 -> nextTick 15, cycle 5
+      system.speedUpNextAttack('player', 1, 10); // -> 14, cycle 4, applied 1
+      world.tick = 11;
+      expect(system.processAttack(world, attacker, target, bridge, { ignoreAttackDelay: true })).toBe(true);
+      system.waiveLastAttackDelay('player', 11);
+      expect(system.getNextAttackTick('player')).toBe(14);
+      expect(system.getScheduledAttackCycle('player')).toBe(4);
+      expect(system.getAppliedAttackSpeedup('player')).toBe(1);
+      // The window is the same one, so the same dodge takes nothing more off it.
+      system.speedUpNextAttack('player', 1, 11);
+      expect(system.getNextAttackTick('player')).toBe(14);
+    });
+
     it('clears applied speedup on reset()', () => {
       const { system, world, attacker, target, bridge } = setupAttacker();
       system.processAttack(world, attacker, target, bridge);
@@ -3713,6 +3728,19 @@ describe('max-hit splats', () => {
     expect(splatsOf({ rolledDamage: 0, maxDamage: 40, accuracySucceeded: false })).toEqual([[0, false]]);
     // The player's accurate 0 lands as 1, above a maximum of 0.
     expect(splatsOf({ rolledDamage: 0, maxDamage: 0 })).toEqual([[1, false]]);
+  });
+
+  // An opal or pearl bolt's bonus on a shot that missed. Any other miss deals 0, whatever it rolled.
+  it('deals a miss its damage only when the attack says so, scaled and with no minimum', () => {
+    const miss = { rolledDamage: 9, accuracySucceeded: false };
+    expect(splatsOf(miss)).toEqual([[0, false]]);
+    expect(splatsOf({ ...miss, dealsDamageOnMiss: true })).toEqual([[9, false]]);
+    expect(splatsOf({ ...miss, dealsDamageOnMiss: true }, { bridge: { outgoingDamageMultiplier: 0.5 } })).toEqual([
+      [4, false],
+    ]);
+    expect(splatsOf({ ...miss, dealsDamageOnMiss: true }, { bridge: { outgoingDamageMultiplier: 0.1 } })).toEqual([
+      [0, false],
+    ]);
   });
 
   it('carries the maximum on a queued hit to its impact', () => {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameEvent } from '../../core/events/types';
 import { BONE_DAGGER_IDS, DRAGON_DAGGER_IDS } from '../../data/daggers';
+import { BOLT_EFFECT_CUES } from '../../data/enchantedBolts';
 import { EQUIPMENT_COMBAT_FAMILIES } from '../../data/equipmentCombatFamilies';
 import { PrayerType } from '../../types/simulation';
 import type { AudioEngine } from '../AudioEngine';
@@ -663,6 +664,7 @@ describe('coreAudioRules', () => {
 
   it.each([
     { what: 'hasta Lunge', weaponId: 11889, attackKind: 'melee_stab', expected: 2562 },
+    { what: 'Keris partisan of the sun stab', weaponId: 27291, attackKind: 'melee_stab', expected: 2562 },
     { what: 'hasta Swipe', weaponId: 11889, attackKind: 'melee_slash', expected: 2524 },
     { what: 'hasta Pound', weaponId: 11889, attackKind: 'melee_crush', expected: 2555 },
     { what: 'cudgel Pound', weaponId: 23528, attackKind: 'melee_crush', expected: 2508 },
@@ -1147,6 +1149,30 @@ describe('coreAudioRules', () => {
     expect(mockAudioEngine.play.mock.calls.map(([id]) => id)).toEqual(expected);
   });
 
+  it.each([
+    { what: 'Snapshot', usingSpecialAttack: true, sound: 2545 },
+    { what: 'an ordinary shot', usingSpecialAttack: false, sound: 2700 },
+  ])('plays $sound for $what from the magic shortbow (i)', ({ usingSpecialAttack, sound }) => {
+    const player = createPlayer();
+    const event: GameEvent = {
+      type: 'attack_started',
+      eventId: 68,
+      tick: 0,
+      sourceId: 'player',
+      targetId: 'boss',
+      style: 'range',
+      attackKind: 'range_arrow',
+      weaponId: 12788,
+      usingSpecialAttack,
+      impactDelayTicks: 2,
+    };
+
+    player.onEvents([event], [10, 16]);
+
+    expect(mockAudioEngine.play).toHaveBeenCalledTimes(1);
+    expect(mockAudioEngine.play.mock.calls[0]?.[0]).toBe(sound);
+  });
+
   it('keeps Swarm silent', () => {
     // Observed in game (community encounter recordings): no sound attributable to 7/7 specs.
     const player = createPlayer();
@@ -1199,6 +1225,16 @@ describe('coreAudioRules', () => {
     const player = createPlayer();
     player.onEvents([{ type: 'item_consumed', eventId: 62, tick: 0, track: 'potion', itemId: 30875 }], [10, 10]);
     expect(mockAudioEngine.play.mock.calls.map(([id]) => id)).toEqual([6182, 2401]);
+  });
+  // docs/encounters/wardens-facts-spec.md, "Supplies and the Keris partisan of the sun".
+  it.each([
+    ['smelling salts', 27343, 2608],
+    ['ambrosia', 27347, 2401],
+    ['liquid adrenaline', 27339, 2401],
+  ])('plays the recorded sound for %s', (_, itemId, sound) => {
+    const player = createPlayer();
+    player.onEvents([{ type: 'item_consumed', eventId: 63, tick: 0, track: 'potion', itemId }], [10, 10]);
+    expect(mockAudioEngine.play.mock.calls.map(([id]) => id)).toEqual([sound]);
   });
 
   it.each([
@@ -1937,6 +1973,101 @@ describe('coreAudioRules', () => {
     player.onEvents([event], [31, 37]);
 
     expect(mockAudioEngine.play.mock.calls.map(([id, options]) => [id, options.delayMs])).toEqual(expected);
+  });
+
+  // Ruby's is captured with both the ordinary 2695 and Evoke's 5306 (docs/research/enchanted-bolts.md).
+  it.each([
+    {
+      gem: 'ruby',
+      weaponId: 9185,
+      spec: false,
+      expected: [
+        [2695, undefined],
+        [2911, 40],
+      ],
+    },
+    {
+      gem: 'ruby',
+      weaponId: 26374,
+      spec: true,
+      expected: [
+        [5306, 400],
+        [2911, 40],
+      ],
+    },
+    {
+      gem: 'diamond',
+      weaponId: 34681,
+      spec: false,
+      expected: [
+        [12648, undefined],
+        [2913, 20],
+      ],
+    },
+    {
+      gem: 'sapphire',
+      weaponId: 9185,
+      spec: false,
+      expected: [
+        [2695, undefined],
+        [2912, undefined],
+      ],
+    },
+    {
+      gem: 'opal',
+      weaponId: 21012,
+      spec: false,
+      expected: [
+        [2695, undefined],
+        [2918, 40],
+      ],
+    },
+    { gem: undefined, weaponId: 9185, spec: false, expected: [[2695, undefined]] },
+  ] as const)('sounds the $gem bolt effect beside the shot of $weaponId (special $spec)', ({
+    gem,
+    weaponId,
+    spec,
+    expected,
+  }) => {
+    const event: GameEvent = {
+      type: 'attack_started',
+      eventId: 20,
+      tick: 0,
+      sourceId: 'player',
+      targetId: 'yama',
+      style: 'range',
+      attackKind: 'range_arrow',
+      weaponId,
+      usingSpecialAttack: spec,
+      ...(gem === undefined ? {} : { boltEffect: gem }),
+    };
+
+    createPlayer().onEvents([event], [31, 37]);
+
+    expect(mockAudioEngine.play.mock.calls.map(([id, options]) => [id, options.delayMs])).toEqual(expected);
+  });
+
+  // docs/research/enchanted-bolts.md § Graphics and sounds: sound, cycles from the shot.
+  it('gives every bolt effect its documented sound and delay', () => {
+    const sounds = Object.entries(BOLT_EFFECT_CUES).map(([gem, cue]) => [gem, [cue.soundId, cue.soundDelayCycles]]);
+    expect(Object.fromEntries(sounds)).toEqual({
+      opal: [2918, 2],
+      pearl: [2920, 2],
+      sapphire: [2912, 0],
+      emerald: [2919, 2],
+      ruby: [2911, 2],
+      diamond: [2913, 1],
+      dragonstone: [2915, 2],
+      onyx: [2917, 2],
+    });
+  });
+
+  it('preloads every bolt effect sound and keeps it in a trimmed cache', () => {
+    const preloaded = new Set(createPlayer().getAllSoundIds());
+    for (const [gem, { soundId }] of Object.entries(BOLT_EFFECT_CUES)) {
+      expect(preloaded.has(soundId), gem).toBe(true);
+      expect(ALL_SOUND_IDS, gem).toContain(soundId);
+    }
   });
 
   // A manual spell sounds as the spell, whatever weapon casts it.

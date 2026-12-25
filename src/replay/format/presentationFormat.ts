@@ -1,6 +1,12 @@
 import { z } from 'zod';
-import { MAX_REPLAY_FILTER_ENTRIES, MAX_REPLAY_OVERLAY_MARKERS, MAX_REPLAY_SPELLBOOKS } from './limits';
-import { failFastReplayArray } from './parseArray';
+import {
+  MAX_REPLAY_FILTER_ENTRIES,
+  MAX_REPLAY_INVENTORY_TAGS,
+  MAX_REPLAY_NPC_HIGHLIGHTS,
+  MAX_REPLAY_OVERLAY_MARKERS,
+  MAX_REPLAY_SPELLBOOKS,
+} from './limits';
+import { failFastReplayArray, failFastReplayRecord } from './parseArray';
 
 export { MAX_REPLAY_OVERLAY_MARKERS } from './limits';
 
@@ -199,6 +205,172 @@ export const ReplayLineMarkerSchema = z
   })
   .strict();
 
+export const MAX_REPLAY_NPC_NAME_LENGTH = 64;
+
+/** A plugin's color as every plugin picker stores it: `#` and six hex digits, either case. */
+export const REPLAY_PLUGIN_COLOR = /^#[0-9a-f]{6}$/i;
+const ReplayPluginColorSchema = z.string().regex(REPLAY_PLUGIN_COLOR);
+
+/** An item id as a key: a safe non-negative integer in its one decimal spelling. */
+export function isReplayItemIdKey(key: string): boolean {
+  return /^(?:0|[1-9]\d{0,15})$/.test(key) && Number.isSafeInteger(Number(key));
+}
+
+/** One NPC Highlights entry (`NpcHighlightEntry` in src/types/npcHighlight.ts). */
+const ReplayNpcHighlightSchema = z
+  .object({
+    npcName: z.string().max(MAX_REPLAY_NPC_NAME_LENGTH),
+    npcTypeId: z.number().int().nonnegative(),
+    mode: z.enum(['trueTile', 'swTile', 'clickbox']),
+    color: ReplayPluginColorSchema,
+  })
+  .strict();
+
+const ReplayTileIndicatorStyleSchema = z
+  .object({
+    enabled: z.boolean(),
+    color: ReplayPluginColorSchema,
+    opacity: ReplayMarkerOpacitySchema,
+    width: ReplayMarkerWidthSchema,
+    cornerOnly: z.boolean(),
+  })
+  .strict();
+
+/** `TICK_FONT_SIZE_*`, `TICK_OFFSET_LIMIT` and `TICK_CYCLE_*` in src/util/tickColor.ts. */
+const ReplayTickFontSizeSchema = z.number().int().min(8).max(72);
+const ReplayTickOffsetSchema = z.number().int().min(-200).max(200);
+const MIN_REPLAY_TICK_CYCLE = 2;
+const MAX_REPLAY_TICK_CYCLE = 20;
+
+function isReplayTickKey(key: string): boolean {
+  return /^[1-9]\d?$/.test(key) && Number(key) <= MAX_REPLAY_TICK_CYCLE;
+}
+
+const ReplayPillarAdditionsSchema = z
+  .object({
+    hidePillars: z.boolean(),
+    markPillarTiles: z.boolean(),
+    pillarMarkerStyle: z.enum(['borderedTile', 'tileFill', 'line']),
+    pillarTileColor: ReplayPluginColorSchema,
+    pillarTileOpacity: ReplayMarkerOpacitySchema,
+  })
+  .strict();
+
+const ReplayLeviathanMarkerStyleSchema = z.enum(['off', 'trueTile', 'tile']);
+
+/**
+ * Exactly the settings `REPLAY_PLUGIN_SETTING_KEYS` lists, each bounded as its stored copy is
+ * (`usePersistedSettings` and the option parsers in src/types).
+ */
+const ReplayPluginSettingValuesSchema = z
+  .object({
+    tileGridEnabled: z.boolean(),
+    tileGridColor: ReplayPluginColorSchema,
+    tileGridOpacity: ReplayMarkerOpacitySchema,
+    /** `TILE_GRID_WIDTH_MIN` and `TILE_GRID_WIDTH_MAX` in src/types/tileGrid.ts. */
+    tileGridWidth: z.number().min(0.5).max(10),
+    entityHiderEnabled: z.boolean(),
+    entityHider: z
+      .object({
+        hideLocalPlayer: z.boolean(),
+        hideLocalPlayer2D: z.boolean(),
+        hideNpcs: z.boolean(),
+        hideNpcs2D: z.boolean(),
+        hideAttackers: z.boolean(),
+        hideProjectiles: z.boolean(),
+        hideDeadNpcs: z.boolean(),
+      })
+      .strict(),
+    tzhaarHpTrackerEnabled: z.boolean(),
+    tzhaarHpTracker: z
+      .object({
+        showHp: z.enum(['off', 'aboveHpBar', 'center', 'bottom']),
+        highlightStyle: z.enum(['none', 'trueTile', 'swTile', 'clickbox']),
+        dynamicColor: z.enum(['off', 'highlight', 'hp', 'both']),
+        recolorMenu: z.boolean(),
+        hideDead: z.boolean(),
+      })
+      .strict(),
+    tobMistakesEnabled: z.boolean(),
+    infernoAdditionsEnabled: z.boolean(),
+    infernoAdditions: ReplayPillarAdditionsSchema,
+    colosseumAdditionsEnabled: z.boolean(),
+    colosseumAdditions: ReplayPillarAdditionsSchema,
+    leviathanAdditionsEnabled: z.boolean(),
+    leviathanAdditions: z
+      .object({
+        tornadoMarker: ReplayLeviathanMarkerStyleSchema,
+        tornadoColor: ReplayPluginColorSchema,
+        pathfinderArea: ReplayLeviathanMarkerStyleSchema,
+        pathfinderColor: ReplayPluginColorSchema,
+      })
+      .strict(),
+    vardorvisAdditionsEnabled: z.boolean(),
+    vardorvisAdditions: z
+      .object({
+        hidePillars: z.boolean(),
+        drawPillars: z.boolean(),
+        replaceHeadProjectiles: z.boolean(),
+        headProjectileStyle: z.enum(['inferno', 'cox', 'tob', 'toa']),
+        hideGroundClutter: z.boolean(),
+      })
+      .strict(),
+    attackTimerMetronomeEnabled: z.boolean(),
+    attackTimerMetronomeShowBar: z.boolean(),
+    attackTimerMetronomeShowTicks: z.boolean(),
+    attackTimerMetronomeFontSize: ReplayTickFontSizeSchema,
+    attackTimerMetronomeAbovePrayerIcon: z.boolean(),
+    attackTimerMetronomeOffsetX: ReplayTickOffsetSchema,
+    attackTimerMetronomeOffsetY: ReplayTickOffsetSchema,
+    npcAttackTimerMetronomeEnabled: z.boolean(),
+    showTickCounter: z.boolean(),
+    showTickCounterOverhead: z.boolean(),
+    tickCounterAbovePrayerIcon: z.boolean(),
+    showTickCounterInfobox: z.boolean(),
+    tickCounterMax: z.number().int().min(MIN_REPLAY_TICK_CYCLE).max(MAX_REPLAY_TICK_CYCLE),
+    tickCounterFontSize: ReplayTickFontSizeSchema,
+    tickCounterColors: failFastReplayRecord(isReplayTickKey, ReplayPluginColorSchema, { max: MAX_REPLAY_TICK_CYCLE }),
+    tickCounterOffsetX: ReplayTickOffsetSchema,
+    tickCounterOffsetY: ReplayTickOffsetSchema,
+  })
+  .strict();
+
+/**
+ * The recorder's plugin settings (`ReplayPluginSettings`). Recordings are shared between players, so
+ * nothing here is open: `ReplayRecorder.load` parses the group with this schema and drops it whole
+ * when it does not fit, and playback then uses the viewer's own settings.
+ */
+export const ReplayPluginSettingsSchema = z
+  .object({
+    settings: ReplayPluginSettingValuesSchema,
+    npcHighlights: z
+      .object({
+        entries: failFastReplayArray(ReplayNpcHighlightSchema, { max: MAX_REPLAY_NPC_HIGHLIGHTS }),
+        show: z.boolean(),
+        colorMenuEntries: z.boolean(),
+      })
+      .strict(),
+    tileIndicators: z
+      .object({
+        enabled: z.boolean(),
+        config: z
+          .object({
+            trueTile: ReplayTileIndicatorStyleSchema,
+            hoverTile: ReplayTileIndicatorStyleSchema,
+            destinationTile: ReplayTileIndicatorStyleSchema,
+          })
+          .strict(),
+      })
+      .strict(),
+    inventoryTags: z
+      .object({
+        tags: failFastReplayRecord(isReplayItemIdKey, ReplayPluginColorSchema, { max: MAX_REPLAY_INVENTORY_TAGS }),
+        show: z.boolean(),
+      })
+      .strict(),
+  })
+  .strict();
+
 export const ReplayOverlaysSchema = z
   .object({
     tileMarkers: failFastReplayArray(ReplayTileMarkerSchema, { max: MAX_REPLAY_OVERLAY_MARKERS }),
@@ -211,6 +383,7 @@ export const ReplayOverlaysSchema = z
     showLineMarkerLabels: z.boolean(),
     /** `LINE_MARKER_WIDTH_MAX` in src/types/lineMarkers.ts. */
     lineMarkerWidth: ReplayMarkerWidthSchema,
+    plugins: ReplayPluginSettingsSchema.optional(),
   })
   .strict();
 

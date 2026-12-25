@@ -227,6 +227,10 @@ const ITEM_ANIMATION_OVERRIDES: Record<number, WeaponAnimationSet> = {
   // observed and is assumed to swing the same.
   27655: { ...DEFAULT_ANIMATION_SET, attack: 426 },
 
+  // Magic shortbow and (i): no generated set. Assumed to shoot as every other bow (gameval HUMAN_BOW).
+  861: { ...DEFAULT_ANIMATION_SET, attack: 426 },
+  12788: { ...DEFAULT_ANIMATION_SET, attack: 426 },
+
   // Elder maul (21003) — the 'blunt' category has no attack anim and its generated
   // attackStyle1 is -1, so without this row the swing falls back to the unarmed punch.
   21003: ELDER_MAUL_ANIMATION_SET,
@@ -353,6 +357,10 @@ const BONE_DAGGER_STYLE_ANIMATIONS: Partial<Record<AttackKind, number>> = { mele
 const STYLE_ATTACK_ANIMATIONS: Record<number, Partial<Record<AttackKind, number>>> = {
   // Zamorakian hasta — human_dspear_stab / human_scythe_sweep / human_stafforb_pummel
   11889: { melee_stab: 381, melee_slash: 440, melee_crush: 419 },
+
+  // Keris partisan of the sun — human_dspear_stab, recorded once (docs/encounters/wardens-facts-spec.md).
+  // Pound is not observed and is assumed the hasta's human_stafforb_pummel.
+  27291: { melee_stab: 381, melee_crush: 419 },
 
   // Sarachnis cudgel — human_blunt_pound / human_blunt_spike
   23528: { melee_crush: 401, melee_stab: 400 },

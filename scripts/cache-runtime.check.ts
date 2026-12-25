@@ -1,9 +1,10 @@
 /**
  * Runtime cache coverage: drives production simulation and render-loading code against the
  * trimmed artifact that ships, records every archive it reads, and fails on any read the artifact
- * serves empty or in a container the production mirror may not use (stored and gzip only, no bzip2).
+ * serves empty or undecodable, any config entry it requests that is zero-length, and any texture it draws with that is not loaded.
  * Independent of the trimmer's root discovery by design; see `cacheRuntimeFixture.ts`. Run with
- * `npm run check:cache-runtime` (`CACHE_RUNTIME_TRIMMED_DIR=dist/osrs-cache` checks a built artifact). */
+ * `npm run check:cache-runtime` (`CACHE_RUNTIME_TRIMMED_DIR=dist/osrs-cache` checks a built artifact).
+ */
 // biome-ignore-all lint/complexity/useLiteralKeys: the check reads private engine and renderer state, which TypeScript allows only through bracket access.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -38,19 +39,29 @@ import { getItemAction, ITEM_ACTIONS, type ItemActionOption } from '../src/data/
 import { collectItemIconIds } from '../src/data/itemIconIds';
 import { WATERING_CAN_DOSE_ITEM_IDS } from '../src/data/itemIds';
 import { EQUIPMENT_PRESETS } from '../src/data/playerPresets';
+import { weaponHasSimulatedSpecialAttack } from '../src/data/specialAttacks';
 import { getAutocastableSpells } from '../src/data/spellCatalog';
 import { DEATH_CHARGE_SPELL, getSpellRuneRequirement, RUNE } from '../src/data/spellRunes';
 import { getMeleeSweep, getWeaponCombatVisuals } from '../src/data/weaponCombatVisuals';
-import { DUKE_KIND, isRetiredEncounterKind, LEVIATHAN_KIND, VARDORVIS_KIND } from '../src/encounters/catalog';
+import {
+  DOOM_KIND,
+  DUKE_KIND,
+  isRetiredEncounterKind,
+  LEVIATHAN_KIND,
+  VARDORVIS_KIND,
+  WARDENS_KIND,
+} from '../src/encounters/catalog';
 import { DUKE_BILE_POOL_LOC_ID } from '../src/encounters/duke/constants';
 import { ENRAGE_HP } from '../src/encounters/duke/controls';
 import {
   hasOlmFlameWallRoom,
+  OLM_BARRIER_KEY,
   OLM_DOUSE_ITEM_METHOD,
   OLM_FIRE_DOUSED_EVENT,
   OLM_FLAME_WALL_MAX_CORRIDOR_Y,
   OLM_FLAME_WALL_MIN_CORRIDOR_Y,
 } from '../src/encounters/greatOlm/constants';
+import { OLM_START_PHASE_KEY } from '../src/encounters/greatOlm/controls';
 import { LEVIATHAN_START_PHASE_KEY } from '../src/encounters/leviathan/controls';
 import { PATHFINDER_ID } from '../src/encounters/leviathan/pathfinder';
 import { TORNADO_ID } from '../src/encounters/leviathan/tornado';
@@ -77,6 +88,7 @@ import {
   VERZIK_THRONE_DEPARTURE,
 } from '../src/encounters/verzik/phaseTwoOpening';
 import { VERZIK_START_KEY } from '../src/encounters/verzik/VerzikEncounter';
+import { WARDENS_START_KEY } from '../src/encounters/wardens/controls';
 import { COLOSSEUM_SPOTANIMS } from '../src/npcs/colosseum/constants';
 import { DUKE_NPC_ID, WARDEN_ID } from '../src/npcs/duke/duke';
 import { OLM_CRYSTAL_BOMB_LOC_ID, OLM_FIRE_WALL_NPC_ID, OLM_HEAD_ACTOR_ID } from '../src/npcs/olm/constants';
@@ -101,12 +113,14 @@ import { createEmptyCombatSupplies } from '../src/types/encounterLoadout';
 import { createEmptyInventory, type Inventory } from '../src/types/inventory';
 import { DEFAULT_PLAYER_CONFIG } from '../src/types/player';
 import { createDefaultStats } from '../src/types/playerState';
+import type { Raid } from '../src/types/raid';
 import type { MechanicsConfig } from '../src/types/simulation';
 import { ALL_SPELLBOOKS, type SpellbookType } from '../src/types/spellbook';
 import { log } from '../src/util/Logger';
 import {
   type ArchiveProblem,
   ArchiveReadRecorder,
+  CONFIG_INDEX,
   DEFAULT_TRIMMED_DIR,
   findArchiveProblems,
   findUncoveredEncounterKinds,
@@ -115,8 +129,10 @@ import {
   installArchiveReadTracing,
   LocalCacheTransport,
   readTrimmedManifest,
+  recordingTextureMapper,
   type ScenarioContext,
   ScenarioRunner,
+  TEXTURE_INDEX,
 } from './cacheRuntimeFixture';
 
 const TRIMMED_DIR = path.resolve(process.env.CACHE_RUNTIME_TRIMMED_DIR ?? DEFAULT_TRIMMED_DIR);
@@ -164,6 +180,12 @@ const ENCOUNTER_DYNAMIC_COVERAGE: Readonly<Record<string, readonly string[]>> = 
   // The respawn preset: Graardor appears after the lead-in and the sergeants attack within the fight.
   bandos: fightAndDeath('bandos'),
   verzik: ['startup verzik', 'verzik phase transition and forced movement', ...fightAndDeath('verzik')],
+  // From the enrage, so the run brings his heal, the collapse and every phantom.
+  [WARDENS_KIND]: ['wardens enrage start', ...fightAndDeath(WARDENS_KIND)],
+  // Delve 8 from its opening (his plain form and the hole after the death), then a start taken through the
+  // demonic shield into the burrow: the shielded and burrowed forms, the rocks that fall, the dashes and slams,
+  // the giant larvae and the volatile earth after it.
+  [DOOM_KIND]: [...fightAndDeath(DOOM_KIND), 'doom delve 8 phases'],
 };
 
 const recorder = new ArchiveReadRecorder();
@@ -397,8 +419,9 @@ async function openEncounter(
   };
 }
 
-let textureLayers = new Map<number, number>();
-const textureLayerOf = (textureId: number): number => textureLayers.get(textureId) ?? -1;
+/** Loaded texture ids by layer, filled by the renderer texture scenario before any mesh is built. */
+const textureLayers = new Map<number, number>();
+const textureLayerOf = recordingTextureMapper(recorder, textureLayers);
 
 function drawFrame(session: EncounterSession, interpolatedTick: number): RenderQueue {
   virtualNowMs += TICK_MS / FRAMES_PER_TICK;
@@ -447,15 +470,12 @@ function playerOf(engine: SimulationEngine) {
   return engine['player']();
 }
 
-it('serves every archive the production runtime reads from the trimmed cache', async () => {
+it('serves every archive, config entry and texture the production runtime asks the trimmed cache for', async () => {
   // ---- Bootstrap: the real CacheManager over the trimmed artifact, as the mirror serves it. ----
   const manifest = readTrimmedManifest(TRIMMED_DIR);
   cacheId = manifest.id;
-  const zip = readFileSync(path.join(TRIMMED_DIR, 'disk.zip'));
-  cacheManager = new CacheManager(
-    new InMemoryCacheStorage(),
-    new LocalCacheTransport(manifest, zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength) as ArrayBuffer),
-  );
+  const pack = new Uint8Array(readFileSync(path.join(TRIMMED_DIR, 'cache.pack')));
+  cacheManager = new CacheManager(new InMemoryCacheStorage(), new LocalCacheTransport(manifest, pack.buffer));
   // A scenario stops at the first asset the artifact lacks; the archive report below still names it.
   let workloadError: unknown;
   try {
@@ -469,7 +489,9 @@ it('serves every archive the production runtime reads from the trimmed cache', a
       const textureLoader = need(cacheManager.getTextureLoader(), 'texture loader');
       const ids = textureLoader.getTextureIds();
       // PicoGLRenderer.loadTextures decodes every cache texture into its layer array at 128px.
-      textureLayers = new Map(ids.map((id, index) => [id, index + 1]));
+      ids.forEach((id, index) => {
+        textureLayers.set(id, index + 1);
+      });
       let decoded = 0;
       for (const id of ids) {
         if (textureLoader.getPixelsArgb(id, 128, true, 1).length > 0) decoded++;
@@ -482,7 +504,9 @@ it('serves every archive the production runtime reads from the trimmed cache', a
     await runEncounterStartups();
     await runDuke();
     await runOlmDouse();
+    await runDoomDeepDelve();
     await runLeviathanEnrage();
+    await runWardensEnrage();
     await runVerzik();
     await runItemActions();
     await runEquipment();
@@ -498,7 +522,7 @@ it('serves every archive the production runtime reads from the trimmed cache', a
   // ---- Every recorded read, re-read from the artifact the way production decodes it. ----
   const observed = recorder.entries();
   const traced = tracing.sources[0];
-  const archiveProblems = traced ? findArchiveProblems(observed, traced) : [];
+  const archiveProblems = [...(traced ? findArchiveProblems(observed, traced) : []), ...recorder.fileProblems];
 
   report(archiveProblems, observed.length);
 
@@ -521,13 +545,16 @@ it('serves every archive the production runtime reads from the trimmed cache', a
     if (![...playedSounds.values()].some((trigger) => trigger.startsWith('frame:'))) {
       problems.push('no animation frame sound was played');
     }
+    // Likewise the config entries and textures: with none recorded, the hooks are off the production path.
+    if (recorder.filesRequested(CONFIG_INDEX) === 0) problems.push('no config entry request was recorded');
+    if (recorder.filesRequested(TEXTURE_INDEX) === 0) problems.push('no texture request was recorded');
   }
   for (const [soundId, trigger] of notInCacheSounds) {
     problems.push(`sound ${soundId} (${trigger}) is not in the trimmed cache`);
   }
   if (archiveProblems.length > 0) {
     problems.push(
-      `${archiveProblems.length} archive(s) the runtime read are not served by the trimmed cache:\n${formatArchiveProblems(archiveProblems)}`,
+      `${archiveProblems.length} archive(s), config entries or textures the runtime requested are not served by the trimmed cache:\n${formatArchiveProblems(archiveProblems)}`,
     );
   }
   expect(problems, problems.join('\n')).toEqual([]);
@@ -536,7 +563,11 @@ it('serves every archive the production runtime reads from the trimmed cache', a
 function report(archiveProblems: readonly ArchiveProblem[], observed: number): void {
   const lines = [
     `[cache-runtime] cache ${cacheId}, trimmed artifact ${TRIMMED_DIR}`,
-    `[cache-runtime] ${runner.results.length} scenarios, ${observed} archives read, ${archiveProblems.length} failing`,
+    `[cache-runtime] ${runner.results.length} scenarios, ${observed} archives read, ` +
+      `${recorder.filesRequested(CONFIG_INDEX)} config entries and ${recorder.filesRequested(TEXTURE_INDEX)} textures ` +
+      `requested, ${archiveProblems.length} failing`,
+    `[cache-runtime] ${tracing.chunks.decodes} chunk decodes (${tracing.chunks.distinct.size} distinct chunks) in ` +
+      `${tracing.chunks.totalMs.toFixed(0)} ms, slowest ${tracing.chunks.slowestMs.toFixed(1)} ms`,
     `[cache-runtime] peak rss ${(process.resourceUsage().maxRSS / 1024).toFixed(0)} MiB`,
   ];
   const byFamily = new Map<string, { scenarios: number; reads: number; ms: number }>();
@@ -554,7 +585,7 @@ function report(archiveProblems: readonly ArchiveProblem[], observed: number): v
   for (const { read } of archiveProblems) {
     failuresByScenario.set(read.scenario, (failuresByScenario.get(read.scenario) ?? 0) + 1);
   }
-  for (const [scenario, count] of failuresByScenario) lines.push(`  FAIL ${scenario}: ${count} archive(s)`);
+  for (const [scenario, count] of failuresByScenario) lines.push(`  FAIL ${scenario}: ${count} lost`);
   if (refusedSpecials.size > 0) {
     lines.push(
       `  note: ${refusedSpecials.size} registered specials the engine refuses to launch: ${[...refusedSpecials].join(', ')}`,
@@ -586,6 +617,13 @@ async function runEncounterStartups(): Promise<void> {
       const introPlays = engine.getState().introActive;
       play(session, introPlays ? 40 : 12);
       if (introPlays) scenario.require(!engine.getState().introActive, 'intro animation played to completion');
+      if (kind === 'great_olm') {
+        // The default start waits outside the Mystical Barrier, and Olm rises only once the player is through it.
+        const approach = need(engine.getLocInteractionDestination(OLM_BARRIER_KEY), 'Mystical Barrier approach');
+        engine.applyAction({ type: 'locInteraction', key: OLM_BARRIER_KEY });
+        engine.advanceTick([...approach]);
+        play(session, 20);
+      }
       if (kind === 'lobby') {
         for (const boss of LOBBY_BOSS_NPCS) {
           scenario.require(session.compositor.isNpcTypeLoaded(boss.npcTypeId), `lobby boss ${boss.npcTypeId} loaded`);
@@ -605,14 +643,23 @@ async function runEncounterStartups(): Promise<void> {
 // ---------------------------------------------------------------------------------------------
 // Family 4: item actions.
 
+/** Raid-only supplies and specials are refused elsewhere, so each is used in an encounter of its raid. */
+const RAID_ENCOUNTERS: ReadonlyMap<Raid, string> = new Map([['tombs_of_amascut', WARDENS_KIND]]);
+
 async function runItemActions(): Promise<void> {
-  const session = await openEncounter('lobby');
+  await runItemActionsIn('lobby', undefined);
+  for (const [raid, kind] of RAID_ENCOUNTERS) await runItemActionsIn(kind, raid);
+}
+
+/** Uses every item that needs `raid`, or needs none, in one run of `kind`. */
+async function runItemActionsIn(kind: string, raid: Raid | undefined): Promise<void> {
+  const session = await openEncounter(kind, {}, { mechanics: { infiniteHealth: raid !== undefined } });
   play(session, 2);
   const options: ItemActionOption[] = ['default', 'guzzle'];
   for (const itemId of Object.keys(ITEM_ACTIONS).map(Number)) {
     for (const option of options) {
       const def = getItemAction(itemId, option);
-      if (!def) continue;
+      if (!def || def.raid !== raid) continue;
       // An item with nothing to apply (an empty vial's "Drink") has no runtime assets to cover.
       if (def.effects.length === 0 && def.playerGraphic === undefined) continue;
       const label = option === 'default' ? `item action ${itemId}` : `item action ${itemId} ${option}`;
@@ -725,6 +772,13 @@ async function runEquipment(): Promise<void> {
   const playerModelLoader = need(cacheManager.getPlayerModelLoader(), 'player model loader');
   const played = new Set<number>();
 
+  // The special-attack control reads its costs from a cache enum. The report names a lost one.
+  await runner.run('equipment', 'special attack controls', (scenario) => {
+    const enumTypeLoader = need(cacheManager.getEnumTypeLoader(), 'enum type loader');
+    const offered = getGearCatalog('weapon').filter((item) => weaponHasSimulatedSpecialAttack(item.id, enumTypeLoader));
+    scenario.confirm(`${offered.length} weapons offer a special attack`);
+  });
+
   for (const slot of CUSTOMIZABLE_GEAR_SLOTS) {
     const ids = [
       ...new Set([
@@ -741,20 +795,16 @@ async function runEquipment(): Promise<void> {
       let models = 0;
       let poses = 0;
       for (const id of ids) {
-        for (const gender of [0, 1] as const) {
-          const model = playerModelLoader.loadPlayerModel(
-            { ...DEFAULT_PLAYER_CONFIG.appearance, gender },
-            { [slot]: id },
-          );
-          if (model && model.mergedModel.faceCount > 0) models++;
-        }
+        // Every player and ghost has the default appearance, so only its gender's worn models are read.
+        const model = playerModelLoader.loadPlayerModel(DEFAULT_PLAYER_CONFIG.appearance, { [slot]: id });
+        if (model && model.mergedModel.faceCount > 0) models++;
         if (posed) {
           const result = await wearAndPose(session, { [slot]: id }, played);
           scenario.require(result.loaded, `${slot} ${id} worn by the scene player`);
           poses += result.posesPlayed;
         }
       }
-      scenario.require(models === ids.length * 2, `${models}/${ids.length * 2} ${slot} player models (both genders)`);
+      scenario.require(models === ids.length, `${models}/${ids.length} ${slot} player models`);
       if (posed) scenario.confirm(`${poses} new poses played`);
     });
   }
@@ -822,6 +872,8 @@ async function runGroundItems(): Promise<void> {
 const FIGHT_MECHANICS: Partial<MechanicsConfig> = {
   infiniteHealth: true,
   infiniteSpecialAttack: true,
+  // Some specials cost prayer points too, and one run fires many.
+  infinitePrayer: true,
   yamaMageRange: false,
   yamaMelee: false,
   waves: false,
@@ -881,13 +933,19 @@ async function fightBoss(
   let specialQueued = false;
   let specialArmed = false;
   let specialRefused = false;
-  const instantBefore = player.powerOfDeathUntilTick;
+  // An instant special launches no attack: it shows in its own graphic, or in the state it sets.
+  const powerOfDeathBefore = player.powerOfDeathUntilTick;
+  let castShown = false;
   for (let tick = 0; tick < (fight.ticks ?? 48) && !attack && !specialRefused; tick++) {
     const toggle = fight.special === true && !specialQueued && seen.length > 0 && !player.isSpecialAttackActive;
     if (toggle) specialQueued = true;
     play(session, 1, () => {
       if (toggle) engine.queueSpecialAttackToggle();
     });
+    const castGraphic = weaponId === undefined ? undefined : getSpecialAttackDef(weaponId)?.graphicId;
+    castShown ||=
+      toggle &&
+      session.events.some((event) => isCoreEvent(event, 'player_graphic_applied') && event.spotAnimId === castGraphic);
     for (const event of session.events) {
       if (isCoreEvent(event, 'attack_started') && event.sourceId === 'player') {
         seen.push(`${event.weaponId}${event.usingSpecialAttack ? '(spec)' : ''}`);
@@ -908,7 +966,8 @@ async function fightBoss(
   }
   if (fight.special && !attack && weaponId !== undefined) {
     if (getSpecialAttackDef(weaponId)?.instantEffect !== undefined) {
-      scenario.require(player.powerOfDeathUntilTick !== instantBefore, `${what}: instant special applied`);
+      const applied = castShown || player.powerOfDeathUntilTick !== powerOfDeathBefore;
+      scenario.require(applied, `${what}: instant special applied`);
       return;
     }
     // Only an unsupported special (no `profile`) may be refused; a supported one must launch.
@@ -981,9 +1040,18 @@ function freeConsumableSlot(engine: SimulationEngine): void {
  * the loadout can make actually launches.
  */
 async function runPresetFights(): Promise<void> {
-  const session = await openEncounter('yama_p3', {}, { enableIntro: false, mechanics: FIGHT_MECHANICS });
+  const raidKinds = [...RAID_ENCOUNTERS.values()];
+  await runPresetFightsIn('yama_p3', (kind) => !raidKinds.includes(kind));
+  // A raid encounter's sets carry supplies and specials that work only there.
+  for (const raidKind of raidKinds) await runPresetFightsIn(raidKind, (kind) => kind === raidKind);
+}
+
+/** The presets of every kind `includes` accepts, fought in one run of `host`. */
+async function runPresetFightsIn(host: string, includes: (kind: string) => boolean): Promise<void> {
+  const session = await openEncounter(host, {}, { enableIntro: false, mechanics: FIGHT_MECHANICS });
   const { engine } = session;
   for (const [kind, presets] of Object.entries(EQUIPMENT_PRESETS)) {
+    if (!includes(kind)) continue;
     // A retired kind (the `zuk` alias) maps to its owning encounter's presets, fought under that kind.
     if (isRetiredEncounterKind(kind)) continue;
     if (!ALL_ENCOUNTER_KINDS.includes(kind)) throw new Error(`[cache-runtime] presets for unknown encounter ${kind}`);
@@ -1153,9 +1221,19 @@ async function runWeaponCatalogFights(): Promise<void> {
     if (!representatives.has(signature)) representatives.set(signature, weaponId);
   }
 
-  const session = await openEncounter('yama_p3', {}, { enableIntro: false, mechanics: FIGHT_MECHANICS });
+  const fightWith = async (kind: string, raid: Raid | undefined): Promise<void> => {
+    const weapons = [...representatives.values()].filter((id) => getSpecialAttackDef(id)?.raid === raid);
+    await runWeaponFights(kind, weapons, ammoIds);
+  };
+  await fightWith('yama_p3', undefined);
+  for (const [raid, kind] of RAID_ENCOUNTERS) await fightWith(kind, raid);
+}
+
+/** Each of `weaponIds` in every style, with its special and each ammo appearance, in one run of `kind`. */
+async function runWeaponFights(kind: string, weaponIds: readonly number[], ammoIds: readonly number[]): Promise<void> {
+  const session = await openEncounter(kind, {}, { enableIntro: false, mechanics: FIGHT_MECHANICS });
   const { engine } = session;
-  for (const weaponId of representatives.values()) {
+  for (const weaponId of weaponIds) {
     await runner.run('weapons and spells', `weapon ${weaponId} attacks`, async (scenario) => {
       // One compatible ammo per distinct ammo appearance; none for weapons that carry their own.
       const ammoChoices = new Map<string, number>();
@@ -1461,9 +1539,11 @@ const DYNAMICS_ENTRY_KIND: Readonly<Record<string, string>> = { inferno: 'zuk' }
 
 /**
  * The start an encounter's ordinary fight and boss death run from, where it is not the default:
- * Verzik's default is the Phase 2 entry, which has its own scenario, so the fight is Phase 3's.
+ * Verzik's default is the Phase 2 entry (which has its own scenario), and Great Olm's default opens
+ * outside the Mystical Barrier in the anteroom, so their ordinary fight checks start already inside.
  */
 const DYNAMICS_START: Readonly<Record<string, Partial<MechanicsConfig>>> = {
+  great_olm: { [OLM_START_PHASE_KEY]: '2' },
   verzik: { [VERZIK_START_KEY]: 'phase-three' },
 };
 
@@ -1732,6 +1812,48 @@ async function runEncounterDynamics(): Promise<void> {
   await runSolModifiers();
 }
 
+/** The Doom of Mokhaiotl on delve 8, taken through the shield and the burrow with the boss-HP tool. */
+async function runDoomDeepDelve(): Promise<void> {
+  await runner.run('encounter dynamics', 'doom delve 8 phases', async (scenario) => {
+    const session = await openArmed(DOOM_KIND, { mechanics: fightMechanicsFor(DOOM_KIND) });
+    const { engine } = session;
+    const form = () => livingBoss(engine)?.npcTypeId;
+    try {
+      fightFor(session, 20);
+      // Under three quarters of 675: the shield comes up on his next attack turn.
+      engine.setBossHp(450);
+      let shielded = false;
+      for (let tick = 0; tick < 40 && !shielded; tick++) {
+        fightFor(session, 1);
+        shielded = form() === 14708;
+      }
+      scenario.require(shielded, 'the demonic shield came up');
+      // The shield's last points: the next demonbane hit breaks it and he burrows.
+      engine.setBossHp(2);
+      let burrowed = false;
+      for (let tick = 0; tick < 40 && !burrowed; tick++) {
+        fightFor(session, 1);
+        burrowed = form() === 14709;
+      }
+      scenario.require(burrowed, 'the shield broke and he burrowed');
+      let surfaced = false;
+      let earth = 0;
+      for (let tick = 0; tick < 90; tick++) {
+        fightFor(session, 1);
+        surfaced ||= form() === 14707;
+        earth = Math.max(
+          earth,
+          npcCount(session, (npc) => npc.archetypeId === 'doom_volatile_earth'),
+        );
+      }
+      scenario.require(surfaced, 'he came up after his dashes and slams');
+      scenario.require(earth > 0, `${earth} volatile earth after the burrow`);
+    } finally {
+      session.scene.dispose?.();
+    }
+  });
+}
+
 /** Exercise Duke's Feed interaction, captured sound rules, and the renderable enrage hazards. */
 async function runDuke(): Promise<void> {
   await runner.run('encounter dynamics', 'duke opening and enrage', async (scenario) => {
@@ -1773,13 +1895,13 @@ async function runDuke(): Promise<void> {
 }
 
 /**
- * Great Olm Fires doused from the start tile, once with Water Strike and once with a watering can: each
+ * Great Olm Fires doused from the in-room start tile, once with Water Strike and once with a watering can: each
  * method's cast seq, graphics, projectile and sounds, read through the Olm sound rules.
  */
 async function runOlmDouse(): Promise<void> {
   await runner.run('encounter dynamics', 'great_olm douse', async (scenario) => {
     const session = await openArmed('great_olm', {
-      mechanics: { ...fightMechanicsFor('great_olm'), olmAttacks: false },
+      mechanics: { ...fightMechanicsFor('great_olm'), ...DYNAMICS_START.great_olm, olmAttacks: false },
     });
     const { engine, scene, compositor } = session;
     try {
@@ -1796,7 +1918,7 @@ async function runOlmDouse(): Promise<void> {
           .npcs.find(
             (npc) => npc.npcTypeId === OLM_FIRE_WALL_NPC_ID && npc.position[0] === x && npc.position[1] === row,
           );
-      // A P1 start opens with empty wall pockets and Olm rises on tick 1; Flame Wall needs the head.
+      // Flame Wall needs the head up.
       const headUp = () => engine.getState().npcs.some((npc) => npc.id === OLM_HEAD_ACTOR_ID);
       for (let tick = 0; tick < 10 && !headUp(); tick++) play(session, 1);
       scenario.require(headUp(), 'the Great Olm rose');
@@ -1850,6 +1972,23 @@ async function runLeviathanEnrage(): Promise<void> {
       scenario.require(ids.has(TORNADO_ID), 'the tornado is up');
       scenario.require(ids.has(PATHFINDER_ID), 'the pathfinder is up');
       scenario.require(npcAttacks > 0, `${npcAttacks} enraged attacks or hits on the player over 30 ticks`);
+    } finally {
+      session.scene.dispose?.();
+    }
+  });
+}
+
+/** A run started at the Warden's enrage: his heal, a row falling and both phantoms' attacks. */
+async function runWardensEnrage(): Promise<void> {
+  await runner.run('encounter dynamics', 'wardens enrage start', async (scenario) => {
+    const session = await openArmed(WARDENS_KIND, {
+      mechanics: { ...fightMechanicsFor(WARDENS_KIND), [WARDENS_START_KEY]: 'enrage' },
+    });
+    try {
+      const npcAttacks = fightFor(session, 30);
+      const { encounter } = session.engine.getState();
+      scenario.require(encounter.kind === 'wardens' && encounter.state.rowsStanding <= 8, 'a row has fallen');
+      scenario.require(npcAttacks > 0, `${npcAttacks} attacks or hits on the player over 30 ticks`);
     } finally {
       session.scene.dispose?.();
     }

@@ -1,6 +1,6 @@
 /**
  * Leviathan Additions: the markers players set up for the enrage and the tornado, drawn only. The fight
- * and its replays never read them, so a replay shows the viewer's own choice.
+ * never reads them; a recording carries them with the other scene plugins (`ReplayPluginSettings`).
  */
 
 import { HEX_COLOR } from './pillarAdditions';

@@ -88,6 +88,9 @@ describe('search over the sidebar index', () => {
     ['tob mistakes', ['plugins.tobMistakes']],
     ['tob mistake tracker', ['plugins.tobMistakes']],
     ['verzik', ['plugins.tobMistakes']],
+    ['smooth animations', ['plugins.animationSmoothing']],
+    ['tweening', ['plugins.animationSmoothing']],
+    ['interpolation', ['plugins.animationSmoothing']],
     ['wing flap', ['plugins.annoyanceMute']],
     ['tile marker', ['plugins.tileMarkers']],
     ['ground markers', ['plugins.tileMarkers']],
@@ -564,6 +567,15 @@ describe('index', () => {
     expect(E.find((entry) => entry.id === settingsSearchId('Simulation', 'Restart Simulation'))?.description).toContain(
       'clears the practice start',
     );
+  });
+
+  it('finds the two held keys under the page that edits each', () => {
+    for (const query of ['alt drag', 'drag camera', 'alt click', 'mouse camera']) {
+      expect(topIds(query, 3), query).toContain(GAMEPANEL_KEYBINDS_CAMERA_ID);
+    }
+    for (const query of ['move panels key', 'layout key', 'adjust layout', 'resize panels key']) {
+      expect(topIds(query, 1), query).toEqual([GAMEPANEL_KEYBINDS_ID]);
+    }
   });
 
   it('finds the dismissal binding by its plain-language action and Escape key', () => {

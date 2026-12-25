@@ -23,7 +23,7 @@ import { EncounterPanel } from './components/EncounterPanel';
 import { EncounterPicker } from './components/EncounterPicker';
 import { arrivalSubtitle, countdownEncounterName, EncounterTitleCard } from './components/EncounterTitleCard';
 import { FpsOverlay } from './components/FpsOverlay';
-import { Grid } from './components/Grid';
+import { Grid, type GridLobbyExplore } from './components/Grid';
 import { GridProviders } from './components/GridProviders';
 import { HardwareAccelWarning } from './components/HardwareAccelWarning';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
@@ -128,7 +128,7 @@ import { usePlayerStats } from './hooks/usePlayerStats';
 import { useRouting } from './hooks/useRouting';
 import { useSafeAreaInsets } from './hooks/useSafeAreaInsets';
 import { useSimulationWiring } from './hooks/useSimulationWiring';
-import { useTileIndicators } from './hooks/useTileIndicators';
+import { effectiveTileIndicatorConfig, useTileIndicators } from './hooks/useTileIndicators';
 import { useTileMarkerClipboard } from './hooks/useTileMarkerClipboard';
 import { useTileMarkers } from './hooks/useTileMarkers';
 import { lessonPlaceMarkers, useTraining } from './hooks/useTraining';
@@ -142,11 +142,13 @@ import { DEFAULT_MOBILE_TOOL_WINDOW, type MobileToolWindowState, toolWindowReduc
 import { fixedFrameSizeAtScale, placeFixedFrame, type Rect } from './layout/osrsClientLayout';
 import { overlaySpacesForLayout } from './layout/overlayScale';
 import { fitReplayWorkspace, recordedWorkspace, resolveViewportSizeWarning } from './layout/replayWorkspaceLayout';
+import { mobileExplorePlacement } from './layout/topChromeLayout';
 import type { RenderStatus } from './render/core/renderer';
 import type { StepMarksInput } from './render/ghost/stepMarksInput';
 import { getLobbyEffectDefaults } from './render/scene/lobbyEffectConfig';
 import { capturePanelLayout } from './replay/capturePanelLayout';
 import { projectReplayOverlays, projectReplayPresentation } from './replay/replayCapture';
+import { normalizeReplayPluginSettings } from './replay/replayPluginSettings';
 import { preloadUiAssets } from './services/AssetPreloader';
 import { KEYBOARD_SHORTCUTS_REFERENCE_ID } from './settingsSearch/ids';
 import { TrainingPointer } from './training/components/TrainingPointer';
@@ -154,12 +156,7 @@ import { TrainingStrip } from './training/components/TrainingStrip';
 import { phase3 } from './training/content/yama/binding';
 import { HOME, WAVE_CUE_TILES } from './training/content/yama/learnerPath';
 import { getTutorialById } from './tutorial/content';
-import {
-  hasOpenedTutorialPicker,
-  hasShownFirstRunMenu,
-  markFirstRunMenuShown,
-  markTutorialPickerOpened,
-} from './tutorial/persistence';
+import { hasOpenedTutorialPicker, markTutorialPickerOpened } from './tutorial/persistence';
 import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/runtime/useTutorialDirector';
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
 import type { SetupContextControls } from './types/setupContext';
@@ -196,9 +193,6 @@ const SIDEBAR_PANEL_WIDTH_PX = 320;
 
 /** The least scene width the docked Training panel leaves beside it; narrower, the chooser stays centred. */
 const TRAINING_DOCK_MIN_SCENE_PX = 640;
-
-/** How long the lobby must hold before the first-run menu opens (App `firstRunMenuDue`). */
-const FIRST_RUN_MENU_SETTLE_MS = 800;
 
 /** Popout window default size when the user hasn't locked a resolution. */
 const POPOUT_DEFAULT_WIDTH_PX = 1280;
@@ -319,6 +313,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     (update) => {
       const previous = playerConfigRef.current;
       const next = typeof update === 'function' ? update(previous) : update;
+      // Most ticks change nothing here: keep the config's identity, which the 3D view's player load runs on.
+      if (next === previous) return;
       playerConfigRef.current = next;
       setPlayerConfigBase({ appearance: next.appearance, equipment: next.equipment });
       setPlayerStats(next.stats);
@@ -374,17 +370,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     uiScale: persistedUiScale,
     stretchedModePluginEnabled,
     autoOverlayScaleEnabled,
-    showTickCounter,
-    showTickCounterOverhead,
-    tickCounterAbovePrayerIcon,
-    tickCounterColors,
-    tickCounterOffsetX,
-    tickCounterOffsetY,
-    showTickCounterInfobox,
-    tickCounterMax,
     infoboxTextOutlineColor,
     infoboxTextOutlineEnabled,
-    tickCounterFontSize,
     showTickTiming,
     showDetailedDps,
     detailedDpsPosition,
@@ -409,14 +396,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     cameraDragSpeed,
     cameraRightClickMovesCamera,
     cameraZoomIncrement,
-    attackTimerMetronomeEnabled,
-    attackTimerMetronomeShowBar,
-    attackTimerMetronomeShowTicks,
-    attackTimerMetronomeFontSize,
-    attackTimerMetronomeAbovePrayerIcon,
-    attackTimerMetronomeOffsetX,
-    attackTimerMetronomeOffsetY,
-    npcAttackTimerMetronomeEnabled,
     customMenuSwapsEnabled,
     customMenuSwaps,
     instantInventoryEnabled,
@@ -425,30 +404,17 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     prayerFlickOrbEnabled,
     prayerFlickAlwaysOn,
     prayerFlickEnabled,
+    visualTicksEnabled,
+    visualTicks,
+    visualTicksPosition,
     prayerFlickPosition,
     tickAudioMetronomeEnabled,
     tickAudioMetronomeTock,
     tickAudioMetronomeVolume,
-    tileGridEnabled,
-    tileGridColor,
-    tileGridOpacity,
-    tileGridWidth,
     statusBarsEnabled,
     statusBarsShowValues,
-    entityHiderEnabled,
-    entityHider,
-    tzhaarHpTrackerEnabled,
-    tzhaarHpTracker,
     annoyanceMuteEnabled,
-    tobMistakesEnabled,
-    infernoAdditionsEnabled,
-    infernoAdditions,
-    colosseumAdditionsEnabled,
-    colosseumAdditions,
-    leviathanAdditionsEnabled,
-    leviathanAdditions,
-    vardorvisAdditionsEnabled,
-    vardorvisAdditions,
+    animationSmoothingEnabled,
     touchLongPressMs,
     touchMenuRowHeight,
     touchHapticsEnabled,
@@ -473,25 +439,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     fightStartCountdown: fightStartCountdownEnabled,
     fightStartCountdownTicks,
   } = settings;
-  const attackCooldownTicks = useMemo(
-    () =>
-      attackTimerMetronomeEnabled && attackTimerMetronomeShowTicks
-        ? {
-            fontSize: attackTimerMetronomeFontSize,
-            abovePrayerIcon: attackTimerMetronomeAbovePrayerIcon,
-            offsetX: attackTimerMetronomeOffsetX,
-            offsetY: attackTimerMetronomeOffsetY,
-          }
-        : null,
-    [
-      attackTimerMetronomeEnabled,
-      attackTimerMetronomeShowTicks,
-      attackTimerMetronomeFontSize,
-      attackTimerMetronomeAbovePrayerIcon,
-      attackTimerMetronomeOffsetX,
-      attackTimerMetronomeOffsetY,
-    ],
-  );
   const gpuStatus = detectGpuStatus();
   // Context attributes cannot change on an existing canvas; apply preference edits after reload.
   const [antialias] = useState(() => resolveAntialias(settings.antiAliasing, gpuStatus.status));
@@ -569,15 +516,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     spotAnimModelLoader,
     textureLoader,
   } = loaders;
-  // A new player's first lobby visit opens the desktop menu, once (TopChrome `menu.openOnce`):
-  // Settings is its first row and Training carries "Start here" until it has been opened.
-  const [firstRunMenuShown, setFirstRunMenuShown] = useState<boolean>(
-    () => tutorialPickerSeen || hasShownFirstRunMenu(),
-  );
-  const onFirstRunMenuOpened = useCallback(() => {
-    markFirstRunMenuShown();
-    setFirstRunMenuShown(true);
-  }, []);
   const isTouchOnly = useIsTouchOnly();
   const [encounterDebugFlags, setEncounterDebugFlags] = useState<Record<string, boolean | number>>(() => {
     const init: Record<string, boolean | number> = {};
@@ -692,12 +630,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   );
   const settledEncounterKind =
     sceneState.kind === 'encounter' ? sceneState.encounterKind : sceneState.kind === 'lobby' ? 'lobby' : null;
-  const overheadTextPlugins = encounterPluginOptions(
-    'tobMistakes',
-    settledEncounterKind,
-    tobMistakesEnabled,
-    TOB_OVERHEAD_TEXT_PLUGINS,
-  );
   const mutedSounds = encounterPluginOptions(
     'annoyanceMute',
     settledEncounterKind,
@@ -708,43 +640,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     audioEngine.setMutedSounds(mutedSounds);
     return () => audioEngine.setMutedSounds(null);
   }, [audioEngine, mutedSounds]);
-  const activeTzhaarHpTracker = encounterPluginOptions(
-    'tzhaarHpTracker',
-    settledEncounterKind,
-    tzhaarHpTrackerEnabled,
-    tzhaarHpTracker,
-  );
-  const activeInfernoAdditions = encounterPluginOptions(
-    'infernoAdditions',
-    settledEncounterKind,
-    infernoAdditionsEnabled,
-    infernoAdditions,
-  );
-  const activeColosseumAdditions = encounterPluginOptions(
-    'colosseumAdditions',
-    settledEncounterKind,
-    colosseumAdditionsEnabled,
-    colosseumAdditions,
-  );
-  const pillarAdditions = useMemo(
-    () =>
-      activeInfernoAdditions || activeColosseumAdditions
-        ? { inferno: activeInfernoAdditions, colosseum: activeColosseumAdditions }
-        : null,
-    [activeInfernoAdditions, activeColosseumAdditions],
-  );
-  const activeLeviathanAdditions = encounterPluginOptions(
-    'leviathanAdditions',
-    settledEncounterKind,
-    leviathanAdditionsEnabled,
-    leviathanAdditions,
-  );
-  // Drawn beside the player's own NPC Highlights by the same rule as an encounter's declared outlines (`sceneNpcHighlights`).
-  const pluginNpcHighlights = useMemo(() => leviathanMarkers(activeLeviathanAdditions), [activeLeviathanAdditions]);
-  // The same object while the choice holds (vardorvisDisplayEdits).
-  const displayEdits = vardorvisDisplayEdits(
-    encounterPluginOptions('vardorvisAdditions', settledEncounterKind, vardorvisAdditionsEnabled, vardorvisAdditions),
-  );
   // Restarts and the Combat tab's autocast pick read and write the scene's saved loadout.
   const getActiveSetupEquipment = useCallback(
     (kind: string) => getActiveSetupLoadout(kind).equipment,
@@ -1237,6 +1132,16 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       showLineMarkers,
       showLineMarkerLabels,
       lineMarkerWidth,
+      plugins: {
+        settings,
+        npcHighlights: {
+          entries: npcHighlightState.highlights,
+          show: npcHighlightState.showHighlights,
+          colorMenuEntries: npcHighlightState.colorMenuEntries,
+        },
+        tileIndicators: { enabled: tileIndicatorState.enabled, config: tileIndicatorState.config },
+        inventoryTags: { tags: inventoryTagState.tags, show: inventoryTagState.showTags },
+      },
     });
     if (omitted.tileMarkers > 0 || omitted.lineMarkers > 0) {
       log.warn(
@@ -1254,6 +1159,14 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     showLineMarkers,
     showLineMarkerLabels,
     lineMarkerWidth,
+    settings,
+    npcHighlightState.highlights,
+    npcHighlightState.showHighlights,
+    npcHighlightState.colorMenuEntries,
+    tileIndicatorState.enabled,
+    tileIndicatorState.config,
+    inventoryTagState.tags,
+    inventoryTagState.showTags,
   ]);
   const liveOverlaysRef = useRef(liveOverlays);
   liveOverlaysRef.current = liveOverlays;
@@ -1313,6 +1226,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   const endTutorialsRef = useRef<() => void>(() => {});
   const {
     engineRef,
+    engineFromReplay,
     handleAttackStyleChange,
     handleSelectedSpellChange,
     handleEquipFromInventory,
@@ -1370,8 +1284,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     instantInventoryResetToken,
     inputPresentation,
     previewTargetTile,
-    prayerPresentation,
-    quickPrayersActive,
     setEngine,
     setIsSceneReady,
     setSimulationState,
@@ -1423,6 +1335,175 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     updateAttackStylePerCategory: (next) => updateSetting('attackStylePerCategory', next),
     createRestartEngine,
   });
+  /**
+   * The plugins a replay carries (`REPLAY_PLUGIN_POLICY`'s `snapshot` ones) draw as the recorder had them while
+   * one is on screen, by the same rule as its markers: the viewer's settings are shadowed, never
+   * written, and every edit to them waits until the replay ends. A recording without them shows the
+   * viewer's own.
+   */
+  const replayPlugins = useMemo(
+    () => normalizeReplayPluginSettings(replay.displayOverlays?.plugins),
+    [replay.displayOverlays?.plugins],
+  );
+  const pluginsReadOnly = replayPlugins !== null;
+  // Setup changed after entering the arena still reaches the recording, up to the fight's start.
+  // The default outline of an NPC type first seen later in the fight reaches it too.
+  const refreshReplayOverlays = replay.refreshOverlays;
+  const seededBossDefaults = npcHighlightState.seededBossDefaults;
+  const recordedSeedsRef = useRef(seededBossDefaults);
+  useEffect(() => {
+    const earlier = recordedSeedsRef.current;
+    recordedSeedsRef.current = seededBossDefaults;
+    refreshReplayOverlays(
+      liveOverlays,
+      seededBossDefaults.filter((id) => !earlier.includes(id)),
+    );
+  }, [refreshReplayOverlays, liveOverlays, seededBossDefaults]);
+  const updatePluginSetting: typeof updateSetting = pluginsReadOnly ? ignoreMarkerEdit : updateSetting;
+  const {
+    tileGridEnabled,
+    tileGridColor,
+    tileGridOpacity,
+    tileGridWidth,
+    entityHiderEnabled,
+    entityHider,
+    tzhaarHpTrackerEnabled,
+    tzhaarHpTracker,
+    tobMistakesEnabled,
+    infernoAdditionsEnabled,
+    infernoAdditions,
+    colosseumAdditionsEnabled,
+    colosseumAdditions,
+    leviathanAdditionsEnabled,
+    leviathanAdditions,
+    vardorvisAdditionsEnabled,
+    vardorvisAdditions,
+    attackTimerMetronomeEnabled,
+    attackTimerMetronomeShowBar,
+    attackTimerMetronomeShowTicks,
+    attackTimerMetronomeFontSize,
+    attackTimerMetronomeAbovePrayerIcon,
+    attackTimerMetronomeOffsetX,
+    attackTimerMetronomeOffsetY,
+    npcAttackTimerMetronomeEnabled,
+    showTickCounter,
+    showTickCounterOverhead,
+    tickCounterAbovePrayerIcon,
+    showTickCounterInfobox,
+    tickCounterMax,
+    tickCounterFontSize,
+    tickCounterColors,
+    tickCounterOffsetX,
+    tickCounterOffsetY,
+  } = replayPlugins?.settings ?? settings;
+  const attackCooldownTicks = useMemo(
+    () =>
+      attackTimerMetronomeEnabled && attackTimerMetronomeShowTicks
+        ? {
+            fontSize: attackTimerMetronomeFontSize,
+            abovePrayerIcon: attackTimerMetronomeAbovePrayerIcon,
+            offsetX: attackTimerMetronomeOffsetX,
+            offsetY: attackTimerMetronomeOffsetY,
+          }
+        : null,
+    [
+      attackTimerMetronomeEnabled,
+      attackTimerMetronomeShowTicks,
+      attackTimerMetronomeFontSize,
+      attackTimerMetronomeAbovePrayerIcon,
+      attackTimerMetronomeOffsetX,
+      attackTimerMetronomeOffsetY,
+    ],
+  );
+  const overheadTextPlugins = encounterPluginOptions(
+    'tobMistakes',
+    settledEncounterKind,
+    tobMistakesEnabled,
+    TOB_OVERHEAD_TEXT_PLUGINS,
+  );
+  const activeTzhaarHpTracker = encounterPluginOptions(
+    'tzhaarHpTracker',
+    settledEncounterKind,
+    tzhaarHpTrackerEnabled,
+    tzhaarHpTracker,
+  );
+  const activeInfernoAdditions = encounterPluginOptions(
+    'infernoAdditions',
+    settledEncounterKind,
+    infernoAdditionsEnabled,
+    infernoAdditions,
+  );
+  const activeColosseumAdditions = encounterPluginOptions(
+    'colosseumAdditions',
+    settledEncounterKind,
+    colosseumAdditionsEnabled,
+    colosseumAdditions,
+  );
+  const pillarAdditions = useMemo(
+    () =>
+      activeInfernoAdditions || activeColosseumAdditions
+        ? { inferno: activeInfernoAdditions, colosseum: activeColosseumAdditions }
+        : null,
+    [activeInfernoAdditions, activeColosseumAdditions],
+  );
+  const activeLeviathanAdditions = encounterPluginOptions(
+    'leviathanAdditions',
+    settledEncounterKind,
+    leviathanAdditionsEnabled,
+    leviathanAdditions,
+  );
+  // Drawn beside the player's own NPC Highlights by the same rule as an encounter's declared outlines (`sceneNpcHighlights`).
+  const pluginNpcHighlights = useMemo(() => leviathanMarkers(activeLeviathanAdditions), [activeLeviathanAdditions]);
+  // The same object while the choice holds (vardorvisDisplayEdits).
+  const displayEdits = vardorvisDisplayEdits(
+    encounterPluginOptions('vardorvisAdditions', settledEncounterKind, vardorvisAdditionsEnabled, vardorvisAdditions),
+  );
+  // Each recorded half is built once per recording, so its lists keep their identity through playback
+  // while the viewer's hooks go on returning new wrappers.
+  const recordedNpcHighlights = useMemo(
+    () =>
+      replayPlugins && {
+        highlights: [...replayPlugins.npcHighlights.entries],
+        showHighlights: replayPlugins.npcHighlights.show,
+        colorMenuEntries: replayPlugins.npcHighlights.colorMenuEntries,
+        toggleHighlight: ignoreMarkerEdit,
+        removeHighlight: ignoreMarkerEdit,
+        removeAllForNpc: ignoreMarkerEdit,
+        updateColor: ignoreMarkerEdit,
+        setHighlightColor: ignoreMarkerEdit,
+        setShowHighlights: ignoreMarkerEdit,
+        setColorMenuEntries: ignoreMarkerEdit,
+        seedBossDefault: ignoreMarkerEdit,
+        clearAll: ignoreMarkerEdit,
+      },
+    [replayPlugins],
+  );
+  const shownNpcHighlightState = { ...npcHighlightState, ...recordedNpcHighlights };
+  const recordedTileIndicators = useMemo(
+    () =>
+      replayPlugins && {
+        enabled: replayPlugins.tileIndicators.enabled,
+        config: effectiveTileIndicatorConfig(replayPlugins.tileIndicators.enabled, replayPlugins.tileIndicators.config),
+        toggleEnabled: ignoreMarkerEdit,
+        updateTileStyle: ignoreMarkerEdit,
+      },
+    [replayPlugins],
+  );
+  const shownTileIndicatorState = { ...tileIndicatorState, ...recordedTileIndicators };
+  const recordedInventoryTags = useMemo(() => {
+    if (!replayPlugins) return null;
+    const { tags, show } = replayPlugins.inventoryTags;
+    return {
+      tags,
+      showTags: show,
+      getTag: (itemId: number): string | undefined => tags[itemId.toString()],
+      setTag: ignoreMarkerEdit,
+      removeTag: ignoreMarkerEdit,
+      clearAll: ignoreMarkerEdit,
+      toggleShowTags: ignoreMarkerEdit,
+    };
+  }, [replayPlugins]);
+  const shownInventoryTagState = { ...inventoryTagState, ...recordedInventoryTags };
   // The render loop's interpolated tick: the grid's timers and training's pointer read the same one.
   const tickProgressStore = useRef(new TickProgressStore()).current;
   const devStepMarks = useDevStepMarks(devWaveCue ? HOME : simulationState.playerPosition, simulationState.currentTick);
@@ -1455,6 +1536,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // recording while `replayPresentation` is non-null. The viewer's own settings
   // are only shadowed for the duration — nothing here writes them back.
   const replayPresentation = replay.displayPresentationState;
+  const layoutReadOnly = replayPresentation !== null;
+  /** Writes a setting the recorded layout stands in for (Compact Orbs, Stretched Mode, the coordinates). */
+  const updateLayoutSetting: typeof updateSetting = layoutReadOnly ? ignoreMarkerEdit : updateSetting;
   // The prayer/spellbook arrangement lives in `GamePanel` — the modes in its own
   // state, the filters in its `usePanelFilters` — so it reports itself up here: a
   // second `usePanelFilters` in App would be a
@@ -1555,6 +1639,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   );
   const effectiveMobileMinimapHidden = resolveReplayMobileMinimapHidden(replayPresentation, mobileMinimapHidden);
   const effectiveChatboxVisible = resolveReplayChatboxVisible(replayPresentation, fixedChatboxVisible);
+  // Stable, or the memoized chat box renders on every game tick.
+  const handleChatboxVisibleChange = useCallback(
+    (visible: boolean) => updateSetting('fixedChatboxVisible', visible),
+    [updateSetting],
+  );
 
   /**
    * The frame's LOGICAL size, observed rather than read during render.
@@ -1814,10 +1903,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     currentTick: simulationState.currentTick,
   });
 
-  const closeEncounterPicker = () => {
+  const closeEncounterPicker = useCallback(() => {
     setEncounterPickerOpen(false);
     setEncounterPickerSelection(null);
-  };
+  }, []);
   const closeTutorialPicker = useCallback(() => {
     setTutorialPickerOpen(false);
     setTrainingMenuPlayingPreview(false);
@@ -1850,7 +1939,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   const { hintToasts, dismissHintToast, handleHintOptOut } = useGlobalUiShortcuts({
     disabledShortcutHints,
     // Routed by who owns the run: a drill re-arms, otherwise replay practice or the fight retries.
-    onReset: handleRestartShortcut,
+    // Explore covers the lobby, which has nothing to restart behind it.
+    onReset: () => {
+      if (!lobbyExploreOpen) handleRestartShortcut();
+    },
     onToggleQuickSearch: () => {
       if (quickSearchOpen) setQuickSearchOpen(false);
       else openQuickSearch();
@@ -1870,7 +1962,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     dispatchInput,
     onEnterEncounter: (kind: string) => enterEncounter(kind),
     onSelectLobbyEncounter: (card) => {
-      handleConfigureEncounter(card.encounterKind, card.displayName, card.description);
+      handleConfigureEncounter(card.encounterKind, card.displayName);
     },
     replay,
     getReplayUiState,
@@ -2232,7 +2324,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       ui: {
         setSettingsOpen: setControlsVisible,
         setPluginsOpen: setPluginsVisible,
-        openEncounterPicker: () => setEncounterPickerOpen(true),
+        openEncounterPicker: (selection) => {
+          setEncounterPickerSelection(selection ?? null);
+          setEncounterPickerOpen(true);
+        },
         openQuickSearch,
         openTutorialPicker: (presentation) => {
           setTrainingMenuForced(presentation ?? null);
@@ -2262,13 +2357,16 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   const encounterMechanicsToggles = activeEncounterControls?.mechanicsToggles ?? [];
   const encounterDebugActions = activeEncounterControls?.debugActions ?? [];
   const encounterDebugFlagInfos = activeEncounterControls?.debugFlags ?? [];
+  // Inert under a replay, whose panel shows the recorder's setup screen: the viewer's own waits for its end.
   const handleQuickPrayerSetup = useCallback(() => {
+    if (replay.replayMode) return;
     setQuickPrayerSetupOpen(true);
     setQuickPrayerSetupRequest((request) => request + 1);
-  }, []);
+  }, [replay.replayMode]);
   const handleCloseQuickPrayerSetup = useCallback(() => {
+    if (replay.replayMode) return;
     setQuickPrayerSetupOpen(false);
-  }, []);
+  }, [replay.replayMode]);
   const handleQuickPrayerSelectionsReady = useCallback((selections: string[]) => {
     quickPrayerSelectionsRef.current = selections;
   }, []);
@@ -2398,35 +2496,106 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     else if (tutorialDirector.isActive) tutorialDirector.exitTutorial();
   };
 
-  // The encounter picker's Enter: a fresh run of `kind` on its own saved loadout, leaving Tutorial
-  // Mode's safety net. Also how a stage of an encounter group moves to another (the Practice pane's
-  // link, the Victory screen's Continue). Read through a ref so the callback handed to the grid
-  // keeps its identity while `enterEncounter` and the tutorial state change under it.
-  const enterEncounterFreshRef = useRef((_kind: string) => {});
-  enterEncounterFreshRef.current = (kind: string) => {
-    if (tutorialMode) exitTutorialMode();
-    enterEncounter(kind);
-  };
-  const enterEncounterFresh = useCallback((kind: string) => enterEncounterFreshRef.current(kind), []);
-
   // Whether the Training-button chrome (gold split button + Exit control) should be shown: in
   // Tutorial Mode, a tour (`spotlightActive`) or training, so each has the same persistent Exit.
   const tutorialChromeActive = tutorialMode || tutorialDirector.spotlightActive || training.active;
   replayPracticeTutorialRef.current = tutorialChromeActive;
 
-  // The first-run menu waits until the player is really in the lobby: the scene starts as the lobby
-  // even on a route to an encounter, and passes through it on the way, so it must stay the lobby
-  // for a moment first. Never in an encounter, and never over a tour.
-  const inQuietLobby = !firstRunMenuShown && isFullyLoaded && settledEncounterKind === 'lobby' && !tutorialChromeActive;
-  const [firstRunMenuDue, setFirstRunMenuDue] = useState(false);
+  // The encounter library's ways into a run, the same from the modal picker and the lobby's Explore:
+  // each closes it. `mechanics` is the start chosen in Explore, saved over the encounter's setup only
+  // here, as a setup link's is. Read through a ref, so the callbacks handed to the grid keep their
+  // identity while `enterEncounter` and the tutorial state change under them. Configure is not one of
+  // them: Explore stays open under the setup it opens, where the modal picker closes.
+  const pickerActionsRef = useRef({
+    enter: (_kind: string, _mechanics?: Partial<MechanicsConfig>) => {},
+    tutorialMode: (_kind: string) => {},
+  });
+  pickerActionsRef.current = {
+    enter: (kind, mechanics) => {
+      if (kind === 'lobby') {
+        // Return to Lobby is Home Teleport's way back, never a fight of kind `lobby`, whose statues
+        // would open nothing.
+        if (sceneState.kind !== 'lobby') handleReturnToLobby();
+      } else {
+        // A fresh run on the fight's own saved loadout, leaving Tutorial Mode's safety net.
+        if (tutorialMode) exitTutorialMode();
+        enterEncounter(kind, undefined, mechanics ? { mechanics } : undefined);
+      }
+      closeEncounterPicker();
+    },
+    tutorialMode: (kind) => {
+      startTutorialMode(kind);
+      closeEncounterPicker();
+    },
+  };
+  const enterFromPicker = useCallback<GridLobbyExplore['onEnter']>(
+    (kind, mechanics) => pickerActionsRef.current.enter(kind, mechanics),
+    [],
+  );
+  const tutorialModeFromPicker = useCallback((kind: string) => pickerActionsRef.current.tutorialMode(kind), []);
+
+  // The player's own live lobby: not under a lesson, tour, Tutorial Mode or replay. It has the Explore
+  // encounters launcher.
+  const inPlayableLobby =
+    isFullyLoaded && settledEncounterKind === 'lobby' && !tutorialChromeActive && !replay.replayMode;
+  // Every way into the encounter library (the launcher, Menu > Encounters, the quick search) opens it
+  // in the lobby's own scene there; anywhere else, or while the scene cannot show it, the modal picker.
+  // The landing back from a fight can show it, and finishes under it: the launcher is up by then.
+  const lobbyExploreOpen =
+    encounterPickerOpen && inPlayableLobby && !training.pending && !graphicsHeld && exitFadePhase === 'idle';
+  const openEncounterPicker = useCallback(() => {
+    setEncounterPickerSelection(null);
+    setEncounterPickerOpen(true);
+  }, []);
+  // A drawer open beside the lobby would cover part of the gallery.
   useEffect(() => {
-    if (!inQuietLobby) {
-      setFirstRunMenuDue(false);
+    if (!lobbyExploreOpen) return;
+    setControlsVisible(false);
+    setPluginsVisible(false);
+  }, [lobbyExploreOpen, setControlsVisible]);
+  const configuringKind = selectedLobbyEncounter?.encounterKind;
+  // A setup opened from Explore returns to it. If Explore goes from under the setup, a hold on the
+  // graphics is only a pause, after which it opens again on the encounter being set up; a scene that is
+  // no longer the player's lobby has none to return to.
+  useEffect(() => {
+    if (configuringKind === undefined || !encounterPickerOpen || lobbyExploreOpen) return;
+    if (!inPlayableLobby) {
+      closeEncounterPicker();
       return;
     }
-    const timer = window.setTimeout(() => setFirstRunMenuDue(true), FIRST_RUN_MENU_SETTLE_MS);
-    return () => window.clearTimeout(timer);
-  }, [inQuietLobby]);
+    const descriptor = encounterRegistry.getDescriptorForKind(configuringKind);
+    const variant = descriptor?.variants?.find((entry) => entry.encounterKind === configuringKind);
+    setEncounterPickerSelection({ kind: descriptor?.kind ?? configuringKind, variantId: variant?.id });
+  }, [configuringKind, encounterPickerOpen, lobbyExploreOpen, inPlayableLobby, closeEncounterPicker]);
+  const lobbyExplore = useMemo<GridLobbyExplore | undefined>(
+    () =>
+      lobbyExploreOpen
+        ? {
+            registry: encounterRegistry,
+            initialSelection: encounterPickerSelection,
+            getSavedMechanics: getEncounterMergedMechanicsConfig,
+            onEnter: enterFromPicker,
+            onConfigure: handleConfigureEncounter,
+            configuringKind,
+            onTutorialMode: tutorialModeFromPicker,
+            onClose: closeEncounterPicker,
+          }
+        : undefined,
+    [
+      lobbyExploreOpen,
+      encounterPickerSelection,
+      getEncounterMergedMechanicsConfig,
+      enterFromPicker,
+      handleConfigureEncounter,
+      configuringKind,
+      tutorialModeFromPicker,
+      closeEncounterPicker,
+    ],
+  );
+  const exploreLauncher = useMemo(
+    () => (inPlayableLobby ? { open: lobbyExploreOpen, onOpen: openEncounterPicker } : null),
+    [inPlayableLobby, lobbyExploreOpen, openEncounterPicker],
+  );
 
   // Mobile layout: the menu buttons live in the tool window's Menu tab (MobileToolWindow), which
   // hands this its body to render the nav into. The window holds itself open for a tutorial step
@@ -2513,7 +2682,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   );
   // The Modifiers launcher (desktop top chrome) and its picker, for an encounter whose descriptor
   // offers run modifiers. The picker opens on the running fight's own selection, read from its
-  // engine, not the lobby configurer's draft or the descriptor's defaults.
+  // engine, not the lobby configurer's draft or the descriptor's defaults. A fight resumed from a
+  // replay runs the recorder's, which an edit here would save, so there it opens on the saved set.
   const runModifierDefinitions = settledEncounterKind
     ? encounterRegistry.getDescriptorForKind(settledEncounterKind)?.modifiers
     : undefined;
@@ -2521,9 +2691,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   const openModifiersPicker = useCallback(() => {
     if (!settledEncounterKind) return;
     const definitions = encounterRegistry.getDescriptorForKind(settledEncounterKind)?.modifiers;
-    const selection = runModifierSelection(engineRef.current, definitions);
+    const selection = engineFromReplay
+      ? getSavedSetup(settledEncounterKind).modifiers
+      : runModifierSelection(engineRef.current, definitions);
     setModifiersPicker({ kind: settledEncounterKind, selection });
-  }, [settledEncounterKind, engineRef]);
+  }, [settledEncounterKind, engineRef, engineFromReplay, getSavedSetup]);
   // A picker for a fight that has ended (another encounter, the lobby) or gone under a replay closes.
   useEffect(() => {
     if (modifiersPicker && (modifiersPicker.kind !== settledEncounterKind || replay.replayMode)) {
@@ -2599,9 +2771,14 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     ],
   );
   const restartSlot = mobileEntry.fullscreenControl ? 1 : 0;
+  const mobileLauncherFrame = !controlsVisible && !pluginsVisible ? mobileMenuFrame : null;
   const mobileTrainingRect =
-    mobileMenuFrame && trainingLauncher && !controlsVisible && !pluginsVisible
-      ? osmCssRect(mobileMenuFrame, osmSystemStoneRect(restartSlot + 1))
+    mobileLauncherFrame && trainingLauncher
+      ? osmCssRect(mobileLauncherFrame, osmSystemStoneRect(restartSlot + 1))
+      : null;
+  const mobileExplore =
+    mobileLauncherFrame && isMobileLayout && exploreLauncher && !lobbyExploreOpen
+      ? mobileExplorePlacement(mobileLauncherFrame, effectiveMobileMinimapHidden)
       : null;
   // Plain 11's "Lessons" takes 41px, plus the dock button's border and a pixel of space each side.
   const mobileTrainingIcon = mobileTrainingRect && mobileTrainingRect.width < 45;
@@ -2649,12 +2826,23 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       </button>
       {isFullyLoaded && (
         <>
+          {sceneState.kind === 'encounter' && (
+            <button
+              type="button"
+              className="controls-toggle-open"
+              data-menu-item="lobby"
+              data-mobile-menu-page="browse"
+              onClick={handleReturnToLobby}
+            >
+              Return to Lobby
+            </button>
+          )}
           <button
             type="button"
             className="controls-toggle-open"
             data-tutorial="encounters-button"
             data-mobile-menu-page="browse"
-            onClick={() => setEncounterPickerOpen(true)}
+            onClick={openEncounterPicker}
             title={navTitle('Browse encounters')}
           >
             Encounters
@@ -2725,7 +2913,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
         <TransitionOverlay visible={sceneState.kind === 'loading'} />
         <TickTimingOverlay monitor={tickTimingRef.current} visible={showTickTiming} />
         {/* The desktop readout is the top chrome's, placed beside Plugins (launcher/TopChrome.tsx). */}
-        {isMobileLayout && <FpsOverlay visible={showFps} />}
+        {isMobileLayout && <FpsOverlay visible={showFps && !lobbyExploreOpen} />}
         <SoundDebugOverlay audioEngine={audioEngine} visible={showSoundDebug} controlsVisible={controlsVisible} />
         {showModifierKeys && (
           <ModifierKeysOverlay
@@ -2762,8 +2950,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             const activeVariant = variants?.find((v) => v.encounterKind === selectedLobbyEncounter.encounterKind);
             const presetsKey = resolveEncounterPresetsKey(selectedLobbyEncounter.encounterKind, variants);
             // The setup reads, writes and resets against the SELECTED variant, not the parent
-            // descriptor's kind: a variant declares its own toggles and defaults (Forfeit
-            // Breath's Infinite Stamina), and resolving them from the parent showed the plain
+            // descriptor's kind: a variant can declare its own toggles and defaults (no contract
+            // offers Practice As), and resolving them from the parent showed the plain
             // Yama fight's set and stored one contract's overrides on every Yama kind. The card
             // always shows the saved setup, and every edit saves at once.
             const setupKind = selectedLobbyEncounter.encounterKind;
@@ -2809,6 +2997,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                   if (tutorialMode) exitTutorialMode();
                   enterEncounter(setupKind);
                   setSelectedLobbyEncounter(null);
+                  // Explore, where the setup was opened from it.
+                  closeEncounterPicker();
                 }}
                 // Opened over this very fight (the Loadout launcher, or the picker's Configure on it).
                 // Not in Tutorial Mode or a lesson: Start leaves it for the saved setup, a new fight.
@@ -2816,6 +3006,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                 onTutorialMode={(kind) => {
                   startTutorialMode(kind);
                   setSelectedLobbyEncounter(null);
+                  closeEncounterPicker();
                 }}
                 onClose={() => setSelectedLobbyEncounter(null)}
                 inventory={getEncounterInventory(presetsKey)}
@@ -2860,21 +3051,16 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
           }}
         />
         <EncounterPicker
-          isOpen={encounterPickerOpen}
+          // The lobby shows it in its own scene instead (`lobbyExploreOpen`), and an encounter's setup
+          // never has it on top, not even while the scene cannot show Explore.
+          isOpen={encounterPickerOpen && !lobbyExploreOpen && configuringKind === undefined}
           onClose={closeEncounterPicker}
-          onEnter={(kind) => {
-            // Regular Enter commits to a fight, leaving Tutorial Mode's safety net.
-            enterEncounterFresh(kind);
-            setEncounterPickerOpen(false);
-          }}
+          onEnter={enterFromPicker}
           onConfigure={(kind, displayName, description) => {
             handleConfigureEncounter(kind, displayName, description);
-            setEncounterPickerOpen(false);
+            closeEncounterPicker();
           }}
-          onTutorialMode={(kind) => {
-            startTutorialMode(kind);
-            setEncounterPickerOpen(false);
-          }}
+          onTutorialMode={tutorialModeFromPicker}
           currentEncounterKind={settledEncounterKind}
           initialSelection={encounterPickerSelection}
           encounterRegistry={encounterRegistry}
@@ -2974,7 +3160,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             control={mobileEntry.fullscreenControl}
             onToggle={mobileEntry.toggleFullscreen}
             attention={mobileEntry.stoneAttention}
-            tucked={controlsVisible}
+            tucked={controlsVisible || lobbyExploreOpen}
           />
         )}
         {mobileMenuFrame && (
@@ -2983,8 +3169,21 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             slot={restartSlot}
             onRestart={handleReset}
             disabled={simulationState.introActive}
-            tucked={controlsVisible}
+            tucked={controlsVisible || lobbyExploreOpen}
           />
+        )}
+        {mobileExplore && exploreLauncher && (
+          <button
+            type="button"
+            tabIndex={-1}
+            className="launcher-btn launcher-btn--featured launcher-btn--mobile-explore"
+            style={mobileExplore.style}
+            onMouseDown={keepFocusOffMenuButtons}
+            onClick={exploreLauncher.onOpen}
+          >
+            {mobileExplore.showIcon && <LauncherIcon glyph="explore" />}
+            <span>Explore encounters</span>
+          </button>
         )}
         {mobileTrainingRect && trainingLauncher && (
           <HoverHintButton
@@ -3185,6 +3384,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             encounterDescriptor,
                             encounterMechanicsToggles,
                             engine: engineRef.current,
+                            engineFromReplay,
                             eventAudioPlayer: eventAudioPlayerRef.current,
                             frameSoundTracker: frameSoundTrackerRef.current,
                             fightStartCountdownPhase,
@@ -3229,11 +3429,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             handleLocInteraction,
                             instantInventoryResetToken,
                             inputPresentation,
-                            prayerPresentation,
-                            inventoryTagState,
+                            inventoryTagState: shownInventoryTagState,
                             loaders,
                             mapLocs,
-                            npcHighlightState,
+                            npcHighlightState: shownNpcHighlightState,
                             pluginNpcHighlights,
                             removeMarker: markerEdits.removeMarker,
                             replay: effectiveReplay,
@@ -3243,7 +3442,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             sceneLoadId,
                             quickPrayerSetupOpen,
                             quickPrayerSetupRequest,
-                            quickPrayersActive,
                             showLabels: shownOverlays.showTileMarkerLabels,
                             showMarkers: shownOverlays.showTileMarkers,
                             // Drawn by the scene even with the player's markers off; never editable as theirs.
@@ -3258,7 +3456,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             onTooltipProbeChange: training.onTooltipProbeChange,
                             presentationAttempt,
                             targetTile,
-                            tileIndicatorState,
+                            tileIndicatorState: shownTileIndicatorState,
                             tileMarkerLastColor: lastColor,
                             tileMarkerLastOpacity: lastOpacity,
                             tileMarkers: displayTileMarkers,
@@ -3325,6 +3523,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             // Practice's "Restart fight": the lobby has no fight to restart, so Practice
                             // offers none there. Ctrl+R and the Mobile Restart stone are unchanged.
                             onRestart={sceneState.kind === 'lobby' ? undefined : handleReset}
+                            lobbyExplore={lobbyExplore}
                             loadout={runningLoadout}
                             exportEncounterGear={exportEncounterGear}
                             onEncounterToolOpenChange={handleEncounterToolOpenChange}
@@ -3402,6 +3601,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             showAttackTimerMetronome={attackTimerMetronomeEnabled && attackTimerMetronomeShowBar}
                             attackCooldownTicks={attackCooldownTicks}
                             showNpcAttackTimerMetronome={npcAttackTimerMetronomeEnabled}
+                            animationSmoothing={animationSmoothingEnabled}
                             entityHider={entityHiderEnabled ? entityHider : null}
                             tzhaarHpTracker={activeTzhaarHpTracker}
                             overheadTextPlugins={overheadTextPlugins ?? undefined}
@@ -3409,7 +3609,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             displayEdits={displayEdits}
                             customMenuSwapsEnabled={customMenuSwapsEnabled}
                             customMenuSwaps={customMenuSwaps}
-                            npcHighlightColorMenuEntries={npcHighlightState.colorMenuEntries}
+                            npcHighlightColorMenuEntries={shownNpcHighlightState.colorMenuEntries}
                             xpDropsEnabled={xpDropState.enabled}
                             onXpDropsToggle={xpDropState.toggleEnabled}
                             xpDropsShowPredictedHit={xpDropState.showPredictedHit}
@@ -3427,7 +3627,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             infoboxTextOutlineColor={infoboxTextOutlineColor}
                             infoboxTextOutlineEnabled={infoboxTextOutlineEnabled}
                             chatboxVisible={effectiveChatboxVisible}
-                            onChatboxVisibleChange={(visible) => updateSetting('fixedChatboxVisible', visible)}
+                            onChatboxVisibleChange={replay.replayMode ? undefined : handleChatboxVisibleChange}
                             chatboxTransparent={transparentChatbox}
                             chatboxClickThrough={clickThroughTransparentChatbox}
                             topChrome={
@@ -3440,8 +3640,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                                       // lesson or tour pins the menu open.
                                       pinned: tutorialMode || tutorialDirector.spotlightActive,
                                       keepOpenDuringPlay: training.active || tutorialPickerOpen,
-                                      openOnce: firstRunMenuDue,
-                                      onOpenedOnce: onFirstRunMenuOpened,
                                     },
                                     plugins: isFullyLoaded
                                       ? {
@@ -3450,6 +3648,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                                           onToggle: () => setPluginsVisible((visible) => !visible),
                                         }
                                       : null,
+                                    explore: exploreLauncher,
                                     modifiers: topChromeModifiers,
                                     training: trainingLauncher,
                                     showFps,
@@ -3468,9 +3667,13 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             prayerEnabled={prayerEnabled}
                             prayerFlickOrbEnabled={prayerFlickOrbEnabled}
                             prayerFlickAlwaysOn={prayerFlickAlwaysOn}
-                            prayerFlickEnabled={prayerFlickEnabled}
+                            // A recording holds no click or arrival times, so there is nothing to show.
+                            prayerFlickEnabled={prayerFlickEnabled && !replay.replayMode}
                             prayerFlickPosition={prayerFlickPosition}
                             onPrayerFlickPositionChange={(position) => updateSetting('prayerFlickPosition', position)}
+                            visualTicks={visualTicksEnabled ? visualTicks : null}
+                            visualTicksPosition={visualTicksPosition}
+                            onVisualTicksPositionChange={(position) => updateSetting('visualTicksPosition', position)}
                             showDetailedDps={showDetailedDps}
                             dpsOverlayShowDetails={dpsOverlayShowDetails}
                             detailedDpsPosition={detailedDpsPosition}
@@ -3552,7 +3755,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                 )}
               </div>
             )}
-            {isFullyLoaded && replay.displayState.introActive && !replay.replayMode && (
+            {/* Not over Explore, which it would black out. The landing goes on: closing Explore during it
+                mounts this already faded, so the fade never plays twice. */}
+            {isFullyLoaded && replay.displayState.introActive && !replay.replayMode && !lobbyExploreOpen && (
               <div
                 className={`intro-fade-overlay intro-fade-overlay--active ${introFadeFading ? 'intro-fade-overlay--fading' : ''}`}
                 aria-hidden="true"
@@ -3573,7 +3778,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
               isEncounterPluginShown('setTimer', settledEncounterKind)
                 ? {
                     enabled: activeMechanicsConfig.zukSetTimer === true,
-                    readOnly: replay.replayMode,
                     onToggle: () => {
                       if (replay.replayMode) return;
                       handleMechanicsConfigChange({
@@ -3584,39 +3788,43 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                   }
                 : undefined
             }
-            tileIndicatorsEnabled={tileIndicatorState.enabled}
-            onTileIndicatorsToggle={tileIndicatorState.toggleEnabled}
-            tileIndicatorConfig={tileIndicatorState.config}
-            onTileIndicatorStyleChange={tileIndicatorState.updateTileStyle}
+            tileIndicatorsEnabled={shownTileIndicatorState.enabled}
+            onTileIndicatorsToggle={shownTileIndicatorState.toggleEnabled}
+            tileIndicatorConfig={shownTileIndicatorState.config}
+            onTileIndicatorStyleChange={shownTileIndicatorState.updateTileStyle}
             showTickCounter={showTickCounter}
-            onShowTickCounterToggle={() => updateSetting('showTickCounter', !showTickCounter)}
+            onShowTickCounterToggle={() => updatePluginSetting('showTickCounter', !showTickCounter)}
             showTickCounterOverhead={showTickCounterOverhead}
-            onShowTickCounterOverheadToggle={() => updateSetting('showTickCounterOverhead', !showTickCounterOverhead)}
+            onShowTickCounterOverheadToggle={() =>
+              updatePluginSetting('showTickCounterOverhead', !showTickCounterOverhead)
+            }
             tickCounterAbovePrayerIcon={tickCounterAbovePrayerIcon}
             onTickCounterAbovePrayerIconToggle={() =>
-              updateSetting('tickCounterAbovePrayerIcon', !tickCounterAbovePrayerIcon)
+              updatePluginSetting('tickCounterAbovePrayerIcon', !tickCounterAbovePrayerIcon)
             }
             showTickCounterInfobox={showTickCounterInfobox}
-            onShowTickCounterInfoboxToggle={() => updateSetting('showTickCounterInfobox', !showTickCounterInfobox)}
+            onShowTickCounterInfoboxToggle={() =>
+              updatePluginSetting('showTickCounterInfobox', !showTickCounterInfobox)
+            }
             tickCounterMax={tickCounterMax}
-            onTickCounterMaxChange={(v) => updateSetting('tickCounterMax', v)}
+            onTickCounterMaxChange={(v) => updatePluginSetting('tickCounterMax', v)}
             tickCounterFontSize={tickCounterFontSize}
-            onTickCounterFontSizeChange={(v) => updateSetting('tickCounterFontSize', v)}
+            onTickCounterFontSizeChange={(v) => updatePluginSetting('tickCounterFontSize', v)}
             tickCounterColors={tickCounterColors}
-            onTickCounterColorsChange={(v) => updateSetting('tickCounterColors', v)}
+            onTickCounterColorsChange={(v) => updatePluginSetting('tickCounterColors', v)}
             tickCounterOffsetX={tickCounterOffsetX}
             tickCounterOffsetY={tickCounterOffsetY}
             onTickCounterOffsetChange={(axis, v) =>
-              updateSetting(axis === 'x' ? 'tickCounterOffsetX' : 'tickCounterOffsetY', v)
+              updatePluginSetting(axis === 'x' ? 'tickCounterOffsetX' : 'tickCounterOffsetY', v)
             }
             showNpcClickbox={showNpcClickbox}
             onShowNpcClickboxToggle={() => updateSetting('showNpcClickbox', !showNpcClickbox)}
             npcAttackTimerMetronomeEnabled={npcAttackTimerMetronomeEnabled}
             onNpcAttackTimerMetronomeToggle={() =>
-              updateSetting('npcAttackTimerMetronomeEnabled', !npcAttackTimerMetronomeEnabled)
+              updatePluginSetting('npcAttackTimerMetronomeEnabled', !npcAttackTimerMetronomeEnabled)
             }
-            showCoordinates={showCoordinates}
-            onShowCoordinatesToggle={() => updateSetting('showCoordinates', !showCoordinates)}
+            showCoordinates={effectiveShowCoordinates}
+            onShowCoordinatesToggle={() => updateLayoutSetting('showCoordinates', !effectiveShowCoordinates)}
             showTickTiming={showTickTiming}
             onShowTickTimingToggle={() => updateSetting('showTickTiming', !showTickTiming)}
             showDetailedDps={showDetailedDps}
@@ -3669,16 +3877,23 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onRemoveLineMarker={markerEdits.removeLineMarker}
             onClearAllLineMarkers={markerEdits.clearAllLineMarkers}
             markersReadOnly={markersReadOnly}
-            npcHighlights={npcHighlightState.highlights}
-            showNpcHighlights={npcHighlightState.showHighlights}
-            npcHighlightColorMenuEntries={npcHighlightState.colorMenuEntries}
+            replaying={replay.replayMode}
+            pluginsReadOnly={pluginsReadOnly}
+            layoutReadOnly={layoutReadOnly}
+            npcHighlights={shownNpcHighlightState.highlights}
+            showNpcHighlights={shownNpcHighlightState.showHighlights}
+            npcHighlightColorMenuEntries={shownNpcHighlightState.colorMenuEntries}
             onToggleNpcHighlightColorMenuEntries={() =>
-              npcHighlightState.setColorMenuEntries(!npcHighlightState.colorMenuEntries)
+              shownNpcHighlightState.setColorMenuEntries(!shownNpcHighlightState.colorMenuEntries)
             }
-            onToggleShowNpcHighlights={() => npcHighlightState.setShowHighlights(!npcHighlightState.showHighlights)}
-            onRemoveNpcHighlight={npcHighlightState.removeHighlight}
-            onRemoveAllNpcHighlightsForNpc={npcHighlightState.removeAllForNpc}
-            onClearAllNpcHighlights={npcHighlightState.clearAll}
+            onToggleShowNpcHighlights={() =>
+              shownNpcHighlightState.setShowHighlights(!shownNpcHighlightState.showHighlights)
+            }
+            onRemoveNpcHighlight={shownNpcHighlightState.removeHighlight}
+            onRemoveAllNpcHighlightsForNpc={shownNpcHighlightState.removeAllForNpc}
+            onClearAllNpcHighlights={shownNpcHighlightState.clearAll}
+            animationSmoothingEnabled={animationSmoothingEnabled}
+            onAnimationSmoothingToggle={() => updateSetting('animationSmoothingEnabled', !animationSmoothingEnabled)}
             antiDragEnabled={antiDragState.enabled}
             onAntiDragToggle={antiDragState.toggleEnabled}
             dragOnShiftOnly={antiDragState.onShiftOnly}
@@ -3729,26 +3944,26 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onCameraZoomIncrementChange={(v) => updateSetting('cameraZoomIncrement', v)}
             attackTimerMetronomeEnabled={attackTimerMetronomeEnabled}
             onAttackTimerMetronomeToggle={() =>
-              updateSetting('attackTimerMetronomeEnabled', !attackTimerMetronomeEnabled)
+              updatePluginSetting('attackTimerMetronomeEnabled', !attackTimerMetronomeEnabled)
             }
             attackTimerMetronomeShowBar={attackTimerMetronomeShowBar}
             onAttackTimerMetronomeShowBarToggle={() =>
-              updateSetting('attackTimerMetronomeShowBar', !attackTimerMetronomeShowBar)
+              updatePluginSetting('attackTimerMetronomeShowBar', !attackTimerMetronomeShowBar)
             }
             attackTimerMetronomeShowTicks={attackTimerMetronomeShowTicks}
             onAttackTimerMetronomeShowTicksToggle={() =>
-              updateSetting('attackTimerMetronomeShowTicks', !attackTimerMetronomeShowTicks)
+              updatePluginSetting('attackTimerMetronomeShowTicks', !attackTimerMetronomeShowTicks)
             }
             attackTimerMetronomeFontSize={attackTimerMetronomeFontSize}
-            onAttackTimerMetronomeFontSizeChange={(v) => updateSetting('attackTimerMetronomeFontSize', v)}
+            onAttackTimerMetronomeFontSizeChange={(v) => updatePluginSetting('attackTimerMetronomeFontSize', v)}
             attackTimerMetronomeAbovePrayerIcon={attackTimerMetronomeAbovePrayerIcon}
             onAttackTimerMetronomeAbovePrayerIconToggle={() =>
-              updateSetting('attackTimerMetronomeAbovePrayerIcon', !attackTimerMetronomeAbovePrayerIcon)
+              updatePluginSetting('attackTimerMetronomeAbovePrayerIcon', !attackTimerMetronomeAbovePrayerIcon)
             }
             attackTimerMetronomeOffsetX={attackTimerMetronomeOffsetX}
             attackTimerMetronomeOffsetY={attackTimerMetronomeOffsetY}
             onAttackTimerMetronomeOffsetChange={(axis, v) =>
-              updateSetting(axis === 'x' ? 'attackTimerMetronomeOffsetX' : 'attackTimerMetronomeOffsetY', v)
+              updatePluginSetting(axis === 'x' ? 'attackTimerMetronomeOffsetX' : 'attackTimerMetronomeOffsetY', v)
             }
             instantInventoryEnabled={instantInventoryEnabled}
             onInstantInventoryToggle={() => updateSetting('instantInventoryEnabled', !instantInventoryEnabled)}
@@ -3761,81 +3976,95 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             prayerFlickAlwaysOn={prayerFlickAlwaysOn}
             onPrayerFlickAlwaysOnToggle={() => updateSetting('prayerFlickAlwaysOn', !prayerFlickAlwaysOn)}
             prayerFlickEnabled={prayerFlickEnabled}
-            onPrayerFlickToggle={() => updateSetting('prayerFlickEnabled', !prayerFlickEnabled)}
+            onPrayerFlickToggle={() => {
+              if (!replay.replayMode) updateSetting('prayerFlickEnabled', !prayerFlickEnabled);
+            }}
             tickAudioMetronomeEnabled={tickAudioMetronomeEnabled}
             onTickAudioMetronomeToggle={() => updateSetting('tickAudioMetronomeEnabled', !tickAudioMetronomeEnabled)}
             tickAudioMetronomeTock={tickAudioMetronomeTock}
             onTickAudioMetronomeTockToggle={() => updateSetting('tickAudioMetronomeTock', !tickAudioMetronomeTock)}
             tickAudioMetronomeVolume={tickAudioMetronomeVolume}
             onTickAudioMetronomeVolumeChange={(volume) => updateSetting('tickAudioMetronomeVolume', volume)}
+            visualTicksEnabled={visualTicksEnabled}
+            onVisualTicksToggle={() => updateSetting('visualTicksEnabled', !visualTicksEnabled)}
+            visualTicks={visualTicks}
+            onVisualTicksChange={(options) => updateSetting('visualTicks', options)}
             tileGridEnabled={tileGridEnabled}
-            onTileGridToggle={() => updateSetting('tileGridEnabled', !tileGridEnabled)}
+            onTileGridToggle={() => updatePluginSetting('tileGridEnabled', !tileGridEnabled)}
             tileGridColor={tileGridColor}
-            onTileGridColorChange={(color) => updateSetting('tileGridColor', color)}
+            onTileGridColorChange={(color) => updatePluginSetting('tileGridColor', color)}
             tileGridOpacity={tileGridOpacity}
-            onTileGridOpacityChange={(opacity) => updateSetting('tileGridOpacity', opacity)}
+            onTileGridOpacityChange={(opacity) => updatePluginSetting('tileGridOpacity', opacity)}
             tileGridWidth={tileGridWidth}
-            onTileGridWidthChange={(width) => updateSetting('tileGridWidth', width)}
+            onTileGridWidthChange={(width) => updatePluginSetting('tileGridWidth', width)}
             statusBarsEnabled={statusBarsEnabled}
             onStatusBarsToggle={() => updateSetting('statusBarsEnabled', !statusBarsEnabled)}
             statusBarsShowValues={statusBarsShowValues}
             onStatusBarsShowValuesToggle={() => updateSetting('statusBarsShowValues', !statusBarsShowValues)}
             entityHiderEnabled={entityHiderEnabled}
-            onEntityHiderToggle={() => updateSetting('entityHiderEnabled', !entityHiderEnabled)}
+            onEntityHiderToggle={() => updatePluginSetting('entityHiderEnabled', !entityHiderEnabled)}
             entityHider={entityHider}
             onEntityHiderOptionToggle={(option) =>
-              updateSetting('entityHider', { ...entityHider, [option]: !entityHider[option] })
+              updatePluginSetting('entityHider', { ...entityHider, [option]: !entityHider[option] })
             }
             tzhaarHpTrackerEnabled={tzhaarHpTrackerEnabled}
             annoyanceMuteEnabled={annoyanceMuteEnabled}
             onAnnoyanceMuteToggle={() => updateSetting('annoyanceMuteEnabled', !annoyanceMuteEnabled)}
             tobMistakesEnabled={tobMistakesEnabled}
-            onTobMistakesToggle={() => updateSetting('tobMistakesEnabled', !tobMistakesEnabled)}
-            onTzhaarHpTrackerToggle={() => updateSetting('tzhaarHpTrackerEnabled', !tzhaarHpTrackerEnabled)}
+            onTobMistakesToggle={() => updatePluginSetting('tobMistakesEnabled', !tobMistakesEnabled)}
+            onTzhaarHpTrackerToggle={() => updatePluginSetting('tzhaarHpTrackerEnabled', !tzhaarHpTrackerEnabled)}
             tzhaarHpTracker={tzhaarHpTracker}
-            onTzhaarHpTrackerChange={(options) => updateSetting('tzhaarHpTracker', options)}
+            onTzhaarHpTrackerChange={(options) => updatePluginSetting('tzhaarHpTracker', options)}
             infernoAdditionsEnabled={infernoAdditionsEnabled}
-            onInfernoAdditionsToggle={() => updateSetting('infernoAdditionsEnabled', !infernoAdditionsEnabled)}
+            onInfernoAdditionsToggle={() => updatePluginSetting('infernoAdditionsEnabled', !infernoAdditionsEnabled)}
             infernoAdditions={infernoAdditions}
-            onInfernoAdditionsChange={(options) => updateSetting('infernoAdditions', options)}
+            onInfernoAdditionsChange={(options) => updatePluginSetting('infernoAdditions', options)}
             colosseumAdditionsEnabled={colosseumAdditionsEnabled}
-            onColosseumAdditionsToggle={() => updateSetting('colosseumAdditionsEnabled', !colosseumAdditionsEnabled)}
+            onColosseumAdditionsToggle={() =>
+              updatePluginSetting('colosseumAdditionsEnabled', !colosseumAdditionsEnabled)
+            }
             colosseumAdditions={colosseumAdditions}
-            onColosseumAdditionsChange={(options) => updateSetting('colosseumAdditions', options)}
+            onColosseumAdditionsChange={(options) => updatePluginSetting('colosseumAdditions', options)}
             leviathanAdditionsEnabled={leviathanAdditionsEnabled}
-            onLeviathanAdditionsToggle={() => updateSetting('leviathanAdditionsEnabled', !leviathanAdditionsEnabled)}
+            onLeviathanAdditionsToggle={() =>
+              updatePluginSetting('leviathanAdditionsEnabled', !leviathanAdditionsEnabled)
+            }
             leviathanAdditions={leviathanAdditions}
-            onLeviathanAdditionsChange={(options) => updateSetting('leviathanAdditions', options)}
+            onLeviathanAdditionsChange={(options) => updatePluginSetting('leviathanAdditions', options)}
             vardorvisAdditionsEnabled={vardorvisAdditionsEnabled}
-            onVardorvisAdditionsToggle={() => updateSetting('vardorvisAdditionsEnabled', !vardorvisAdditionsEnabled)}
+            onVardorvisAdditionsToggle={() =>
+              updatePluginSetting('vardorvisAdditionsEnabled', !vardorvisAdditionsEnabled)
+            }
             vardorvisAdditions={vardorvisAdditions}
-            onVardorvisAdditionsChange={(options) => updateSetting('vardorvisAdditions', options)}
+            onVardorvisAdditionsChange={(options) => updatePluginSetting('vardorvisAdditions', options)}
             uiScale={uiScale}
             stretchedModePluginEnabled={stretchedModePluginEnabled}
-            onStretchedModePluginToggle={() => updateSetting('stretchedModePluginEnabled', !stretchedModePluginEnabled)}
+            onStretchedModePluginToggle={() =>
+              updateLayoutSetting('stretchedModePluginEnabled', !stretchedModePluginEnabled)
+            }
             autoOverlayScaleEnabled={autoOverlayScaleEnabled}
-            onAutoOverlayScaleToggle={() => updateSetting('autoOverlayScaleEnabled', !autoOverlayScaleEnabled)}
-            onUiScaleChange={handleUiScaleSettingChange}
+            onAutoOverlayScaleToggle={() => updateLayoutSetting('autoOverlayScaleEnabled', !autoOverlayScaleEnabled)}
+            onUiScaleChange={layoutReadOnly ? ignoreMarkerEdit : handleUiScaleSettingChange}
             fixedLayoutScale={fixedLayoutScale}
-            onFixedLayoutScaleChange={(next) => updateSetting('fixedLayoutScale', next)}
+            onFixedLayoutScaleChange={(next) => updateLayoutSetting('fixedLayoutScale', next)}
             fixedLayoutIntegerScaling={fixedLayoutIntegerScaling}
-            onFixedLayoutIntegerScalingChange={(next) => updateSetting('fixedLayoutIntegerScaling', next)}
+            onFixedLayoutIntegerScalingChange={(next) => updateLayoutSetting('fixedLayoutIntegerScaling', next)}
             customMenuSwapsEnabled={customMenuSwapsEnabled}
             onCustomMenuSwapsToggle={() => updateSetting('customMenuSwapsEnabled', !customMenuSwapsEnabled)}
             customMenuSwaps={customMenuSwaps}
             onCustomMenuSwapsChange={(rules) => updateSetting('customMenuSwaps', rules)}
             fixedLayout={frameClientLayoutMode === 'fixed'}
             mobileLayout={frameClientLayoutMode === 'mobile'}
-            compactOrbsEnabled={compactOrbsEnabled}
-            onCompactOrbsToggle={() => updateSetting('compactOrbsEnabled', !compactOrbsEnabled)}
-            compactOrbsLayout={compactOrbsLayout}
-            onCompactOrbsLayoutChange={(layout) => updateSetting('compactOrbsLayout', layout)}
-            compactOrbsOrder={compactOrbsOrder}
-            onCompactOrbsOrderChange={(order) => updateSetting('compactOrbsOrder', order)}
-            showInventoryTags={inventoryTagState.showTags}
-            onToggleShowInventoryTags={inventoryTagState.toggleShowTags}
-            inventoryTagCount={Object.keys(inventoryTagState.tags).length}
-            onClearAllInventoryTags={inventoryTagState.clearAll}
+            compactOrbsEnabled={effectiveCompactOrbsEnabled}
+            onCompactOrbsToggle={() => updateLayoutSetting('compactOrbsEnabled', !effectiveCompactOrbsEnabled)}
+            compactOrbsLayout={effectiveCompactOrbsLayout}
+            onCompactOrbsLayoutChange={(layout) => updateLayoutSetting('compactOrbsLayout', layout)}
+            compactOrbsOrder={effectiveCompactOrbsOrder}
+            onCompactOrbsOrderChange={(order) => updateLayoutSetting('compactOrbsOrder', order)}
+            showInventoryTags={shownInventoryTagState.showTags}
+            onToggleShowInventoryTags={shownInventoryTagState.toggleShowTags}
+            inventoryTagCount={Object.keys(shownInventoryTagState.tags).length}
+            onClearAllInventoryTags={shownInventoryTagState.clearAll}
             availablePresets={getPresetsForEncounter(activeEncounterKind)}
             activePresetIds={activePresetIds}
             onTogglePreset={markerEdits.togglePreset}

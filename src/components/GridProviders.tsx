@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useRef } from 'react';
+import { type ReactNode, useCallback, useMemo, useRef } from 'react';
 import type { EventAudioPlayer, FrameSoundTracker } from '../audio';
 import type { CacheManager, LocWithType } from '../cache/CacheManager';
 import { DisplayTimelineProvider } from '../contexts/DisplayTimelineContext';
@@ -54,6 +54,7 @@ interface GridProvidersSimulationProps {
     | undefined;
   encounterMechanicsToggles: readonly MechanicsToggleInfo[];
   engine: SimulationEngine;
+  engineFromReplay: UseSimulationWiringReturn['engineFromReplay'];
   eventAudioPlayer: EventAudioPlayer;
   frameSoundTracker: FrameSoundTracker;
   /** The live start-of-fight countdown, or null when none runs. */
@@ -114,10 +115,8 @@ interface GridProvidersSimulationProps {
   onIntroTimingGetterChange?: GridProps['onIntroTimingGetterChange'];
   replayPlayerConfig: PlayerConfig;
   sceneLoadId: number;
-  prayerPresentation: UseSimulationWiringReturn['prayerPresentation'];
   quickPrayerSetupOpen: boolean;
   quickPrayerSetupRequest: number;
-  quickPrayersActive: boolean;
   showLabels: boolean;
   showMarkers: boolean;
   targetTile: GridProps['targetTile'];
@@ -212,22 +211,17 @@ interface GridProvidersProps {
 interface GridInputPresentation {
   armedSpell: string | null;
   inputPresentation: UseSimulationWiringReturn['inputPresentation'] | undefined;
-  prayerPresentation: UseSimulationWiringReturn['prayerPresentation'] | undefined;
-  quickPrayersActive: boolean;
   targetTile: GridProps['targetTile'];
 }
 
 export function resolveInputPresentationForDisplay(
   historicalDisplay: boolean,
-  recordedQuickPrayersActive: boolean,
   live: GridInputPresentation,
 ): GridInputPresentation {
   if (!historicalDisplay) return live;
   return {
     armedSpell: null,
     inputPresentation: undefined,
-    prayerPresentation: undefined,
-    quickPrayersActive: recordedQuickPrayersActive,
     targetTile: null,
   };
 }
@@ -267,6 +261,28 @@ export function resolveFightStartCountdownForDisplay(
   return historicalDisplay ? undefined : (live ?? undefined);
 }
 
+/**
+ * The highlights for whichever recorded frame a viewport draws, asked for on every rendered frame: the
+ * last answer stands while the frame's mechanics, or what the encounter declares from them, are the same.
+ */
+export function replayNpcHighlightResolver(
+  declare: (mechanics: Readonly<Partial<MechanicsConfig>>) => readonly SceneNpcHighlight[],
+  withDeclared: (declared: readonly SceneNpcHighlight[]) => SceneNpcHighlight[],
+): (state: Pick<SimulationState, 'mechanicsConfig'>) => SceneNpcHighlight[] {
+  let last: {
+    mechanics: MechanicsConfig;
+    readonly declared: readonly SceneNpcHighlight[];
+    readonly drawn: SceneNpcHighlight[];
+  } | null = null;
+  return ({ mechanicsConfig }) => {
+    if (last && last.mechanics === mechanicsConfig) return last.drawn;
+    const declared = declare(mechanicsConfig ?? {});
+    if (last && last.declared === declared) last.mechanics = mechanicsConfig;
+    else last = { mechanics: mechanicsConfig, declared, drawn: withDeclared(declared) };
+    return last.drawn;
+  };
+}
+
 export function GridProviders({
   children,
   trainingSceneFrame = null,
@@ -286,6 +302,7 @@ export function GridProviders({
     encounterDescriptor,
     encounterMechanicsToggles,
     engine,
+    engineFromReplay,
     eventAudioPlayer,
     frameSoundTracker,
     fightStartCountdownPhase,
@@ -350,10 +367,8 @@ export function GridProviders({
     onIntroTimingGetterChange,
     replayPlayerConfig,
     sceneLoadId,
-    prayerPresentation,
     quickPrayerSetupOpen,
     quickPrayerSetupRequest,
-    quickPrayersActive,
     showLabels,
     showMarkers,
     targetTile,
@@ -462,14 +477,28 @@ export function GridProviders({
   // The encounter's display options and its plugin add highlights the scene draws beside the player's own, never stored
   // with them.
   const declareNpcHighlights = presentationModule?.npcHighlights;
-  const drawnNpcHighlights = useMemo(() => {
-    const declared = declareNpcHighlights?.(activeMechanicsConfig) ?? [];
-    return sceneNpcHighlights(
-      npcHighlights,
-      showHighlights,
-      pluginNpcHighlights.length === 0 ? declared : [...declared, ...pluginNpcHighlights],
-    );
-  }, [npcHighlights, showHighlights, declareNpcHighlights, activeMechanicsConfig, pluginNpcHighlights]);
+  const withDeclaredHighlights = useCallback(
+    (declared: readonly SceneNpcHighlight[]) =>
+      sceneNpcHighlights(
+        npcHighlights,
+        showHighlights,
+        pluginNpcHighlights.length === 0 ? declared : [...declared, ...pluginNpcHighlights],
+      ),
+    [npcHighlights, showHighlights, pluginNpcHighlights],
+  );
+  const drawnNpcHighlights = useMemo(
+    () => withDeclaredHighlights(declareNpcHighlights?.(activeMechanicsConfig) ?? []),
+    [withDeclaredHighlights, declareNpcHighlights, activeMechanicsConfig],
+  );
+  // A replay draws the display options (a boss's true tiles) its frame was recorded with, not the viewer's. The
+  // viewport asks for the frame it draws, which while the seek bar is dragged never reaches React.
+  const getReplayNpcHighlights = useMemo(
+    () =>
+      replayMode && declareNpcHighlights
+        ? replayNpcHighlightResolver(declareNpcHighlights, withDeclaredHighlights)
+        : undefined,
+    [replayMode, declareNpcHighlights, withDeclaredHighlights],
+  );
   const npcTypeLoader = useMemo(() => {
     if (!cacheNpcTypeLoader || !localNpcTypes) return cacheNpcTypeLoader;
     return {
@@ -480,10 +509,11 @@ export function GridProviders({
   }, [cacheNpcTypeLoader, localNpcTypes]);
   // Seed the default boss true-tile highlight through the NPC Highlights plugin
   // so bosses are pre-tagged (shift+right-click shows "Untag True Tile"). Runs
-  // for encounters only; the lobby is excluded inside the hook.
+  // for encounters only; the lobby is excluded inside the hook. Only the viewer's own
+  // fights seed: the NPCs of a replay, or of a run resumed from one, are the recorder's.
   useSeedBossHighlights({
     encounterKind: activeEncounterKind,
-    disabled: presentationModule?.noDefaultNpcHighlights,
+    disabled: presentationModule?.noDefaultNpcHighlights || replayMode || engineFromReplay,
     npcs: effectiveDisplayState.npcs,
     npcTypeLoader: npcTypeLoader ?? undefined,
     seedBossDefault,
@@ -524,17 +554,11 @@ export function GridProviders({
   const restoredPresentation =
     !historicalScene && replay.restoredPresentation?.engine === engine ? replay.restoredPresentation : undefined;
   const fightStartCountdown = resolveFightStartCountdownForDisplay(historicalScene, fightStartCountdownPhase);
-  const displayInputPresentation = resolveInputPresentationForDisplay(
-    replayMode,
-    effectiveDisplayState.quickPrayersActive,
-    {
-      armedSpell,
-      inputPresentation,
-      prayerPresentation,
-      quickPrayersActive,
-      targetTile,
-    },
-  );
+  const displayInputPresentation = resolveInputPresentationForDisplay(replayMode, {
+    armedSpell,
+    inputPresentation,
+    targetTile,
+  });
 
   const simulationContextValue = useMemo<SimulationGridContextValue>(
     () => ({
@@ -573,6 +597,7 @@ export function GridProviders({
       minimapNpcDotUrl: minimapNpcDotUrl ?? undefined,
       npcHighlights,
       sceneNpcHighlights: drawnNpcHighlights,
+      getReplayNpcHighlights,
       npcModelLoader: npcModelLoader ?? undefined,
       npcTypeLoader: npcTypeLoader ?? undefined,
       objTypeLoader: objTypeLoader ?? undefined,
@@ -653,10 +678,8 @@ export function GridProviders({
       showTileMarkerLabels: showLabels,
       showTileMarkers: showMarkers,
       simulationState: effectiveDisplayState,
-      prayerPresentation: displayInputPresentation.prayerPresentation,
       quickPrayerSetupOpen,
       quickPrayerSetupRequest,
-      quickPrayersActive: displayInputPresentation.quickPrayersActive,
       spotAnimModelLoader: spotAnimModelLoader ?? undefined,
       structTypeLoader: structTypeLoader ?? undefined,
       targetTile: displayInputPresentation.targetTile,
@@ -751,6 +774,7 @@ export function GridProviders({
       minimapNpcDotUrl,
       npcHighlights,
       drawnNpcHighlights,
+      getReplayNpcHighlights,
       npcModelLoader,
       npcTypeLoader,
       objTypeLoader,

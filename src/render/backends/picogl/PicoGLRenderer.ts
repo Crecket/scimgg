@@ -280,6 +280,8 @@ interface MeshVertexArrays {
 interface EmbeddedMeshCommand extends Mesh3DCommand, MeshVertexArrays {
   colors?: Float32Array;
   animated?: boolean;
+  /** See `NpcMesh3DCommand.contentsRevision`. */
+  contentsRevision?: number;
 }
 
 /**
@@ -391,6 +393,12 @@ interface MeshBufferSlot {
    * up the same.
    */
   contents?: VertexWords;
+  /**
+   * The array, and its command's `contentsRevision`, last uploaded to the buffer or found equal to it: that array at
+   * that revision needs no comparison. No array when that command had no revision.
+   */
+  source?: VertexData;
+  sourceRevision?: number;
 }
 
 type VertexData = Float32Array | Uint16Array | Uint32Array;
@@ -696,6 +704,12 @@ export class PicoGLRenderer implements ContextStatusRenderer {
    * outside it. Every VAO bind and depth mask in the draw loop goes through these.
    */
   private boundVao: WebGLVertexArrayObject | null | undefined = undefined;
+  /**
+   * The command each animated VAO was last rewritten from, so a figure and its reflection compare the
+   * arrays they share once. Commands and their arrays must not change during {@link renderCommands};
+   * between calls animation edits them in place, so this is forgotten at both ends, as `boundVao` is.
+   */
+  private readonly rewrittenFrom = new Map<CachedMeshVao, EmbeddedMeshCommand>();
   /**
    * Instancing atlases by source id (`Mesh3DCommand.instanceAtlas`): uploaded, or null when one
    * cannot be (its commands then always draw singly). Released with their sources; see `releaseSources`.
@@ -1769,6 +1783,7 @@ export class PicoGLRenderer implements ContextStatusRenderer {
   private forgetDrawState(): void {
     this.boundVao = undefined;
     this.depthMaskState = undefined;
+    this.rewrittenFrom.clear();
   }
 
   private multiplyMatrices(result: Float32Array, a: Float32Array, b: Float32Array): void {
@@ -2287,7 +2302,9 @@ export class PicoGLRenderer implements ContextStatusRenderer {
    * would upload, indices and tile coordinates included, into buffers that only ever grow. The
    * draw counts follow the new arrays, so storage past them is never drawn. An attribute whose
    * bytes its buffer already starts with is skipped: an unchanged pose, colors that no pose
-   * changes, or the same contents drawn again through a VAO that several draws share.
+   * changes, or the same contents drawn again through a VAO that several draws share. Neither the very
+   * array the VAO's previous rewrite in this {@link renderCommands} took, nor the array the buffer last
+   * took at the same `contentsRevision`, needs a comparison.
    */
   private rewriteMeshVao(
     gl: WebGL2RenderingContext,
@@ -2298,31 +2315,43 @@ export class PicoGLRenderer implements ContextStatusRenderer {
     // The index buffer binding belongs to whichever VAO is bound, and a draw leaves its VAO bound.
     // Rewriting with this mesh's own VAO bound rebinds its own index buffer, changing nothing else.
     this.bindVertexArray(gl, cached.vao);
+    // Not across a resize: the rewrite before it may have left out its indices and tile coordinates.
+    const previous = resized ? undefined : this.rewrittenFrom.get(cached);
     for (const slot of cached.slots) {
       if (!resized && (slot.attribute === 'indices' || slot.attribute === 'tileCoords')) continue;
       const data = cmd[slot.attribute];
-      if (!data) continue;
+      if (!data || data === previous?.[slot.attribute]) continue;
+      const revision = cmd.contentsRevision;
+      if (revision !== undefined && slot.source === data && slot.sourceRevision === revision) continue;
+      // Named again only once the buffer holds the array: an upload that throws must not count as done.
+      slot.source = undefined;
       // Set only while the slot keeps contents, as animated meshes' slots do.
       const words = slot.contents ? wordsOf(data) : undefined;
-      if (words && slot.contents && startsWith(slot.contents, words)) continue;
-      gl.bindBuffer(slot.target, slot.buffer);
-      if (data.byteLength > slot.capacityBytes) {
-        const capacityBytes = grownCapacityBytes(slot.capacityBytes, data.byteLength);
-        gl.bufferData(slot.target, capacityBytes, slot.usage);
-        cached.bytes += capacityBytes - slot.capacityBytes;
-        slot.capacityBytes = capacityBytes;
-        // Reallocated storage starts zeroed.
-        if (words) slot.contents = emptyLike(words, capacityBytes / data.BYTES_PER_ELEMENT);
-        renderStats.recordBufferReallocation();
+      if (!words || !slot.contents || !startsWith(slot.contents, words)) {
+        gl.bindBuffer(slot.target, slot.buffer);
+        if (data.byteLength > slot.capacityBytes) {
+          const capacityBytes = grownCapacityBytes(slot.capacityBytes, data.byteLength);
+          gl.bufferData(slot.target, capacityBytes, slot.usage);
+          cached.bytes += capacityBytes - slot.capacityBytes;
+          slot.capacityBytes = capacityBytes;
+          // Reallocated storage starts zeroed.
+          if (words) slot.contents = emptyLike(words, capacityBytes / data.BYTES_PER_ELEMENT);
+          renderStats.recordBufferReallocation();
+        }
+        gl.bufferSubData(slot.target, 0, data);
+        if (words) slot.contents?.set(words);
+        renderStats.recordBufferUpload(data.byteLength);
       }
-      gl.bufferSubData(slot.target, 0, data);
-      if (words) slot.contents?.set(words);
-      renderStats.recordBufferUpload(data.byteLength);
+      if (words && revision !== undefined) {
+        slot.source = data;
+        slot.sourceRevision = revision;
+      }
     }
     if (resized) {
       cached.vertexCount = cmd.positions.length / 3;
       cached.indexCount = cmd.indices?.length;
     }
+    this.rewrittenFrom.set(cached, cmd);
   }
 
   /**

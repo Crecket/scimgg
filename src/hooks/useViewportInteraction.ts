@@ -130,7 +130,9 @@ export function useViewportInteraction({
     }
     const newState = engineRef.current.getState();
     const tickEvents = engineRef.current.getLastTickEvents();
-    replay.recordFrame(newState.currentTick, moveTarget, newState, tickEvents, getReplayUiState());
+    replay.recordFrame(newState.currentTick, moveTarget, newState, tickEvents, {
+      uiState: { ...getReplayUiState(), destinationTile: targetTileRef.current },
+    });
     // Manual (auto-advance off) ticks land queued gear swaps just like the RAF
     // loop, so they publish through the same path — otherwise the player model
     // keeps showing the pre-swap gear.

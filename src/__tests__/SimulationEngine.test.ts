@@ -21,6 +21,7 @@ import type {
   EncounterPlayerAttackContext,
   EncounterPlayerAttackInfo,
   EncounterPlayerAttackResolvedContext,
+  EncounterPlayerAttackStartedContext,
   EncounterPlayerAttackStartedInfo,
   EncounterTickResult,
   EnvironmentalDamage,
@@ -574,6 +575,36 @@ class AttackDelayResetProbeEncounter extends TrackingNpcEncounter {
   }
 }
 
+/**
+ * Attacks of `speed` ticks on a target that may be attacked while the delay runs on the ticks in `freeTicks`, with
+ * attacks of `speedOnFreeTicks` whose own delay is waived if `waive` is set.
+ */
+class AttackOnDelayProbeEncounter extends TrackingNpcEncounter {
+  constructor(
+    npc: NpcActor,
+    private readonly freeTicks: readonly number[],
+    private readonly waive: boolean,
+    private readonly speedOnFreeTicks = 4,
+    private readonly speed = 4,
+  ) {
+    super(npc);
+  }
+
+  getEngineRules(): EncounterEngineRules {
+    return {
+      modifyPlayerCombatParams: (_params, ctx) => ({
+        attackSpeed: this.freeTicks.includes(ctx.tick) ? this.speedOnFreeTicks : this.speed,
+        attackRange: 1,
+      }),
+      playerAttackIgnoresDelay: (_attack, ctx) => this.freeTicks.includes(ctx.tick),
+    };
+  }
+
+  onPlayerAttackStarted(info: EncounterPlayerAttackStartedInfo, ctx: EncounterPlayerAttackStartedContext): void {
+    if (this.waive && this.freeTicks.includes(info.tick)) ctx.waivePlayerAttackDelay();
+  }
+}
+
 class SurvivingPostTickEncounter extends TrackingNpcEncounter {
   override processPostTick(): EnvironmentalDamage[] {
     return [{ baseDamage: 4, attackType: 'typeless', source: 'TookDamage' }];
@@ -901,6 +932,87 @@ describe('SimulationEngine', () => {
         }
       }
       expect(attackTicks).toEqual(expected);
+    });
+
+    it.each([
+      // Attacks at 1, 5, 9 with a four-tick weapon. Tick 2 is inside the first attack's delay.
+      { freeTicks: [], waive: false, expected: [1, 5, 9], label: 'holds an attack while the delay runs' },
+      // The target may be attacked on the delay: the attack starts, and adds its own delay from its tick.
+      {
+        freeTicks: [2],
+        waive: false,
+        expected: [1, 2, 6],
+        label: 'starts an attack the encounter lets through the delay, which then adds its own',
+      },
+      // Waived, that attack adds none: the first attack's delay runs on to tick 5.
+      {
+        freeTicks: [2],
+        waive: true,
+        expected: [1, 2, 5, 9],
+        label: 'adds no delay for a waived attack: the earlier delay runs on',
+      },
+      // Two waived attacks running: still the first attack's delay.
+      {
+        freeTicks: [2, 3],
+        waive: true,
+        expected: [1, 2, 3, 5, 9],
+        label: 'keeps the earlier delay through several waived attacks',
+      },
+      // Waived with no delay running (tick 5 is due anyway): the next attack is the tick after.
+      {
+        freeTicks: [5],
+        waive: true,
+        expected: [1, 5, 6],
+        label: 'lets the next attack come the tick after a waived attack that was due',
+      },
+    ])('$label', ({ freeTicks, waive, expected }) => {
+      const npc = createTrackingNpc([10, 10], 0);
+      npc.vitals = { hp: 1000, maxHp: 1000 };
+      const testEngine = new SimulationEngine({
+        encounter: new AttackOnDelayProbeEncounter(npc, freeTicks, waive),
+        startPos: [10, 11],
+      });
+      testEngine.setAttackTarget(npc.id);
+      const attackTicks: number[] = [];
+      for (let i = 0; i < 9; i++) {
+        testEngine.advanceTick([10, 11]);
+        for (const event of testEngine.getLastTickEvents()) {
+          if (isCoreEvent(event, 'attack_started') && event.sourceId === 'player') attackTicks.push(event.tick);
+        }
+      }
+      expect(attackTicks).toEqual(expected);
+    });
+
+    it.each([
+      // The first attack, on tick 1, leaves five ticks: ready on 6. A waived attack on tick 2 with another weapon.
+      ['on the same tick', 4],
+      ['later', 6],
+      ['sooner', 2],
+    ])('gives the earlier delay back, its own cycle included, after a waived attack that would be ready %s', (_label, waivedSpeed) => {
+      const npc = createTrackingNpc([10, 10], 0);
+      npc.vitals = { hp: 1000, maxHp: 1000 };
+      const testEngine = new SimulationEngine({
+        encounter: new AttackOnDelayProbeEncounter(npc, [2], true, waivedSpeed, 5),
+        startPos: [10, 11],
+      });
+      testEngine.setAttackTarget(npc.id);
+      testEngine.advanceTick([10, 11]);
+      expect([testEngine.getPlayerNextAttackTick('player'), testEngine.getPlayerAttackSpeed('player')]).toEqual([6, 5]);
+      testEngine.advanceTick([10, 11]);
+      expect([testEngine.getPlayerNextAttackTick('player'), testEngine.getPlayerAttackSpeed('player')]).toEqual([6, 5]);
+    });
+
+    it('leaves a one-tick cycle after a waived attack with no earlier delay running', () => {
+      const npc = createTrackingNpc([10, 10], 0);
+      npc.vitals = { hp: 1000, maxHp: 1000 };
+      const testEngine = new SimulationEngine({
+        encounter: new AttackOnDelayProbeEncounter(npc, [1], true),
+        startPos: [10, 11],
+      });
+      testEngine.setAttackTarget(npc.id);
+      testEngine.advanceTick([10, 11]);
+      expect(testEngine.getPlayerNextAttackTick('player')).toBe(2);
+      expect(testEngine.getPlayerAttackSpeed('player')).toBe(1);
     });
 
     it('never delays an attack that is already due when the reset is called from the attack-resolved hook', () => {

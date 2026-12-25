@@ -112,6 +112,17 @@ const BREAK_SHACKLES = {
   postHitEffects: [{ effect: 'release_binding' }],
 } satisfies SpecialAttackDef;
 
+// Snapshot (/w/Magic_shortbow § Special attack, rev 15183117). Clip and player graphic: RuneLite gameval
+// AnimationID.SNAPSHOT and SpotanimID.SP_ATTACK_SNAPSHOT_SPOTANIM. The graphic's height is the ordinary
+// arrow launch's, assumed. docs/research/magic-shortbow.md.
+const SNAPSHOT = {
+  attackType: 'range',
+  profile: 'snapshot',
+  animationId: 1074,
+  graphicId: 256,
+  graphicHeight: 96,
+} satisfies SpecialAttackDef;
+
 // `defenceStyle` values are each special's "Defence roll" row on /w/Special_attacks (rev 15350782).
 // Specials the page gives no row for, and "Selected combat style" ones such as Burning barrage,
 // roll against the selected style's defence. "CAPTURE" below is
@@ -138,6 +149,18 @@ export const SPECIAL_ATTACK_REGISTRY: SpecialAttackRegistry = {
   12904: { energyCost: 100, instantEffect: 'powerOfDeath' },
   22296: { energyCost: 100, instantEffect: 'powerOfDeath' },
   24144: { energyCost: 100, instantEffect: 'powerOfDeath' },
+  // KERIS_PARTISAN_SUN — Tumeken's Light: 75% energy and 50 prayer points, in the Tombs of Amascut only
+  // (/w/Keris_partisan_of_the_sun, rev 15314679); its effects are `TUMEKENS_LIGHT_EFFECTS`. Recorded, 7 uses
+  // (docs/encounters/wardens-facts-spec.md): clip 9546 (gameval TOA_TUMEKANS_LIGHT_CAST01) with graphic
+  // 2112 (SP_ATTACKGLOW_YELLOW), 118 Hitpoints at 99, and the 50 prayer and 75% (37.5% under adrenaline).
+  27291: {
+    energyCost: 75,
+    prayerCost: 50,
+    raid: 'tombs_of_amascut',
+    instantEffect: 'tumekensLight',
+    animationId: 9546,
+    graphicId: 2112,
+  },
   12006: BINDING_TENTACLE,
   26484: BINDING_TENTACLE,
   // DRAGON_CLAWS — Slice and Dice's graphic starts 10 cycles after the swing: observed in game
@@ -527,11 +550,9 @@ export const SPECIAL_ATTACK_REGISTRY: SpecialAttackRegistry = {
   12767: { attackType: 'range', animationId: 426 },
   12768: { attackType: 'range', animationId: 426 },
 
-  // MAGIC_SHORTBOW
-  861: { attackType: 'range', animationId: 426 },
-
-  // MAGIC_SHORTBOW_I
-  12788: { attackType: 'range', animationId: 426 },
+  // MAGIC_SHORTBOW and MAGIC_SHORTBOW_I: Snapshot, 55% energy, 50% imbued.
+  861: { ...SNAPSHOT, energyCost: 55 },
+  12788: { ...SNAPSHOT, energyCost: 50 },
 
   // BALLISTA
   19478: { attackType: 'range', animationId: 7555 },

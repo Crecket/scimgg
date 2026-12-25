@@ -61,6 +61,7 @@ import {
   parseVardorvisAdditionsOptions,
   type VardorvisAdditionsOptions,
 } from '../types/vardorvisAdditions';
+import { DEFAULT_VISUAL_TICKS_OPTIONS, parseVisualTicksOptions, type VisualTicksOptions } from '../types/visualTicks';
 import type { GpuStatus } from '../util/gpuDetection';
 import { isAppleTouchDevice } from '../util/mobileDetection';
 import { isStorageNamespaced, loadSetting, saveSetting } from '../util/storage';
@@ -524,6 +525,11 @@ export interface PersistedSettings {
   tileGridWidth: number;
   /** Prayer Flick Helper overlay position. `null` = its default slot. */
   prayerFlickPosition: UIPosition | null;
+  /** Visual Ticks plugin (the plugin-hub one): a shape per tick of a cycle, the current one lit. */
+  visualTicksEnabled: boolean;
+  visualTicks: VisualTicksOptions;
+  /** Visual Ticks overlay position. `null` = its default slot. */
+  visualTicksPosition: UIPosition | null;
   /**
    * Status Bars plugin (RuneLite's). This port ships only its DEFAULT pair of
    * bars, so it deliberately persists no bar mode, restore preview, width or
@@ -537,6 +543,8 @@ export interface PersistedSettings {
    * switches the plugin on and never opens its settings.
    */
   statusBarsShowValues: boolean;
+  /** Animation Smoothing plugin (RuneLite's), off by default as there. Presentation only. */
+  animationSmoothingEnabled: boolean;
   /** Entity Hider plugin (RuneLite's): the switch, and what it hides while on. Presentation only. */
   entityHiderEnabled: boolean;
   entityHider: EntityHiderOptions;
@@ -657,6 +665,7 @@ export interface MobileLayoutPlacement {
   readonly detailedDps?: UIPosition;
   readonly prayerFlick?: UIPosition;
   readonly zukSetTimer?: UIPosition;
+  readonly visualTicks?: UIPosition;
 }
 
 /** Each stored position that reads from {@link PersistedSettings.mobileLayoutPlacement} in Mobile. */
@@ -664,6 +673,7 @@ const MOBILE_LAYOUT_PLACEMENT_KEYS = {
   detailedDpsPosition: 'detailedDps',
   prayerFlickPosition: 'prayerFlick',
   zukSetTimerPosition: 'zukSetTimer',
+  visualTicksPosition: 'visualTicks',
 } as const satisfies Partial<Record<keyof PersistedSettings, keyof MobileLayoutPlacement>>;
 
 type MobileLayoutPlacementKey = keyof typeof MOBILE_LAYOUT_PLACEMENT_KEYS;
@@ -700,6 +710,7 @@ function applyLayoutPlacement(settings: PersistedSettings): PersistedSettings {
     detailedDpsPosition: bucket.detailedDps ?? null,
     prayerFlickPosition: bucket.prayerFlick ?? null,
     zukSetTimerPosition: bucket.zukSetTimer ?? null,
+    visualTicksPosition: bucket.visualTicks ?? null,
   };
 }
 
@@ -728,12 +739,12 @@ export const DEFAULT_INFOBOX_POSITION: UIPosition | null = null;
 export const DEFAULT_ZUK_SET_TIMER_POSITION: UIPosition | null = null;
 /**
  * `null` = follow the Prayer Flick Helper overlay's own default slot, which the
- * component owns. Becomes a concrete UIPosition once the player Alt+drags it.
+ * component owns. Becomes a concrete UIPosition once the player drags it.
  */
 export const DEFAULT_PRAYER_FLICK_POSITION: UIPosition | null = null;
 /**
  * `null` = follow the Detailed DPS overlay's own default slot, which the
- * component owns. Becomes a concrete UIPosition once the player Alt+drags it.
+ * component owns. Becomes a concrete UIPosition once the player drags it.
  */
 export const DEFAULT_DETAILED_DPS_POSITION: UIPosition | null = null;
 export const DEFAULT_UI_SCALE = 1.0;
@@ -846,8 +857,12 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   tileGridOpacity: DEFAULT_TILE_GRID_OPACITY,
   tileGridWidth: DEFAULT_TILE_GRID_WIDTH,
   prayerFlickPosition: DEFAULT_PRAYER_FLICK_POSITION,
+  visualTicksEnabled: false,
+  visualTicks: DEFAULT_VISUAL_TICKS_OPTIONS,
+  visualTicksPosition: null,
   statusBarsEnabled: false,
   statusBarsShowValues: true,
+  animationSmoothingEnabled: false,
   entityHiderEnabled: false,
   entityHider: DEFAULT_ENTITY_HIDER_OPTIONS,
   tzhaarHpTrackerEnabled: false,
@@ -1378,8 +1393,12 @@ const PersistedSettingsShape = {
     .catch(PERSISTED_SETTINGS_DEFAULTS.tileGridOpacity),
   tileGridWidth: z.number().finite().transform(clampTileGridWidth).catch(PERSISTED_SETTINGS_DEFAULTS.tileGridWidth),
   prayerFlickPosition: z.unknown().transform(parseStoredPosition),
+  visualTicksEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.visualTicksEnabled),
+  visualTicks: z.unknown().transform(parseVisualTicksOptions),
+  visualTicksPosition: z.unknown().transform(parseStoredPosition),
   statusBarsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.statusBarsEnabled),
   statusBarsShowValues: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.statusBarsShowValues),
+  animationSmoothingEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.animationSmoothingEnabled),
   entityHiderEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.entityHiderEnabled),
   entityHider: z.unknown().transform(parseEntityHiderOptions),
   tzhaarHpTrackerEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.tzhaarHpTrackerEnabled),
@@ -1460,6 +1479,26 @@ export function normalizeSettings(stored: unknown): PersistedSettings {
   if (settings.mobileOverrides !== undefined) return settings;
   const { mobileOverrides: _, ...withoutEmptyOverrides } = settings;
   return withoutEmptyOverrides;
+}
+
+/**
+ * Some settings from another source (a recording) as trusted values, by the same per-key rules as
+ * {@link normalizeSettings}: a value that does not parse takes the default.
+ */
+export function normalizeSettingValues<K extends keyof PersistedSettings>(
+  keys: readonly K[],
+  raw: unknown,
+): Pick<PersistedSettings, K> {
+  const parsedSource = UnknownRecordSchema.safeParse(raw);
+  const source = parsedSource.success ? parsedSource.data : {};
+  const values = {} as Pick<PersistedSettings, K>;
+  for (const key of keys) {
+    const parsed = (PersistedSettingsShape[key] as unknown as z.ZodType<PersistedSettings[K]>).safeParse(
+      key in source ? source[key] : PERSISTED_SETTINGS_DEFAULTS[key],
+    );
+    values[key] = parsed.success ? parsed.data : PERSISTED_SETTINGS_DEFAULTS[key];
+  }
+  return values;
 }
 
 function load(): PersistedSettings {

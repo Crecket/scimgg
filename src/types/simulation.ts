@@ -10,7 +10,14 @@ import type { CombatSupplies } from './encounterLoadout';
 import type { EquipmentStats } from './equipmentStats';
 import type { GroundItem } from './groundItems';
 import type { Inventory } from './inventory';
-import type { CombatTimers, CooldownTrackState, PlayerStats, RunEnergyState, SpecialAttackState } from './playerState';
+import type {
+  CombatTimers,
+  CooldownTrackState,
+  PlayerStats,
+  RaidSupplyTicks,
+  RunEnergyState,
+  SpecialAttackState,
+} from './playerState';
 import { VARDORVIS_AXE_TRUE_TILES_KEY } from './vardorvis';
 
 export interface MechanicsConfig {
@@ -33,11 +40,10 @@ export interface MechanicsConfig {
   voidFlares?: boolean;
   /** Presentation only: the renderer reads it, the engine never does. */
   yamaStartGlyphs?: boolean;
+  /** Infinite Run Energy: full every tick, and a run-energy loss (Yama's Forfeit Breath) cannot happen. */
   infiniteStamina?: boolean;
   zukAttacks?: boolean;
   zukSets?: boolean;
-  zukJad?: boolean;
-  zukHealers?: boolean;
   zukSetTimer?: boolean;
   zukShieldSafeTiles?: boolean;
   solHereditAttacks?: boolean;
@@ -76,6 +82,34 @@ export interface MechanicsConfig {
   bandosSergeants?: boolean;
   /** General Graardor: the tile he appears on ('spawn' | 'south_east' | 'north_west' | 'mixed'). */
   bandosGraardorAppearance?: string;
+  /** Tumeken's Warden: where the run opens ('last-row' | '2'..'8' rows left | 'enrage'). */
+  wardensStart?: string;
+  /** Tumeken's Warden: the raid level, a multiple of 25 from '0' to '600'. */
+  wardensRaidLevel?: string;
+  wardensInsanity?: boolean;
+  wardensDehydration?: boolean;
+  /** Tumeken's Warden: each phantom's attacks and the lightning. Off drops what is under way. */
+  wardensZebakAttacks?: boolean;
+  wardensBabaAttacks?: boolean;
+  wardensLightning?: boolean;
+  /** Tumeken's Warden: whether rows fall. Off, the run keeps those it opens with. Read as the run opens. */
+  wardensFallingFloor?: boolean;
+  /** Doom of Mokhaiotl: his attacks. Off, he stands idle. */
+  doomAttacks?: boolean;
+  /** Doom of Mokhaiotl: demonic larvae. Off, none drop. */
+  doomLarvae?: boolean;
+  /** Awakened Vardorvis: axe waves, head volleys and the Strangle. Off, no new one starts. */
+  vardorvisAxes?: boolean;
+  vardorvisHeads?: boolean;
+  vardorvisStrangle?: boolean;
+  /** Verzik: Phase 3's special rotation. Off, each special's turn is a basic attack. */
+  verzikP3Specials?: boolean;
+  /** Verzik: Phase 2's purple Nylocas. Off, she never casts one. */
+  verzikPurpleNylocas?: boolean;
+  /** Awakened Leviathan: the tornado from half health. Off, it leaves and none comes. */
+  leviathanTornado?: boolean;
+  /** Awakened Leviathan: the wound special ('alternate' | 'lightning' | 'smoke'). A run-start choice. */
+  leviathanSpecials?: string;
   /**
    * Death Charge pays out on two kills per cast instead of one. In OSRS this is the **rite of
    * vile transference**, a permanent account unlock rather than anything carried into the fight,
@@ -114,8 +148,6 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'zealPrayer',
   'zukAttacks',
   'zukSets',
-  'zukJad',
-  'zukHealers',
   'zukSetTimer',
   'zukShieldSafeTiles',
   'solHereditAttacks',
@@ -139,6 +171,21 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'olmShowFov',
   'bandosBossAttacks',
   'bandosSergeants',
+  'wardensInsanity',
+  'wardensDehydration',
+  'wardensZebakAttacks',
+  'wardensBabaAttacks',
+  'wardensLightning',
+  'wardensFallingFloor',
+  'doomAttacks',
+  'doomLarvae',
+  'doomShieldTrueTile',
+  'vardorvisAxes',
+  'vardorvisHeads',
+  'vardorvisStrangle',
+  'verzikP3Specials',
+  'verzikPurpleNylocas',
+  'leviathanTornado',
 ] as const;
 
 export const BOOLEAN_MECHANICS_KEY_SET: ReadonlySet<string> = new Set(BOOLEAN_MECHANICS_KEYS);
@@ -147,6 +194,7 @@ export const DEFAULT_MECHANICS_CONFIG: MechanicsConfig = {
   infiniteHealth: false,
   infiniteSpecialAttack: false,
   infinitePrayer: false,
+  infiniteStamina: false,
   autoPrepot: true,
   // On by default for the same reason the prayer book treats its unlock scrolls as earned: this
   // simulator has no account-unlock state to model, so an unlock a player would have by the time
@@ -323,6 +371,14 @@ export interface NpcSnapshot {
   hidden?: true;
   /** The despawn timer bar completes this many ticks before `despawnTick`. */
   despawnTimerLeadTicks?: number;
+  /** A bar under the health bar filling from `startTick` to `endTick` (see `NpcActor.chargeBar`). */
+  chargeBar?: { readonly startTick: TickNumber; readonly endTick: TickNumber };
+  /** The overhead prayer icon's frame of sprite 440 (see `NpcActor.headIcon`). */
+  headIcon?: number;
+  /** The boss health overlay's name for it (see `NpcActor.hudName`). */
+  hudName?: string;
+  /** The boss health overlay's bar in the shield colour (see `NpcActor.hudShieldBar`). */
+  hudShieldBar?: true;
   /** Health bar stays up while the NPC is targetable, not only after a hit. */
   alwaysShowHealthBar?: boolean;
   /** Values shown by health bars when they represent encounter progress. */
@@ -408,6 +464,8 @@ export interface SimulationState {
   overloadTicksRemaining?: number;
   /** Remaining ticks on an active Prayer enhance (+) timer; absent when inactive. */
   prayerEnhanceTicksRemaining?: number;
+  /** Remaining ticks on each running Tombs of Amascut supply; absent when none is. */
+  raidSupplyTicksRemaining?: RaidSupplyTicks;
   combatTimers: CombatTimers;
   inventory: Inventory;
   groundItems: readonly GroundItem[];

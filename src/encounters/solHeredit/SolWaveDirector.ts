@@ -26,7 +26,7 @@ import {
   SOL_ACTOR_ID,
   SOL_CHAT_NAME,
 } from '../../npcs/colosseum/constants';
-import { createCrystal, crystalBeamDirection, crystalDefinition } from '../../npcs/colosseum/crystal';
+import { createCrystal, crystalBeamDirection, crystalDefinition, rollCrystalSpawn } from '../../npcs/colosseum/crystal';
 import {
   acceptsSolParry,
   GRAPPLE_TAUNT_COLOR,
@@ -56,7 +56,6 @@ import { solarflareDefinition } from '../colosseum/modifiers/solarflare';
 import { SolBeamRounds } from './beams';
 import type { SolHereditEncounterCommand } from './commands';
 import {
-  ENRAGE_SAND_BATCH_SIZE,
   ENRAGE_SAND_FIRST_SINGLE_DELAY_TICKS,
   ENRAGE_SAND_INTERVAL_TICKS,
   SAND_BATCH_SIZE,
@@ -490,16 +489,7 @@ export class SolWaveDirector {
     for (const entry of due) {
       switch (entry.kind) {
         case 'sand':
-          this.strikeSand(
-            ctx,
-            mechanics,
-            this.sand.strike(
-              ctx.playerPos,
-              isEnraged(this.phase) ? ENRAGE_SAND_BATCH_SIZE : SAND_BATCH_SIZE,
-              ctx.tick,
-              this.random,
-            ),
-          );
+          this.strikeSand(ctx, mechanics, this.sand.strike(ctx.playerPos, SAND_BATCH_SIZE, ctx.tick, this.random));
           break;
         case 'crystal':
           if (mechanics.solHereditBeams !== false) this.addCrystal(ctx);
@@ -542,11 +532,6 @@ export class SolWaveDirector {
       this.beams.cancelRound(crystals);
       return [];
     }
-    // Last tick's fire tested the tile the player started that tick on; its hit lands now.
-    const damages = this.beams.takeHitIfDue(ctx.tick, ctx.playerPos, {
-      random: this.random,
-      relentless: this.modifiers.relentless ?? 0,
-    });
     const charging = this.beams.startChargeIfDue(crystals, ctx.tick);
     if (charging)
       emitEncounterVisual(ctx.tickEvents, {
@@ -570,7 +555,10 @@ export class SolWaveDirector {
           colosseumBeamGraphics(crystalBeamDirection(line.index), line.tiles, 'fire'),
         ),
       });
-    return damages;
+    return this.beams.takeHitIfDue(ctx.tick, ctx.playerPos, {
+      random: this.random,
+      relentless: this.modifiers.relentless ?? 0,
+    });
   }
   private addCrystal(ctx: SpawnContext): void {
     const existing = ctx.world.getNpcs().filter(crystalDefinition.isActor);
@@ -581,6 +569,7 @@ export class SolWaveDirector {
       index,
       tick: ctx.tick,
       charging: this.beams.isHolding(),
+      spawnAlong: rollCrystalSpawn(index, this.random),
     });
     this.beams.enroll(ctx.tick);
     ctx.spawnNpc(actor);

@@ -456,12 +456,14 @@ describe('beam crystals when the mechanic is toggled off', () => {
   it('leaves the patrol untouched while switched off, even across a scheduled warning', () => {
     const { log, steps } = runCrystal(() => false);
     expect(log).toEqual([]);
-    expect(steps.filter((tick) => tick <= 15)).toEqual([3, 5, 7, 9, 11, 13, 15]);
+    // First step +3, or +4 from the edge's low end, then every two ticks.
+    expect([3, 4]).toContain(steps[0]);
+    expect(steps.slice(0, 6)).toEqual([0, 2, 4, 6, 8, 10].map((offset) => steps[0] + offset));
   });
 });
 
 describe('beam damage debug tiles', () => {
-  it('publishes the fired round on its fire tick; the hit lands one tick later', () => {
+  it('publishes the fired round on its fire tick, with the hit it lands beside the crystal', () => {
     const { engine, world } = setup();
     engine.setMechanicsConfig({ infiniteHealth: true, solHereditAttacks: false, solHereditSand: false });
     engine.executeEncounterCommand({ encounter: 'sol_heredit', type: 'spawn-crystal' });
@@ -491,7 +493,7 @@ describe('beam damage debug tiles', () => {
         .getDamageHistory()
         .filter((hit) => hit.source === 'SolLightBeam')
         .map((hit) => hit.tick),
-    ).toEqual([fireTick + 1]);
+    ).toEqual([fireTick]);
   });
 });
 
@@ -785,7 +787,7 @@ describe('Sol regeneration', () => {
 });
 
 describe('enraged sand drip', () => {
-  it.each([1, 2, 3, 4, 5, 6, 7, 8])('starts 6-8 ticks after entering enrage, then every 3 (seed %i)', (seed) => {
+  it.each([1, 2, 3, 4, 5, 6, 7, 8])('starts 5-7 ticks after entering enrage, then every 3 (seed %i)', (seed) => {
     const { engine, world } = setup(seed);
     engine.setMechanicsConfig({ infiniteHealth: true, solHereditAttacks: false, solHereditBeams: false });
     const player = world.getPlayer();
@@ -803,10 +805,33 @@ describe('enraged sand drip', () => {
         .some((event) => event.graphics.some((cue) => cue.spotAnimId === COLOSSEUM_SPOTANIMS.sunfireLightning));
       if (struck) strikes.push(engine.getState().currentTick);
     }
-    // K +7, M +8, N +6 after the enrage burst (analysis section 3).
-    expect(strikes[0] - start).toBeGreaterThanOrEqual(6);
-    expect(strikes[0] - start).toBeLessThanOrEqual(8);
+    // Blert's first singles come from +5, as late as +7 before a slot must have been skipped (analysis section 15).
+    expect(strikes[0] - start).toBeGreaterThanOrEqual(5);
+    expect(strikes[0] - start).toBeLessThanOrEqual(7);
     for (const tick of strikes) expect((tick - strikes[0]) % ENRAGE_SAND_INTERVAL_TICKS).toBe(0);
+  });
+});
+
+describe('transition sand burst', () => {
+  it.each([
+    { name: '90%', previousHp: 1500, hp: 1350 },
+    { name: 'enrage', previousHp: 375, hp: 150 },
+  ])('strikes six tiles on open floor at the $name transition', ({ previousHp, hp }) => {
+    const { encounter, sol, world, context } = setup();
+    encounter.syncBossHp(previousHp, { world });
+    let roll = 0;
+    encounter['random'] = () => (roll++ % 10) / 10;
+    sol.state.scheduler.nextAttackTick = 10;
+    sol.vitals.hp = hp;
+    runEncounterNpcActions(encounter, { ...context, tick: 10 }, {});
+    const tickEvents = new TickEvents();
+    runEncounterNpcActions(encounter, { ...context, tick: 11, tickEvents }, {});
+    const struck = tickEvents
+      .flush()
+      .filter(isEncounterVisualEvent)
+      .flatMap((event) => event.graphics)
+      .filter((cue) => cue.spotAnimId === COLOSSEUM_SPOTANIMS.sunfireLightning);
+    expect(struck).toHaveLength(6);
   });
 });
 
@@ -972,7 +997,7 @@ describe('failed triple hit prayer lockout', () => {
     return { engine, player, inReach, hitTick: 10 + TRIPLE_HIT_OFFSETS_SHORT[0] };
   }
 
-  it('drops held prayer on H-1 and refuses it again until the following hit has landed', () => {
+  it('drops held prayer on H-1, refuses it for three ticks from H and lets the next hit be blocked', () => {
     const { engine, inReach, hitTick } = heldPrayerTriple();
     const [first, second, third] = TRIPLE_HIT_OFFSETS_SHORT.map((offset) => 10 + offset);
     expect(hitTick).toBe(first);
@@ -980,23 +1005,24 @@ describe('failed triple hit prayer lockout', () => {
     while (engine.getState().currentTick < first - 1) engine.advanceTick(inReach);
     expect(engine.activePrayer).toBeNull();
 
-    // Every retry from H through the next hit is refused, so hit 2 cannot be saved.
-    while (engine.getState().currentTick < second) {
+    // Retries on H, H+1 and H+2 are refused; on-time flicks still block the next two hits.
+    while (engine.getState().currentTick < first + 2) {
       engine.queueProtectionPrayer(PrayerType.ProtectMelee);
       engine.advanceTick(inReach);
       expect(engine.activePrayer).toBeNull();
     }
-    const triple = () => engine.getDamageHistory().filter((damage) => damage.source === 'SolTripleAttack');
-    expect(triple().map((damage) => [damage.tick, damage.effectiveDamage])).toEqual([
+    for (const hit of [second, third]) {
+      while (engine.getState().currentTick < hit - 1) engine.advanceTick(inReach);
+      engine.queueProtectionPrayer(PrayerType.ProtectMelee);
+      engine.advanceTick(inReach);
+      engine.queueProtectionPrayer(null);
+    }
+    const triple = engine.getDamageHistory().filter((damage) => damage.source === 'SolTripleAttack');
+    expect(triple.map((damage) => [damage.tick, damage.effectiveDamage])).toEqual([
       [first, 15],
-      [second, 25],
+      [second, 0],
+      [third, 0],
     ]);
-
-    // Released after the following hit: an on-time flick blocks hit 3 (A:5186 dropped, A:5193 blocked).
-    while (engine.getState().currentTick < third - 1) engine.advanceTick(inReach);
-    engine.queueProtectionPrayer(PrayerType.ProtectMelee);
-    engine.advanceTick(inReach);
-    expect(triple().at(-1)).toEqual(expect.objectContaining({ tick: third, effectiveDamage: 0 }));
   });
 
   it('after a dropped prayer on the last hit, refuses H and allows prayer on H+1 (A:5247–5249)', () => {
@@ -1292,17 +1318,17 @@ describe('practice controls', () => {
       return { engine, advance, armedAt };
     }
 
-    it('starts the drip 6-8 ticks after the raw HP set, stops it on leaving and re-arms on re-entry', () => {
+    it('starts the drip 5-7 ticks after the raw HP set, stops it on leaving and re-arms on re-entry', () => {
       const { engine, advance, armedAt } = rawHp();
       advance(2);
       for (let entry = 0; entry < 2; entry++) {
         const start = engine.getState().currentTick;
         engine.setBossHp(150);
-        expect(armedAt()).toBeGreaterThanOrEqual(start + 6);
-        expect(armedAt()).toBeLessThanOrEqual(start + 8);
+        expect(armedAt()).toBeGreaterThanOrEqual(start + 5);
+        expect(armedAt()).toBeLessThanOrEqual(start + 7);
         const strikes = advance(12);
-        expect(strikes[0] - start).toBeGreaterThanOrEqual(6);
-        expect(strikes[0] - start).toBeLessThanOrEqual(8);
+        expect(strikes[0] - start).toBeGreaterThanOrEqual(5);
+        expect(strikes[0] - start).toBeLessThanOrEqual(7);
         engine.setBossHp(1500);
         expect(armedAt()).toBeNull();
         expect(advance(12)).toEqual([]);
@@ -1325,8 +1351,8 @@ describe('practice controls', () => {
         const start = engine.getState().currentTick;
         engine.applyBossHpPreset(150);
         const armed: number | null = encounter['nextEnrageSandTick'];
-        expect(armed).toBeGreaterThanOrEqual(start + 6);
-        expect(armed).toBeLessThanOrEqual(start + 8);
+        expect(armed).toBeGreaterThanOrEqual(start + 5);
+        expect(armed).toBeLessThanOrEqual(start + 7);
         return count;
       };
       expect(draws(false)).toBe(draws(true));

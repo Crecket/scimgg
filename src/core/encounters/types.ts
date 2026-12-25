@@ -1,5 +1,7 @@
+import type { BoltEffectKind } from '../../data/enchantedBolts';
 import type { MonsterStatOverrides } from '../../types/monsterStatOverride';
 import type { RestorableStat } from '../../types/playerState';
+import type { Raid } from '../../types/raid';
 import type { Coordinate, FailCondition, MechanicsConfig, PrayerType, SimulationEvent } from '../../types/simulation';
 import type { NpcActor } from '../actors/NpcActor';
 import type { PlayerActor } from '../actors/PlayerActor';
@@ -102,6 +104,12 @@ export function resolveDynamic<T>(value: EncounterDynamic<T> | undefined, ctx: E
 }
 
 export interface EncounterEngineRules {
+  /**
+   * The raid the encounter takes place in. Raid-only items (`ItemActionDef.raid`), special attacks
+   * (`SpecialAttackDef.raid`) and passives (the Keris partisan of the sun's) work only where it matches;
+   * absent, they are refused or do nothing.
+   */
+  readonly raid?: Raid;
   /** Burst/Barrage fan-out and the Venator bow ricochet are off only where an encounter models single combat. */
   multiCombat?: boolean;
   prayerRestrictions?: {
@@ -114,6 +122,12 @@ export interface EncounterEngineRules {
     modifyDrainResistance?(params: EncounterPrayerDrainParams, ctx: EncounterEngineContext): number;
   };
   itemRestrictions?: {
+    /**
+     * Refuse every potion whose dose restores Hitpoints, mixes and teas included: the click spends
+     * nothing (the Tombs of Amascut's Dehydration). Unlike `blockHealing`, which lets the item be used
+     * without its heal, it does not reach special attacks or passives.
+     */
+    blockHealingPotions?: boolean;
     blockHealing?: boolean;
     blockPrayerRestore?: boolean;
     healingMultiplier?: number;
@@ -141,9 +155,9 @@ export interface EncounterEngineRules {
    * The damage roll of the player's attack, or null to leave it: each hit rolls `rolls` times uniformly from
    * `minimumPercent` of its max hit, floored, to the max and keeps the highest, where `playerMinimumHit` lifts every
    * lower roll to its minimum. Read at launch, like `playerMinimumHit`, so it must be side-effect free. A roll that is
-   * not plain uniform (magic's, kept at least 1, counts as plain), or a hit with a bolt effect or an accurate-hit bonus,
-   * takes only the minimum, as `playerMinimumHit` would (`PlayerAttackPlanTransformOptions.damageRoll`). It replaces a special attack's own cap on
-   * its hits where the special says so (Swarm's 40%, `playerAttackProfileSelection.ts`).
+   * not plain uniform (magic's, kept at least 1, counts as plain), or a hit whose bolt effect or hit bonus changes its
+   * damage, takes only the minimum, as `playerMinimumHit` would (`PlayerAttackPlanTransformOptions.damageRoll`). It
+   * replaces a special attack's own cap on its hits where the special says so (Swarm's 40%, `playerAttackProfileSelection.ts`).
    */
   playerDamageRoll?(attack: EncounterPlayerAttackRef, ctx: EncounterEngineContext): PlayerDamageRoll | null;
   /**
@@ -154,6 +168,19 @@ export interface EncounterEngineRules {
    */
   playerAttackAlwaysAccurate?(attack: EncounterPlayerAttackRef, ctx: EncounterEngineContext): boolean;
   validateAttack?(attackKind: AttackKind, targetId: ActorId, ctx: EncounterEngineContext): boolean | null;
+  /**
+   * Whether the player's attack on `attack.targetId` may start while their attack delay is still running: one that
+   * "may be attacked on attack cooldown". `attack.style` is the one it will be delivered in, a special attack's or a
+   * manual cast's included. The attack then launches as any other, and adds its own delay from its tick, which
+   * `onPlayerAttackStarted` may waive (`waivePlayerAttackDelay`). Read each tick the player would attack but for the
+   * delay, so it must be side-effect free.
+   */
+  playerAttackIgnoresDelay?(attack: EncounterPlayerAttackRef, ctx: EncounterEngineContext): boolean;
+  /**
+   * Enchanted bolt effects that never activate in this encounter, by gem, whatever the bolt's metal or the
+   * target. The bolts still fire as ordinary ones: no chance is rolled, no cue shows, and Evoke forces nothing.
+   */
+  readonly disabledBoltEffects?: readonly BoltEffectKind[];
   incomingDamageMultiplier?: EncounterDynamic<number>;
   outgoingDamageMultiplier?: EncounterDynamic<number>;
   /**
@@ -431,6 +458,17 @@ export interface EncounterContext {
    */
   forceMovePlayer: (position: Coordinate, options?: { readonly sequenceId?: number; readonly stumble?: true }) => void;
   /**
+   * Walk the player straight onto `position`, one or two tiles away, as a scripted step through tiles
+   * they could not path across: an ordinary movement in every way (path, facing, collision flags,
+   * history, `movement` event) except that it is one walked step whatever its length. The true tile
+   * changes at once and the renderer walks there at walking pace, about two ticks for two tiles, so
+   * bind the player's movement if they should not set off again before it is drawn. The queued walk
+   * ends as a teleport's does (`didLastTickDiscardWalkTarget`), taking a pending item pickup with it.
+   * Call it after the player's own step (`onLocInteraction`, `processPostTick`) and only on a tick
+   * they took none: it replaces that tick's movement rather than adding to it.
+   */
+  walkPlayerTo: (position: Coordinate) => void;
+  /**
    * Drain `points` prayer points at once, to no less than 0 (ignored under Infinite Prayer). Emptying
    * them switches every prayer off, as running out does.
    */
@@ -551,12 +589,24 @@ export interface EncounterPlayerAttackContext {
   readonly resetPlayerAttackDelay: () => void;
 }
 
+export interface EncounterPlayerAttackStartedContext extends EncounterPlayerAttackContext {
+  /**
+   * The player's own attack this hook is running for adds no attack delay. The next attack comes when it would have
+   * had this one not been made (the delay still running from an earlier attack runs on), and no sooner than next
+   * tick. A thrall's launch has no delay, so for one it does nothing.
+   */
+  readonly waivePlayerAttackDelay: () => void;
+}
+
 export interface EncounterPlayerAttackResolvedContext extends EncounterPlayerAttackContext {
   /** Request an engine-owned target-specific pause through an absolute resume tick. */
   readonly pausePlayerAutoAttack: (targetId: ActorId, resumeTick: number) => void;
 }
 
-/** A player attack as `playerDamageRoll` and `playerAttackAlwaysAccurate` see it: its style and target. */
+/**
+ * A player attack as `playerDamageRoll`, `playerAttackAlwaysAccurate` and `playerAttackIgnoresDelay` see it: the
+ * style it is delivered in and its target.
+ */
 export interface EncounterPlayerAttackRef {
   readonly style: DamageType;
   readonly targetId: ActorId;
@@ -575,6 +625,8 @@ export interface EncounterPlayerAttackStartedInfo {
    */
   readonly accurate: boolean;
   readonly rolledDamage: number;
+  /** See {@link EncounterPlayerAttackHitRoll.dealsDamageOnMiss}. */
+  readonly dealsDamageOnMiss?: true;
   /**
    * The attack's later hits on this same target, in landing order, with the launch-time meaning of
    * `accurate` and `rolledDamage` above: a Scythe of vitur's second and third hits, the later splats of a
@@ -586,7 +638,8 @@ export interface EncounterPlayerAttackStartedInfo {
   readonly spellId?: string;
   /**
    * The primary hit's launch rolls gave it a poison effect (a Smoke spell's chance, a poisoned
-   * weapon's), which it applies on landing if it deals damage and the target can be poisoned.
+   * weapon's, an emerald bolt's effect), which it applies on landing if it deals damage and the
+   * target can be poisoned.
    */
   readonly carriesPoison?: true;
   /** See {@link EncounterPlayerAttackInfo.via}. */
@@ -598,6 +651,8 @@ export interface EncounterPlayerAttackHitRoll {
   readonly attackType: DamageType;
   readonly accurate: boolean;
   readonly rolledDamage: number;
+  /** The hit missed, but deals `rolledDamage` anyway: an opal or pearl bolt's bonus. */
+  readonly dealsDamageOnMiss?: true;
 }
 
 export interface NpcAttackRequest {
@@ -624,7 +679,8 @@ export interface NpcAttackRequest {
    * behavior for essentially every NPC: accuracy and prayer are both decided on the
    * tick the NPC attacks, and the projectile flight is only a visual delay. Use
    * `{ afterLaunchTicks: n }` for an attack whose animation precedes its release by `n`
-   * ticks (JalTok-Jad), and `'impact'` only for a mechanic that genuinely resolves late.
+   * ticks (JalTok-Jad), and `'impact'` or `'impact-start'` (before that tick's clicks) only for a mechanic
+   * that genuinely resolves late.
    */
   readonly prayerCheckAt?: PrayerCheckTiming;
   /** The actor the hit counts as dealt by: `'player'` for the player's thrall. See {@link AttackResolution.creditedToId}. */
@@ -649,11 +705,12 @@ export interface EnvironmentalDamage {
   applyPoison?: number;
   /**
    * The splat a damaging hit shows instead of the red one (Duke's bile pools show a poison splat,
-   * Vardorvis' bleed its bleed splat). Presentation only: the hit is still a direct hit, not a poison
-   * pulse, so Redemption and the encounter's `onPlayerDamageTaken` treat it like any other. A zero
-   * still shows a block. The hit sound follows the splat's type (a bleed splat is silent).
+   * Vardorvis' bleed its bleed splat, the Doom's acid blood a venom splat). Presentation only: the hit is
+   * still a direct hit, not a poison pulse, so Redemption and the encounter's `onPlayerDamageTaken` treat it
+   * like any other. A zero still shows a block. The hit sound follows the splat's type (a bleed splat is
+   * silent).
    */
-  hitsplatType?: 'poison' | 'bleed';
+  hitsplatType?: 'poison' | 'venom' | 'bleed';
   /**
    * The hit switches protection prayers off and refuses them until this many ticks after it lands
    * ("You've been injured and can't use protection prayers!"). Captures of other bosses show the
@@ -714,6 +771,11 @@ export interface MechanicsToggleInfo {
    */
   choices?: readonly MechanicsChoice[];
   /**
+   * Show ordered choices as stops on a slider instead of segments. An unreadable saved value
+   * shows the encounter's fallback, which need not be the first stop.
+   */
+  choiceSlider?: { fallback: string };
+  /**
    * Disable this control when its parent is off and appears in the same settings list.
    * Separate setup pickers stay editable for preselection without changing their parent.
    */
@@ -728,9 +790,10 @@ export interface MechanicsToggleInfo {
    */
   info?: string | readonly MechanicsInfoSegment[];
   /**
-   * When this control takes effect, for one that is live now but whose moment comes later in the
-   * run: TzKal-Zuk's choices on an Inferno run that starts at wave 1. A few words at most, shown
-   * as the row's own trailing note; return null once it applies and the row shows nothing.
+   * When this control takes effect, for one that is live now but whose moment comes later: in the
+   * run (TzKal-Zuk's choices on an Inferno run that starts at wave 1), or in the next one (a setup
+   * choice changed since the run opened). A few words at most, shown as the row's own trailing note;
+   * return null once it applies and the row shows nothing.
    *
    * The control stays enabled either way. This is for settings that are DEFERRED, never for ones
    * that cannot apply — those belong disabled, with the reason beside them.
@@ -1028,7 +1091,7 @@ export interface Encounter {
    * state from this hook.
    */
   onPlayerAttackResolved?(info: EncounterPlayerAttackInfo, ctx: EncounterPlayerAttackResolvedContext): void;
-  onPlayerAttackStarted?(info: EncounterPlayerAttackStartedInfo, ctx: EncounterPlayerAttackContext): void;
+  onPlayerAttackStarted?(info: EncounterPlayerAttackStartedInfo, ctx: EncounterPlayerAttackStartedContext): void;
 
   /**
    * A pure query, asked synchronously at click time. It must NOT queue anything: the caller still

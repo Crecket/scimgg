@@ -23,7 +23,7 @@ import { ENCOUNTER_PRESENTATION_MODULES } from '../../encounters/presentationMod
 import { CLICK_SPRITE_URLS } from '../../hooks/useClickAnimation';
 import { OSM_TAB_SLOTS } from '../../layout/osmClientLayout';
 import { HITSPLAT_SPRITE_BY_TYPE } from '../../render/components/hitsplatSprites';
-import { HEAD_BAR_SPRITE_WIDTHS } from '../../render/overlay/headBar';
+import { HEAD_BAR_SPRITE_WIDTHS, type HeadBarType, headBarSprites } from '../../render/overlay/headBar';
 import { PRAYER_OVERHEAD_ICON_PATHS } from '../../render/overlay/UIOverlayRenderer';
 import * as resourcePack from '../../resourcePack';
 import { PRAYER, packSprite } from '../../resourcePack';
@@ -204,6 +204,27 @@ describe('collectLocalAssetPaths', () => {
         expect(paths.has(path), `${path} is not preloaded`).toBe(true);
       }
     }
+  });
+
+  // Keyed by the type, so a new head bar type fails typecheck until it is listed here.
+  it('covers the sprites of every head bar type an NPC can be given', () => {
+    const types: Record<HeadBarType, true> = {
+      0: true,
+      2: true,
+      8: true,
+      11: true,
+      19: true,
+      20: true,
+      21: true,
+      22: true,
+    };
+    const paths = new Set(collectLocalAssetPaths());
+    const sprites = (Object.keys(types).map(Number) as HeadBarType[]).flatMap((type) => {
+      const { front, back } = headBarSprites(type);
+      return [front, back];
+    });
+    expect(sprites.filter((path) => !paths.has(path))).toEqual([]);
+    expect(sprites.filter((path) => !GENERATED.has(path))).toEqual([]);
   });
 
   it('covers the stat icons, the status bars prayer icon and the click sprites', () => {
@@ -457,6 +478,19 @@ describe('preloadAllAssets', () => {
       restore();
     }
   });
+
+  // Startup waits for these icons, so food nobody carries stays out of them.
+  it('warms every bite of a carried cake, but not a marlin nobody carries', async () => {
+    const requested: string[] = [];
+    const restore = stubImageLoader(requested);
+    try {
+      await preloadAllAssets([{ id: 1891 }]);
+      for (const id of [1891, 1893, 1895]) expect(requested).toContain(getItemSpriteUrl(id));
+      expect(requested).not.toContain(getItemSpriteUrl(32352));
+    } finally {
+      restore();
+    }
+  });
 });
 
 /**
@@ -475,7 +509,7 @@ describe('PRELOADABLE_ASSET_PATH', () => {
 
   it.each([
     '/assets/items/11802.png',
-    '/osrs-cache/disk.zip',
+    '/osrs-cache/cache.pack',
   ])('ignores %s, which is fetched on demand by design', (path) => {
     expect(PRELOADABLE_ASSET_PATH.test(path)).toBe(false);
   });

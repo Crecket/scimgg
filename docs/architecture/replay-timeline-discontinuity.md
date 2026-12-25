@@ -71,7 +71,36 @@ An exhausted track keeps its accepted history and publishes an immutable `stoppe
 entry/byte-limit reason; coverage is exclusive at that timestamp. Playback hides unavailable cursor,
 click, menu and held-input tracks, drops an unavailable recorded layout, and falls back to per-tick
 camera snapshots after the continuous track stops. An omitted oversized marker snapshot stays empty
-(never the viewer's markers). The Replay control and replay bar show capture notices.
+(never the viewer's markers); a later replacement that does not fit leaves the accepted snapshot in
+force. The Replay control and replay bar show capture notices.
+
+The overlay snapshot (`ReplayOverlays`) is one per recording: the markers, and the settings of the
+plugins that change what the scene shows.
+[`REPLAY_PLUGIN_POLICY`](../../src/data/replayPluginPolicy.ts) says for every plugin whether it is
+recorded; input, sound, camera, rendering and the viewer's own HUD are not. The destination tile
+changes through the fight, so it is on each frame (`ReplayUiState.destinationTile`).
+
+- **Only what was shown.** `projectReplayOverlays` records an empty list for hidden markers, NPC
+  highlights and inventory tags, keeping the flag that hid them, and leaves out the text of hidden
+  labels. Labels that show are recorded, so anyone given the recording reads them.
+- **Freeze.** The snapshot follows the player's changes until the fight starts: the player's first
+  `attack_started`, or the first `hit_applied` that damages them. An attack only asked for, a 0 hit
+  and damage to anyone else do not count. The recorder latches this for the run, so a phase jump
+  does not lift it, and a fork or load reads it again from the frames it keeps. After it, the
+  snapshot only gains the default outlines of NPC types seen for the first time, and not while NPC
+  Highlights are hidden.
+- **Ownership.** Take Over and Practice hand the snapshot to the viewer: the original recorder's is
+  dropped with its bytes and status, and the viewer's takes its place. One that does not fit the
+  budget leaves the recording without overlays, never with the original ones. A failed takeover
+  changes nothing.
+- **Untrusted input.** `ReplayRecorder.load` parses the plugin settings with their strict wire schema
+  first. A group that does not parse is dropped and the rest of the recording loads. Playback without
+  plugin settings, as in recordings from before they were carried, uses the viewer's own.
+
+Playback only shadows the viewer's settings while the recording is on screen; it never writes them.
+Display options that are part of the encounter's mechanics (Vardorvis' axe true tiles) are drawn from
+each frame's recorded mechanics, by design also in older recordings without plugin settings.
+
 Forking strictly before a cutoff reopens the track; at or after it does not erase the gap.
 Export/load preserves provenance and cutoffs, and loading requires the capture metadata. Fresh
 recordings mark the overlay snapshot `not-recorded` until a run starts with one, and every other

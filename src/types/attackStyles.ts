@@ -293,6 +293,8 @@ export const ITEM_WEAPON_CATEGORY: Record<number, string> = {
   // Sulphur blades (/w/Sulphur_blades, rev 15192275): CombatStyles Slash Sword, speed 4, range 1.
   29084: 'slash_sword',
   22324: 'stab_sword', // Ghrazi rapier
+  // Keris partisan of the sun (/w/Keris_partisan_of_the_sun, rev 15314679): CombatStyles Partisan, speed 4, range 1.
+  27291: 'partisan',
   // Dragon and bone daggers: CombatStyles Stab Sword, speed 4, range 1 (/w/Dragon_dagger, rev
   // 15182980; /w/Bone_dagger, rev 15320268).
   ...forEachId(DRAGON_DAGGER_IDS, 'stab_sword'),
@@ -322,6 +324,9 @@ export const ITEM_WEAPON_CATEGORY: Record<number, string> = {
   28543: 'scythe',
   28545: 'scythe',
 
+  // Magic shortbow and (i) (/w/Magic_shortbow, rev 15183117): CombatStyles Bow, speed 4, range 7.
+  861: 'bow',
+  12788: 'bow',
   11235: 'bow', // Dark bow
   20997: 'bow', // Twisted bow
   23983: 'bow', // Crystal bow
