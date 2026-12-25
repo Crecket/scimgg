@@ -25,6 +25,8 @@ import {
   REGISTERED_CATALOG_KINDS,
   RETIRED_ENCOUNTER_KINDS,
 } from '../catalog';
+import { DOOM_SHIELD_HP } from '../doom/constants';
+import { DOOM_PHASE_JUMPS } from '../doom/controls';
 import { LEVIATHAN_CENTER, START_TILE as LEVIATHAN_START_TILE } from '../leviathan/arena';
 import { LOBBY_ARRIVAL_TILE } from '../lobby/LobbyEncounter';
 import { LOBBY_BOSS_NPCS, LOBBY_NPC_ENCOUNTERS, LOBBY_PORTALS, LOBBY_STATUE_SIZE } from '../lobby/metadata';
@@ -34,6 +36,7 @@ import {
   encounterEnablesIntro,
   encounterKindsOf,
   encounterModuleForKind,
+  encounterOpeningLabel,
   resolveEncounterEntry,
   resolveLegacySlugEntry,
 } from '../modules';
@@ -87,7 +90,6 @@ const BASE_KINDS = [
   'xarpus',
 ] as const;
 const BETA_ENCOUNTERS = [
-  { kind: 'sol_heredit', displayName: 'Fortis Colosseum', actorId: 'lobby-npc-2' },
   { kind: 'great_olm', displayName: 'Great Olm', actorId: 'lobby-npc-8' },
   { kind: 'verzik', displayName: 'Verzik Vitur', actorId: 'lobby-npc-9' },
   { kind: 'wardens', displayName: "Tumeken's Warden", actorId: 'lobby-npc-10' },
@@ -135,24 +137,12 @@ describe('encounter registration invariants', () => {
   });
 
   it('marks exactly the contributed and unfinished encounters with the Beta badge', () => {
-    // The Inferno and Yama (with every contract) are out of Beta; dropping or adding a badge is a
+    // Every other encounter, and every Yama contract, is out of Beta; dropping or adding a badge is a
     // product decision, so the whole set is pinned.
     const beta = ENCOUNTER_CORE_MODULES.flatMap((module) =>
       module.descriptor.isWorkInProgress ? [module.kind] : [],
     ).sort();
-    expect(beta).toEqual([
-      'bandos',
-      'doom',
-      'duke',
-      'great_olm',
-      'leviathan',
-      'sol_heredit',
-      'vardorvis',
-      'verzik',
-      'wardens',
-      'xarpus',
-      'zulrah',
-    ]);
+    expect(beta).toEqual(['doom', 'great_olm', 'leviathan', 'verzik', 'wardens', 'xarpus', 'zulrah']);
     for (const variant of encounterRegistry.getDescriptor(YAMA_BASE_KIND)?.variants ?? []) {
       expect(variant.isWorkInProgress, variant.encounterKind).toBeUndefined();
     }
@@ -188,7 +178,7 @@ describe('encounter registration invariants', () => {
     }
   });
 
-  it('registers General Graardor as a listed beta encounter routed at /bandos, on plane 2 of its square', () => {
+  it('registers General Graardor as a released encounter routed at /bandos, on plane 2 of its square', () => {
     expect(ENCOUNTER_CATALOG.find((entry) => entry.kind === 'bandos')).toEqual({
       kind: 'bandos',
       variantKinds: [],
@@ -204,10 +194,10 @@ describe('encounter registration invariants', () => {
       mapLevel: 2,
       playerStart: [54, 42],
       loadsMapLocs: true,
-      isWorkInProgress: true,
       collision: { mode: 'auto', seed: [54, 46] },
       victory: { narrative: 'GENERAL GRAARDOR DEFEATED' },
     });
+    expect(encounterRegistry.getDescriptor('bandos')?.isWorkInProgress).toBeUndefined();
     // The renderer stands actors and flies projectiles on the same level as the collision bake.
     expect(getEncounterRenderConfig('bandos')?.arenaLevel).toBe(2);
     // "Built by Mango" under the title: the same display name and profile as the Great Olm credit.
@@ -231,7 +221,7 @@ describe('encounter registration invariants', () => {
       variantKinds: [],
       slug: 'doom',
       registered: true,
-      replayVersion: 1,
+      replayVersion: 2,
     });
     // Listed in Beta: the picker, search and his lobby statue offer him with the Beta badge (`isWorkInProgress`).
     expect(isEncounterListed('doom')).toBe(true);
@@ -249,10 +239,11 @@ describe('encounter registration invariants', () => {
     expect(encounterRegistry.getDescriptor('doom')?.credits).toEqual({
       authors: [{ name: 'Mango', github: 'Mangodrink' }],
     });
-    // No delve to choose: the fight is delve 8, and a new attempt is the ordinary Restart fight. Its one setup
-    // choice is the acid the floor opens with, delve 8's by default.
+    // No delve to choose: the fight is delve 8, and a new attempt is the ordinary Restart fight. Its setup choices
+    // are the phase it starts at, the opening by default, and the acid the floor opens with, delve 8's by default.
     const controls = encounterControlsForKind('doom');
     expect(controls?.mechanicsToggles.map((toggle) => toggle.key)).toEqual([
+      'doomStartPhase',
       'doomStartingAcid',
       'doomAttacks',
       'doomLarvae',
@@ -263,12 +254,17 @@ describe('encounter registration invariants', () => {
       'infiniteStamina',
     ]);
     expect(controls?.mechanicsToggles.filter((toggle) => toggle.setup).map((toggle) => toggle.key)).toEqual([
+      'doomStartPhase',
       'doomStartingAcid',
     ]);
-    expect(controls?.mechanicsToggles[0]?.choices?.map((choice) => choice.value)).toEqual(['none', 'delve8', 'deep']);
+    const choicesOf = (key: string) =>
+      controls?.mechanicsToggles.find((toggle) => toggle.key === key)?.choices?.map((choice) => choice.value);
+    expect(choicesOf('doomStartPhase')).toEqual(controls?.bossHpPresets?.map((preset) => preset.phase));
+    expect(choicesOf('doomStartingAcid')).toEqual(['none', 'delve8', 'deep']);
     expect(controls?.defaultMechanicsConfig).toMatchObject({
       doomAttacks: true,
       doomLarvae: true,
+      doomStartPhase: 'opening',
       doomStartingAcid: 'delve8',
       doomShieldTrueTile: true,
     });
@@ -927,6 +923,28 @@ function encounterCreditProblems(credits: EncounterCredits): string[] {
   }
   return problems;
 }
+
+describe('phase chip openings', () => {
+  it('names each chip by its own label, though chips share an HP or a phase', () => {
+    const chips = REGISTERED_CATALOG_KINDS.flatMap((kind) =>
+      (encounterControlsForKind(kind)?.bossHpPresets ?? []).map(({ label, hp, phase }) => ({ kind, label, hp, phase })),
+    );
+    expect(chips.length).toBeGreaterThan(0);
+    for (const { kind, label, hp, phase } of chips) {
+      expect(encounterOpeningLabel(kind, { preset: { hp, phase } }), `${kind} ${label}`).toBe(label);
+      // Without a phase the HP is the only name it has.
+      if (phase === undefined) {
+        expect(encounterOpeningLabel(kind, { preset: { hp: hp - 1 } }), `${kind} ${label}`).toBeNull();
+      }
+    }
+    // Practice caps a chip's HP at the bar on screen: the Doom's shield holds 500.
+    for (const { label, phase } of DOOM_PHASE_JUMPS) {
+      expect(encounterOpeningLabel('doom', { preset: { hp: DOOM_SHIELD_HP, phase } })).toBe(label);
+    }
+    // An encounter without chips names none, and its own `openingLabel` is never asked.
+    expect(encounterOpeningLabel('verzik', { preset: { hp: 100 } })).toBeNull();
+  });
+});
 
 describe('encounter catalog invariants', () => {
   it('keeps catalog kinds unique across bases and variants', () => {
