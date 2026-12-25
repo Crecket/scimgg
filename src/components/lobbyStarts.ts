@@ -3,7 +3,7 @@
  * encounter's own setup control (`encounterControlsForKind`) or its contracts, so a start added
  * there is offered here without a second list. Nothing in this file saves.
  */
-import { DUKE_KIND, LEVIATHAN_KIND, VARDORVIS_KIND, WARDENS_KIND } from '../encounters/catalog';
+import { DUKE_KIND, LEVIATHAN_KIND, VARDORVIS_KIND, WARDENS_KIND, WHISPERER_KIND } from '../encounters/catalog';
 import { OLM_START_PHASE_KEY } from '../encounters/greatOlm/controls';
 import { FIRST_INFERNO_WAVE, ZUK_WAVE } from '../encounters/inferno/constants';
 import { INFERNO_START_WAVE_KEY, resolveInfernoRunSetup } from '../encounters/inferno/controls';
@@ -13,6 +13,7 @@ import { encounterControlsForKind, encounterOpeningLabel, resolveEncounterEntry 
 import { COLOSSEUM_START_WAVE_KEY, resolveColosseumStartWave } from '../encounters/solHeredit/controls';
 import { VERZIK_START_KEY } from '../encounters/verzik/VerzikEncounter';
 import { WARDENS_START_KEY, wardensOpeningLabel } from '../encounters/wardens/controls';
+import { WHISPERER_START_PHASE_KEY } from '../encounters/whisperer/controls';
 import { ZULRAH_ROTATION_KEY } from '../encounters/zulrah/controls';
 import { allowedEdits, damerauLevenshtein, normalizeText, stem } from '../settingsSearch/match';
 import { DUKE_START_PHASE_KEY } from '../types/duke';
@@ -72,6 +73,7 @@ const START_SETTINGS: Readonly<Record<string, StartSetting>> = {
   [DUKE_KIND]: { type: 'phase', key: DUKE_START_PHASE_KEY },
   [LEVIATHAN_KIND]: { type: 'phase', key: LEVIATHAN_START_PHASE_KEY },
   [VARDORVIS_KIND]: { type: 'phase', key: VARDORVIS_START_PHASE_KEY },
+  [WHISPERER_KIND]: { type: 'phase', key: WHISPERER_START_PHASE_KEY },
   great_olm: { type: 'phase', key: OLM_START_PHASE_KEY },
   verzik: { type: 'phase', key: VERZIK_START_KEY },
   inferno: {

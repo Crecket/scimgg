@@ -38,6 +38,7 @@ import { ZUK_NPC_ID, ZUK_SEQS } from '../npcs/inferno/constants';
 import { LEVIATHAN_NPC_ID } from '../npcs/leviathan/leviathan';
 import { OLM_HEAD_NPC_ID, OLM_LOC_FIGURE } from '../npcs/olm/constants';
 import { VARDORVIS_NPC_ID } from '../npcs/vardorvis/vardorvis';
+import { WHISPERER_NPC_ID } from '../npcs/whisperer/whisperer';
 import { ZULRAH_RANGED_NPC_ID, ZULRAH_SEQS } from '../npcs/zulrah/constants';
 import type { BossPortraitConfig } from '../render/preview/bossPortraitFraming';
 import { OSRS_DEFAULT_PITCH, OSRS_MIN_FOV_SCALE } from '../render/projections/Projection3D';
@@ -553,6 +554,10 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
       entryName: 'Awakened',
       blurb: 'Practice her volleys, all three specials in both realms, the bind and the enrage.',
       wikiUrl: 'https://oldschool.runescape.wiki/w/The_Whisperer/Strategies#Awakened_mode',
+      portrait: {
+        npcTypeId: WHISPERER_NPC_ID,
+        framing: { yaw: -30, pitch: -12, focusHeight: 0.8, span: 0.42 },
+      },
     },
   },
   {

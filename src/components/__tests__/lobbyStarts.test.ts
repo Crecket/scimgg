@@ -280,7 +280,7 @@ describe('searchLobbyStarts', () => {
     ['heads', ['vardorvis: Heads', 'great_olm: Head']],
     ['phase 2', ['great_olm: P2', 'verzik: P2']],
     ['olm 3', ['great_olm: P3']],
-    ['awakened enrage', ['duke: Enrage', 'leviathan: Enrage', 'vardorvis: Enrage']],
+    ['awakened enrage', ['duke: Enrage', 'leviathan: Enrage', 'whisperer: Enrage', 'vardorvis: Enrage']],
     ['zulrah rotation 2', ['zulrah: Rotation 2']],
     ['forfeit breath', ['yama_p3: Forfeit Breath']],
     ['contract of forfeit breath', ['yama_p3: Forfeit Breath']],
@@ -395,7 +395,7 @@ describe('searchLobbyStarts', () => {
     expect(find('blood')).toEqual(['verzik', 'yama_p3: Bloodied Blows']);
     expect(find('full')).toEqual(['vardorvis: Full', 'duke', 'leviathan']);
     // One letter could still become any start.
-    expect(find('v')).toEqual(['vardorvis', 'verzik', 'doom', 'yama_p3', 'duke']);
+    expect(find('v')).toEqual(['vardorvis', 'verzik', 'doom', 'yama_p3', 'duke', 'whisperer']);
   });
 
   it('drops a description matched by how a word begins once a name has every word in full', () => {

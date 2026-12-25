@@ -444,6 +444,7 @@ describe('encounter registration invariants', () => {
     { kind: 'verzik', actorId: 'lobby-npc-9' },
     { kind: 'wardens', actorId: 'lobby-npc-10' },
     { kind: 'doom', actorId: 'lobby-npc-11' },
+    { kind: 'whisperer', actorId: 'lobby-npc-12' },
     { kind: 'sol_heredit', actorId: 'lobby-npc-2' },
     { kind: 'zulrah', actorId: 'lobby-npc-3' },
   ])("names the $kind statue's one card as its encounter's descriptor", ({ kind, actorId }) => {
@@ -1169,6 +1170,7 @@ describe('encounter catalog invariants', () => {
       'vardorvis',
       'verzik',
       'wardens',
+      'whisperer',
       'yama_p3',
       'zulrah',
     ]);

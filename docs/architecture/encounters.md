@@ -151,7 +151,7 @@ name, not the combat options of the NPC that supplies the model.
 ID, footprint and facing. The [walkable floor](../../src/encounters/lobby/LobbyEncounter.ts),
 rendered NPCs and picking all use those same positions. A selection never moves a blocker.
 The player arrives level with the tips of the horseshoe, eleven tiles from the
-Leviathan and Zulrah. Six statues stand on each side of the open aisle north.
+Leviathan and Zulrah. Seven statues stand west of the open aisle north and six east.
 From west to east the groups are Awakened, Raids, Waves and Bosses.
 Where two statues' click margins overlap, a face under the pointer wins over a margin
 alone. This preference is specific to the gallery and doesn't change combat targeting.

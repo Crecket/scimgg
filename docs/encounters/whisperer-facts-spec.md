@@ -1,6 +1,6 @@
 # Awakened Whisperer: facts
 
-A local test version of the whole fight, from her opening volleys to the enrage. It is unlisted and reached at `/awakened-whisperer`. Its timings and visuals are fitted to four recorded kills of the **regular** fight and one recorded **Awakened** attempt that died in the enrage. Where the two differ, Awakened's value is in use. Each fact is one of:
+A local test version of the whole fight, from her opening volleys to the enrage. It is listed under Awakened, with a statue in the lobby, and reached at `/awakened-whisperer`. Its timings and visuals are fitted to four recorded kills of the **regular** fight and one recorded **Awakened** attempt that died in the enrage. Where the two differ, Awakened's value is in use. Each fact is one of:
 
 - **Recorded**: read from a regular kill made with the Scim recorder on 2026-12-15 (`20261215-170108-manual.jsonl`, private). The facts the tests need are in [`whispererCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/whispererCapture.ts). Three more kills of 2026-12-23 (`20261223-145314-region-10595.jsonl`, `20261223-145605-Odd-Figure.jsonl`, `20261223-145901-Odd-Figure.jsonl`, private) settled the points marked with that date.
 - **Recorded in Awakened**: read from an attempt of 2026-12-18 (`20261218-172813-manual.jsonl`, private), through all eight specials. Its facts are in [`awakenedCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/awakenedCapture.ts).
@@ -97,7 +97,7 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | Regular attack | five projectiles, every 10 ticks, and 8 after the fifth special (recorded) |
 | Mix | R-R-M-M-M (recorded; the Wiki has R-R-R-M-M), then R-M-M-R-R after two specials, then R-M-R-M-R after the seventh |
 | Max hits | ranged 53, magic 45; the right prayer blocks fully if it is up before the hit |
-| Melee | next to or under her, corners included (a player's account); cancels a volley at once; two hits in two ticks, the second equal to the first; 50 to 72, or 37 to 52 through Protect from Melee |
+| Melee | next to or under her, corners included; cancels a volley at once; two hits in two ticks, the second equal to the first; 50 to 72, or 37 to 52 through Protect from Melee |
 | Tentacles | seven for the "X", four tiles from the player, converging on the player's tile at the moment they rise; 30 damage, one hit a wave; none on blocked tiles or under her |
 | Special marks | about 2,400, 2,120, 1,820, 1,600, 1,310, 1,050, 800 and 500 hitpoints |
 | Elemental weakness | earth, 60% |
