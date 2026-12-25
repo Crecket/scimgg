@@ -21,6 +21,7 @@ const TZHAAR_COLO_ADDITIONS: PluginHubSource = {
  * Tile Grid and Zuk Set Timer are left out on purpose.
  */
 export const PLUGIN_HUB_SOURCES: { readonly [K in PluginKey]?: readonly PluginHubSource[] } = {
+  annoyanceMute: [{ name: 'Annoyance Mute', author: 'Brooklyn', slug: 'annoyance-mute' }],
   colosseumAdditions: [TZHAAR_COLO_ADDITIONS],
   infernoAdditions: [TZHAAR_COLO_ADDITIONS],
   tobMistakes: [{ name: 'Tob Mistake Tracker', author: 'Questing Pet', slug: 'tob-mistake-tracker' }],
