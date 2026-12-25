@@ -296,7 +296,11 @@ square as mapSquare") and the registry test checks every descriptor.
     writes every marker, in region `floor(sim / 64)` from the origin on each axis, and local
     `sim - 64 * floor(sim / 64)` (0-63, even for a marker south or west of the arena); a marker
     outside the arena is exported but does not import back. For a 1x2 arena at 35_47, sim (28, 64)
-    is region 9008, local (28, 0). Native marker packs and replay markers
+    is region 9008, local (28, 0). An arena with an `alternateArena` (the Whisperer's Shadow Realm)
+    also takes that square's region, over the same tiles, and its imported markers keep their region
+    (`TileMarker.regionId`). A marker without one, drawn in both, is exported to both and comes back
+    as two alike, one per region, each edited on its own: RuneLite's format cannot tell that pair from
+    two separate markers that look the same, so import never joins them. Native marker packs and replay markers
     already hold simulation coordinates and are not rewritten.
 
 Movement does not read the footprint: the baked walkable region and collision (`ArenaConfig`)

@@ -52,8 +52,9 @@ export function clampTileWidth(width: number): number {
   return Math.max(TILE_MARKER_WIDTH_MIN, Math.min(TILE_MARKER_WIDTH_MAX, width));
 }
 
-export function tileMarkerKey(x: number, y: number): string {
-  return `${x},${y}`;
+/** A marker's identity: its tile, and its region when it has one. */
+export function tileMarkerKey(x: number, y: number, regionId?: number): string {
+  return regionId === undefined ? `${x},${y}` : `${x},${y}@${regionId}`;
 }
 
 export interface TilePackPreset {

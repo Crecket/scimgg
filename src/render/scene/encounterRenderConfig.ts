@@ -249,15 +249,48 @@ export function getEncounterRenderConfig(encounterKind: string): EncounterRender
   return resolved;
 }
 
-/** The markers of the region on screen: all of them, unless the encounter has an `alternateArena`. */
+type RegionConfig = Pick<EncounterRenderConfig, 'alternateArena' | 'terrainMapSquare'> | null | undefined;
+
+/** RuneLite's region id of a map square. */
+export function mapSquareRegionId({ x, y }: { readonly x: number; readonly y: number }): number {
+  return (x << 8) | y;
+}
+
+/**
+ * The regions a marker may be scoped to (`TileMarker.regionId`): the arena's own, then its `alternateArena`'s.
+ * Undefined for an arena that never trades its square, whose markers carry no region.
+ */
+export function markerRegions(config: RegionConfig): readonly [arena: number, alternate: number] | undefined {
+  if (!config?.alternateArena || !config.terrainMapSquare) return undefined;
+  return [mapSquareRegionId(config.terrainMapSquare), mapSquareRegionId(config.alternateArena.mapSquare)];
+}
+
+/** The one of `markerRegions` that `encounter` shows; undefined where there are none. */
+export function shownMarkerRegion(config: RegionConfig, encounter: EncounterSnapshot): number | undefined {
+  const regions = markerRegions(config);
+  return regions?.[config?.alternateArena?.isShown(encounter) ? 1 : 0];
+}
+
+const shownMarkers = new WeakMap<TileMarker[], Map<number, TileMarker[]>>();
+
+/**
+ * The markers of the region on screen: all of them, unless the encounter has an `alternateArena`. The same list and
+ * region give the same array every time, since the scene reuses its marker meshes by the list's identity: marker lists
+ * are replaced, never edited in place.
+ */
 export function markersInShownRegion(
   markers: TileMarker[],
-  config: Pick<EncounterRenderConfig, 'alternateArena' | 'terrainMapSquare'> | null | undefined,
+  config: RegionConfig,
   encounter: EncounterSnapshot,
 ): TileMarker[] {
-  const alternate = config?.alternateArena;
-  const square = alternate?.isShown(encounter) ? alternate.mapSquare : config?.terrainMapSquare;
-  if (!alternate || !square) return markers;
-  const shown = (square.x << 8) | square.y;
-  return markers.filter(({ regionId }) => regionId === undefined || regionId === shown);
+  const shown = shownMarkerRegion(config, encounter);
+  if (shown === undefined) return markers;
+  const byRegion = shownMarkers.get(markers) ?? new Map<number, TileMarker[]>();
+  shownMarkers.set(markers, byRegion);
+  let inRegion = byRegion.get(shown);
+  if (!inRegion) {
+    inRegion = markers.filter(({ regionId }) => regionId === undefined || regionId === shown);
+    byRegion.set(shown, inRegion);
+  }
+  return inRegion;
 }

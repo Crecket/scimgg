@@ -1296,6 +1296,33 @@ describe('PluginsPanel Camera right-click movement', () => {
   });
 });
 
+describe('PluginsPanel tile marker list', () => {
+  it('lists one tile’s markers of two regions apart, and removes the one asked for', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onRemoveMarker = vi.fn();
+    const marker = { x: 23, y: 25, color: '#123456', opacity: 1 };
+    const tileMarkers = [
+      { ...marker, regionId: 10595 },
+      { ...marker, regionId: 9571 },
+      { ...marker, x: 24, label: 'both' },
+    ];
+    const { container } = render(
+      <PluginsPanel {...baseProps} tileMarkers={tileMarkers} onRemoveMarker={onRemoveMarker} />,
+    );
+    const items = expandTileMarkers(container).querySelectorAll<HTMLElement>('.tile-marker-panel-item');
+    const texts = [...items].map((item) => item.querySelector('.tile-marker-panel-item-text'));
+    const shown = ['[23, 25] region 10595', '[23, 25] region 9571', '[24, 25] "both"'];
+    expect(texts.map((text) => text?.textContent)).toEqual(shown);
+    expect(texts.map((text) => text?.getAttribute('title'))).toEqual(shown);
+    // React reports duplicate keys here.
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+
+    fireEvent.click(within(items[1]).getByRole('button', { name: 'Remove marker' }));
+    expect(onRemoveMarker).toHaveBeenCalledExactlyOnceWith(23, 25, 9571);
+  });
+});
+
 describe('PluginsPanel tile marker width', () => {
   it('shows the current width and commits a value inside the range', () => {
     const onTileMarkerWidthChange = vi.fn();

@@ -64,7 +64,9 @@ import {
   TILE_MARKER_WIDTH_MAX,
   TILE_MARKER_WIDTH_MIN,
   TILE_MARKER_WIDTH_STEP,
+  type TileMarker,
   type TilePackPreset,
+  tileMarkerKey,
 } from '../types/tileMarkers';
 import {
   DEFAULT_TZHAAR_HP_TRACKER_OPTIONS,
@@ -203,14 +205,14 @@ interface PluginsPanelProps {
   onSetEncounterDebugFlag: (key: string, value: boolean) => void;
   encounterDebugFlagsInfo?: readonly { key: string; label: string }[];
   encounterDebugSectionTitle?: string;
-  tileMarkers: Array<{ x: number; y: number; color: string; opacity: number; label?: string }>;
+  tileMarkers: TileMarker[];
   showTileMarkers: boolean;
   onToggleShowTileMarkers: () => void;
   showTileMarkerLabels: boolean;
   onToggleShowTileMarkerLabels: () => void;
   tileMarkerWidth: number;
   onTileMarkerWidthChange: (width: number) => void;
-  onRemoveMarker: (x: number, y: number) => void;
+  onRemoveMarker: (x: number, y: number, regionId?: number) => void;
   onClearAllMarkers: () => void;
   lineMarkers: Array<{
     x: number;
@@ -1115,6 +1117,11 @@ function CompactOrbsLayoutGlyph({ layout }: { layout: CompactOrbsLayout }) {
       ))}
     </svg>
   );
+}
+
+/** A marker's row: its tile, its region where it is drawn in only one of the arena's, and its label. */
+function tileMarkerRowText({ x, y, regionId, label }: TileMarker): string {
+  return `[${x}, ${y}]${regionId === undefined ? '' : ` region ${regionId}`}${label ? ` "${label}"` : ''}`;
 }
 
 const D = PERSISTED_SETTINGS_DEFAULTS;
@@ -3211,7 +3218,10 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                       </div>
                     ) : (
                       tileMarkers.map((marker) => (
-                        <div key={`${marker.x},${marker.y}`} className="tile-marker-panel-item">
+                        <div
+                          key={tileMarkerKey(marker.x, marker.y, marker.regionId)}
+                          className="tile-marker-panel-item"
+                        >
                           <span className="tile-marker-panel-item-info">
                             <span
                               className="tile-marker-panel-item-swatch"
@@ -3221,22 +3231,15 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                                 flexShrink: 0,
                               }}
                             />
-                            <span
-                              className="tile-marker-panel-item-text"
-                              title={
-                                marker.label
-                                  ? `[${marker.x}, ${marker.y}] "${marker.label}"`
-                                  : `[${marker.x}, ${marker.y}]`
-                              }
-                            >
-                              [{marker.x}, {marker.y}]{marker.label ? ` "${marker.label}"` : ''}
+                            <span className="tile-marker-panel-item-text" title={tileMarkerRowText(marker)}>
+                              {tileMarkerRowText(marker)}
                             </span>
                           </span>
                           <HoverHintButton
                             type="button"
                             className="tile-marker-panel-remove-btn"
                             disabled={markersReadOnly}
-                            onClick={() => onRemoveMarker(marker.x, marker.y)}
+                            onClick={() => onRemoveMarker(marker.x, marker.y, marker.regionId)}
                             aria-label="Remove marker"
                           >
                             <span>&times;</span>
