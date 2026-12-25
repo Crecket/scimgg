@@ -1874,6 +1874,41 @@ describe('taking over a Whisperer run', () => {
     expect(takenOver).toEqual(recorded);
     expect(takenOverCues).toEqual(recordedCues);
   });
+
+  it('plays back the Practice actions, on their own ticks', () => {
+    const act = (attack: 'souls' | 'tentacles' | 'bind' | 'enrage'): EngineAction => ({
+      type: 'encounterCommand',
+      command: { encounter: 'whisperer', type: 'trigger', attack },
+    });
+    const triggered: Scenario = {
+      ...special,
+      id: 'whisperer/practice-actions',
+      ticks: 60,
+      // On the Odd Figure, over the special, together, and over the bind.
+      script: {
+        5: { actions: [act('souls')] },
+        20: { actions: [act('tentacles'), act('bind')] },
+        30: { actions: [act('enrage')] },
+      },
+    };
+    const states = runScenario(triggered).states.map(({ encounter }) =>
+      encounter.kind === 'whisperer' ? encounter.state : null,
+    );
+    expect([4, 5, 19, 20, 29, 30].map((tick) => states[tick]?.special)).toEqual([
+      null,
+      'souls',
+      'souls',
+      null,
+      null,
+      null,
+    ]);
+    expect([29, 30, 60].map((tick) => states[tick]?.enraged)).toEqual([false, true, true]);
+    for (const handoff of [4, 12, 20, 33]) {
+      const { recorded, takenOver, recordedCues, takenOverCues } = runThroughTakeover(triggered, handoff);
+      expect(takenOver).toEqual(recorded);
+      expect(takenOverCues).toEqual(recordedCues);
+    }
+  });
 });
 
 describe('replay compatibility baseline check', () => {

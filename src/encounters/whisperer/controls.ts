@@ -1,6 +1,7 @@
 import type { EncounterControls } from '../../core/encounters/types';
 import { WHISPERER_MAX_HP } from '../../npcs/whisperer/whisperer';
 import { WHISPERER_COLUMN_OUTLINES_KEY } from '../../types/whisperer';
+import { WHISPERER_DEBUG_ACTIONS } from './commands';
 import { ENRAGE_HP, SPECIAL_HP } from './constants';
 
 export const WHISPERER_START_PHASE_KEY = 'whispererStartPhase';
@@ -48,7 +49,7 @@ export const WHISPERER_CONTROLS: EncounterControls = {
       info: 'Outline the pillars of her Screech. Stand right behind one to be covered.',
     },
   ],
-  debugActions: [],
+  debugActions: WHISPERER_DEBUG_ACTIONS,
   bossHpPresets: [
     { label: 'Opening', hp: WHISPERER_MAX_HP },
     { label: 'First special', hp: SPECIAL_HP[0] },

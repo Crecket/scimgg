@@ -11,11 +11,13 @@ import {
   setArenaConfig,
 } from '../../core/constants';
 import { coordToStr } from '../../core/coordinates';
+import type { EncounterCommand } from '../../core/encounters/commands';
 import { ACTIVE_ENCOUNTER_OUTCOME, type EncounterOutcome } from '../../core/encounters/outcome';
 import type { EncounterSnapshot } from '../../core/encounters/snapshot';
 import type {
   Encounter,
   EncounterCommandContext,
+  EncounterCommandResult,
   EncounterCompletionOwnership,
   EncounterContext,
   EncounterEngineContext,
@@ -52,6 +54,7 @@ import type { Inventory } from '../../types/inventory';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { WHISPERER_KIND } from '../catalog';
 import { emitWhispererAudio } from './audioCues';
+import type { WhispererEncounterCommand } from './commands';
 import * as C from './constants';
 import { ENRAGE_PHASE, WHISPERER_CONTROLS, WHISPERER_START_PHASE_KEY, whispererStartPhase } from './controls';
 import { isFragment, withFragment } from './fragment';
@@ -91,9 +94,22 @@ function isUnder([x, y]: Coordinate, { position: [bx, by] }: NpcActor): boolean 
   return x >= bx && x < bx + WHISPERER_SIZE && y >= by && y < by + WHISPERER_SIZE;
 }
 
+type TriggeredAttack = WhispererEncounterCommand['attack'];
+/** Tentacles rise on top of what is under way, or of the attack; any other attack takes its place. */
+interface Triggered {
+  readonly attack: Exclude<TriggeredAttack, 'tentacles'> | null;
+  readonly tentacles: boolean;
+}
+const NOTHING_TRIGGERED: Triggered = { attack: null, tentacles: false };
+
 const TENTACLE_SOURCE = 'Shadow tentacle';
 /** Wiki, Awakened mode: these take as much sanity as they deal damage. So does Screech, which takes it a tick before the damage. */
 const SANITY_SOURCES: ReadonlySet<string> = new Set([TENTACLE_SOURCE, LEECHES_SOURCE]);
+
+interface Volley {
+  readonly startTick: number;
+  readonly styles: readonly ShotStyle[];
+}
 
 const SPECIALS: Readonly<Record<C.SpecialKind, new () => Special>> = {
   screech: Screech,
@@ -113,7 +129,7 @@ export class WhispererEncounter implements Encounter {
   private startPhase = whispererStartPhase(undefined);
   private arenaBase: ArenaConfig | null = null;
   /** The volley in progress: shot i leaves on `startTick + i`. */
-  private volley: { readonly startTick: number; readonly styles: readonly ShotStyle[] } | null = null;
+  private volley: Volley | null = null;
   private tentaclesDueTick: number | null = null;
   private waves: TentacleWave[] = [];
   /** Hits already sent, such as the leeches of failed seeds. */
@@ -155,6 +171,8 @@ export class WhispererEncounter implements Encounter {
   private turnsFromTick: number = SIMULATION_START_TICK + C.FACING_HOLD_TICKS.opening;
   private realmClock = 0;
   private enrage: { readonly startTick: number; shots: number } | null = null;
+  /** The Practice actions for her next turn: the last attack chosen, and tentacles. */
+  private triggered = NOTHING_TRIGGERED;
   /** When she rises again, healed, from her first 0 hitpoints. */
   private healTick: number | null = null;
 
@@ -199,6 +217,7 @@ export class WhispererEncounter implements Encounter {
 
   /** Back to the start phase, with nothing under way. */
   private clearFight(): void {
+    this.triggered = NOTHING_TRIGGERED;
     this.clearAttacks();
     this.waves = [];
     this.laterHits = [];
@@ -565,6 +584,7 @@ export class WhispererEncounter implements Encounter {
   processNpcTick(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
     const player = ctx.world.getPlayer();
     if (actor.id !== WHISPERER_ID || !actor.alive || !player?.alive) return { environmentalDamages: [] };
+    this.takeTriggered(actor, ctx);
     if (this.riseTick === null) return { environmentalDamages: [] };
     if (ctx.tick < this.riseTick) {
       // Her turn comes before the player's: this holds them where they stand, reaching down.
@@ -610,17 +630,66 @@ export class WhispererEncounter implements Encounter {
     // attack" (Wiki, Fight overview).
     if (isInMeleeReach(player.position, actor.position)) return this.melee(actor, ctx);
 
-    if (!this.volley) {
-      const first: ShotStyle = this.random() < 0.5 ? 'range' : 'magic';
-      this.volley = { startTick: ctx.tick, styles: volleyStyles(volleyPattern(this.specialsUsed), first) };
-      this.tentaclesDueTick = ctx.tick + this.volley.styles.length - 1 + C.TENTACLE_DELAY_TICKS;
-      const late = this.specialsUsed >= C.LATE_VOLLEY_SPECIALS;
-      this.schedule(actor, ctx.tick, late ? C.LATE_VOLLEY_INTERVAL_TICKS : C.VOLLEY_INTERVAL_TICKS);
-    }
-    const index = ctx.tick - this.volley.startTick;
-    const style = this.volley.styles[index];
-    if (index >= this.volley.styles.length - 1) this.volley = null;
+    const volley = this.volley ?? this.startVolley(actor, ctx.tick);
+    const index = ctx.tick - volley.startTick;
+    const style = volley.styles[index];
+    if (index >= volley.styles.length - 1) this.volley = null;
     return style ? this.shoot(style, index, actor, ctx) : { environmentalDamages: [] };
+  }
+
+  private startVolley(actor: NpcActor, tick: number): Volley {
+    const first: ShotStyle = this.random() < 0.5 ? 'range' : 'magic';
+    const volley = { startTick: tick, styles: volleyStyles(volleyPattern(this.specialsUsed), first) };
+    this.volley = volley;
+    this.tentaclesDueTick = tick + volley.styles.length - 1 + C.TENTACLE_DELAY_TICKS;
+    const late = this.specialsUsed >= C.LATE_VOLLEY_SPECIALS;
+    this.schedule(actor, tick, late ? C.LATE_VOLLEY_INTERVAL_TICKS : C.VOLLEY_INTERVAL_TICKS);
+    return volley;
+  }
+
+  /** Refused while she is at 0 hitpoints, before her heal and after her death: there is no one to attack. */
+  executeCommand(command: EncounterCommand, ctx: EncounterCommandContext): EncounterCommandResult | undefined {
+    if (command.encounter !== WHISPERER_KIND || !ctx.world.getNpc(WHISPERER_ID)?.alive) return undefined;
+    const { attack } = command;
+    this.triggered = attack === 'tentacles' ? { ...this.triggered, tentacles: true } : { ...this.triggered, attack };
+    return {};
+  }
+
+  private takeTriggered(actor: NpcActor, ctx: EncounterContext): void {
+    const { attack, tentacles } = this.triggered;
+    if (attack === null && !tentacles) return;
+    this.triggered = NOTHING_TRIGGERED;
+    if (actor.npcTypeId === ODD_FIGURE_NPC_ID) {
+      this.wake(actor, ctx.tick);
+      // Not risen yet: her opening counts from here, in place of the rise that throws the player back.
+      if (actor.combat.nextActionTick === 0) {
+        this.turnsFromTick = ctx.tick;
+        this.schedule(actor, ctx.tick, C.FIRST_VOLLEY_DELAY_TICKS);
+      }
+    }
+    if (attack !== null) this.startTriggered(attack, actor, ctx);
+    if (tentacles) this.raiseTentacles(this.volleySpots(actor, ctx), actor, ctx);
+  }
+
+  /**
+   * `attack` in place of whatever is under way, which goes as it does in a phase jump. The fight around it stands: her
+   * place, the sanity, and her health but for the enrage's. A special started here is not one of her eight.
+   */
+  private startTriggered(attack: NonNullable<Triggered['attack']>, actor: NpcActor, ctx: EncounterContext): void {
+    ctx.releasePlayerMovementBind();
+    this.clearAttacks();
+    this.clearSpecial(ctx);
+    for (const npc of ctx.world.getNpcs()) if (npc.id !== WHISPERER_ID) ctx.despawnNpc(npc.id);
+    this.waves = [];
+    this.enrage = null;
+    // A freeze, or the immunity after one, would end the bind's chase before it starts or keep the player from doing so.
+    if (actor.debuffs) actor.debuffs = { ...actor.debuffs, boundFromTick: undefined, boundUntilTick: undefined };
+    if (attack === 'volley') this.startVolley(actor, ctx.tick);
+    else if (attack === 'bind') this.launchBind(actor, ctx);
+    else if (attack === 'enrage') {
+      actor.vitals.hp = C.ENRAGE_HP;
+      this.startEnrage(actor, ctx.tick);
+    } else this.beginSpecial(attack, actor, ctx);
   }
 
   private clip(ctx: EncounterContext, clipId: string): void {
@@ -752,6 +821,10 @@ export class WhispererEncounter implements Encounter {
       this.startSpecial(actor, ctx);
       return;
     }
+    this.launchBind(actor, ctx);
+  }
+
+  private launchBind(actor: NpcActor, ctx: EncounterContext): void {
     const player = ctx.world.getPlayer();
     if (!player) return;
     this.bindCastTick = ctx.tick;
@@ -928,6 +1001,8 @@ export class WhispererEncounter implements Encounter {
   }
 
   private raiseTentacles(candidates: readonly TentacleSpot[], boss: NpcActor, ctx: EncounterContext): void {
+    // One wave a tick, a triggered one or the fight's own: they share their ids, and the player takes one hit of either.
+    if (this.waves.some(({ spawnTick }) => spawnTick === ctx.tick)) return;
     const walkable = getArenaConfig().walkableTiles;
     // Not on the arena's edge, nor where she stands (Wiki, Fight overview).
     const spots = candidates.filter(
@@ -987,6 +1062,8 @@ export class WhispererEncounter implements Encounter {
   }
 
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
+    // She fell before her turn came: a trigger does not wait for her to heal.
+    this.triggered = NOTHING_TRIGGERED;
     const boss = ctx.world.getNpc(WHISPERER_ID);
     if (boss) boss.combat.targetId = ctx.tick < this.turnsFromTick || !boss.alive ? null : 'player';
     this.showSpecial(boss, ctx);
