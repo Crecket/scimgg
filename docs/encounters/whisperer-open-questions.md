@@ -17,7 +17,7 @@ Four regular kills and one Awakened attempt, through all eight specials and into
 8. **Specials.**
    - Screech: whether an uncovered player is hit on the same ticks as in the regular fight. In use: the regular ones, sanity 1 tick after the blast and health 2, both a tick sooner within 6 tiles. Whether there are more column layouts than the three seen and the mirror of the third. All four regular Screeches had different ones, but five blasts leave Awakened less choice: each column that is needed next must be within reach before the next blast.
    - Soul Siphon, failed: what sets the damage. Seen: 67, 67, 62 and 63. In use: 60 to 75, the Wiki's 75 as the most.
-   - Soul Siphon, sets left: in use, Vita heals her 100, Oratio takes 40 prayer points and Sanitas deals 30 more and takes 30 sanity ([policy](./whisperer-policy.md)). Vita's and Sanitas' follow from the recordings, Sanitas' from a single one (RSProx 3285). Oratio and Mors were left every time, so which of them the prayer and the large hit belong to was not seen: a chant with only Oratio killed, one with only Mors, or one with none would show it.
+   - Soul Siphon, sets left: in use, Vita heals her 100, Oratio takes 40 prayer points and Sanitas deals 30 more and takes 30 sanity ([policy](./whisperer-policy.md)). Vita's and Sanitas' follow from the recordings, Sanitas' from a single one (RSProx 3285). Oratio and Mors were left every time, so which of them the prayer and the large hit belong to was not seen: a chant with Oratio killed and one with Mors killed would show it.
    - Soul Siphon, full clear: which graphic it shows inside the Shadow Realm; in use: 2469. In both recorded ones (RSProx 3299) the player was outside 3 ticks after the last soul died, which fits the Wiki's advice to leave as soon as it does, so the simulator leaves the exit to the player's click.
    - Lost Souls: whether they have more than 1 hitpoint or can be missed. In use: 1, and every hit lands ([`adds.ts`](../../src/npcs/whisperer/adds.ts)). All 32 hits seen dealt 1 and killed, one player's, with a blowpipe; the Wiki has no monster entry for them.
    - Corrupted Seeds: whether several light seeds left add up, 15 each to the Wiki's 75, as in use. A dark seed's hit is 55 to 65 on one Wiki page and 60 to 75 on another; in use: 55 to 65.
@@ -36,7 +36,7 @@ Use the Scim recorder (schema 8 or later), which starts by itself in her cathedr
 Normal attempts are enough, failed ones included. On an attempt already lost, one of these, most useful first:
 
 1. **Seeds.** Leave two or more light seeds. (8)
-2. **Souls.** Kill only the Oratio (blue) set, and on another attempt only Mors (green). Have more than 95 hitpoints and 50 prayer points. (8)
+2. **Souls.** Kill only the Sanitas (cyan) and Oratio (blue) sets, and on another attempt only Sanitas and Mors (green). Sanitas goes first because its extra hit can bring the total to 105. Have more than 75 hitpoints and 50 prayer points. (8)
 3. **Screech.** Take one blast without cover, with more than 70 hitpoints and sanity. (8)
 4. **Melee.** Stand on a tile diagonal to her corner during a volley. (5)
 
