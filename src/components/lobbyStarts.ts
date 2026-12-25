@@ -52,6 +52,8 @@ interface StartSetting {
   readonly label?: (value: MechanicsConfig[string]) => string;
   /** What the encounter says about each start beyond its choice's label, by value. */
   readonly notes?: ReadonlyMap<string, StartNotes>;
+  /** The full name of a start whose label is cut short, by value. For search only; never shown. */
+  readonly fullNames?: Readonly<Record<string, string>>;
 }
 
 type StartNotes = Pick<LobbyStart, 'landmark' | 'detail'>;
@@ -73,7 +75,11 @@ const START_SETTINGS: Readonly<Record<string, StartSetting>> = {
   [DUKE_KIND]: { type: 'phase', key: DUKE_START_PHASE_KEY },
   [LEVIATHAN_KIND]: { type: 'phase', key: LEVIATHAN_START_PHASE_KEY },
   [VARDORVIS_KIND]: { type: 'phase', key: VARDORVIS_START_PHASE_KEY },
-  [WHISPERER_KIND]: { type: 'phase', key: WHISPERER_START_PHASE_KEY },
+  [WHISPERER_KIND]: {
+    type: 'phase',
+    key: WHISPERER_START_PHASE_KEY,
+    fullNames: { souls: 'Soul Siphon', seeds: 'Corrupted Seeds' },
+  },
   great_olm: { type: 'phase', key: OLM_START_PHASE_KEY },
   verzik: { type: 'phase', key: VERZIK_START_KEY },
   inferno: {
@@ -245,17 +251,20 @@ const resembles: Matcher = (term, word) => {
 /** Other words for a landmark's count: "Triple Jads" is 3 Jads. */
 const COUNT_WORDS: Readonly<Record<string, readonly string[]>> = { 3: ['three', 'triple'] };
 
-/** What a player may call each start: its label, its landmark, and its opening's name. */
+/** What a player may call each start: its label, its full name, its landmark, and its opening's name. */
 function namedStarts(card: BossCard) {
   const { type, choices } = lobbyStarts(card);
   if (type === 'single') return [];
-  const entries = startSetting(card.kind) ? [] : encounterEntries(card);
+  const setting = startSetting(card.kind);
+  const entries = setting ? [] : encounterEntries(card);
   return choices.map((start, i) => {
     const names = [start.label, start.label.replace(/^P(\d)$/, 'Phase $1')];
     if (entries.length && !terms(start.label).some(({ raw }) => raw === 'contract'))
       names.push(`Contract of ${start.label}`);
     const opening = start.mechanics && encounterOpeningLabel(start.kind, { mechanics: start.mechanics });
     if (opening) names.push(opening);
+    const fullName = setting?.fullNames?.[String(start.mechanics?.[setting.key])];
+    if (fullName) names.push(fullName);
     const { landmark } = start;
     const [, count, counted] = landmark?.match(/^(\d+) (.+)$/) ?? [];
     const counts = count ? [count, ...(COUNT_WORDS[count] ?? [])] : [];
