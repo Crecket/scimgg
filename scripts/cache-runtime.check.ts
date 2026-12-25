@@ -90,6 +90,7 @@ import { isFragment } from '../src/encounters/whisperer/fragment';
 import { COLOSSEUM_SPOTANIMS } from '../src/npcs/colosseum/constants';
 import { DUKE_NPC_ID, WARDEN_ID } from '../src/npcs/duke/duke';
 import { OLM_CRYSTAL_BOMB_LOC_ID, OLM_FIRE_WALL_NPC_ID, OLM_HEAD_ACTOR_ID } from '../src/npcs/olm/constants';
+import { ODD_FIGURE_NPC_ID, WHISPERER_ID, WHISPERER_NPC_ID } from '../src/npcs/whisperer/whisperer';
 import type { AnimationSequence } from '../src/render/core/animation';
 import type { RenderQueue } from '../src/render/core/commands';
 import { sharedModelTextureIndex } from '../src/render/core/modelTextures';
@@ -1488,6 +1489,40 @@ const DYNAMICS_START: Readonly<Record<string, Partial<MechanicsConfig>>> = {
   verzik: { [VERZIK_START_KEY]: 'phase-three' },
 };
 
+type DynamicsStep = (session: EncounterSession, scenario: ScenarioContext) => void;
+
+/** What the player does to begin an encounter's ordinary fight, where its boss waits for more than an attack. */
+const DYNAMICS_OPENING: Readonly<Record<string, DynamicsStep>> = {
+  [WHISPERER_KIND]: (session, scenario) => {
+    const { engine } = session;
+    scenario.require(livingBoss(engine)?.npcTypeId === ODD_FIGURE_NPC_ID, 'she waits as the Odd Figure');
+    scenario.require(
+      playUntil(
+        session,
+        30,
+        () => livingBoss(engine)?.npcTypeId === WHISPERER_NPC_ID,
+        () => engine.applyAction({ type: 'npcInteraction', targetId: WHISPERER_ID }),
+      ),
+      'disturbing the Odd Figure raised the Whisperer',
+    );
+  },
+};
+
+/** How a boss that survives its first 0 hitpoints comes back, checked before the kill that ends the fight. */
+const DYNAMICS_REVIVAL: Readonly<Record<string, DynamicsStep>> = {
+  [WHISPERER_KIND]: (session, scenario) => {
+    const { engine } = session;
+    const enraged = () => {
+      const { encounter } = engine.getState();
+      return encounter.kind === WHISPERER_KIND && encounter.state.enraged;
+    };
+    scenario.require(!enraged(), 'she is not yet enraged');
+    engine.setBossHp(0);
+    play(session, 20);
+    scenario.require(livingBoss(engine) && enraged(), 'she healed from 0 hitpoints into her enrage');
+  },
+};
+
 async function openArmed(kind: string, options: EncounterOptions = {}): Promise<EncounterSession> {
   const preset = Object.values(EQUIPMENT_PRESETS[kind] ?? {}).find((entry) => entry.equipment.weapon !== undefined);
   return openEncounter(
@@ -1717,6 +1752,7 @@ async function runEncounterDynamics(): Promise<void> {
     const { engine } = session;
 
     await runner.run('encounter dynamics', `${kind} fight`, (scenario) => {
+      DYNAMICS_OPENING[kind]?.(session, scenario);
       const npcAttacks = fightFor(session, 120);
       scenario.require(npcAttacks > 0, `${npcAttacks} NPC attacks or hits on the player over 120 ticks`);
     });
@@ -1744,13 +1780,9 @@ async function runEncounterDynamics(): Promise<void> {
 
     await runner.run('encounter dynamics', `${kind} boss death`, (scenario) => {
       const boss = bossOf(engine);
+      DYNAMICS_REVIVAL[kind]?.(session, scenario);
       engine.setBossHp(0);
       play(session, 20);
-      if (boss.alive) {
-        // The Whisperer heals at 0 hitpoints into her enrage, and dies the next time.
-        engine.setBossHp(0);
-        play(session, 20);
-      }
       scenario.require(!boss.alive, `${boss.id} died and its death played for 20 ticks`);
     });
     session.scene.dispose?.();
