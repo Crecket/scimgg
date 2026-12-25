@@ -1954,27 +1954,31 @@ describe('useReplay core playback', () => {
       expect(result.current.replayMode).toBe(true);
     });
 
+    const wardenPathLevels = ['wardensZebakPathLevel', 'wardensBabaPathLevel'];
+    const wardenSwitches = ['wardensZebakAttacks', 'wardensBabaAttacks', 'wardensLightning', 'wardensFallingFloor'];
+    const wardens = { kind: 'wardens', start: { wardensStart: 'enrage' }, version: 3 };
     it.each([
       {
-        kind: 'wardens',
-        start: { wardensStart: 'enrage' },
-        version: 2,
-        lastWithout: 1,
-        switches: ['wardensZebakAttacks', 'wardensBabaAttacks', 'wardensLightning', 'wardensFallingFloor'],
+        ...wardens,
+        encounterVersion: 1,
+        before: 'his practice switches',
+        missing: [...wardenSwitches, ...wardenPathLevels],
       },
+      { ...wardens, encounterVersion: 2, before: 'his path levels', missing: wardenPathLevels },
       {
         kind: 'whisperer',
         start: { whispererStartPhase: 'enrage' },
         version: 19,
-        lastWithout: 15,
-        switches: ['whispererTentacles', 'whispererVolleys', 'whispererBind'],
+        encounterVersion: 15,
+        before: 'her practice switches',
+        missing: ['whispererTentacles', 'whispererVolleys', 'whispererBind'],
       },
-    ])('plays back a $kind recording from before its practice switches, and refuses to take it over', async ({
+    ])('plays back a $kind recording from before $before, and refuses to take it over', async ({
       kind,
       start,
       version,
-      lastWithout,
-      switches,
+      encounterVersion,
+      missing,
     }) => {
       const { result, engine, engineRef, onTakeOver } = recordRealRun({
         ticks: 12,
@@ -1982,11 +1986,11 @@ describe('useReplay core playback', () => {
         recordedMechanics: { infiniteHealth: true, ...start },
       });
       const data = result.current.exportReplayData();
-      const withoutSwitches = <T extends Partial<MechanicsConfig>>(config: T) =>
-        Object.fromEntries(Object.entries(config).filter(([key]) => !switches.includes(key))) as T;
+      const withoutMissing = <T extends Partial<MechanicsConfig>>(config: T) =>
+        Object.fromEntries(Object.entries(config).filter(([key]) => !missing.includes(key))) as T;
       const { bootstrap } = data.runConfig!;
       expect(bootstrap?.encounterVersion).toBe(version);
-      expect(Object.keys(bootstrap!.mechanicsConfig)).toEqual(expect.arrayContaining(switches));
+      expect(Object.keys(bootstrap!.mechanicsConfig)).toEqual(expect.arrayContaining(missing));
       act(() =>
         result.current.loadExternalReplay({
           ...data,
@@ -1994,14 +1998,26 @@ describe('useReplay core playback', () => {
             ...data.runConfig!,
             bootstrap: {
               ...bootstrap!,
-              encounterVersion: lastWithout,
-              mechanicsConfig: withoutSwitches(bootstrap!.mechanicsConfig),
+              encounterVersion,
+              mechanicsConfig: withoutMissing(bootstrap!.mechanicsConfig),
             },
           },
-          frames: data.frames.map((frame) => ({
-            ...frame,
-            state: { ...frame.state, mechanicsConfig: withoutSwitches(frame.state.mechanicsConfig) },
-          })),
+          frames: data.frames.map((frame) => {
+            // Recordings from before his path levels hold none in their snapshots either.
+            const encounter = structuredClone(frame.state.encounter);
+            if (encounter.kind === 'wardens') {
+              Reflect.deleteProperty(encounter.state, 'zebakPathLevel');
+              Reflect.deleteProperty(encounter.state, 'babaPathLevel');
+            }
+            return {
+              ...frame,
+              state: {
+                ...frame.state,
+                mechanicsConfig: withoutMissing(frame.state.mechanicsConfig),
+                encounter,
+              },
+            };
+          }),
         }),
       );
       act(() => result.current.controlProps.onSeek(8));
