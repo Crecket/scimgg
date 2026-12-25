@@ -62,7 +62,8 @@ export const XARPUS_FIRST_GUANO = 4;
  * 33.26%. In the game it rises with every orb that heals him first; here none does.
  */
 export const XARPUS_SCREECH_HP = Math.floor(XARPUS_START_HP * 0.3325);
-export const XARPUS_TWO_SPLATTERS_CHANCE = 0.46;
+/** Blert's solo Normal rooms (facts spec, "Splatters"). */
+export const XARPUS_TWO_SPLATTERS_CHANCE = 0.49;
 /** Policy: the severity whose first hit is the Wiki's 2. */
 export const XARPUS_POISON_SEVERITY = 10;
 export const XARPUS_ACID_DAMAGE: readonly [number, number] = [4, 8];
