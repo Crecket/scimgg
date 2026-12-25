@@ -292,7 +292,7 @@ export const SOUL_TILES: readonly Coordinate[] = [
   [31, 40],
 ];
 /**
- * Recorded in Awakened, with only the Sanitas souls killed: 67, 67 and 62, and she heals 100. The Wiki's infobox has 75, taken as the most; the least is UNVERIFIED (question 8). Mors deals 50 to her, 75 with every soul dead (Wiki).
+ * Recorded in Awakened, with only the Sanitas souls killed: 67, 67 and 62, and she heals 100. The Wiki's infobox has 75, taken as the most; the least is UNVERIFIED (question 8). Mors deals 50 to her (Wiki).
  */
 export const SOULS_FAIL_DAMAGE = [60, 75] as const;
 export const SOULS_FAIL_HEAL = 100;
@@ -301,7 +301,9 @@ export const SOULS_FAIL_PRAYER = 40;
 export const SOULS_REWARD_PERCENT = 20;
 export const SOULS_REWARD_SANITY = 15;
 export const SOULS_REWARD_DAMAGE = 50;
-export const SOULS_ALL_DAMAGE = 25;
+/** Recorded in Awakened, twice (`AWAKENED_FULL_CLEARS`): with every soul dead, one hit of 75 on her, another source's, a tick after the result. The Wiki has the 75 too. */
+export const SOULS_ALL_DAMAGE = 75;
+export const SOULS_ALL_HIT_TICKS = 1;
 export const SOUL_CHANT_TICKS = 3;
 /**
  * Recorded: the colors the server gives each set's souls in the Shadow Realm, in place of the model's own replacements. Vita's keep those, and so does every soul outside it, all in light blue.

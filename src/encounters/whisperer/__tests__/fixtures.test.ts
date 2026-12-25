@@ -6,6 +6,7 @@ import {
   isEncounterVisualEvent,
 } from '../../../core/events/encounterVisual';
 import { SimulationEngine } from '../../../core/SimulationEngine';
+import { RUNE } from '../../../data/spellRunes';
 import { WHISPERER_ID, WHISPERER_NPC_ID, WHISPERER_TENTACLE_NPC_ID } from '../../../npcs/whisperer/whisperer';
 import type { NpcAnimationSet, SkeletalClipRef } from '../../../render/npc/animationTypes';
 import { NpcAnimationController } from '../../../render/npc/NpcAnimationController';
@@ -36,6 +37,7 @@ import {
   AWAKENED_VOLLEY_FRAMES,
   AWAKENED_VOLLEYS,
 } from './fixtures/awakenedCapture';
+import { playUntil } from './fixtures/playUntil';
 import { RisingWhisperer } from './fixtures/risingWhisperer';
 import {
   CAPTURE_CLIP_FRAMES,
@@ -411,11 +413,11 @@ describe('recorded facts of the Awakened fight', () => {
       // A freeze cast on one tick holds her from the next (`postHitEffects`).
       let freezeTick = Number.POSITIVE_INFINITY;
       const act = encounter.processNpcTick.bind(encounter);
-      encounter.processNpcTick = (actor, ctx, mechanics) => {
+      encounter.processNpcTick = (actor, ctx) => {
         if (actor.id === WHISPERER_ID && ctx.tick > freezeTick) {
           actor.debuffs = { ...actor.debuffs, boundFromTick: freezeTick + 1, boundUntilTick: freezeTick + 33 };
         }
-        return act(actor, ctx, mechanics);
+        return act(actor, ctx);
       };
       const boss = () => engine.getState().npcs.find(({ id }) => id === WHISPERER_ID);
       const step = (walk: Coordinate = [32, 40]) => {
@@ -425,21 +427,76 @@ describe('recorded facts of the Awakened fight', () => {
           .filter(isEncounterVisualEvent)
           .flatMap(({ projectiles }) => projectiles.map(({ spotAnimId }) => spotAnimId));
       };
-      while (!step().includes(C.SPECIAL_SPOTANIMS.bind));
+      let bound = false;
+      playUntil(
+        "the bind's cast",
+        () => bound,
+        () => {
+          bound = step().includes(C.SPECIAL_SPOTANIMS.bind);
+        },
+      );
       const cast = engine.getState().currentTick;
       freezeTick = cast + freeze;
       let moved: number | null = null;
       let fired: number | null = null;
       const stand = boss()?.position.join();
-      while (fired === null && engine.getState().currentTick < cast + 30) {
-        const shot = step();
-        const { currentTick } = engine.getState();
-        if (moved === null && boss()?.position.join() !== stand) moved = currentTick - cast;
-        if (shot.some((id) => id === C.WHISPERER_SPOTANIMS.ranged || id === C.WHISPERER_SPOTANIMS.magic)) {
-          fired = currentTick - cast;
-        }
-      }
+      playUntil(
+        'her next volley',
+        () => fired !== null,
+        () => {
+          const shot = step();
+          const { currentTick } = engine.getState();
+          if (moved === null && boss()?.position.join() !== stand) moved = currentTick - cast;
+          if (shot.some((id) => id === C.WHISPERER_SPOTANIMS.ranged || id === C.WHISPERER_SPOTANIMS.magic)) {
+            fired = currentTick - cast;
+          }
+        },
+      );
       expect([moved, fired]).toEqual([AWAKENED_BINDS.chase, volley]);
+    }
+  });
+
+  it('is held by a real Ice Barrage cast on her chase, which frees the player and sets her next volley as recorded', () => {
+    for (const [freeze, volley] of AWAKENED_BINDS.freezes) {
+      const engine = new SimulationEngine({
+        encounter: new RisingWhisperer(7),
+        mechanics: { infiniteHealth: true, [WHISPERER_START_PHASE_KEY]: 'screech' },
+        startPos: [32, 32],
+        combatSeed: freeze,
+      });
+      engine.setCombatSupplies({
+        ...engine.getCombatSupplies(),
+        spellbook: 'ancient',
+        runePouch: { kind: 'divine', slots: [{ id: RUNE.water }, { id: RUNE.blood }, { id: RUNE.death }, null] },
+      });
+      const tick = () => engine.getState().currentTick;
+      const spots = () =>
+        engine
+          .getLastTickEvents()
+          .filter(isEncounterVisualEvent)
+          .flatMap(({ projectiles }) => projectiles.map(({ spotAnimId }) => spotAnimId));
+      const stay = () => engine.advanceTick(engine.getState().playerPosition);
+      const boss = () => engine.getState().npcs.find(({ id }) => id === WHISPERER_ID);
+      playUntil("the bind's cast", () => spots().includes(C.SPECIAL_SPOTANIMS.bind), stay);
+      const cast = tick();
+      for (let i = 1; i < freeze; i++) stay();
+      engine.applyAction({ type: 'manualCast', targetId: WHISPERER_ID, spellName: 'Ice Barrage' });
+      stay();
+      expect(engine.getLastTickEvents()).toContainEqual(
+        expect.objectContaining({ type: 'attack_started', sourceId: 'player', spellId: 'Ice Barrage' }),
+      );
+      const held = { boss: boss()?.position, player: engine.getState().playerPosition };
+      // Let go as her turn finds her frozen, from the tick after it.
+      engine.setAttackTarget(null);
+      engine.advanceTick([32, 44]);
+      engine.advanceTick([32, 44]);
+      expect(engine.getState().playerPosition, 'the bind is gone').not.toEqual(held.player);
+      const shot = () =>
+        spots().some((id) => id === C.WHISPERER_SPOTANIMS.ranged || id === C.WHISPERER_SPOTANIMS.magic);
+      playUntil('her next volley', shot, () => engine.advanceTick([32, 44]));
+      expect(tick() - cast).toBe(volley);
+      expect(volley - freeze).toBe(6);
+      expect(boss()?.position, 'the chase is over').toEqual(held.boss);
     }
   });
 

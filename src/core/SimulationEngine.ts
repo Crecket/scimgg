@@ -4836,7 +4836,7 @@ export class SimulationEngine {
   }
 
   /**
-   * How many times an encounter command has reset the player's hostile targets
+   * How many times an encounter command or a practice preset has reset the player's hostile targets
    * ({@link EncounterCommandContext.resetPlayerHostileTargets}). A click aimed at an NPC before the
    * count moved names the replaced fight, whatever now holds that id, so input still in flight
    * outside the engine (the UI's input-lag buffer) compares it before it applies the click.
@@ -4902,6 +4902,9 @@ export class SimulationEngine {
         world: this.worldState,
         spawnNpc: (actor) => this.spawnEncounterNpc(actor),
         despawnNpc: (npcId) => this.despawnEncounterNpc(npcId),
+        releasePlayerMovementBind: () => this.releasePlayerMovementBind(),
+        replaceInventoryItem: (fromId, toId) => this.replaceInventoryItem(fromId, toId),
+        resetPlayerHostileTargets: () => this.resetPlayerHostileTargets(),
       },
       phase,
     );

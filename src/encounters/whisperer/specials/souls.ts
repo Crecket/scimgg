@@ -1,6 +1,8 @@
+import type { NpcActor } from '../../../core/actors/NpcActor';
 import { applyNpcHealing } from '../../../core/combat/npcHealing';
 import type { EncounterContext } from '../../../core/encounters/types';
 import { emitEncounterVisual } from '../../../core/events/encounterVisual';
+import type { TickEvents } from '../../../core/events/TickEvents';
 import { actorVisualTarget, npcProjectileSource } from '../../../npcs/projectileCue';
 import { createSoul, SOUL_NPC_ID, SOUL_SHADOW_NPC_ID } from '../../../npcs/whisperer/adds';
 import type { Coordinate } from '../../../types/simulation';
@@ -9,6 +11,7 @@ import {
   SOUL_CHANT_TICKS,
   SOUL_TILES,
   SOULS_ALL_DAMAGE,
+  SOULS_ALL_HIT_TICKS,
   SOULS_FAIL_DAMAGE,
   SOULS_FAIL_HEAL,
   SOULS_PAYOUT_TICKS,
@@ -34,13 +37,27 @@ export const SOUL_SETS: Readonly<Record<SoulSet, { readonly phrase: string; read
 export const SOULS_SOURCE = 'Soul Siphon';
 const STRANGE_WHISPER_ORDER: readonly SoulSet[] = ['sanitas', 'mors', 'vita', 'oratio'];
 
-/** The chant's end, counted from the special's message, a tick after her teleport. */
+/** The chant's end, however early the last soul died (recorded), counted from the special's message, a tick after her teleport. */
 const CHANT_END_AGE = SOULS_TICKS - SPECIAL_ACTIVATION_TICKS.souls + 1;
 
 interface Soul {
   readonly id: string;
   readonly tile: Coordinate;
   readonly set: SoulSet;
+}
+
+/** Damage from the souls to her, never her last hitpoint: the marks stand far above it. */
+export function hurtBySouls(boss: NpcActor, amount: number, events: TickEvents, otherSource?: true): void {
+  const dealt = Math.min(amount, boss.vitals.hp - 1);
+  if (dealt <= 0) return;
+  boss.vitals = { ...boss.vitals, hp: boss.vitals.hp - dealt };
+  events.emit({
+    type: 'hitsplat_spawned',
+    targetId: boss.id,
+    amount: dealt,
+    hitsplatType: 'damage',
+    ...(otherSource ? { otherSource } : {}),
+  });
 }
 
 /** The sets dealt at random over the sixteen tiles: no two of the three deals recorded were alike. */
@@ -103,7 +120,7 @@ export class SoulSiphon implements Special {
       }
     }
     // None on the tick the chant ends (recorded).
-    const chanting = this.endedAge === null && shadowRealm && age >= 2 && age < CHANT_END_AGE;
+    const chanting = this.endedAge === null && shadowRealm && this.souls.length > 0 && age >= 2 && age < CHANT_END_AGE;
     if (chanting && age % SOUL_CHANT_TICKS === 1) {
       // They raise their arms on the first phrase after the player crosses over, then on every other one (recorded).
       if (this.phrases++ % 2 === 0) {
@@ -123,8 +140,7 @@ export class SoulSiphon implements Special {
       }
     }
     if (this.endedAge === null) {
-      const timeUp = age >= CHANT_END_AGE;
-      if (timeUp || (this.spawned && this.souls.length === 0)) this.endChant(age, fight);
+      if (age >= CHANT_END_AGE) this.endChant(age, fight);
       return false;
     }
     if (age === this.endedAge + SOULS_RESOLVE_TICKS) {
@@ -171,13 +187,17 @@ export class SoulSiphon implements Special {
     });
   }
 
-  /** Awakened: every set killed takes effect, and a soul left standing still brings the full attack (Wiki). The graphic is on the player, and on her too when she heals (recorded with the player outside, inside only without the heal). */
+  /** Awakened: every set killed takes effect, and a soul left standing still brings the full attack (Wiki). The graphic is on the player if any set was killed, and on her as she heals or after a full clear (recorded, with the player outside). */
   private payOut(fight: SpecialFight): void {
     const { ctx, boss } = fight;
     const player = ctx.world.getPlayer();
     emitWhispererAudio(ctx.tickEvents, 'soulsReward', [boss.position[0] + 1, boss.position[1] + 1]);
-    for (const set of this.broken) this.reward(set, fight);
-    const struck = [...(player && this.broken.length > 0 ? [player] : []), ...(this.souls.length > 0 ? [boss] : [])];
+    const cleared = this.souls.length === 0;
+    for (const set of this.broken) {
+      // A full clear's one hit, a tick later, takes the place of Mors' (recorded, twice).
+      if (set !== 'mors' || !cleared) this.reward(set, fight);
+    }
+    const struck = [...(player && this.broken.length > 0 ? [player] : []), boss];
     emitEncounterVisual(ctx.tickEvents, {
       animations: [],
       projectiles: [],
@@ -188,8 +208,8 @@ export class SoulSiphon implements Special {
         height: 0,
       })),
     });
-    if (this.souls.length === 0) {
-      this.hurt(SOULS_ALL_DAMAGE, fight);
+    if (cleared) {
+      fight.hurtBossLater(SOULS_ALL_HIT_TICKS, SOULS_ALL_DAMAGE);
       fight.say('soulsFull');
       return;
     }
@@ -228,15 +248,7 @@ export class SoulSiphon implements Special {
       const restored = Math.min(maxPoints, points + Math.floor((maxPoints * SOULS_REWARD_PERCENT) / 100));
       player.prayerState = { ...player.prayerState, points: restored };
     } else if (set === 'sanitas') fight.gainSanity(SOULS_REWARD_SANITY);
-    else this.hurt(SOULS_REWARD_DAMAGE, fight);
-  }
-
-  /** Damage from the souls to her, never her last hitpoint: the marks stand far above it. */
-  private hurt(amount: number, { boss, ctx }: SpecialFight): void {
-    const dealt = Math.min(amount, boss.vitals.hp - 1);
-    if (dealt <= 0) return;
-    boss.vitals = { ...boss.vitals, hp: boss.vitals.hp - dealt };
-    ctx.tickEvents.emit({ type: 'hitsplat_spawned', targetId: boss.id, amount: dealt, hitsplatType: 'damage' });
+    else hurtBySouls(fight.boss, SOULS_REWARD_DAMAGE, fight.ctx.tickEvents);
   }
 
   onRealmChange(shadowRealm: boolean, ctx: RealmChangeContext): void {

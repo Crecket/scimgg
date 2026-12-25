@@ -1148,7 +1148,11 @@ export interface Encounter {
    */
   enterBossHpPhase?(
     hp: number,
-    ctx: Pick<EncounterContext, 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'>,
+    ctx: Pick<
+      EncounterContext,
+      'tick' | 'world' | 'spawnNpc' | 'despawnNpc' | 'releasePlayerMovementBind' | 'replaceInventoryItem'
+    > &
+      Pick<EncounterCommandContext, 'resetPlayerHostileTargets'>,
     phase?: string,
   ): void;
   getEngineRules?(): EncounterEngineRules | undefined;

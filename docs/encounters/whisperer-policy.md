@@ -20,20 +20,23 @@ Rules the simulator adopts where the [facts spec](./whisperer-facts-spec.md) set
 - Every light seed left deals 15 damage and takes 15 sanity, up to 75. Fitted: one recorded case, of a single seed (8).
 - A dark seed deals 55 to 65, the lower of the Wiki's two ranges. Policy (8).
 - A failed chant deals 60 to 75, evenly. Fitted: 67, 67 and 62, with the Wiki's 75 as the most (8). It takes 40 prayer points whichever sets are left, and no sanity. Fitted: three cases with only Sanitas killed (8).
-- The last soul's death ends the chant at once. Policy (8).
+- The last soul's death does not end the chant: its end, the fragment's and the result keep their ticks. Recorded: all 14 chants in the RSProx captures, two of them full clears ([facts](./whisperer-facts-spec.md)).
+- With every soul dead, she takes one hit of 75 a tick after the result, in place of Mors' 50, and never her last hitpoint. The hit and its tick are recorded (two full clears); the last hitpoint is Policy.
+- A Lost Soul has 1 hitpoint, and every hit on one lands. Fitted: all 32 hits on souls in the two full clears dealt 1 and killed (8).
 - Hits deal full damage again when launched 4 ticks after a Screech or Soul Siphon ends. Fitted: reduced up to 3 ticks after both in Awakened, full 4 after Soul Siphon in the regular fight (8).
 - After Corrupted Seeds it takes 2 ticks. Regular: two cases (8).
 
 ## After a special, and the end
 
 - An unfrozen chase lasts 10 tiles, with the hold and the next volley at 13 and 17 ticks from the cast, or a special that is due at 15. Regular (9).
-- With no sanity left, the hits run 10, 20 and on, doubling to 160, every 2 ticks. Fitted: the first two recorded, the cap is the Wiki's (7).
+- With no sanity left, the hits run 10, 20 and on, doubling to 160, every 2 ticks, from 3 ticks after the tick it ran out, whatever took it. Fitted: the first two recorded, the cap is the Wiki's (7).
 - Each of the enrage's waves draws three of the eight directions, and may draw one twice. Fitted: 2 or 3 tentacles in all 13 recorded waves.
 - The player stays in the Shadow Realm through her second death. Regular (10).
 - Her hitpoints never rise on their own. Policy (11).
 
 ## Simulator only
 
-- Infinite Health also keeps sanity full.
+- Infinite Health also keeps sanity full, by the setting on the tick of each drain or hit.
+- A practice health preset opens its phase afresh from any state: she is up on her own tile, the player is free, outside the Shadow Realm and at full sanity, and nothing in flight lands. The health slider keeps the fight as it is, but at 0 it enrages her even as the Odd Figure, and nothing she sent lands from then on.
 - A loadout without the Blackstone fragment is given it, where the game refuses to start the fight.
 - A tentacle wave plays its converging splash once, where the game plays it once a tentacle.

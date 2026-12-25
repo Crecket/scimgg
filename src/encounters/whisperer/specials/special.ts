@@ -15,6 +15,8 @@ export interface SpecialFight {
   readonly damages: EnvironmentalDamage[];
   /** The same, `ticks` from now, even once the special is over. */
   hitLater(ticks: number, damage: EnvironmentalDamage): void;
+  /** Damage to her from another source than the player, `ticks` from now, even once the special is over. */
+  hurtBossLater(ticks: number, amount: number): void;
   gainSanity(amount: number): void;
   loseSanity(amount: number): void;
   closeFragment(): void;

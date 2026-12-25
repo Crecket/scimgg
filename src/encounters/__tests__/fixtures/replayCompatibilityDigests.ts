@@ -626,7 +626,6 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,bandos=2': 'f2732667',
   },
   'whisperer/volleys-and-melee': {
-    // Unreleased: its timings wait for recordings, so restart it at 1 as they land, until it is listed.
     'engine=28,whisperer=1': '15a86040',
     'engine=28,whisperer=2': 'ff6c1f72',
     // The Blackstone fragment in the inventory.
@@ -655,6 +654,11 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,whisperer=13': '754c26b2',
     // Melee recovery, the one change this scenario reaches; also uncovered Screech, full damage after the seeds and the next special.
     'engine=34,whisperer=14': 'fbf35ea3',
+    // The first special on, and practice presets, neither of which this scenario reaches.
+    'engine=34,whisperer=15': 'fbf35ea3',
+  },
+  'whisperer/first-special-and-enrage-preset': {
+    'engine=34,whisperer=15': '5396f646',
   },
   'verzik/phase-two-urn-impact': {
     'engine=32,verzik=1': '206216aa',

@@ -52,7 +52,6 @@ import {
 import { infernoWaveChapters } from './inferno/replayChapters';
 import { VERZIK_START_KEY } from './verzik/VerzikEncounter';
 import { VerzikSetup, verzikSetupSummary } from './verzik/VerzikSetup';
-import { WhispererDebugMenu } from './whisperer/WhispererDebugMenu';
 
 /**
  * The run a setup control can act on, where one is live.
@@ -335,16 +334,6 @@ export function EncounterRunPrompt({
   /** The client's interface sounds for the prompt's own presses; live fights only, never a replay. */
   readonly playSound?: PlayInterfaceSound;
 }): React.ReactNode {
-  if (snapshot.kind === 'whisperer') {
-    return (
-      <WhispererDebugMenu
-        execute={execute}
-        left={(sceneRect?.x ?? 0) + 8}
-        top={(sceneRect?.y ?? 0) + (mobileLayout ? 90 : 60)}
-        startOpen={!mobileLayout}
-      />
-    );
-  }
   if (!isSolHereditSnapshot(snapshot)) return null;
   const run = colosseumRunState(snapshot.state);
   if (run.stage !== 'intermission' || run.offer === null) return null;

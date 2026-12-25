@@ -1395,6 +1395,39 @@ const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    // Down to the first mark: the seed's own rotation opens with Corrupted Seeds, crossed into and failed. Then the
+    // Enrage preset takes the bind's place, up to her third shot.
+    id: 'whisperer/first-special-and-enrage-preset',
+    kind: 'whisperer',
+    mechanics: { infiniteHealth: true },
+    seeds: { whispererSeed: 1 },
+    combatSeed: 0x3e53,
+    startPosition: [32, 44],
+    equipment: { weapon: TUMEKENS_SHADOW },
+    ticks: 88,
+    script: {
+      1: { actions: [{ type: 'npcInteraction', targetId: WHISPERER_ID }] },
+      14: { walk: [32, 45] },
+      20: { actions: [{ type: 'setBossHp', hp: 2400 }] },
+      // The fragment, given to an empty inventory in its last slot.
+      36: { actions: [use(27)] },
+      74: { actions: [{ type: 'applyBossHpPreset', hp: 250, phase: 'enrage' }] },
+    },
+    verify(run) {
+      const whisperer = (state: SimulationState) =>
+        state.encounter.kind === 'whisperer' ? state.encounter.state : null;
+      const specials = new Set(run.states.map((state) => whisperer(state)?.special));
+      expect(specials).toEqual(new Set([null, 'seeds']));
+      expect(run.states.some((state) => whisperer(state)?.shadowRealm && whisperer(state)?.special === 'seeds')).toBe(
+        true,
+      );
+      expect(taken(run).some((hit) => hit.source === 'Shadow leeches')).toBe(true);
+      expect(whisperer(run.states[74])?.enraged).toBe(true);
+      expect(last(run).npcs.find((npc) => npc.id === WHISPERER_ID)).toMatchObject({ hp: 250 });
+      expect(taken(run).some((hit) => hit.tick > 74 && hit.source === 'The Whisperer')).toBe(true);
+    },
+  },
+  {
     id: 'verzik/phase-two-urn-impact',
     kind: 'verzik',
     mechanics: { [VERZIK_START_KEY]: 'phase-two-combat', infiniteHealth: true },
@@ -1769,6 +1802,19 @@ describe('taking over a Great Olm Crystal phase run', () => {
         134, 136,
       ]);
     }
+    expect(takenOver).toEqual(recorded);
+    expect(takenOverCues).toEqual(recordedCues);
+  });
+});
+
+describe('taking over a Whisperer run', () => {
+  const special = SCENARIOS.find((scenario) => scenario.id === 'whisperer/first-special-and-enrage-preset')!;
+
+  it.each([
+    { handoff: 45, during: 'her first special' },
+    { handoff: 76, during: 'the enrage a preset opened' },
+  ])('continues the recorded fight from a handoff in $during', ({ handoff }) => {
+    const { recorded, takenOver, recordedCues, takenOverCues } = runThroughTakeover(special, handoff);
     expect(takenOver).toEqual(recorded);
     expect(takenOverCues).toEqual(recordedCues);
   });

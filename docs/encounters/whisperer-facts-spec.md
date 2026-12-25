@@ -4,6 +4,7 @@ A local test version of the whole fight, from her opening volleys to the enrage.
 
 - **Recorded**: read from a regular kill made with the Scim recorder on 2026-12-15 (`20261215-170108-manual.jsonl`, private). The facts the tests need are in [`whispererCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/whispererCapture.ts). Three more kills of 2026-12-23 (`20261223-145314-region-10595.jsonl`, `20261223-145605-Odd-Figure.jsonl`, `20261223-145901-Odd-Figure.jsonl`, private) settled the points marked with that date.
 - **Recorded in Awakened**: read from an attempt of 2026-12-18 (`20261218-172813-manual.jsonl`, private), through all eight specials. Its facts are in [`awakenedCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/awakenedCapture.ts).
+- **RSProx**: read from three captures of the public RSProx archive (rev 234, Grid Master), 3281 and 3285 (regular kills, the second ending in an Awakened attempt) and 3299 (Awakened), decoded with RSProx's own MIT transcriber. Their facts are in [`rsproxCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/rsproxCapture.ts); the captures and transcripts stay out of the repository.
 - **Cache**: read from the pinned cache 2772, with names from RuneLite gameval at `5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4`. The asset exists; how the game uses it is a separate claim.
 - **Wiki**: [The Whisperer](https://oldschool.runescape.wiki/w/The_Whisperer) and [its strategies](https://oldschool.runescape.wiki/w/The_Whisperer/Strategies), read 2026-12-13.
 - **Placeholder**: a guess that puts something on screen. Each one has a question in [whisperer-open-questions.md](./whisperer-open-questions.md), and the rules chosen or fitted are in [whisperer-policy.md](./whisperer-policy.md).
@@ -82,6 +83,8 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | Enrage | one magic clip and one ranged clip in turn (10243, 10238); three tentacles drawn with every second shot, the same direction sometimes twice |
 | No sanity left | 10 damage 3 ticks after it ran out, then 20 two ticks later (one case) |
 | Full damage again | for hits launched 4 ticks after the seeds' end and 6 after the screech's; hits launched 1 to 3 ticks after the end of a Screech or Soul Siphon were still reduced (five) |
+| Soul Siphon's end (RSProx) | the chant's end and the result come 36 and 39 ticks after the message in Awakened (3 of 3) and 20 and 23 in the regular fight (11 of 11), whether souls are left or not: in the two full clears the last soul had died at 30 and 26. At the end the fragment closes and her 10259 is sent with a delay of 60 cycles |
+| Soul Siphon, every soul dead (RSProx 3299, twice) | at the result 15 sanity, and graphic 2468 on the player, outside the Shadow Realm, and on her; a tick later one hit of 75 on her as another source's (hitsplat 17), after the player's own hit of that tick |
 | Freezes on her | all eight Ice Barrages cast on her as she chased after a bind landed, none splashed, and each ended the chase |
 
 ## Rules built (Wiki)
@@ -101,7 +104,7 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | Shadow Realm | 4 sanity and 4 prayer a drain; no sanity comes back outside |
 | No sanity left | 10 damage, doubling every 2 ticks to 160 (the first two recorded; the Wiki starts at 5) |
 | Screech | five blasts of 70 damage and sanity; cover is the 2×2 right behind a column, which breaks; the others lose 20 |
-| Soul Siphon | sixteen souls in four sets of four; 36 ticks; every soul must die; failing deals 60 to 75, takes 40 prayer points and heals her 100 |
+| Soul Siphon | sixteen souls in four sets of four; 36 ticks, however soon the souls die; every soul must die; failing deals 60 to 75, takes 40 prayer points and heals her 100; a full clear hits her for 75 a tick after the result |
 | Corrupted Seeds | 27 ticks; each light seed left deals 15, up to 75 together; dark seeds deal 55 to 65; a clean finish restores 15 sanity |
 | Bind | after every special unless the next mark is passed; a freeze on her ends it |
 | Enrage | at 0 hitpoints she heals 250 and pulls the player into the Shadow Realm; a shot every 2 ticks, magic first, swapping each time; two or three tentacles every second shot, recorded |

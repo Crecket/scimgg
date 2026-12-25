@@ -11,12 +11,11 @@ import {
   setArenaConfig,
 } from '../../core/constants';
 import { coordToStr } from '../../core/coordinates';
-import type { EncounterCommand } from '../../core/encounters/commands';
 import { ACTIVE_ENCOUNTER_OUTCOME, type EncounterOutcome } from '../../core/encounters/outcome';
 import type { EncounterSnapshot } from '../../core/encounters/snapshot';
 import type {
   Encounter,
-  EncounterCommandResult,
+  EncounterCommandContext,
   EncounterCompletionOwnership,
   EncounterContext,
   EncounterEngineContext,
@@ -53,13 +52,12 @@ import type { Inventory } from '../../types/inventory';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { WHISPERER_KIND } from '../catalog';
 import { emitWhispererAudio } from './audioCues';
-import type { WhispererCommand } from './commands';
 import * as C from './constants';
 import { ENRAGE_PHASE, WHISPERER_CONTROLS, WHISPERER_START_PHASE_KEY, whispererStartPhase } from './controls';
 import { isFragment, withFragment } from './fragment';
 import { Screech } from './specials/screech';
 import { CorruptedSeeds, LEECHES_SOURCE } from './specials/seeds';
-import { SOULS_SOURCE, SoulSiphon } from './specials/souls';
+import { hurtBySouls, SOULS_SOURCE, SoulSiphon } from './specials/souls';
 import type { RealmChangeContext, Special, SpecialFight } from './specials/special';
 import { rowSpots, scatteredSpots, type TentacleSpot, type TentacleWave, tentacleSpots } from './tentacles';
 import { type ShotStyle, volleyPattern, volleyStyles } from './volley';
@@ -120,8 +118,8 @@ export class WhispererEncounter implements Encounter {
   private waves: TentacleWave[] = [];
   /** Hits already sent, such as the leeches of failed seeds. */
   private laterHits: { readonly tick: number; readonly damage: EnvironmentalDamage }[] = [];
-  /** A debug command, carried out on her turn. */
-  private triggered: WhispererCommand['attack'] | null = null;
+  /** Hits on her still to come: the souls' reward for a full clear. */
+  private laterBossHits: { readonly tick: number; readonly damage: number }[] = [];
   /** The tick she rises on, from which every opening time counts. Null while she waits as the Odd Figure. */
   private riseTick: number | null = SIMULATION_START_TICK;
   /** The second half of a melee, the same hit a tick later. */
@@ -149,18 +147,20 @@ export class WhispererEncounter implements Encounter {
   /** The bind in flight or holding, with her chase, from its cast. */
   private bindCastTick: number | null = null;
   private sanity: number = C.MAX_SANITY;
+  /** The tick the sanity ran out, from which its hits count. Null while any is left. */
+  private emptyTick: number | null = null;
   /** Infinite Health keeps sanity full too. */
   private infiniteSanity = false;
   /** Until this tick she keeps her facing; from it she turns with the player. */
   private turnsFromTick: number = SIMULATION_START_TICK + C.FACING_HOLD_TICKS.opening;
   private realmClock = 0;
-  private insaneTicks = 0;
   private enrage: { readonly startTick: number; shots: number } | null = null;
   /** When she rises again, healed, from her first 0 hitpoints. */
   private healTick: number | null = null;
 
   constructor(private seed = newSeed()) {
     this.random = mulberry32(seed);
+    this.clearFight();
   }
 
   getDefaultPlayerStart(mechanics: Readonly<Partial<MechanicsConfig>> = {}): Coordinate {
@@ -194,15 +194,15 @@ export class WhispererEncounter implements Encounter {
     this.seed = seedsSchema.parse(seeds ?? { whispererSeed: newSeed() }).whispererSeed;
     this.random = mulberry32(this.seed);
     this.outcome = ACTIVE_ENCOUNTER_OUTCOME;
-    this.waves = [];
-    this.triggered = null;
     this.clearFight();
   }
 
   /** Back to the start phase, with nothing under way. */
   private clearFight(): void {
     this.clearAttacks();
+    this.waves = [];
     this.laterHits = [];
+    this.laterBossHits = [];
     // Drawn whatever the phase, so a phase never shifts the rolls after it.
     const rotation = Math.floor(mulberry32(this.seed ^ 0x5eed)() * C.SPECIAL_ROTATIONS.length);
     this.rotation = this.startPhase.rotation ?? rotation;
@@ -218,9 +218,9 @@ export class WhispererEncounter implements Encounter {
     this.bindDueTick = null;
     this.bindCastTick = null;
     this.sanity = C.MAX_SANITY;
+    this.emptyTick = null;
     this.turnsFromTick = SIMULATION_START_TICK + C.FACING_HOLD_TICKS.opening;
     this.realmClock = 0;
-    this.insaneTicks = 0;
     this.lastHitSoundTick = null;
     this.healTick = null;
     this.enrage = this.startPhase.value === ENRAGE_PHASE ? { startTick: SIMULATION_START_TICK, shots: 0 } : null;
@@ -261,14 +261,16 @@ export class WhispererEncounter implements Encounter {
   }
 
   configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>, ctx: EncounterRunStartContext): void {
-    this.infiniteSanity = mechanics.infiniteHealth === true;
     const phase = whispererStartPhase(mechanics[WHISPERER_START_PHASE_KEY]);
     if (phase === this.startPhase) return;
     this.startPhase = phase;
     this.clearFight();
+    // A tick-zero edit of the setup (she is up only then) also moves the player to the new phase's start, as a fresh
+    // run would open; a run's own start, a recorded one included, stays put.
     if (ctx.world.getNpc(WHISPERER_ID)) {
       ctx.despawnNpc(WHISPERER_ID);
       for (const boss of this.createNpcs()) ctx.spawnNpc(boss);
+      ctx.placePlayer(this.getDefaultPlayerStart(mechanics));
     }
   }
 
@@ -283,17 +285,50 @@ export class WhispererEncounter implements Encounter {
     }
   }
 
+  /**
+   * A phase jump opens that phase afresh, whatever was under way: she is up, on her own tile, with full sanity for the
+   * player. A new boss, so that no hit in flight, hers or the player's, carries over (`CombatSystem`).
+   */
   enterBossHpPhase(
-    _hp: number,
-    ctx: Pick<EncounterContext, 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'>,
+    hp: number,
+    ctx: Pick<
+      EncounterContext,
+      'tick' | 'world' | 'spawnNpc' | 'despawnNpc' | 'releasePlayerMovementBind' | 'replaceInventoryItem'
+    > &
+      Pick<EncounterCommandContext, 'resetPlayerHostileTargets'>,
     phase?: string,
   ): void {
-    this.clearAttacks();
+    ctx.releasePlayerMovementBind();
+    // The new boss takes the old one's id, so nothing aimed at the old fight carries over to her.
+    ctx.resetPlayerHostileTargets?.();
     this.clearSpecial(ctx);
-    const boss = ctx.world.getNpc(WHISPERER_ID);
-    if (phase === ENRAGE_PHASE) this.enrage = { startTick: ctx.tick, shots: 0 };
-    this.specialLead = C.SPECIAL_LEAD_TICKS.volley;
-    if (boss) boss.combat.nextActionTick = ctx.tick + 1;
+    // Whatever is left of the old fight, the corpses of its souls included.
+    for (const npc of ctx.world.getNpcs()) ctx.despawnNpc(npc.id);
+    this.clearFight();
+    this.specialsUsed = specialsPassed(hp);
+    this.enrage = null;
+    this.turnsFromTick = ctx.tick;
+    const boss = createWhisperer(C.WHISPERER_TILE, C.VOLLEY_INTERVAL_TICKS, ctx.tick + 1);
+    boss.spawnTick = ctx.tick;
+    boss.vitals.hp = hp;
+    this.wake(boss, ctx.tick);
+    if (phase === ENRAGE_PHASE) this.startEnrage(boss, ctx.tick);
+    ctx.spawnNpc(boss);
+    // Now, not as the next tick ends: a paused run shows the jump at once.
+    this.showSpecial(boss, ctx);
+  }
+
+  /** She is up in her own form by `tick`, without the Odd Figure's rise. */
+  private wake(boss: NpcActor, tick: number): void {
+    this.riseTick = Math.min(this.riseTick ?? tick, tick);
+    boss.npcTypeId = WHISPERER_NPC_ID;
+  }
+
+  /** The enrage's own clock from `tick`, in place of whatever her last attack left on hers. */
+  private startEnrage(boss: NpcActor, tick: number): void {
+    this.specialsUsed = C.SPECIAL_HP.length;
+    this.enrage = { startTick: tick, shots: 0 };
+    this.schedule(boss, tick, C.ENRAGE_FIRST_SHOT_TICKS);
   }
 
   /** Notes what she takes from this tick on, as a special starts or ends or the player crosses. */
@@ -312,9 +347,16 @@ export class WhispererEncounter implements Encounter {
     return share?.percent ?? 100;
   }
 
+  /** Drops the end of a finished special's reduction, still to come on `tick`. Hits already launched keep theirs. */
+  private dropShareTail(tick: number): void {
+    this.reducedUntilTick = null;
+    this.damageShares = this.damageShares.filter((entry) => entry.tick <= tick);
+  }
+
   private clearSpecial(ctx: Pick<EncounterContext, 'despawnNpc' | 'tick'>): void {
     this.special?.run?.clear(ctx);
     this.laterHits = [];
+    this.laterBossHits = [];
     this.special = null;
     this.fragmentReady = false;
     this.shadowRealm = false;
@@ -322,8 +364,7 @@ export class WhispererEncounter implements Encounter {
     this.crossing = null;
     this.bindDueTick = null;
     this.bindCastTick = null;
-    this.reducedUntilTick = null;
-    this.damageShares = this.damageShares.filter(({ tick }) => tick <= ctx.tick);
+    this.dropShareTail(ctx.tick);
     this.noteDamageShare(ctx.tick);
     this.installArena();
   }
@@ -359,13 +400,12 @@ export class WhispererEncounter implements Encounter {
           this.crossing = null;
         }
         this.realmClock++;
-        if (!this.shadowRealm || this.realmClock % C.SHADOW_REALM_DRAIN_TICKS !== 0) return null;
-        this.changeSanity(-C.SHADOW_REALM_DRAIN);
-        return { prayerPointsDelta: -C.SHADOW_REALM_DRAIN };
+        // The sanity goes in `resolveHazards`, once the tick's Infinite Health is known.
+        return this.realmDrains() ? { prayerPointsDelta: -C.SHADOW_REALM_DRAIN } : null;
       },
-      onPlayerDamageTaken: ({ source, baseDamage }) => {
+      onPlayerDamageTaken: ({ source, baseDamage, tick }) => {
         if (source === SOULS_SOURCE) return { prayerPointsDelta: -C.SOULS_FAIL_PRAYER };
-        const lost = SANITY_SOURCES.has(source) ? -this.changeSanity(-baseDamage) : 0;
+        const lost = SANITY_SOURCES.has(source) ? -this.changeSanity(-baseDamage, tick) : 0;
         return lost > 0 ? { playerHitsplats: [{ amount: lost, hitsplatType: 'sanity_drain' }] } : null;
       },
       // Recorded in Awakened: all eight Ice Barrages cast on her as she chased landed, and none splashed.
@@ -383,15 +423,21 @@ export class WhispererEncounter implements Encounter {
     };
   }
 
+  private realmDrains(): boolean {
+    return this.shadowRealm && this.realmClock % C.SHADOW_REALM_DRAIN_TICKS === 0;
+  }
+
   /** Returns what it changed. */
-  private changeSanity(amount: number): number {
+  private changeSanity(amount: number, tick: number): number {
     const before = this.sanity;
     this.sanity = this.infiniteSanity ? C.MAX_SANITY : Math.max(0, Math.min(C.MAX_SANITY, before + amount));
+    if (this.sanity > 0) this.emptyTick = null;
+    else this.emptyTick ??= tick;
     return this.sanity - before;
   }
 
   private gainSanity(amount: number, ctx: EncounterContext): void {
-    const gained = this.changeSanity(amount);
+    const gained = this.changeSanity(amount, ctx.tick);
     if (gained <= 0) return;
     ctx.tickEvents.emit({
       type: 'hitsplat_spawned',
@@ -402,7 +448,7 @@ export class WhispererEncounter implements Encounter {
   }
 
   private loseSanity(amount: number, ctx: EncounterContext): void {
-    const lost = -this.changeSanity(-amount);
+    const lost = -this.changeSanity(-amount, ctx.tick);
     if (lost <= 0) return;
     ctx.tickEvents.emit({ type: 'hitsplat_spawned', targetId: 'player', amount: lost, hitsplatType: 'sanity_drain' });
   }
@@ -433,8 +479,12 @@ export class WhispererEncounter implements Encounter {
     return this.outcome;
   }
 
-  resolveHazards(ctx: EncounterContext): EnvironmentalDamage[] {
+  resolveHazards(ctx: EncounterContext, mechanics: Readonly<Partial<MechanicsConfig>>): EnvironmentalDamage[] {
     const damages: EnvironmentalDamage[] = [];
+    // Read every tick, before anything takes sanity: the toggle can change mid-fight, and fills the bar when it does.
+    this.infiniteSanity = mechanics.infiniteHealth === true;
+    if (this.infiniteSanity) this.changeSanity(C.MAX_SANITY, ctx.tick);
+    if (this.realmDrains()) this.changeSanity(-C.SHADOW_REALM_DRAIN, ctx.tick);
     this.healIntoEnrage(ctx);
     for (const { tick, magic } of this.impacts) {
       if (tick === ctx.tick) emitWhispererAudio(ctx.tickEvents, magic ? 'magicImpact' : 'rangedImpact');
@@ -448,14 +498,17 @@ export class WhispererEncounter implements Encounter {
       if (isFragment(itemId) && this.fragmentReady) this.cross(!this.shadowRealm, ctx);
     }
     this.resolveInsanity(ctx, damages);
-    if (this.bindCastTick !== null && ctx.tick === this.bindCastTick + C.BIND_LAND_TICKS) {
+    // The health tool takes her to 0 between ticks, and her defeat is told only as the next one ends: until then
+    // nothing she sent lands, as after it (`onNpcDefeated`).
+    const fallen = ctx.world.getNpc(WHISPERER_ID)?.alive === false;
+    if (!fallen && this.bindCastTick !== null && ctx.tick === this.bindCastTick + C.BIND_LAND_TICKS) {
       ctx.bindPlayerMovementUntil(this.bindCastTick + C.BIND_HOLD_TICKS);
       this.say(ctx, 'bind');
       emitWhispererAudio(ctx.tickEvents, 'bindLand');
     }
-    for (const { tick, damage } of this.laterHits) if (tick === ctx.tick) damages.push(damage);
+    for (const { tick, damage } of this.laterHits) if (!fallen && tick === ctx.tick) damages.push(damage);
     this.laterHits = this.laterHits.filter(({ tick }) => tick > ctx.tick);
-    if (this.secondMelee?.tick === ctx.tick) {
+    if (!fallen && this.secondMelee?.tick === ctx.tick) {
       damages.push(this.meleeHit(this.secondMelee.damage));
       this.secondMelee = null;
     }
@@ -463,7 +516,7 @@ export class WhispererEncounter implements Encounter {
       const age = ctx.tick - wave.spawnTick;
       if (age === 1) emitWhispererAudio(ctx.tickEvents, 'tentacleLash');
       if (age === 2) emitWhispererAudio(ctx.tickEvents, 'tentacleSplash', wave.target);
-      if (age === C.TENTACLE_HIT_TICKS && wave.tiles.has(coordToStr(ctx.playerPos))) {
+      if (!fallen && age === C.TENTACLE_HIT_TICKS && wave.tiles.has(coordToStr(ctx.playerPos))) {
         emitWhispererAudio(ctx.tickEvents, 'tentacleHit');
         damages.push({ source: TENTACLE_SOURCE, attackType: 'typeless', baseDamage: C.TENTACLE_DAMAGE });
       }
@@ -484,13 +537,10 @@ export class WhispererEncounter implements Encounter {
     emitWhispererAudio(ctx.tickEvents, 'enrageHeal');
   }
 
+  /** Counted from the tick the sanity ran out, whatever took it: a drain comes before this, an attack after it. */
   private resolveInsanity(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
-    if (this.sanity > 0 || this.outcome.phase !== 'active') {
-      this.insaneTicks = 0;
-      return;
-    }
-    if (this.insaneTicks === 0) this.say(ctx, 'insanity');
-    const since = this.insaneTicks++ - C.INSANITY_FIRST_TICKS;
+    if (this.emptyTick === null || this.outcome.phase !== 'active') return;
+    const since = ctx.tick - this.emptyTick - C.INSANITY_FIRST_TICKS;
     if (since < 0 || since % C.INSANITY_TICKS !== 0) return;
     const damage = C.INSANITY_FIRST_DAMAGE * 2 ** (since / C.INSANITY_TICKS);
     damages.push({ source: 'Insanity', attackType: 'typeless', baseDamage: Math.min(C.INSANITY_MAX_DAMAGE, damage) });
@@ -512,36 +562,29 @@ export class WhispererEncounter implements Encounter {
     });
   }
 
-  processNpcTick(
-    actor: NpcActor,
-    ctx: EncounterContext,
-    mechanics: Readonly<Partial<MechanicsConfig>>,
-  ): EncounterTickResult {
+  processNpcTick(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
     const player = ctx.world.getPlayer();
     if (actor.id !== WHISPERER_ID || !actor.alive || !player?.alive) return { environmentalDamages: [] };
-    // Read every tick: the toggle can change mid-fight, and fills the bar when it does.
-    this.infiniteSanity = mechanics.infiniteHealth === true;
-    if (this.infiniteSanity) this.sanity = C.MAX_SANITY;
-    if (this.riseTick === null) {
-      if (!this.triggered) return { environmentalDamages: [] };
-      this.rise(actor, ctx);
-    } else if (ctx.tick < this.riseTick) {
+    if (this.riseTick === null) return { environmentalDamages: [] };
+    if (ctx.tick < this.riseTick) {
       // Her turn comes before the player's: this holds them where they stand, reaching down.
       if (ctx.tick === this.riseTick - 1) ctx.forceMovePlayer(player.position, { sequenceId: C.PLAYER_DISTURB_SEQ });
       return { environmentalDamages: [] };
-    } else if (ctx.tick === this.riseTick && actor.combat.nextActionTick === 0) {
-      this.rise(actor, ctx);
+    }
+    if (ctx.tick === this.riseTick && actor.combat.nextActionTick === 0) {
+      this.turnsFromTick = ctx.tick + C.FACING_HOLD_TICKS.opening;
+      this.schedule(actor, ctx.tick, C.FIRST_VOLLEY_DELAY_TICKS);
+      actor.combat.attackSpeed = C.VOLLEY_INTERVAL_TICKS;
       this.clip(ctx, 'emerge');
       this.knockBack(player.position, actor, ctx);
     }
-    if (ctx.tick >= (this.riseTick ?? ctx.tick) + C.EMERGE_TICKS) actor.npcTypeId = WHISPERER_NPC_ID;
+    if (ctx.tick >= this.riseTick + C.EMERGE_TICKS) actor.npcTypeId = WHISPERER_NPC_ID;
 
-    if (this.triggered) {
-      const attack = this.triggered;
-      this.triggered = null;
-      this.trigger(attack, actor, ctx);
-      if (attack === 'bind') return { environmentalDamages: [] };
+    // After the player's own hits of the tick, which land as her turn starts (recorded).
+    for (const { tick, damage } of this.laterBossHits) {
+      if (tick === ctx.tick) hurtBySouls(actor, damage, ctx.tickEvents, true);
     }
+    this.laterBossHits = this.laterBossHits.filter(({ tick }) => tick > ctx.tick);
     if (this.tentaclesDueTick !== null && ctx.tick >= this.tentaclesDueTick) {
       this.tentaclesDueTick = null;
       this.raiseTentacles(this.volleySpots(actor, ctx), actor, ctx);
@@ -601,14 +644,6 @@ export class WhispererEncounter implements Encounter {
     this.riseTick ??= ctx.tick + C.DISTURB_WAKE_TICKS;
   }
 
-  private rise(actor: NpcActor, ctx: EncounterContext): void {
-    this.riseTick = ctx.tick;
-    this.turnsFromTick = ctx.tick + C.FACING_HOLD_TICKS.opening;
-    if (this.enrage) this.enrage = { startTick: ctx.tick, shots: 0 };
-    this.schedule(actor, ctx.tick, C.FIRST_VOLLEY_DELAY_TICKS);
-    actor.combat.attackSpeed = C.VOLLEY_INTERVAL_TICKS;
-  }
-
   /** Straight away from her, as far as the water goes. Recorded from the north; the other sides are UNVERIFIED (question 1). */
   private knockBack([x, y]: Coordinate, { position: [bx, by] }: NpcActor, ctx: EncounterContext): void {
     const walkable = getArenaConfig().walkableTiles;
@@ -624,33 +659,6 @@ export class WhispererEncounter implements Encounter {
     emitWhispererAudio(ctx.tickEvents, 'knockBack');
   }
 
-  executeCommand(command: EncounterCommand): EncounterCommandResult | undefined {
-    if (command.encounter !== 'whisperer') return undefined;
-    this.triggered = command.attack;
-    return {};
-  }
-
-  /** Debug: starts `attack` now, in place of whatever is under way. */
-  private trigger(attack: WhispererCommand['attack'], actor: NpcActor, ctx: EncounterContext): void {
-    if (attack === 'tentacles') {
-      this.raiseTentacles(this.volleySpots(actor, ctx), actor, ctx);
-      return;
-    }
-    // Her clips are all on her own form.
-    actor.npcTypeId = WHISPERER_NPC_ID;
-    this.clearAttacks();
-    this.clearSpecial(ctx);
-    ctx.releasePlayerMovementBind();
-    this.enrage = null;
-    if (attack === 'volley') actor.combat.nextActionTick = ctx.tick;
-    else if (attack === 'bind') this.castBind(actor, ctx);
-    else if (attack === 'enrage') {
-      actor.vitals.hp = C.ENRAGE_HP;
-      this.specialsUsed = C.SPECIAL_HP.length;
-      this.enrage = { startTick: ctx.tick, shots: 0 };
-    } else this.beginSpecial(attack, actor, ctx);
-  }
-
   private startSpecial(actor: NpcActor, ctx: EncounterContext): void {
     const order = C.SPECIAL_ROTATIONS[this.rotation];
     this.beginSpecial(order[this.specialsUsed % order.length], actor, ctx);
@@ -660,6 +668,7 @@ export class WhispererEncounter implements Encounter {
   private beginSpecial(kind: C.SpecialKind, actor: NpcActor, ctx: EncounterContext): void {
     this.clearAttacks();
     this.special = { kind, startTick: ctx.tick, run: null };
+    this.dropShareTail(ctx.tick);
     this.noteDamageShare(ctx.tick);
     actor.combat.lastAttackTick = ctx.tick;
     this.clip(ctx, 'teleport');
@@ -673,6 +682,7 @@ export class WhispererEncounter implements Encounter {
       shadowRealm: this.shadowRealm,
       damages,
       hitLater: (ticks, damage) => this.laterHits.push({ tick: ctx.tick + ticks, damage }),
+      hurtBossLater: (ticks, damage) => this.laterBossHits.push({ tick: ctx.tick + ticks, damage }),
       gainSanity: (amount) => this.gainSanity(amount, ctx),
       loseSanity: (amount) => this.loseSanity(amount, ctx),
       closeFragment: () => this.closeFragment(ctx),
@@ -805,7 +815,7 @@ export class WhispererEncounter implements Encounter {
       this.say(ctx, 'enrage');
       this.clip(ctx, 'appear');
     }
-    if (age < C.ENRAGE_FIRST_SHOT_TICKS || ctx.tick < actor.combat.nextActionTick) return { environmentalDamages: [] };
+    if (ctx.tick < actor.combat.nextActionTick) return { environmentalDamages: [] };
     if (isInMeleeReach(ctx.playerPos, actor.position)) return this.melee(actor, ctx);
     const shot = enrage.shots++;
     this.schedule(actor, ctx.tick, C.ENRAGE_ATTACK_TICKS);
@@ -977,15 +987,20 @@ export class WhispererEncounter implements Encounter {
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
     const boss = ctx.world.getNpc(WHISPERER_ID);
     if (boss) boss.combat.targetId = ctx.tick < this.turnsFromTick || !boss.alive ? null : 'player';
-    if (boss) boss.chargeBar = this.charge(ctx.tick);
+    this.showSpecial(boss, ctx);
+    if (this.emptyTick === ctx.tick) this.say(ctx, 'insanity');
     if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick && ctx.world.getPlayer()?.alive) {
       this.outcome = { ...this.outcome, phase: 'victory' };
     }
-    // The fragment glows while it can be used. Last, after everything that opens or closes it.
+    return [];
+  }
+
+  /** Her charge bar, and the fragment glowing while it can be used. After everything in the tick that opens or closes either, her defeat included. */
+  private showSpecial(boss: NpcActor | null, ctx: Pick<EncounterContext, 'tick' | 'replaceInventoryItem'>): void {
+    if (boss) boss.chargeBar = this.charge(ctx.tick);
     if (this.fragmentReady) {
       ctx.replaceInventoryItem?.(BLACKSTONE_FRAGMENT_ITEM_ID, GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID);
     } else ctx.replaceInventoryItem?.(GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID, BLACKSTONE_FRAGMENT_ITEM_ID);
-    return [];
   }
 
   onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
@@ -996,16 +1011,20 @@ export class WhispererEncounter implements Encounter {
       if (boss?.alive) this.special?.run?.onNpcDefeated?.(defeat.npcId, this.specialFight(boss, ctx, []));
       return;
     }
+    // Defeats come by id. One is not hers if a changed setup has put a new boss in her place since, and a second one
+    // told in the same tick, of that new boss, adds nothing to the first.
+    if (!boss || boss.alive || this.healTick !== null) return;
     const { shadowRealm } = this;
     this.clearAttacks();
     this.clearSpecial(ctx);
+    this.showSpecial(boss, ctx);
     ctx.releasePlayerMovementBind();
     // The tentacles already up finish their lash (recorded), but "any attacks launched in transition will not cause damage" (Wiki, Enrage phase).
     this.waves = this.waves.map((wave) => ({ ...wave, tiles: new Set() }));
-    if (boss) boss.deathAnimationTick ??= defeat.tick + C.DEATH_CLIP_DELAY_TICKS;
-    if (!this.enrage && boss) {
-      this.specialsUsed = C.SPECIAL_HP.length;
-      this.enrage = { startTick: defeat.tick, shots: 0 };
+    boss.deathAnimationTick ??= defeat.tick + C.DEATH_CLIP_DELAY_TICKS;
+    if (!this.enrage) {
+      this.wake(boss, defeat.tick);
+      this.startEnrage(boss, defeat.tick);
       this.healTick = defeat.tick + C.ENRAGE_HEAL_TICKS;
       return;
     }
@@ -1013,7 +1032,7 @@ export class WhispererEncounter implements Encounter {
       this.shadowRealm = true;
       this.realmExitTick = defeat.tick + C.DEATH_REALM_EXIT_TICKS;
     }
-    this.sanity = C.MAX_SANITY;
+    this.changeSanity(C.MAX_SANITY, defeat.tick);
     if (ownership !== 'encounter-owned') return;
     this.outcome = {
       phase: 'resolving',
