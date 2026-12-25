@@ -556,7 +556,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
       wikiUrl: 'https://oldschool.runescape.wiki/w/The_Whisperer/Strategies#Awakened_mode',
       portrait: {
         npcTypeId: WHISPERER_NPC_ID,
-        framing: { yaw: -30, pitch: -12, focusHeight: 0.8, span: 0.42 },
+        framing: { yaw: -30, pitch: -12, focusHeight: 0.85, span: 0.32 },
       },
     },
   },

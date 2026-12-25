@@ -448,7 +448,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: WHISPERER_KIND,
       displayName: 'The Whisperer',
-      description: 'Face the Whisperer in Awakened mode: her five-shot volleys, her tentacles and her melee.',
+      description: 'Face the Whisperer in Awakened mode: her volleys, all three specials, the bind and the enrage.',
       mapSquare: WHISPERER_MAP_SQUARE,
       playerStart: [...WHISPERER_START],
       setupNotes: WHISPERER_SETUP_NOTES,

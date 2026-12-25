@@ -23,8 +23,8 @@ const START_PHASES: readonly {
 }[] = [
   { value: 'opening', label: 'Opening', hp: WHISPERER_MAX_HP, undisturbed: true },
   { value: 'screech', label: 'Screech', hp: SPECIAL_HP[0], rotation: 0 },
-  { value: 'souls', label: 'Soul Siphon', hp: SPECIAL_HP[1], rotation: 0 },
-  { value: 'seeds', label: 'Corrupted Seeds', hp: SPECIAL_HP[0], rotation: 1 },
+  { value: 'souls', label: 'Souls', hp: SPECIAL_HP[1], rotation: 0 },
+  { value: 'seeds', label: 'Seeds', hp: SPECIAL_HP[0], rotation: 1 },
   { value: ENRAGE_PHASE, label: 'Enrage', hp: ENRAGE_HP },
 ];
 
