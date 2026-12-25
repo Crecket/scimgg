@@ -6,8 +6,10 @@ import type { EncounterCredits } from '../../core/encounters/encounterFactory';
 import { resolveEncounterMapFootprint } from '../../core/encounters/mapFootprint';
 import { SimulationEngine } from '../../core/SimulationEngine';
 import { THRALL_KIND_VISUALS, THRALL_VARIANTS } from '../../core/thralls/thrallData';
+import { FIXED_SCENE, FIXED_VIEWPORT } from '../../layout/osrsClientLayout';
 import { HEALING_TOTEM_NPC_ID } from '../../npcs/colosseum/constants';
 import { ZUK_HEALER_NPC_ID, ZUK_SEQS } from '../../npcs/inferno/constants';
+import { createProjection3D, OSRS_MIN_FOV_SCALE } from '../../render/projections/Projection3D';
 import { getEncounterRenderConfig } from '../../render/scene/encounterRenderConfig';
 import { createSceneBuilderForKind } from '../../render/scene/sceneBuilderFactory';
 import { YamaSceneCompositor } from '../../render/scene/YamaSceneCompositor';
@@ -24,7 +26,8 @@ import {
   RETIRED_ENCOUNTER_KINDS,
 } from '../catalog';
 import { LEVIATHAN_CENTER, START_TILE as LEVIATHAN_START_TILE } from '../leviathan/arena';
-import { LOBBY_BOSS_NPCS, LOBBY_NPC_ENCOUNTERS, LOBBY_PORTALS } from '../lobby/metadata';
+import { LOBBY_ARRIVAL_TILE } from '../lobby/LobbyEncounter';
+import { LOBBY_BOSS_NPCS, LOBBY_NPC_ENCOUNTERS, LOBBY_PORTALS, LOBBY_STATUE_SIZE } from '../lobby/metadata';
 import {
   ENCOUNTER_CORE_MODULES,
   encounterControlsForKind,
@@ -79,11 +82,15 @@ const BASE_KINDS = [
   'great_olm',
   'bandos',
   'verzik',
+  'wardens',
+  'doom',
 ] as const;
 const BETA_ENCOUNTERS = [
   { kind: 'sol_heredit', displayName: 'Fortis Colosseum', actorId: 'lobby-npc-2' },
   { kind: 'great_olm', displayName: 'Great Olm', actorId: 'lobby-npc-8' },
   { kind: 'verzik', displayName: 'Verzik Vitur', actorId: 'lobby-npc-9' },
+  { kind: 'wardens', displayName: "Tumeken's Warden", actorId: 'lobby-npc-10' },
+  { kind: 'doom', displayName: 'Doom of Mokhaiotl', actorId: 'lobby-npc-11' },
 ] as const;
 
 describe('encounter registration invariants', () => {
@@ -132,7 +139,18 @@ describe('encounter registration invariants', () => {
     const beta = ENCOUNTER_CORE_MODULES.flatMap((module) =>
       module.descriptor.isWorkInProgress ? [module.kind] : [],
     ).sort();
-    expect(beta).toEqual(['bandos', 'duke', 'great_olm', 'leviathan', 'sol_heredit', 'vardorvis', 'verzik', 'zulrah']);
+    expect(beta).toEqual([
+      'bandos',
+      'doom',
+      'duke',
+      'great_olm',
+      'leviathan',
+      'sol_heredit',
+      'vardorvis',
+      'verzik',
+      'wardens',
+      'zulrah',
+    ]);
     for (const variant of encounterRegistry.getDescriptor(YAMA_BASE_KIND)?.variants ?? []) {
       expect(variant.isWorkInProgress, variant.encounterKind).toBeUndefined();
     }
@@ -205,6 +223,73 @@ describe('encounter registration invariants', () => {
     );
   });
 
+  it('registers the Doom of Mokhaiotl as a listed beta encounter routed at /doom: delve 8 alone', () => {
+    expect(ENCOUNTER_CATALOG.find((entry) => entry.kind === 'doom')).toEqual({
+      kind: 'doom',
+      variantKinds: [],
+      slug: 'doom',
+      registered: true,
+      replayVersion: 1,
+    });
+    // Listed in Beta: the picker, search and his lobby statue offer him with the Beta badge (`isWorkInProgress`).
+    expect(isEncounterListed('doom')).toBe(true);
+    expect(encounterRegistry.getDescriptor('doom')).toMatchObject({
+      displayName: 'Doom of Mokhaiotl',
+      mapSquare: { x: 55, y: 100 },
+      playerStart: [31, 30],
+      loadsMapLocs: true,
+      isWorkInProgress: true,
+      collision: { mode: 'auto', seed: [31, 30] },
+      victory: { narrative: 'LEVEL 8 COMPLETE' },
+    });
+    expect(encounterRegistry.getDescriptor('doom')?.mapSquareOffsets).toBeUndefined();
+    // "Built by Mango" under the title: the same display name and profile as the Bandos and Great Olm credits.
+    expect(encounterRegistry.getDescriptor('doom')?.credits).toEqual({
+      authors: [{ name: 'Mango', github: 'Mangodrink' }],
+    });
+    // No delve to choose: the fight is delve 8, and a new attempt is the ordinary Restart fight. Its one setup
+    // choice is the acid the floor opens with, delve 8's by default.
+    const controls = encounterControlsForKind('doom');
+    expect(controls?.mechanicsToggles.map((toggle) => toggle.key)).toEqual([
+      'doomStartingAcid',
+      'doomAttacks',
+      'doomLarvae',
+      'doomShieldTrueTile',
+      'infiniteHealth',
+      'infinitePrayer',
+      'infiniteSpecialAttack',
+      'infiniteStamina',
+    ]);
+    expect(controls?.mechanicsToggles.filter((toggle) => toggle.setup).map((toggle) => toggle.key)).toEqual([
+      'doomStartingAcid',
+    ]);
+    expect(controls?.mechanicsToggles[0]?.choices?.map((choice) => choice.value)).toEqual(['none', 'delve8', 'deep']);
+    expect(controls?.defaultMechanicsConfig).toMatchObject({
+      doomAttacks: true,
+      doomLarvae: true,
+      doomStartingAcid: 'delve8',
+      doomShieldTrueTile: true,
+    });
+    expect(controls?.defaultMechanicsConfig).not.toHaveProperty('doomStartDelve');
+    // He drops every larva, so their toggle hangs under his attacks. The two shields of the fight are told apart.
+    expect(controls?.mechanicsToggles.find((toggle) => toggle.key === 'doomLarvae')?.dependsOn).toBe('doomAttacks');
+    expect(controls?.mechanicsToggles.find((toggle) => toggle.key === 'doomShieldTrueTile')?.label).toBe(
+      'Earthen shield tiles',
+    );
+    expect(controls?.bossHpPresets?.map((preset) => preset.phase)).toEqual([
+      'opening',
+      'shield',
+      'burrow',
+      'shockwaves',
+    ]);
+    expect(SLUG_TO_KIND.get('doom')).toBe('doom');
+    expect(LOBBY_PORTALS.filter((portal) => portal.encounterKind === 'doom')).toEqual([]);
+    expect(encounterRegistry.getDescriptor('doom')?.description).not.toMatch(
+      /evidence|incomplete|capture|packet|provisional|bug/i,
+    );
+    expect(encounterRegistry.getDescriptor('doom')?.description).toMatch(/\bdelve 8\b/);
+  });
+
   it('declares the same usable objects on a descriptor as the live encounter answers with', () => {
     // The viewport reads the descriptor (before and without a fight); the engine reads the encounter.
     const kinds = encounterRegistry.getRegisteredKinds();
@@ -271,6 +356,27 @@ describe('encounter registration invariants', () => {
     expect(SLUG_TO_KIND.get('verzik')).toBe('verzik');
   });
 
+  it("registers Tumeken's Warden as a listed beta encounter routed at /wardens, on level 1 of its square", () => {
+    expect(ENCOUNTER_CATALOG.find((entry) => entry.kind === 'wardens')).toEqual({
+      kind: 'wardens',
+      variantKinds: [],
+      slug: 'wardens',
+      registered: true,
+      replayVersion: 2,
+    });
+    expect(isEncounterListed('wardens')).toBe(true);
+    expect(SLUG_TO_KIND.get('wardens')).toBe('wardens');
+    expect(encounterRegistry.getDescriptor('wardens')).toMatchObject({
+      displayName: "Tumeken's Warden",
+      mapSquare: { x: 61, y: 80 },
+      mapLevel: 1,
+      isWorkInProgress: true,
+      playerStart: [32, 37],
+      collision: { mode: 'custom' },
+    });
+    expect(getEncounterRenderConfig('wardens')?.arenaLevel).toBe(1);
+  });
+
   it('registers the Leviathan as a listed beta encounter routed at /awakened-leviathan, credited to Crecket', () => {
     expect(ENCOUNTER_CATALOG.find((entry) => entry.kind === LEVIATHAN_KIND)).toMatchObject({
       registered: true,
@@ -289,24 +395,20 @@ describe('encounter registration invariants', () => {
     // The badge is what marks the fight as not final; dropping it presents it as finished.
     expect(encounterRegistry.getDescriptor(kind)?.isWorkInProgress).toBe(true);
     expect(LOBBY_NPC_ENCOUNTERS[actorId]).toMatchObject({ encounterKind: kind, displayName });
-    expect(LOBBY_BOSS_NPCS.find((npc) => npc.actorId === actorId)).toMatchObject({
-      actorId,
-      available: true,
-    });
+    expect(LOBBY_BOSS_NPCS.find((npc) => npc.actorId === actorId)).toMatchObject({ available: true });
   });
 
   it.each(BETA_ENCOUNTERS)('keeps internal build-status prose out of every player-facing $displayName string', ({
     kind,
-    actorId,
   }) => {
     // The Beta badge carries maturity in product vocabulary. Evidence and capture talk is
-    // development provenance: it belongs in docs/, not in the picker, panel or lobby card.
+    // development provenance: it belongs in docs/, not in the picker or panel.
     const presentation = encounterPresentationModuleForKind(kind)?.presentation;
     const playerCopy = [
       encounterRegistry.getDescriptor(kind)?.description,
-      presentation?.blurb,
+      // Optional: the Doom has none.
+      ...(presentation?.blurb === undefined ? [] : [presentation.blurb]),
       presentation?.tagline,
-      LOBBY_NPC_ENCOUNTERS[actorId].description,
     ];
     for (const copy of playerCopy) {
       expect(copy, String(copy)).toBeTruthy();
@@ -338,10 +440,14 @@ describe('encounter registration invariants', () => {
     { kind: BANDOS_KIND, actorId: 'lobby-npc-7' },
     { kind: 'great_olm', actorId: 'lobby-npc-8' },
     { kind: 'verzik', actorId: 'lobby-npc-9' },
-  ])("words the $kind statue's one card as its encounter's descriptor", ({ kind, actorId }) => {
+    { kind: 'wardens', actorId: 'lobby-npc-10' },
+    { kind: 'doom', actorId: 'lobby-npc-11' },
+    { kind: 'sol_heredit', actorId: 'lobby-npc-2' },
+    { kind: 'zulrah', actorId: 'lobby-npc-3' },
+  ])("names the $kind statue's one card as its encounter's descriptor", ({ kind, actorId }) => {
     const descriptor = encounterRegistry.getDescriptor(kind);
     expect(Object.entries(LOBBY_NPC_ENCOUNTERS).filter(([, card]) => card.encounterKind === kind)).toEqual([
-      [actorId, { encounterKind: kind, displayName: descriptor?.displayName, description: descriptor?.description }],
+      [actorId, { encounterKind: kind, displayName: descriptor?.displayName }],
     ]);
     expect(LOBBY_BOSS_NPCS.find((npc) => npc.actorId === actorId)).toMatchObject({ available: true });
   });
@@ -479,14 +585,77 @@ describe('encounter registration invariants', () => {
     expect(orbitYawToward([34, 44], [27, 37])).toBe(135);
   });
 
+  // The posed models are checked against these views in lobbyBossModels.test.ts; this holds the opening camera to
+  // the HUD: the top buttons, and the minimap and its orbs in the top right of a full-size scene.
+  it.each([
+    { width: 1440, height: 900, minimap: true },
+    { width: 1920, height: 1080, minimap: true },
+    { width: 2560, height: 1080, minimap: true },
+    { width: 1280, height: 720, minimap: true },
+    { width: 844, height: 390, minimap: false },
+    { width: 512, height: 334, minimap: false, logicalHeight: 334 },
+    // Fixed magnified keeps the camera distance of the 334 px client.
+    { width: 1024, height: 668, minimap: false, logicalHeight: 334 },
+    { width: 1536, height: 1002, minimap: false, logicalHeight: 334 },
+  ])('opens the lobby on the whole gallery, clear of the HUD, at $width x $height', ({ minimap, ...scene }) => {
+    const { yaw, pitch, zoom } = encounterDefaultCamera('lobby', {}, undefined, scene);
+    const projection = createProjection3D(
+      { ...scene, dpr: 1 },
+      { yaw, pitch, fovScale: zoom, targetX: LOBBY_ARRIVAL_TILE[0] + 0.5, targetY: LOBBY_ARRIVAL_TILE[1] + 0.5 },
+    );
+    for (const { actorId, position, drawnWidth } of LOBBY_BOSS_NPCS) {
+      const [x, y] = [position[0] + LOBBY_STATUE_SIZE / 2, position[1] + LOBBY_STATUE_SIZE / 2];
+      // The body at half height, and the head.
+      const west = projection.tileToScreen({ x: x - drawnWidth / 2, y, level: 2 })!;
+      const east = projection.tileToScreen({ x: x + drawnWidth / 2, y, level: 2 })!;
+      const head = projection.tileToScreen({ x, y, level: 4 })!;
+      expect(west.x, actorId).toBeGreaterThan(0);
+      expect(east.x, actorId).toBeLessThan(scene.width);
+      // The short touch layout has its buttons at the left edge only.
+      if (scene.height === 390 && head.x > 224) expect(head.y, actorId).toBeGreaterThan(0);
+      else expect(head.y, actorId).toBeGreaterThan(32);
+      if (minimap) expect(east.x < scene.width - 204 || head.y > 222, actorId).toBe(true);
+    }
+  });
+
+  it('keeps a level row across desktops and preserves each Fixed opening at every magnification', () => {
+    const open = (width: number, height: number, logicalHeight?: number) =>
+      encounterDefaultCamera('lobby', {}, undefined, { width, height, logicalHeight });
+    for (const [width, height] of [
+      [1440, 900],
+      [1280, 720],
+      [1920, 1080],
+      [3440, 1440],
+      [3840, 2160],
+    ]) {
+      expect(open(width, height), `${width}x${height}`).toEqual({ yaw: 0, pitch: -47, zoom: 166 });
+    }
+    expect(open(1024, 768)).toEqual({ yaw: 0, pitch: -50, zoom: OSRS_MIN_FOV_SCALE });
+    expect(open(844, 390)).toEqual({ yaw: -9.5, pitch: -52, zoom: OSRS_MIN_FOV_SCALE });
+    expect(open(390, 844)).toEqual({ yaw: 0, pitch: -31, zoom: OSRS_MIN_FOV_SCALE });
+    for (const [scene, pitch] of [
+      [FIXED_VIEWPORT, -42],
+      [FIXED_SCENE, -51],
+    ] as const) {
+      for (const scale of [1, 1.5, 2, 3]) {
+        expect(open(scene.width * scale, scene.height * scale, scene.height), `x${scale}`).toEqual({
+          yaw: 0,
+          pitch,
+          zoom: OSRS_MIN_FOV_SCALE,
+        });
+      }
+    }
+  });
+
   it('uses the opening viewport to frame the lobby only', () => {
-    const wide = { width: 1280, height: 720 };
-    const fixed = { width: 512, height: 334 };
-    expect(encounterDefaultCamera('lobby', {}, undefined, wide).zoom).toBe(218);
-    expect(encounterDefaultCamera('lobby', {}, undefined, fixed).zoom).toBe(163);
+    const phone = { width: 390, height: 844 };
+    expect(encounterDefaultCamera('lobby', {}, undefined, phone).zoom).toBe(OSRS_MIN_FOV_SCALE);
+    expect(encounterDefaultCamera('lobby', {}, undefined, { width: 0, height: 0 })).toEqual(
+      encounterDefaultCamera('lobby'),
+    );
     for (const { kind } of ENCOUNTER_PRESENTATION_MODULES) {
       if (kind === 'lobby') continue;
-      for (const viewport of [wide, fixed]) {
+      for (const viewport of [{ width: 1280, height: 720 }, { width: 512, height: 334 }, phone]) {
         expect(encounterDefaultCamera(kind, {}, undefined, viewport), kind).toEqual(encounterDefaultCamera(kind));
       }
     }
@@ -494,7 +663,7 @@ describe('encounter registration invariants', () => {
 
   it("preserves each encounter's opening camera", () => {
     // Pinned so a manifest edit cannot silently reframe an encounter's entry shot.
-    expect(encounterDefaultCamera('lobby')).toEqual({ yaw: 0, pitch: -24, zoom: 155 });
+    expect(encounterDefaultCamera('lobby')).toEqual({ yaw: 0, pitch: -47, zoom: 166 });
     // The Inferno's ordinary waves open facing south, looking down at -50, somewhat zoomed out; wave 1 looks south from the
     // landing tile zoomed well out, wave 67 turns toward its Jad, wave 68 looks south further out over
     // all three, and wave 69 faces Zuk, north of its start tile, as TzKal-Zuk's own entry did.
@@ -837,6 +1006,8 @@ describe('encounter catalog invariants', () => {
         ['olm', 'great_olm'],
         ['bandos', 'bandos'],
         ['verzik', 'verzik'],
+        ['wardens', 'wardens'],
+        ['doom', 'doom'],
       ]),
     );
   });
@@ -956,18 +1127,28 @@ describe('encounter catalog invariants', () => {
     expect(ENCOUNTER_RENDER_CONFIGS.get('great_olm')?.preloadNpcTypes?.map((npc) => npc.npcTypeId)).not.toContain(7520);
   });
 
-  it("draws each boss portrait from an npc and stand clip the encounter's render config keeps in the cache", () => {
+  it("draws the Warden's portrait from the standing figure of his statue", () => {
+    const statue = LOBBY_BOSS_NPCS.find((boss) => boss.actorId === 'lobby-npc-10');
+    const portrait = encounterPresentationModuleForKind('wardens')?.presentation?.portrait;
+    expect(portrait?.npcTypeId).toBe(11756);
+    expect(portrait?.npcTypeId).toBe(statue?.npcTypeId);
+    // The NPC's own idle, in the statue and here.
+    expect(portrait?.idleSeqId).toBeUndefined();
+  });
+
+  it('draws each boss portrait from an npc and stand clip the shipped cache keeps', () => {
     const declaredSeqIds = collectDeclaredNpcSeqIds();
+    const statueNpcIds = LOBBY_BOSS_NPCS.map((boss) => boss.npcTypeId);
     const portrayed: string[] = [];
     for (const module of ENCOUNTER_PRESENTATION_MODULES) {
       const portrait = module.presentation?.portrait;
       if (!portrait) continue;
       portrayed.push(module.kind);
       expect(Number.isInteger(portrait.npcTypeId) && portrait.npcTypeId >= 0, module.kind).toBe(true);
-      // Only the render config's npcs are trimmed into the shipped cache.
+      // The trim keeps the render config's npcs and the lobby statues' (scripts/cacheRoots.ts).
       const config = ENCOUNTER_RENDER_CONFIGS.get(module.kind);
       const loadedNpcIds = [config?.primaryNpc?.npcTypeId, ...(config?.preloadNpcTypes ?? []).map((n) => n.npcTypeId)];
-      expect(loadedNpcIds, module.kind).toContain(portrait.npcTypeId);
+      expect([...loadedNpcIds, ...statueNpcIds], module.kind).toContain(portrait.npcTypeId);
       if (portrait.idleSeqId !== undefined) expect(declaredSeqIds.has(portrait.idleSeqId), module.kind).toBe(true);
       const { yaw, pitch, focusHeight, span } = portrait.framing;
       expect([yaw, pitch, focusHeight, span].every(Number.isFinite), module.kind).toBe(true);
@@ -976,6 +1157,7 @@ describe('encounter catalog invariants', () => {
     }
     expect(portrayed.sort()).toEqual([
       'bandos',
+      'doom',
       'duke',
       'great_olm',
       'inferno',
@@ -983,6 +1165,7 @@ describe('encounter catalog invariants', () => {
       'sol_heredit',
       'vardorvis',
       'verzik',
+      'wardens',
       'yama_p3',
       'zulrah',
     ]);
@@ -1072,6 +1255,7 @@ describe('infinite cheat aids', () => {
     label: 'Infinite Special Attack',
     group: 'aid',
   };
+  const INFINITE_RUN_ENERGY_TOGGLE = { key: 'infiniteStamina', label: 'Infinite Run Energy', group: 'aid' };
 
   it('gives every registered kind exactly one of each infinite cheat in the HUD list', () => {
     for (const kind of encounterRegistry.getRegisteredKinds()) {
@@ -1084,6 +1268,11 @@ describe('infinite cheat aids', () => {
         toggles.filter((toggle) => toggle.key === 'infiniteSpecialAttack'),
         `'${kind}' HUD toggle list`,
       ).toEqual([INFINITE_SPECIAL_ATTACK_TOGGLE]);
+      // Forfeit Breath included, whose rule is run energy: it has no second toggle of its own.
+      expect(
+        toggles.filter((toggle) => toggle.key === 'infiniteStamina'),
+        `'${kind}' HUD toggle list`,
+      ).toEqual([INFINITE_RUN_ENERGY_TOGGLE]);
     }
   });
 
@@ -1112,6 +1301,7 @@ describe('infinite cheat aids', () => {
       expect(setupKeys, `'${kind}' setup rail`).not.toContain('infiniteHealth');
       expect(setupKeys, `'${kind}' setup rail`).not.toContain('infiniteSpecialAttack');
       expect(setupKeys, `'${kind}' setup rail`).not.toContain('infinitePrayer');
+      expect(setupKeys, `'${kind}' setup rail`).not.toContain('infiniteStamina');
     }
   });
 
@@ -1122,6 +1312,7 @@ describe('infinite cheat aids', () => {
       expect(merged.infiniteHealth, `'${kind}' starts invulnerable`).toBe(false);
       expect(merged.infiniteSpecialAttack, `'${kind}' starts with infinite special attack`).toBe(false);
       expect(merged.infinitePrayer, `'${kind}' starts with infinite prayer`).toBe(false);
+      expect(merged.infiniteStamina, `'${kind}' starts with infinite run energy`).toBe(false);
     }
   });
 

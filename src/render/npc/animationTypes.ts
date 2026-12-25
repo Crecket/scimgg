@@ -17,6 +17,8 @@ export interface SkeletalClipRef {
   skeletalEnd: number;
   /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.loopingAttackClips}. */
   loops?: boolean;
+  /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.resentAttackClipsPlayOn}. */
+  playsOnWhenResent?: boolean;
 }
 
 export interface FrameClipRef {
@@ -28,6 +30,8 @@ export interface FrameClipRef {
   frameLengths: readonly number[];
   /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.loopingAttackClips}. */
   loops?: boolean;
+  /** See {@link import('../scene/encounterRenderConfig').EncounterNpcTypeRenderConfig.resentAttackClipsPlayOn}. */
+  playsOnWhenResent?: boolean;
 }
 
 export type AnimClipRef = SkeletalClipRef | FrameClipRef;
@@ -85,6 +89,8 @@ export interface NpcAnimationUpdateInput {
   turn: TurnState;
   movement: MovementState;
   animationSmoothing?: boolean;
+  /** The model is not drawn: its clips play on, but it is posed only by the next update without this. */
+  skipPose?: boolean;
 }
 
 export interface AttackSignal {

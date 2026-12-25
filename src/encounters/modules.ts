@@ -31,9 +31,21 @@ import {
   BANDOS_PLAYER_START,
 } from './bandos/constants';
 import { buildBandosControls } from './bandos/controls';
-import { BANDOS_KIND, DUKE_KIND, LEGACY_DUKE_KIND, LEVIATHAN_KIND, VARDORVIS_KIND } from './catalog';
+import {
+  BANDOS_KIND,
+  DOOM_KIND,
+  DUKE_KIND,
+  LEGACY_DUKE_KIND,
+  LEVIATHAN_KIND,
+  VARDORVIS_KIND,
+  WARDENS_KIND,
+} from './catalog';
 import { colosseumDefaultModifiers } from './colosseum/modifiers/defaults';
 import { SOL_WAVE } from './colosseum/waves/waveTable';
+import { doomArrivalTile } from './doom/arena';
+import { DOOM_MAP_SQUARE } from './doom/constants';
+import { buildDoomControls, DOOM_DESCRIPTION } from './doom/controls';
+import { DoomEncounter } from './doom/DoomEncounter';
 import { START_TILE as DUKE_START } from './duke/arena';
 import { DUKE_MAP_SQUARE } from './duke/constants';
 import { DUKE_CONTROLS } from './duke/controls';
@@ -49,7 +61,7 @@ import { START_TILE as LEVIATHAN_START } from './leviathan/arena';
 import { LEVIATHAN_MAP_SQUARE } from './leviathan/constants';
 import { LEVIATHAN_CONTROLS } from './leviathan/controls';
 import { LeviathanEncounter } from './leviathan/LeviathanEncounter';
-import { LobbyEncounter } from './lobby/LobbyEncounter';
+import { LOBBY_ARRIVAL_TILE, LobbyEncounter } from './lobby/LobbyEncounter';
 import { LEGACY_SLUG_TO_KIND } from './slugs';
 import { SOL_MAP_SQUARE, SOL_PLAYER_START } from './solHeredit/constants';
 import {
@@ -73,6 +85,9 @@ import {
   VerzikEncounter,
   verzikOpeningLabel,
 } from './verzik/VerzikEncounter';
+import { WARDENS_MAP_LEVEL, WARDENS_MAP_SQUARE, WARDENS_PLAYER_START } from './wardens/constants';
+import { WARDENS_CONTROLS, wardensOpeningLabel } from './wardens/controls';
+import { WardensEncounter } from './wardens/WardensEncounter';
 import {
   BLOODIED_BLOWS_CONFIG,
   DIVINE_SEVERANCE_CONFIG,
@@ -109,7 +124,7 @@ export interface EncounterCoreModule {
   readonly enableIntro?: boolean;
   /**
    * Static control surface the UI renders without instantiating a fight. The Infinite Health,
-   * Infinite Prayer and Infinite Special Attack aids are appended by
+   * Infinite Prayer, Infinite Special Attack and Infinite Run Energy aids are appended by
    * {@link encounterControlsForKind}; listing one here again renders it twice.
    */
   readonly controls: EncounterControls;
@@ -188,6 +203,15 @@ function createBandosEncounter(options?: Record<string, unknown>): Encounter {
   return new BandosEncounter(parseBandosOptions(options));
 }
 
+/** The Doom's run setup is mechanics and its run seed an encounter seed, so options are refused, as the Inferno's are. */
+function createDoomEncounter(options?: Record<string, unknown>): Encounter {
+  const unsupported = Object.keys(options ?? {});
+  if (unsupported.length > 0) {
+    throw new TypeError(`Encounter 'doom' accepts no constructor options; got: ${unsupported.join(', ')}`);
+  }
+  return new DoomEncounter();
+}
+
 function createGreatOlmEncounter(options?: Record<string, unknown>): Encounter {
   const unsupported = Object.keys(options ?? {});
   if (unsupported.length > 0) {
@@ -225,7 +249,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: 'yama_p3',
       displayName: 'Yama - Phase 3',
-      description: 'The Yama boss encounter',
+      description: 'Fight Yama in Phase 3, with or without a contract.',
       mapSquare: { x: 23, y: 157 },
       playerStart: [31, 37],
       loadsMapLocs: true,
@@ -263,7 +287,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       displayName: 'Lobby',
       description: 'Prifddinas lobby area',
       mapSquare: { x: 25, y: 73 },
-      playerStart: [31, 25],
+      playerStart: [...LOBBY_ARRIVAL_TILE],
       collision: { mode: 'custom' },
     },
     controls: {
@@ -278,8 +302,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: 'sol_heredit',
       displayName: 'Fortis Colosseum',
-      description:
-        'Start from any wave. Each cleared wave offers a choice of modifier and leads into the next, through to Sol Heredit at wave 12.',
+      description: 'Start on any wave and choose modifiers as you go, or face Sol Heredit on wave 12.',
       mapSquare: SOL_MAP_SQUARE,
       playerStart: [...SOL_PLAYER_START],
       modifiers: SOL_HEREDIT_MODIFIERS,
@@ -317,8 +340,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: 'inferno',
       displayName: 'The Inferno',
-      description:
-        'Start from any wave. Each cleared wave leads straight into the next, through to TzKal-Zuk at wave 69.',
+      description: 'Start on any wave and fight your way to TzKal-Zuk, or go straight to wave 69.',
       mapSquare: INFERNO_MAP_SQUARE,
       mapSquareOffsets: INFERNO_MAP_SQUARE_OFFSETS,
       playerStart: [...INFERNO_LANDING_TILE],
@@ -353,7 +375,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: DUKE_KIND,
       displayName: 'Duke Sucellus',
-      description: 'Face Duke Sucellus in Awakened mode from the opening or start at a later phase.',
+      description: 'Fight Awakened Duke Sucellus from the start, or skip to vents, bile, orbs or enrage.',
       mapSquare: DUKE_MAP_SQUARE,
       playerStart: [...DUKE_START],
       loadsMapLocs: true,
@@ -376,7 +398,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: 'zulrah',
       displayName: 'Zulrah',
-      description: 'Zulrah at Zul-Andra: all four rotations, with its ranged, magic, jad and tail phases.',
+      description: "Choose one of Zulrah's four rotations to repeat, or leave it on Random.",
       mapSquare: ZULRAH_MAP_SQUARE,
       mapSquareOffsets: ZULRAH_MAP_SQUARE_OFFSETS,
       playerStart: [...ZULRAH_PLAYER_START],
@@ -399,7 +421,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: LEVIATHAN_KIND,
       displayName: 'The Leviathan',
-      description: 'Face the Leviathan in Awakened mode from the opening or start at its enrage.',
+      description: 'Fight the Awakened Leviathan from the start or jump straight to the tornado or enrage.',
       mapSquare: LEVIATHAN_MAP_SQUARE,
       playerStart: [...LEVIATHAN_START],
       loadsMapLocs: true,
@@ -421,7 +443,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: VARDORVIS_KIND,
       displayName: 'Vardorvis',
-      description: 'Face Vardorvis in Awakened mode from the opening or start at a later phase.',
+      description: 'Fight Awakened Vardorvis from the start, or skip to heads, paired heads or enrage.',
       mapSquare: VARDORVIS_MAP_SQUARE,
       playerStart: [...VARDORVIS_START],
       loadsMapLocs: true,
@@ -443,7 +465,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: 'great_olm',
       displayName: 'Great Olm',
-      description: 'Solo the Great Olm in the Chambers of Xeric across all phases.',
+      description: 'Solo the Great Olm. Start on any phase and choose which wall Olm rises from.',
       credits: {
         authors: [
           { name: 'Gorzoid', github: 'Gorzoid' },
@@ -475,7 +497,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: BANDOS_KIND,
       displayName: 'General Graardor',
-      description: 'Solo General Graardor and his three sergeants from an in-room respawn.',
+      description: 'Solo General Graardor with or without his three sergeants. Choose where he spawns.',
       mapSquare: BANDOS_MAP_SQUARE,
       mapLevel: BANDOS_MAP_LEVEL,
       playerStart: [...BANDOS_PLAYER_START],
@@ -525,6 +547,55 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
           : null
         : verzikOpeningLabel(readVerzikStart(opening.mechanics[VERZIK_START_KEY])),
   },
+  {
+    kind: WARDENS_KIND,
+    factory: () => new WardensEncounter(),
+    descriptor: {
+      kind: WARDENS_KIND,
+      displayName: "Tumeken's Warden",
+      description: "Practice the Warden's enrage with 1–9 rows left. Choose your raid level and invocations.",
+      mapSquare: WARDENS_MAP_SQUARE,
+      mapLevel: WARDENS_MAP_LEVEL,
+      playerStart: [...WARDENS_PLAYER_START],
+      loadsMapLocs: true,
+      isWorkInProgress: true,
+      // The floor collapses, and the generic bake cannot see it (`wardensArena`).
+      collision: { mode: 'custom' },
+      victory: {
+        eyebrow: 'Triumphant',
+        title: 'VICTORY',
+        narrative: "TUMEKEN'S WARDEN DEFEATED",
+        accent: 'gold',
+      },
+    },
+    controls: WARDENS_CONTROLS,
+    // Every start opens on a quiet moment of its own, so a retry goes straight back in.
+    fightStartCountdown: (_mechanics, start) => start === 'entry',
+    openingLabel: (opening) => ('command' in opening ? null : wardensOpeningLabel(opening.mechanics)),
+  },
+  {
+    kind: DOOM_KIND,
+    factory: createDoomEncounter,
+    descriptor: {
+      kind: DOOM_KIND,
+      displayName: 'Doom of Mokhaiotl',
+      description: DOOM_DESCRIPTION,
+      mapSquare: DOOM_MAP_SQUARE,
+      playerStart: doomArrivalTile(),
+      loadsMapLocs: true,
+      isWorkInProgress: true,
+      collision: { mode: 'auto', seed: doomArrivalTile() },
+      credits: { authors: [{ name: 'Mango', github: 'Mangodrink' }] },
+      victory: {
+        eyebrow: 'Triumphant',
+        title: 'VICTORY',
+        // The game's own end screen reads "Level 8 Complete!" (recordings).
+        narrative: 'LEVEL 8 COMPLETE',
+        accent: 'gold',
+      },
+    },
+    controls: buildDoomControls(),
+  },
 ];
 
 /** Every kind a module contributes: its base kind followed by its variant kinds. */
@@ -554,6 +625,11 @@ const INFINITE_SPECIAL_ATTACK_TOGGLE: MechanicsToggleInfo = {
   label: 'Infinite Special Attack',
   group: 'aid',
 };
+const INFINITE_RUN_ENERGY_TOGGLE: MechanicsToggleInfo = {
+  key: 'infiniteStamina',
+  label: 'Infinite Run Energy',
+  group: 'aid',
+};
 
 const CONTROLS_BY_KIND: ReadonlyMap<string, EncounterControls> = new Map(
   ENCOUNTER_CORE_MODULES.flatMap((module) =>
@@ -568,6 +644,7 @@ const CONTROLS_BY_KIND: ReadonlyMap<string, EncounterControls> = new Map(
             INFINITE_HEALTH_TOGGLE,
             INFINITE_PRAYER_TOGGLE,
             INFINITE_SPECIAL_ATTACK_TOGGLE,
+            INFINITE_RUN_ENERGY_TOGGLE,
           ],
         },
       ] as const;

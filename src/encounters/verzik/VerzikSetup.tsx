@@ -17,7 +17,9 @@ import {
 import './VerzikSetup.css';
 
 const PHASES = Object.keys(VERZIK_PHASE_JUMPS) as VerzikPracticePhase[];
-const START_CHOICES = VERZIK_CONTROLS.mechanicsToggles.find(({ key }) => key === VERZIK_START_KEY)?.choices ?? [];
+/** The rail draws Start alone: the shared Mechanics group has the live switches. */
+const START_TOGGLES = VERZIK_CONTROLS.mechanicsToggles.filter(({ key }) => key === VERZIK_START_KEY);
+const START_CHOICES = START_TOGGLES[0]?.choices ?? [];
 
 /**
  * The rail's choice for the start the run will take: the test-only P2 combat start reads as P2, and
@@ -84,7 +86,7 @@ export function VerzikSetup({ config, onChange, surface, run }: EncounterSetupCo
         <MechanicsSettings
           config={{ ...config, [VERZIK_START_KEY]: start }}
           onConfigChange={onChange}
-          mechanicsToggles={VERZIK_CONTROLS.mechanicsToggles}
+          mechanicsToggles={START_TOGGLES}
           debugActions={[]}
         />
         {start === 'webs' && <WebsHealthField config={config} onChange={onChange} surface="rail" />}

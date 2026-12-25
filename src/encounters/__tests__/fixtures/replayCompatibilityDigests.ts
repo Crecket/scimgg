@@ -31,8 +31,21 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,lobby=5': '5cf5d845',
     // Version 6: the Verzik statue moved the blockers, none on this run's walk: the same run.
     'engine=32,lobby=6': '5cf5d845',
+    // Versions 7-11 moved the statue blockers. This walk stays within five tiles of the center, clear of them all.
+    'engine=32,lobby=7': '5cf5d845',
+    'engine=32,lobby=8': '5cf5d845',
+    'engine=32,lobby=9': '5cf5d845',
+    'engine=32,lobby=10': '5cf5d845',
+    'engine=32,lobby=11': '5cf5d845',
     'engine=33,lobby=6': '5cf5d845',
     'engine=34,lobby=6': '5cf5d845',
+    'engine=34,lobby=11': '5cf5d845',
+    'engine=35,lobby=11': '5cf5d845',
+    // Version 12: twelve statues and a start three tiles south. No blocker is on this run's walk: the same run.
+    'engine=35,lobby=12': '5cf5d845',
+    'engine=36,lobby=12': '5cf5d845',
+    'engine=37,lobby=12': '5cf5d845',
+    'engine=38,lobby=12': '5cf5d845',
   },
   'inferno/wave1': {
     'engine=17,inferno=1': '9208b313',
@@ -53,6 +66,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,inferno=1': '9208b313',
     'engine=33,inferno=1': '9208b313',
     'engine=34,inferno=1': '9208b313',
+    'engine=35,inferno=1': '9208b313',
+    'engine=36,inferno=1': '9208b313',
+    'engine=37,inferno=1': '9208b313',
+    'engine=38,inferno=1': '9208b313',
   },
   'inferno/wave1-greater-ghost-thrall': {
     'engine=21,inferno=1': '8d0c69c6',
@@ -69,6 +86,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,inferno=1': '8d0c69c6',
     'engine=33,inferno=1': '8d0c69c6',
     'engine=34,inferno=1': '8d0c69c6',
+    'engine=35,inferno=1': '8d0c69c6',
+    'engine=36,inferno=1': '8d0c69c6',
+    'engine=37,inferno=1': '8d0c69c6',
+    'engine=38,inferno=1': '8d0c69c6',
   },
   'inferno/wave61': {
     'engine=17,inferno=1': 'ba546cf1',
@@ -89,6 +110,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,inferno=1': 'dd45e38f',
     'engine=33,inferno=1': 'dd45e38f',
     'engine=34,inferno=1': 'dd45e38f',
+    'engine=35,inferno=1': 'dd45e38f',
+    'engine=36,inferno=1': 'dd45e38f',
+    'engine=37,inferno=1': 'dd45e38f',
+    'engine=38,inferno=1': 'dd45e38f',
   },
   'inferno/wave67-jad': {
     'engine=17,inferno=1': '09f83926',
@@ -109,6 +134,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,inferno=1': '09f83926',
     'engine=33,inferno=1': '09f83926',
     'engine=34,inferno=1': '09f83926',
+    'engine=35,inferno=1': '09f83926',
+    'engine=36,inferno=1': '09f83926',
+    'engine=37,inferno=1': '09f83926',
+    'engine=38,inferno=1': '09f83926',
   },
   'inferno/wave69': {
     'engine=17,inferno=1': 'af6f9eca',
@@ -129,6 +158,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,inferno=1': 'b6c40478',
     'engine=33,inferno=1': 'b6c40478',
     'engine=34,inferno=1': 'b6c40478',
+    'engine=35,inferno=1': 'b6c40478',
+    'engine=36,inferno=1': 'b6c40478',
+    'engine=37,inferno=1': 'b6c40478',
+    'engine=38,inferno=1': 'b6c40478',
   },
   'yama_p3/no-contract': {
     'engine=17,yama_p3=1': '51f528fe',
@@ -153,6 +186,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,yama_p3=3': '51f528fe',
     'engine=33,yama_p3=3': '51f528fe',
     'engine=34,yama_p3=3': '51f528fe',
+    'engine=35,yama_p3=3': '51f528fe',
+    'engine=36,yama_p3=3': '51f528fe',
+    'engine=37,yama_p3=3': '51f528fe',
+    'engine=38,yama_p3=3': '51f528fe',
   },
   'yama_p3/divine-severance': {
     'engine=17,yama_p3=1': '34ad0f2f',
@@ -177,6 +214,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,yama_p3=3': '34ad0f2f',
     'engine=33,yama_p3=3': '34ad0f2f',
     'engine=34,yama_p3=3': '34ad0f2f',
+    'engine=35,yama_p3=3': '34ad0f2f',
+    'engine=36,yama_p3=3': '34ad0f2f',
+    'engine=37,yama_p3=3': '34ad0f2f',
+    'engine=38,yama_p3=3': '34ad0f2f',
   },
   'yama_p3/forfeit-breath': {
     'engine=17,yama_p3=1': '704eb408',
@@ -201,6 +242,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,yama_p3=3': '704eb408',
     'engine=33,yama_p3=3': '704eb408',
     'engine=34,yama_p3=3': '704eb408',
+    'engine=35,yama_p3=3': '704eb408',
+    'engine=36,yama_p3=3': '704eb408',
+    'engine=37,yama_p3=3': '704eb408',
+    'engine=38,yama_p3=3': '704eb408',
   },
   'yama_p3/sensory-clouding': {
     'engine=17,yama_p3=1': 'ab83b27c',
@@ -225,6 +270,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,yama_p3=3': 'ab83b27c',
     'engine=33,yama_p3=3': 'ab83b27c',
     'engine=34,yama_p3=3': 'ab83b27c',
+    'engine=35,yama_p3=3': 'ab83b27c',
+    'engine=36,yama_p3=3': 'ab83b27c',
+    'engine=37,yama_p3=3': 'ab83b27c',
+    'engine=38,yama_p3=3': 'ab83b27c',
   },
   'yama_p3/bloodied-blows': {
     'engine=17,yama_p3=1': 'd3aa8b58',
@@ -249,6 +298,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,yama_p3=3': 'd3aa8b58',
     'engine=33,yama_p3=3': 'd3aa8b58',
     'engine=34,yama_p3=3': 'd3aa8b58',
+    'engine=35,yama_p3=3': 'd3aa8b58',
+    'engine=36,yama_p3=3': 'd3aa8b58',
+    'engine=37,yama_p3=3': 'd3aa8b58',
+    'engine=38,yama_p3=3': 'd3aa8b58',
   },
   'yama_p3/glyphic-attenuation': {
     'engine=17,yama_p3=1': '2072ed75',
@@ -273,6 +326,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,yama_p3=3': '2072ed75',
     'engine=33,yama_p3=3': '2072ed75',
     'engine=34,yama_p3=3': '2072ed75',
+    'engine=35,yama_p3=3': '2072ed75',
+    'engine=36,yama_p3=3': '2072ed75',
+    'engine=37,yama_p3=3': '2072ed75',
+    'engine=38,yama_p3=3': '2072ed75',
   },
   'sol_heredit/no-modifiers': {
     'engine=17,sol_heredit=1': 'b891d3f8',
@@ -299,6 +356,12 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,sol_heredit=4': 'eac86462',
     // Unchanged: the run ends before any molten sand.
     'engine=34,sol_heredit=5': 'eac86462',
+    // Unchanged: the run ends before any triple or beam.
+    'engine=34,sol_heredit=6': 'eac86462',
+    'engine=35,sol_heredit=6': 'eac86462',
+    'engine=36,sol_heredit=6': 'eac86462',
+    'engine=37,sol_heredit=6': 'eac86462',
+    'engine=38,sol_heredit=6': 'eac86462',
   },
   'sol_heredit/colosseum-modifiers': {
     'engine=17,sol_heredit=1': '6bf76cc7',
@@ -325,6 +388,12 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,sol_heredit=4': '1e444d01',
     // Unchanged: the run ends before any molten sand.
     'engine=34,sol_heredit=5': '1e444d01',
+    // Unchanged: the run ends before any triple or beam.
+    'engine=34,sol_heredit=6': '1e444d01',
+    'engine=35,sol_heredit=6': '1e444d01',
+    'engine=36,sol_heredit=6': '1e444d01',
+    'engine=37,sol_heredit=6': '1e444d01',
+    'engine=38,sol_heredit=6': '1e444d01',
   },
   'duke/feed-and-opening': {
     'engine=17,duke=1': '8b346f41',
@@ -349,6 +418,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,duke=4': '8b346f41',
     'engine=33,duke=4': '8b346f41',
     'engine=34,duke=4': '8b346f41',
+    'engine=35,duke=4': '8b346f41',
+    'engine=36,duke=4': '8b346f41',
+    'engine=37,duke=4': '8b346f41',
+    'engine=38,duke=4': '8b346f41',
   },
   'duke/off-row-bolts-and-orbs': {
     'engine=20,duke=3': 'e517db09',
@@ -367,6 +440,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,duke=4': 'e517db09',
     'engine=33,duke=4': 'e517db09',
     'engine=34,duke=4': 'e517db09',
+    'engine=35,duke=4': 'e517db09',
+    'engine=36,duke=4': 'e517db09',
+    'engine=37,duke=4': 'e517db09',
+    'engine=38,duke=4': 'e517db09',
   },
   'zulrah/rotation4-recoil-and-anti-venom': {
     'engine=17,zulrah=1': '2ec7f8fb',
@@ -388,6 +465,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,zulrah=2': '041f4e62',
     'engine=33,zulrah=2': '041f4e62',
     'engine=34,zulrah=2': '041f4e62',
+    'engine=35,zulrah=2': '041f4e62',
+    'engine=36,zulrah=2': '041f4e62',
+    'engine=37,zulrah=2': '041f4e62',
+    'engine=38,zulrah=2': '041f4e62',
   },
   'zulrah/rotation1-suffering-and-venom': {
     'engine=17,zulrah=1': '2906dc52',
@@ -409,6 +490,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,zulrah=2': 'aac72882',
     'engine=33,zulrah=2': 'aac72882',
     'engine=34,zulrah=2': 'aac72882',
+    'engine=35,zulrah=2': 'aac72882',
+    'engine=36,zulrah=2': 'aac72882',
+    'engine=37,zulrah=2': 'aac72882',
+    'engine=38,zulrah=2': 'aac72882',
   },
   'vardorvis/heads-start': {
     'engine=20,vardorvis=1': '94e557d6',
@@ -428,6 +513,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,vardorvis=2': '94e557d6',
     'engine=33,vardorvis=2': '94e557d6',
     'engine=34,vardorvis=2': '94e557d6',
+    'engine=35,vardorvis=2': '94e557d6',
+    'engine=36,vardorvis=2': '94e557d6',
+    'engine=37,vardorvis=2': '94e557d6',
+    'engine=38,vardorvis=2': '94e557d6',
   },
   'vardorvis/enrage-start': {
     'engine=20,vardorvis=1': '9928de71',
@@ -447,6 +536,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,vardorvis=2': '9928de71',
     'engine=33,vardorvis=2': '9928de71',
     'engine=34,vardorvis=2': '9928de71',
+    'engine=35,vardorvis=2': '9928de71',
+    'engine=36,vardorvis=2': '9928de71',
+    'engine=37,vardorvis=2': '9928de71',
+    'engine=38,vardorvis=2': '9928de71',
   },
   'great_olm/barrier-entry': {
     // Version 9: P1 starts outside the Mystical Barrier at [32, 31], Quick-passes through with
@@ -455,6 +548,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,great_olm=9': '23e60738',
     'engine=33,great_olm=9': '23e60738',
     'engine=34,great_olm=9': '23e60738',
+    'engine=35,great_olm=9': '23e60738',
+    'engine=36,great_olm=9': '23e60738',
+    'engine=37,great_olm=9': '23e60738',
+    'engine=38,great_olm=9': '23e60738',
   },
   'great_olm/opening-and-turn': {
     'engine=22,great_olm=1': '2018a653',
@@ -504,6 +601,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,great_olm=9': '4800299e',
     'engine=33,great_olm=9': '4800299e',
     'engine=34,great_olm=9': '4800299e',
+    'engine=35,great_olm=9': '4800299e',
+    'engine=36,great_olm=9': '4800299e',
+    'engine=37,great_olm=9': '4800299e',
+    'engine=38,great_olm=9': '4800299e',
   },
   'great_olm/crystal-phase': {
     // Crystal phase added: a Crystal Bomb and a Targeted Falling Crystals cast against the Left Claw.
@@ -519,6 +620,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,great_olm=9': '5ea60d5e',
     'engine=33,great_olm=9': '5ea60d5e',
     'engine=34,great_olm=9': '5ea60d5e',
+    'engine=35,great_olm=9': '5ea60d5e',
+    'engine=36,great_olm=9': '5ea60d5e',
+    'engine=37,great_olm=9': '5ea60d5e',
+    'engine=38,great_olm=9': '5ea60d5e',
   },
   'great_olm/acid-spray-and-drip': {
     // Acid Spray (31) and Acid Drip (55) with their pools, judged on the start-of-tick tile.
@@ -543,6 +648,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,great_olm=9': '38ab6be3',
     'engine=33,great_olm=9': '38ab6be3',
     'engine=34,great_olm=9': '38ab6be3',
+    'engine=35,great_olm=9': '38ab6be3',
+    'engine=36,great_olm=9': '38ab6be3',
+    'engine=37,great_olm=9': '38ab6be3',
+    'engine=38,great_olm=9': '38ab6be3',
   },
   'great_olm/flame-wall-and-douse': {
     // A Flame Wall (cast 31) with a Fire doused (36) by a watering can to walk out through its tile, then a
@@ -562,6 +671,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,great_olm=9': 'f7742874',
     'engine=33,great_olm=9': 'f7742874',
     'engine=34,great_olm=9': 'f7742874',
+    'engine=35,great_olm=9': 'f7742874',
+    'engine=36,great_olm=9': 'f7742874',
+    'engine=37,great_olm=9': 'f7742874',
+    'engine=38,great_olm=9': 'f7742874',
   },
   'leviathan/volley-and-debris': {
     // Restarted at 1 for the encounter's first release on main, where no earlier pair was ever published:
@@ -577,6 +690,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,leviathan=2': 'bd53e1cf',
     'engine=33,leviathan=2': 'bd53e1cf',
     'engine=34,leviathan=2': 'bd53e1cf',
+    'engine=35,leviathan=2': 'bd53e1cf',
+    'engine=36,leviathan=2': 'bd53e1cf',
+    'engine=37,leviathan=2': 'bd53e1cf',
+    'engine=38,leviathan=2': 'bd53e1cf',
   },
   'leviathan/enrage-start': {
     // Restarted at 1 for the encounter's first release on main, where no earlier pair was ever published:
@@ -591,6 +708,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,leviathan=2': '30888302',
     'engine=33,leviathan=2': '30888302',
     'engine=34,leviathan=2': '30888302',
+    'engine=35,leviathan=2': '30888302',
+    'engine=36,leviathan=2': '30888302',
+    'engine=37,leviathan=2': '30888302',
+    'engine=38,leviathan=2': '30888302',
   },
   'leviathan/stun-wound-special': {
     // Added before the encounter's first release on main: a stun, a wound attack on the late tick, its Lightning
@@ -605,6 +726,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,leviathan=2': '29746ac5',
     'engine=33,leviathan=2': '29746ac5',
     'engine=34,leviathan=2': '29746ac5',
+    'engine=35,leviathan=2': '29746ac5',
+    'engine=36,leviathan=2': '29746ac5',
+    'engine=37,leviathan=2': '29746ac5',
+    'engine=38,leviathan=2': '29746ac5',
   },
   'bandos/altar-door-lap': {
     'engine=30,bandos=1': 'f2732667',
@@ -613,6 +738,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=32,bandos=2': 'f2732667',
     'engine=33,bandos=2': 'f2732667',
     'engine=34,bandos=2': 'f2732667',
+    'engine=35,bandos=2': 'f2732667',
+    'engine=36,bandos=2': 'f2732667',
+    'engine=37,bandos=2': 'f2732667',
+    'engine=38,bandos=2': 'f2732667',
   },
   'verzik/phase-two-urn-impact': {
     'engine=32,verzik=1': '206216aa',
@@ -621,7 +750,11 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '206216aa',
     'engine=32,verzik=3': '206216aa',
     'engine=34,verzik=3': '206216aa',
-    'engine=34,verzik=4': '206216aa',
+    'engine=35,verzik=3': '206216aa',
+    'engine=36,verzik=3': '206216aa',
+    'engine=37,verzik=3': '206216aa',
+    'engine=38,verzik=3': '206216aa',
+    'engine=38,verzik=4': '206216aa',
   },
   'verzik/phase-two-center-stomp': {
     'engine=32,verzik=1': '796d7b84',
@@ -630,7 +763,11 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '796d7b84',
     'engine=32,verzik=3': '796d7b84',
     'engine=34,verzik=3': '796d7b84',
-    'engine=34,verzik=4': '796d7b84',
+    'engine=35,verzik=3': '796d7b84',
+    'engine=36,verzik=3': '796d7b84',
+    'engine=37,verzik=3': '796d7b84',
+    'engine=38,verzik=3': '796d7b84',
+    'engine=38,verzik=4': '796d7b84',
   },
   'verzik/phase-two-entry': {
     'engine=32,verzik=1': '635c074e',
@@ -639,7 +776,11 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '635c074e',
     'engine=32,verzik=3': '635c074e',
     'engine=34,verzik=3': '635c074e',
-    'engine=34,verzik=4': '635c074e',
+    'engine=35,verzik=3': '635c074e',
+    'engine=36,verzik=3': '635c074e',
+    'engine=37,verzik=3': '635c074e',
+    'engine=38,verzik=3': '635c074e',
+    'engine=38,verzik=4': '635c074e',
   },
   'verzik/practice-enrage-after-bounce': {
     'engine=32,verzik=1': '59d8f107',
@@ -648,7 +789,11 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '59d8f107',
     'engine=32,verzik=3': '59d8f107',
     'engine=34,verzik=3': '59d8f107',
-    'engine=34,verzik=4': '59d8f107',
+    'engine=35,verzik=3': '59d8f107',
+    'engine=36,verzik=3': '59d8f107',
+    'engine=37,verzik=3': '59d8f107',
+    'engine=38,verzik=3': '59d8f107',
+    'engine=38,verzik=4': '59d8f107',
   },
   'verzik/enrage': {
     'engine=32,verzik=1': '25404d77',
@@ -657,7 +802,11 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '25404d77',
     'engine=32,verzik=3': '25404d77',
     'engine=34,verzik=3': '25404d77',
-    'engine=34,verzik=4': '25404d77',
+    'engine=35,verzik=3': '25404d77',
+    'engine=36,verzik=3': '25404d77',
+    'engine=37,verzik=3': '25404d77',
+    'engine=38,verzik=3': '25404d77',
+    'engine=38,verzik=4': '25404d77',
   },
   'verzik/practice-p3-jump': {
     'engine=32,verzik=1': '9019bfe9',
@@ -666,7 +815,11 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '9019bfe9',
     'engine=32,verzik=3': '9019bfe9',
     'engine=34,verzik=3': '9019bfe9',
-    'engine=34,verzik=4': '9019bfe9',
+    'engine=35,verzik=3': '9019bfe9',
+    'engine=36,verzik=3': '9019bfe9',
+    'engine=37,verzik=3': '9019bfe9',
+    'engine=38,verzik=3': '9019bfe9',
+    'engine=38,verzik=4': '9019bfe9',
   },
   'verzik/practice-p3-from-full': {
     'engine=32,verzik=1': '5bbaf685',
@@ -675,7 +828,11 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '5bbaf685',
     'engine=32,verzik=3': '5bbaf685',
     'engine=34,verzik=3': '5bbaf685',
-    'engine=34,verzik=4': '5bbaf685',
+    'engine=35,verzik=3': '5bbaf685',
+    'engine=36,verzik=3': '5bbaf685',
+    'engine=37,verzik=3': '5bbaf685',
+    'engine=38,verzik=3': '5bbaf685',
+    'engine=38,verzik=4': '5bbaf685',
   },
   'verzik/webs': {
     'engine=32,verzik=1': '0e24b55a',
@@ -686,7 +843,25 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 3: she opens five tiles north of the anchor, walks in and spins on arrival at +6.
     'engine=32,verzik=3': '14e2ad96',
     'engine=34,verzik=3': '14e2ad96',
+    'engine=35,verzik=3': '14e2ad96',
+    'engine=36,verzik=3': '14e2ad96',
+    'engine=37,verzik=3': '14e2ad96',
+    'engine=38,verzik=3': '14e2ad96',
     // Version 4: she opens at 27% health.
-    'engine=34,verzik=4': '3b850d3f',
+    'engine=38,verzik=4': '3b850d3f',
+  },
+  'wardens/enrage-first-row': {
+    'engine=35,wardens=1': '0375c696',
+    'engine=35,wardens=2': '0375c696',
+    'engine=36,wardens=2': '0375c696',
+    'engine=37,wardens=2': '0375c696',
+    'engine=38,wardens=2': '0375c696',
+  },
+  'doom/delve-8-opening': {
+    'engine=34,doom=1': 'f5f45faa',
+    'engine=35,doom=1': 'f5f45faa',
+    'engine=36,doom=1': 'f5f45faa',
+    'engine=37,doom=1': 'f5f45faa',
+    'engine=38,doom=1': 'f5f45faa',
   },
 };

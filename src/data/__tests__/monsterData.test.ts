@@ -36,6 +36,12 @@ const WITHOUT_MONSTER_DATA: Readonly<Record<number, string>> = {
   10885: 'Superior zombie thrall',
   10886: 'Greater zombie thrall',
   11708: 'Orb of Darkness encounter hazard',
+  11765: "remains of Tumeken's Warden, untargetable",
+  11756: "Tumeken's Warden standing, drawn as his lobby statue and setup portrait, never fought",
+  11767: 'phantom behind the Wardens, untargetable',
+  11768: 'phantom behind the Wardens, enraged form, untargetable',
+  11774: "Zebak's Phantom, an untargetable attacker with fixed hits",
+  11775: "Ba-Ba's Phantom, an untargetable attacker with fixed hits",
   12216: 'Leviathan tail',
   12217: 'Leviathan tail',
   12218: 'Leviathan tail',
@@ -53,6 +59,14 @@ const WITHOUT_MONSTER_DATA: Readonly<Record<number, string>> = {
   12829: 'Volatility gib (unnamed Colosseum NPC)',
   12830: 'Volatility gib (unnamed Colosseum NPC)',
   12831: 'Volatility gib (unnamed Colosseum NPC)',
+  14710: 'Demonic larva (Doom of Mokhaiotl): an Infobox NPC on the Wiki, with no combat stats',
+  14711: 'Demonic range larva (Doom of Mokhaiotl): an Infobox NPC, no combat stats',
+  14712: 'Demonic magic larva (Doom of Mokhaiotl): an Infobox NPC, no combat stats',
+  14713: 'Demonic melee larva (Doom of Mokhaiotl): an Infobox NPC, no combat stats',
+  14714: 'Volatile earth (Doom of Mokhaiotl): an Infobox NPC, no combat stats',
+  14715: 'Earthen shield (Doom of Mokhaiotl): the protective area, untargetable',
+  14788: 'Giant demonic range larva (Doom of Mokhaiotl): an Infobox NPC, no combat stats',
+  14789: 'Giant demonic magic larva (Doom of Mokhaiotl): an Infobox NPC, no combat stats',
 };
 
 /**
@@ -71,6 +85,7 @@ const AWAITING_MONSTER_DATA_SYNC: Readonly<Record<number, string>> = {
   8383: 'Nylocas Hagios (VERZIK_NYLOCAS_STATS in npcs/verzik/actors.ts)',
   8384: 'Nylocas Athanatos (ATHANATOS_STATS in encounters/verzik/PhaseTwoCombat.ts)',
   8385: 'Nylocas Matomenos (MATOMENOS_STATS in encounters/verzik/PhaseTwoCombat.ts)',
+  11762: "Tumeken's Warden (WARDEN_BASE_STATS in npcs/wardens/constants.ts)",
 };
 
 describe('monsterData', () => {
@@ -151,6 +166,18 @@ describe('monsterData', () => {
 
     expect(restatted?.elementalWeakness).toEqual({ element: 'water', percent: 50 });
     expect(getMonsterFormulaStats(12821)).not.toHaveProperty('elementalWeakness');
+  });
+
+  // The first version of each form's infobox (/w/Doom_of_Mokhaiotl?oldid=15432060): Delve 1, except the
+  // burrowed form, which starts at Delve 5.
+  it("carries each Doom of Mokhaiotl form from its infobox's first version", () => {
+    const row = (id: number) => {
+      const { levels, attackSpeed } = monsters.find((m) => m.ids.includes(id))!;
+      return { hitpoints: levels.hitpoints, attackSpeed };
+    };
+    expect(row(14707)).toEqual({ hitpoints: 525, attackSpeed: 6 });
+    expect(row(14708)).toEqual({ hitpoints: 525, attackSpeed: 6 });
+    expect(row(14709)).toEqual({ hitpoints: 625, attackSpeed: 6 });
   });
 
   it('gives Great Olm parts xerician + dragon attributes and 50% earth elemental weakness', () => {

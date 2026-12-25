@@ -1,6 +1,6 @@
 import type { PrayerReduction } from '../../core/combat/CombatSystem';
 import type { DamageValue } from '../../core/combat/damageCalculation';
-import type { EncounterEngineRules, MechanicsToggleInfo } from '../../core/encounters/types';
+import type { EncounterEngineRules } from '../../core/encounters/types';
 import { DEFAULT_YAMA_ATTACK_PATTERN, type ResolvedYamaAttackPattern } from '../../npcs/yama/timing';
 import type { VoidFlareExplosionDamage } from '../../npcs/yama/voidFlare';
 import { wretchedMinimumHit } from '../../npcs/yama/wretchedStrength';
@@ -356,8 +356,6 @@ export interface YamaContractConfig {
   contractId: string | null;
   encounter: YamaEncounterConfig;
   engineRules?: EncounterEngineRules;
-  /** Additional mechanics toggles shown in the settings UI for this contract. */
-  mechanicsToggles?: MechanicsToggleInfo[];
   /** Mechanics config defaults specific to this contract (merged over base defaults). */
   defaultMechanicsConfig?: Record<string, boolean>;
 }
@@ -471,10 +469,9 @@ export const FORFEIT_BREATH_CONFIG: YamaContractConfig = {
       };
     },
   },
-  mechanicsToggles: [{ key: 'infiniteStamina', label: 'Infinite Stamina' }],
-  // Off, unlike the practice aid it looks like: run energy IS this contract. The engine
-  // suppresses both the drain and the StaminaDepleted loss while it is on, so defaulting it
-  // true left the fight with no passive drain, no drain on damage, and no way to lose.
+  // Pinned off here as well as in the global defaults: run energy IS this contract. While Infinite
+  // Run Energy is on, the engine keeps the energy full and suppresses the StaminaDepleted loss, so
+  // defaulting it true left the fight with no passive drain, no drain on damage, and no way to lose.
   defaultMechanicsConfig: { infiniteStamina: false },
 };
 
@@ -567,6 +564,13 @@ export const GLYPHIC_ATTENUATION_CONFIG: YamaContractConfig = {
       modifyDrainResistance: ({ prayerBonus }) => Math.max(GLYPHIC_MIN_DRAIN_RESISTANCE, 60 - 2 * prayerBonus),
     },
     outgoingDamageMultiplier: ({ player }) => 1 + GLYPHIC_DAMAGE_PER_PRAYER_BONUS * player.equipmentStats.prayer,
+    /**
+     * "The effects of the enchanted ruby and diamond bolts no longer trigger during this contract"
+     * (/w/Contract_of_Glyphic_Attenuation § Changes, 11 June 2025, rev 15387161). No source names
+     * another gem, so theirs still work. "Both in their adamantite and dragon variants" predates the
+     * diamond ascension bolts (e), which are assumed disabled too.
+     */
+    disabledBoltEffects: ['ruby', 'diamond'],
     /**
      * "Yama is now weak to crush, and nothing else" is a RESTAT, not a rule: the contract
      * drops his crush defence and pushes everything else to +666, so crush is the only

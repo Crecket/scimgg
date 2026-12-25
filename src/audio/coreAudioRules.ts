@@ -5,6 +5,7 @@ import { getProjectileTiming } from '../core/combat/weaponCombatData';
 import { type AttackKind, type GameEvent, isCoreEvent, type SpellCastSnapshot } from '../core/events/types';
 import { THRALL_KIND_VISUALS, THRALL_SHARED_CAST_SOUND_ID, type ThrallKind } from '../core/thralls/thrallData';
 import { BONE_DAGGER_IDS, DRAGON_DAGGER_IDS, forEachId } from '../data/daggers';
+import { BOLT_EFFECT_CUES } from '../data/enchantedBolts';
 import { getEquipmentAliasIds } from '../data/equipmentCatalog';
 import { getEquipmentCombatBaseId } from '../data/equipmentCombatFamilies';
 import { SpotAnimID } from '../rs/config/spotanimtype/SpotAnimID';
@@ -156,6 +157,10 @@ const DRINK_POTION = 2401;
 // A surge potion drink adds 6182 to the ordinary drink sound (weapon sweep capture, ticks 541 and 1036).
 const SURGE_POTION_DRINK = 6182;
 const SURGE_POTION_IDS: ReadonlySet<number> = new Set([30875, 30878, 30881, 30884]);
+// Smelling salts, recorded on 109 uses (docs/encounters/wardens-facts-spec.md). Ambrosia and liquid
+// adrenaline play the ordinary drink there.
+const SMELLING_SALTS_USE = 2608;
+const SMELLING_SALTS_IDS: ReadonlySet<number> = new Set([27343, 27345]);
 
 const EQUIP_FUN = 2238;
 const EQUIP_METAL_BODY = 2239;
@@ -343,9 +348,8 @@ const EMBERLIGHT_SPEC = [
 const ARMADYL_CROSSBOW_SPEC = { id: 3892, delayCycles: 15 };
 /**
  * Evoke: `godwars_armadyl_spec` (/w/List_of_sound_IDs/5001–6000) 20 cycles in, in place of the bolt's
- * 2695, observed in game (community encounter recordings) on 14/14 clean specs. Those also play 2911
- * `blood_sacrifice` at 2 cycles when a ruby bolt procs (12/14), which is not modeled: no bolt's proc
- * reaches the attack's sound.
+ * 2695, observed in game (community encounter recordings) on 14/14 clean specs. A bolt effect's own
+ * sound plays beside it (`withBoltEffectSound`).
  */
 const ZARYTE_CROSSBOW_SPEC = { id: 5306, delayCycles: 20 };
 const VOIDWAKER_SPEC_CAST = 5027;
@@ -525,6 +529,9 @@ const ZAMORAKIAN_SPEAR_STYLE_SOUNDS: Partial<Record<AttackKind, number>> = {
 
 const STYLE_ATTACK_SOUNDS: Record<number, Partial<Record<AttackKind, number>>> = {
   11889: { melee_stab: 2562, melee_slash: 2524, melee_crush: 2555 },
+  // Keris partisan of the sun: its stab recorded once (docs/encounters/wardens-facts-spec.md). Pound is
+  // assumed the hasta's, as its clip is.
+  27291: { melee_stab: 2562, melee_crush: 2555 },
   23528: { melee_crush: 2508, melee_stab: 2509 },
   13263: { melee_crush: 1309 },
   // Ghrazi rapier: 2549 on 12/12 Lunge swings (colosseum capture) and the sweep capture's Stab (573);
@@ -855,6 +862,14 @@ function resolvePlayerAttackSound(event: GameEvent): SoundRuleValue | null {
   return isTwinflameDoubleCast(event.weaponId, spellId) ? [kindSound, kindSound] : kindSound;
 }
 
+/** An activated bolt effect's sound, beside whatever the shot plays (`BOLT_EFFECT_CUES`). */
+function withBoltEffectSound(event: GameEvent, sound: SoundRuleValue | null): SoundRuleValue | null {
+  if (!isCoreEvent(event, 'attack_started') || event.boltEffect === undefined) return sound;
+  const cue = BOLT_EFFECT_CUES[event.boltEffect];
+  const effect: TimedSound = { id: cue.soundId, delayCycles: cue.soundDelayCycles };
+  return sound === null ? effect : [...(Array.isArray(sound) ? sound : [sound]), effect];
+}
+
 const PLAYER_ATTACK_PRELOAD_IDS: number[] = [
   ...Object.values(ATTACK_KIND_SOUNDS),
   RANGE_CROSSBOW,
@@ -909,12 +924,13 @@ const PLAYER_ATTACK_PRELOAD_IDS: number[] = [
   TUMEKENS_SHADOW_IMPACT,
   ...EYE_OF_AYAK_CAST,
   ...EYE_OF_AYAK_SPEC.map((sound) => sound.id),
+  ...Object.values(BOLT_EFFECT_CUES).map((cue) => cue.soundId),
 ];
 
 export const coreAudioRules: Record<string, SoundRule> = {
   attack_started: {
     resolve: (event: GameEvent) => {
-      const sound = resolvePlayerAttackSound(event);
+      const sound = withBoltEffectSound(event, resolvePlayerAttackSound(event));
       return sound !== null ? play(sound) : silent;
     },
     preloadIds: PLAYER_ATTACK_PRELOAD_IDS,
@@ -983,9 +999,10 @@ export const coreAudioRules: Record<string, SoundRule> = {
     resolve: (event: GameEvent) => {
       if (!isCoreEvent(event, 'item_consumed')) return silent;
       if (SURGE_POTION_IDS.has(event.itemId)) return play([SURGE_POTION_DRINK, DRINK_POTION]);
+      if (SMELLING_SALTS_IDS.has(event.itemId)) return play(SMELLING_SALTS_USE);
       return play(event.track === 'potion' ? DRINK_POTION : EAT_FOOD);
     },
-    preloadIds: [EAT_FOOD, DRINK_POTION, SURGE_POTION_DRINK],
+    preloadIds: [EAT_FOOD, DRINK_POTION, SURGE_POTION_DRINK, SMELLING_SALTS_USE],
   },
 
   item_equipped: {

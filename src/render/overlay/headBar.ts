@@ -38,7 +38,33 @@ const HEALTH_BAR_WIDTH_BY_TYPE = {
 /** The Great Olm's claw restoration timer, filling while a claw is down. */
 const OLM_CLAW_TIMER_HEAD_BAR_TYPE = 8;
 
-export type HeadBarType = keyof typeof HEALTH_BAR_WIDTH_BY_TYPE | typeof OLM_CLAW_TIMER_HEAD_BAR_TYPE;
+/**
+ * The Doom of Mokhaiotl's shield (RSP: head bar 11 on his shielded form, 620 of 620 updates): drawn at the
+ * width of its definition (cache 2772: scale 120, sprites 2445/2446, both 120x5), in teal over dark teal as
+ * recordings show it. Like the health types, it is drawn 7px tall, recolored from RuneLite's 2010 sprites.
+ */
+const DOOM_SHIELD_HEAD_BAR_TYPE = 11;
+const DOOM_SHIELD_SPRITES: HeadBarSprites = {
+  width: 120,
+  height: 7,
+  front: '/assets/ui/healthbar/teal_front_120px.png',
+  back: '/assets/ui/healthbar/teal_back_120px.png',
+  gradual: false,
+};
+
+/** The shield bar's sprites, which setup recolors from RuneLite's; only this bar uses them. */
+export const SHIELD_HEAD_BAR_SPRITE_URLS: readonly string[] = [DOOM_SHIELD_SPRITES.front, DOOM_SHIELD_SPRITES.back];
+
+/**
+ * Width, in px, of an NPC's charge bar (`NpcSnapshot.chargeBar`), whatever its health bar's: head bar 81's
+ * definition (cache 2772) has scale 100 and sprites 2479/2480, both 100x5.
+ */
+export const CHARGE_HEAD_BAR_WIDTH = 100;
+
+export type HeadBarType =
+  | keyof typeof HEALTH_BAR_WIDTH_BY_TYPE
+  | typeof OLM_CLAW_TIMER_HEAD_BAR_TYPE
+  | typeof DOOM_SHIELD_HEAD_BAR_TYPE;
 
 /** Players' and most NPCs' head bar type. */
 export const DEFAULT_HEAD_BAR_TYPE: HeadBarType = 0;
@@ -85,6 +111,7 @@ function healthBarSpriteWidth(type: keyof typeof HEALTH_BAR_WIDTH_BY_TYPE): numb
 
 export function headBarSprites(type: HeadBarType): HeadBarSprites {
   if (type === OLM_CLAW_TIMER_HEAD_BAR_TYPE) return OLM_CLAW_TIMER_SPRITES;
+  if (type === DOOM_SHIELD_HEAD_BAR_TYPE) return DOOM_SHIELD_SPRITES;
   const width = healthBarSpriteWidth(type);
   return {
     width,

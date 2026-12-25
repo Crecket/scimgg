@@ -280,7 +280,7 @@ describe('useEncounterManager', () => {
     const engine = enterAndCaptureEngine(
       'inferno',
       {
-        mechanicsConfigPerEncounter: { inferno: { infernoStartWave: '12', zukJad: false } },
+        mechanicsConfigPerEncounter: { inferno: { infernoStartWave: '12', zukSets: false } },
         updateMechanicsConfigPerEncounter,
       },
       undefined,
@@ -292,14 +292,14 @@ describe('useEncounterManager', () => {
       state: { startWave: 6, startSpawnLayout: '6:-b-l----b' },
     });
     expect(updateMechanicsConfigPerEncounter).toHaveBeenCalledExactlyOnceWith({
-      inferno: { infernoStartWave: '6', zukJad: false, infernoSpawnLayout: '6:-b-l----b' },
+      inferno: { infernoStartWave: '6', zukSets: false, infernoSpawnLayout: '6:-b-l----b' },
     });
   });
 
   it('opens the configurer on given mechanics over the saved setup, never resetting the rest', () => {
     const updateMechanicsConfigPerEncounter = vi.fn();
     const saved = {
-      inferno: { infernoStartWave: '12', zukJad: false, zukShieldSafeTiles: true },
+      inferno: { infernoStartWave: '12', zukSets: false, zukShieldSafeTiles: true },
       [PLAYER_MECHANICS_KEY]: { zealPrayer: true },
     };
     const { result } = renderHook(useEncounterManager, {
@@ -309,7 +309,7 @@ describe('useEncounterManager', () => {
     // Wave 69's aids and the account toggles stay as the player left them.
     expect(updateMechanicsConfigPerEncounter).toHaveBeenCalledExactlyOnceWith({
       ...saved,
-      inferno: { infernoStartWave: '31', zukJad: false, zukShieldSafeTiles: true },
+      inferno: { infernoStartWave: '31', zukSets: false, zukShieldSafeTiles: true },
     });
     expect(result.current.selectedLobbyEncounter).toMatchObject({ encounterKind: 'inferno' });
 
@@ -324,7 +324,7 @@ describe('useEncounterManager', () => {
   it('configures the Zuk statue by saving wave 69 over the saved Inferno setup, keeping the rest', () => {
     const updateMechanicsConfigPerEncounter = vi.fn();
     const saved = {
-      inferno: { infernoStartWave: '12', zukJad: false, infernoSpawnLayout: '12:b--------' },
+      inferno: { infernoStartWave: '12', zukSets: false, infernoSpawnLayout: '12:b--------' },
       [PLAYER_MECHANICS_KEY]: { zealPrayer: true },
     };
     const { result } = renderHook(useEncounterManager, {
@@ -726,6 +726,37 @@ describe('useEncounterManager', () => {
     expect(result.current.selectedLobbyEncounter).not.toBeNull();
     expect(result.current.selectedLobbyEncounter).toMatchObject({
       encounterKind: 'yama_p3',
+    });
+  });
+
+  it.each([
+    // The Zuk statue names the Inferno and opens it at wave 69.
+    { requested: 'zuk', kind: 'inferno', setupLabel: 'Wave 69', name: 'The Inferno' },
+    { requested: 'yama_p3', kind: 'yama_p3', name: 'Yama (Phase 3)' },
+    { requested: 'doom', kind: 'doom', name: 'Doom of Mokhaiotl' },
+  ])('describes the $requested statue as its encounter does, under the statue’s own name', ({
+    requested,
+    kind,
+    name,
+    setupLabel,
+  }) => {
+    const { result } = renderHook(useEncounterManager, { initialProps: createProps() });
+    act(() => result.current.handleConfigureEncounter(requested, 'not the name on the card'));
+    expect(result.current.selectedLobbyEncounter).toEqual({
+      encounterKind: kind,
+      displayName: name,
+      description: encounterRegistry.getDescriptor(kind)?.description,
+      ...(setupLabel && { setupLabel }),
+    });
+  });
+
+  it('keeps the name and description it is given for an encounter without a statue of its own', () => {
+    const { result } = renderHook(useEncounterManager, { initialProps: createProps() });
+    act(() => result.current.handleConfigureEncounter('yama_p3_sensory', 'Sensory Clouding', 'Its terms.'));
+    expect(result.current.selectedLobbyEncounter).toEqual({
+      encounterKind: 'yama_p3_sensory',
+      displayName: 'Sensory Clouding',
+      description: 'Its terms.',
     });
   });
 

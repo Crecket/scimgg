@@ -6,6 +6,7 @@ import type { SpecialAttackState } from '../../../types/playerState';
 import type { Coordinate } from '../../../types/simulation';
 import { canInitiateAttackOnNpc, type NpcActor } from '../../actors/NpcActor';
 import type { PlayerActor } from '../../actors/PlayerActor';
+import type { DamageType } from '../../actors/types';
 import type { EncounterEngineRules, EncounterPlayerAttackStartedInfo } from '../../encounters/types';
 import { resolveDynamic } from '../../encounters/types';
 import type { TickEvents } from '../../events/TickEvents';
@@ -56,6 +57,7 @@ import {
 } from './ricochet';
 import { isScythe, selectScytheCleaveTargets } from './scythe';
 import { afterSoulreaperAttack, isSoulreaperAxe } from './soulreaper';
+import { specialEnergyCost } from './specialAttacks/energyCost';
 import { getSpecialAttackDef } from './specialAttacks/registry';
 import type { SpecialAttackDef } from './specialAttacks/types';
 import { selectSecondarySpellTargets } from './spellAreaTargets';
@@ -195,13 +197,25 @@ function decideSpecialAttack(
     player,
     world: deps.world,
   });
-  const baseCost = def.energyCost ?? 50;
-  const cost = multiplier === undefined ? baseCost : Math.max(0, Math.floor(baseCost * multiplier));
+  const cost = specialEnergyCost(def.energyCost ?? 50, multiplier, player.activeEffects, deps.world.tick);
   const energyAfter = spendSpecialAttackEnergy(player.specialAttack, cost);
   return energyAfter === null ? ORDINARY_ATTACK : { kind: 'fire', def, energyAfter };
 }
 
 const ORDINARY_ATTACK: SpecialAttackDecision = { kind: 'ordinary' };
+
+/** The formula style the attack rolls in and the style its hits are delivered in, which a special may override. */
+function resolveAttackStyles(
+  player: PlayerActor,
+  special: SpecialAttackDecision,
+): { readonly formulaStyle: CombatFormulaStyle; readonly deliveredStyle: DamageType } {
+  const def = special.kind === 'fire' ? special.def : undefined;
+  const formulaStyle =
+    def?.poweredSpellWeaponId !== undefined || player.manualCastSpell
+      ? 'magic'
+      : getFormulaStyle(player.equipment.weapon, player.selectedAttackStyleIndex);
+  return { formulaStyle, deliveredStyle: def?.styleOverride ?? formulaStyleToDamageType(formulaStyle) };
+}
 
 function wearsRequiredEquipment(player: PlayerActor, def: SpecialAttackDef): boolean {
   const required = def.requiredEquipment;
@@ -277,12 +291,22 @@ export function processPlayerAutoAttack(player: PlayerActor, deps: PlayerAutoAtt
   // but by that point spec energy would already be spent. Check here first
   // so we don't drain energy (or clear the spec toggle) on non-attack ticks.
   const nextAttackTick = deps.combatSystem.getNextAttackTick(player.id);
-  if (nextAttackTick !== undefined && deps.world.tick < nextAttackTick) {
-    return;
-  }
+  const ignoreAttackDelay = nextAttackTick !== undefined && deps.world.tick < nextAttackTick;
+  if (ignoreAttackDelay && deps.encounterRules?.playerAttackIgnoresDelay === undefined) return;
 
   // The energy is spent only once the attack launches.
   const special = decideSpecialAttack(player, npc, deps);
+  const { formulaStyle, deliveredStyle: finalStyle } = resolveAttackStyles(player, special);
+  // An attack that may start while the delay runs (`EncounterEngineRules.playerAttackIgnoresDelay`).
+  if (
+    ignoreAttackDelay &&
+    deps.encounterRules?.playerAttackIgnoresDelay?.(
+      { style: finalStyle, targetId: npc.id },
+      { tick: deps.world.tick, player, world: deps.world },
+    ) !== true
+  ) {
+    return;
+  }
   const specDef = special.kind === 'fire' ? special.def : undefined;
   const isSpecAttack = specDef !== undefined;
 
@@ -298,8 +322,6 @@ export function processPlayerAutoAttack(player: PlayerActor, deps: PlayerAutoAtt
           spellbook: player.combatSupplies.spellbook,
         })
       : resolveOrdinaryAutocast(player, npc, deps.combatSupplies);
-  const weaponFormulaStyle = getFormulaStyle(player.equipment.weapon, styleIndex);
-  const formulaStyle: CombatFormulaStyle = poweredSpecial || manualCastSpell ? 'magic' : weaponFormulaStyle;
   const attackResources = poweredSpecial
     ? NO_ATTACK_RESOURCES
     : resolveAttackResources({
@@ -318,7 +340,6 @@ export function processPlayerAutoAttack(player: PlayerActor, deps: PlayerAutoAtt
     if (manualCastSpell) clearPlayerAttackIntent(player);
     return;
   }
-  const damageType = formulaStyleToDamageType(formulaStyle);
   const attackKind = formulaStyleToAttackKind(formulaStyle);
   const weaponMotion: WeaponMotion | undefined = manualCastSpell
     ? undefined
@@ -336,7 +357,6 @@ export function processPlayerAutoAttack(player: PlayerActor, deps: PlayerAutoAtt
     targetId: npc.id,
   });
   const conflictionAccuracyMode = getConflictionAccuracyMode(player.pendingConflictionAttack, conflictionAttack);
-  const finalStyle = isSpecAttack && specDef?.styleOverride ? specDef.styleOverride : damageType;
   const finalKind = isSpecAttack && specDef?.attackKindOverride ? specDef.attackKindOverride : attackKind;
   const finalSpeed = isSpecAttack && specDef?.attackSpeedOverride ? specDef.attackSpeedOverride : effectiveSpeed;
 
@@ -524,6 +544,7 @@ export function processPlayerAutoAttack(player: PlayerActor, deps: PlayerAutoAtt
     conflictionAttack,
     spellId,
     manualCast: Boolean(manualCastSpell),
+    ignoreAttackDelay,
     isSpecialAttack: isSpecAttack,
     specialAttackDef: specDef,
     outgoingDamageMultiplier,

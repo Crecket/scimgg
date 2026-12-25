@@ -1,3 +1,4 @@
+import type { BoltEffectKind } from '../../data/enchantedBolts';
 import type { Coordinate, PrayerType } from '../../types/simulation';
 import { log } from '../../util/Logger';
 import type { ActorBase } from '../actors/ActorBase';
@@ -84,8 +85,11 @@ type TickEventPayload<TType extends GameEvent['type']> = Omit<Extract<GameEvent,
  * `'impact'` — the prayer is read when the hit lands. Reserve this for mechanics
  * that genuinely resolve late; it lets a switch made after the attack animation
  * retroactively expose the player.
+ *
+ * `'impact-start'` — the prayer is read as the tick the hit lands on starts, before that tick's input: a
+ * click on it is too late, and a prayer that ran out on the tick before no longer counts.
  */
-export type PrayerCheckTiming = 'launch' | 'impact' | { readonly afterLaunchTicks: number };
+export type PrayerCheckTiming = 'launch' | 'impact' | 'impact-start' | { readonly afterLaunchTicks: number };
 
 /** OSRS behavior for essentially every NPC attack. */
 export const DEFAULT_PRAYER_CHECK_TIMING: PrayerCheckTiming = 'launch';
@@ -123,6 +127,11 @@ export interface AttackResolution {
   attackKind: AttackKind;
   rolledDamage: DamageValue;
   accuracySucceeded: boolean;
+  /**
+   * The roll failed, but the hit still deals `rolledDamage`, with no minimum: an opal or pearl bolt's
+   * bonus. Without it a miss deals 0 whatever `rolledDamage` says.
+   */
+  dealsDamageOnMiss?: true;
   impactDelayTicks: number;
   applyPoison?: number;
   prayerReduction?: PrayerReduction;
@@ -169,6 +178,8 @@ export interface AttackResolution {
   ricochets?: readonly RicochetFlight[];
   /** Presentation only: which of the weapon's swings this is (`WeaponMotion`). */
   weaponMotion?: WeaponMotion;
+  /** Presentation only: the enchanted bolt effect that activated, for its sound. */
+  boltEffect?: BoltEffectKind;
   /**
    * See {@link SourceDeathPolicy}. Production NPC requests always set it (`NpcAttackRequest`
    * requires it). Absent, a player attack persists and an NPC attack cancels, which is how every
@@ -233,6 +244,7 @@ export interface TargetHitParams {
   readonly style: DamageType;
   readonly attackKind: AttackKind;
   readonly damage: number;
+  /** Whether the roll landed. A miss can still deal damage (`AttackResolution.dealsDamageOnMiss`). */
   readonly accurate: boolean;
   /**
    * The tick the hit's attack launched: every splat of one launch shares it (the Twinflame staff's two
@@ -343,6 +355,20 @@ export class CombatSystem {
    * Reset when `canAttack()` schedules the next cooldown.
    */
   private readonly appliedAttackSpeedupByActor = new Map<ActorId, number>();
+  /**
+   * What each actor's last attack replaced: the tick it attacked on, and the next-attack tick, cycle and applied
+   * speedup it had before (absent where it had none). Lets an encounter undo that attack's delay
+   * (`waiveLastAttackDelay`).
+   */
+  private readonly lastAttackDelayByActor = new Map<
+    ActorId,
+    {
+      readonly tick: number;
+      readonly before: number | undefined;
+      readonly cycle: number | undefined;
+      readonly speedup: number | undefined;
+    }
+  >();
   private pendingHitRuntime = new WeakMap<PendingHit, QueuedHitRuntime>();
   private readonly enablePendingHits: boolean;
   private readonly defaultAttackSpeedTicks: number;
@@ -360,6 +386,7 @@ export class CombatSystem {
     this.nextAttackTickByActor.clear();
     this.scheduledAttackCycleByActor.clear();
     this.appliedAttackSpeedupByActor.clear();
+    this.lastAttackDelayByActor.clear();
     this.pendingHitRuntime = new WeakMap<PendingHit, QueuedHitRuntime>();
   }
 
@@ -403,6 +430,25 @@ export class CombatSystem {
     this.nextAttackTickByActor.set(actorId, tick);
     this.scheduledAttackCycleByActor.delete(actorId);
     this.appliedAttackSpeedupByActor.delete(actorId);
+  }
+
+  /**
+   * Takes back the delay the actor's attack on `tick` added, for an encounter whose targets cost none. An earlier
+   * delay still running then runs on as if that attack had not been made, with its own cycle and applied speedup.
+   * With none running the next attack comes on `tick + 1`: a one-tick cycle. Does nothing unless the actor's last
+   * attack was on `tick`.
+   */
+  waiveLastAttackDelay(actorId: ActorId, tick: number): void {
+    const last = this.lastAttackDelayByActor.get(actorId);
+    if (last?.tick !== tick) return;
+    const earlierRuns = last.before !== undefined && last.before > tick;
+    const cycle = earlierRuns ? last.cycle : 1;
+    const speedup = earlierRuns ? last.speedup : undefined;
+    this.nextAttackTickByActor.set(actorId, earlierRuns ? last.before : tick + 1);
+    if (cycle === undefined) this.scheduledAttackCycleByActor.delete(actorId);
+    else this.scheduledAttackCycleByActor.set(actorId, cycle);
+    if (speedup === undefined) this.appliedAttackSpeedupByActor.delete(actorId);
+    else this.appliedAttackSpeedupByActor.set(actorId, speedup);
   }
 
   /**
@@ -491,7 +537,7 @@ export class CombatSystem {
     attacker: ActorBase,
     target: ActorBase,
     bridge: CombatBridge,
-    options: { readonly acceptKillTickTarget?: boolean } = {},
+    options: { readonly acceptKillTickTarget?: boolean; readonly ignoreAttackDelay?: boolean } = {},
   ): boolean {
     const targetAccepts = options.acceptKillTickTarget === true ? canReceiveKillTickSpell : canReceiveNewAttack;
     if (!this.canAttackerAct(world, attacker) || !targetAccepts(target)) {
@@ -499,7 +545,7 @@ export class CombatSystem {
     }
 
     const currentTick = world.tick;
-    if (!this.canAttack(currentTick, attacker, bridge)) {
+    if (!this.canAttack(currentTick, attacker, bridge, options.ignoreAttackDelay === true)) {
       return false;
     }
 
@@ -629,6 +675,7 @@ export class CombatSystem {
         ammoSource: attack.ammoSource,
         ...(attack.ricochets === undefined ? {} : { ricochets: attack.ricochets }),
         ...(attack.weaponMotion === undefined ? {} : { weaponMotion: attack.weaponMotion }),
+        ...(attack.boltEffect === undefined ? {} : { boltEffect: attack.boltEffect }),
       };
       bridge.events.emit(attackStartedEvent);
       bridge.onAttackStarted?.();
@@ -685,11 +732,12 @@ export class CombatSystem {
         attackKind: attack.attackKind,
         launchTick: currentTick,
         impactTick: currentTick + attack.impactDelayTicks,
-        rolledDamage: attack.accuracySucceeded ? damageRoll : 0,
+        rolledDamage: attack.accuracySucceeded || attack.dealsDamageOnMiss === true ? damageRoll : 0,
         ...(attack.maxDamage === undefined ? {} : { maxDamage: attack.maxDamage }),
         damageCapAtCalculation,
         ...(capAtImpact ? { capAtImpact: true } : {}),
         accuracySucceeded: attack.accuracySucceeded,
+        ...(attack.dealsDamageOnMiss === true ? { dealsDamageOnMiss: true } : {}),
         damageBonusPercent: attack.damageBonusPercent,
         prayerCheckAt: attack.prayerCheckAt ?? DEFAULT_PRAYER_CHECK_TIMING,
         // Seeded with the launch-tick overhead; a hit whose check tick falls later
@@ -798,6 +846,14 @@ export class CombatSystem {
     return pendingHit;
   }
 
+  /** Reads the overhead for each `'impact-start'` hit landing this tick. Run before the tick's input. */
+  judgeImpactStartPrayers(world: WorldState): void {
+    for (const pendingHit of world.pendingHits) {
+      if (pendingHit.prayerCheckAt !== 'impact-start' || pendingHit.impactTick !== world.tick) continue;
+      pendingHit.judgedProtectionPrayer = this.getActivePrayer(this.requirePendingHitRuntime(pendingHit).target);
+    }
+  }
+
   /**
    * One band's queue pass: drains every target of `targetKind` (all targets when omitted) through
    * {@link processPendingHitsForTarget}, visiting targets in the order of their oldest queued hit.
@@ -864,7 +920,10 @@ export class CombatSystem {
       // by flushing queued input at the top of a tick (`Input.onWorldTick`) and firing an
       // attack's `DelayedAction` at the bottom of it (`World.tickRegion`).
       if (this.prayerCheckTick(pendingHit) === world.tick) {
-        pendingHit.judgedProtectionPrayer = this.getActivePrayer(target);
+        // An `'impact-start'` hit already has the overhead `judgeImpactStartPrayers` read.
+        if (pendingHit.prayerCheckAt !== 'impact-start') {
+          pendingHit.judgedProtectionPrayer = this.getActivePrayer(target);
+        }
         if (this.isNpcActor(runtime.source) && this.isPlayerActor(target) && bridge.npcHitProtectionOverride) {
           const override = bridge.npcHitProtectionOverride({
             attackerId: pendingHit.sourceId,
@@ -894,6 +953,7 @@ export class CombatSystem {
           rolledDamage: pendingHit.rolledDamage,
           maxDamage: pendingHit.maxDamage,
           accuracySucceeded: pendingHit.accuracySucceeded,
+          dealsDamageOnMiss: pendingHit.dealsDamageOnMiss,
           impactDelayTicks: Math.max(0, pendingHit.impactTick - pendingHit.launchTick),
           damageBonusPercent: pendingHit.damageBonusPercent,
           applyPoison: pendingHit.applyPoison,
@@ -1018,9 +1078,9 @@ export class CombatSystem {
    * engine for environmental damage that names its recoil target (`EnvironmentalDamage.recoilTargetId`).
    * Nothing is reflected onto an attacker in a later life than `attackerLife`, the one that dealt the
    * hit: a projectile that outlives its source still lands, but a revival (the practice HP control) does
-   * not make the new life pay for the old one's hit. Recoil-immune NPCs
-   * (/w/Category:Monsters_immune_to_recoil) need no check: the only one spawned, the Bee Swarm, deals
-   * environmental damage that names no recoil target.
+   * not make the new life pay for the old one's hit. Nor onto an NPC that is `immuneToRecoil`; of the
+   * Wiki's (/w/Category:Monsters_immune_to_recoil), the only one spawned, the Bee Swarm, needs no such
+   * flag, dealing environmental damage that names no recoil target.
    *
    * It lands as a standard player hit, so the encounter's target-hit rule
    * (`EncounterEngineRules.resolveTargetHitDamage`) and the target's hit cap apply to it as to any
@@ -1036,6 +1096,7 @@ export class CombatSystem {
     attackerLife: number = lifeGenerationOf(attacker),
   ): void {
     if (!this.isNpcActor(attacker) || !this.isPlayerActor(victim) || !attacker.alive) return;
+    if (attacker.immuneToRecoil === true) return;
     if (lifeGenerationOf(attacker) !== attackerLife) return;
     if (!wearsRecoilRing(victim)) return;
     const reflected = recoilDamage(damage);
@@ -1135,15 +1196,21 @@ export class CombatSystem {
   private prayerCheckTick(pendingHit: PendingHit): number {
     const timing = pendingHit.prayerCheckAt ?? DEFAULT_PRAYER_CHECK_TIMING;
     if (timing === 'launch') return pendingHit.launchTick;
-    if (timing === 'impact') return pendingHit.impactTick;
+    if (timing === 'impact' || timing === 'impact-start') return pendingHit.impactTick;
     return Math.min(pendingHit.impactTick, pendingHit.launchTick + timing.afterLaunchTicks);
   }
 
-  private canAttack(currentTick: number, attacker: ActorBase, bridge: CombatBridge): boolean {
-    const nextAllowedTick = this.nextAttackTickByActor.get(attacker.id) ?? Number.NEGATIVE_INFINITY;
-    if (currentTick < nextAllowedTick) {
+  private canAttack(currentTick: number, attacker: ActorBase, bridge: CombatBridge, ignoreDelay = false): boolean {
+    const before = this.nextAttackTickByActor.get(attacker.id);
+    if (!ignoreDelay && currentTick < (before ?? Number.NEGATIVE_INFINITY)) {
       return false;
     }
+    this.lastAttackDelayByActor.set(attacker.id, {
+      tick: currentTick,
+      before,
+      cycle: this.scheduledAttackCycleByActor.get(attacker.id),
+      speedup: this.appliedAttackSpeedupByActor.get(attacker.id),
+    });
 
     const attackSpeed = this.getAttackSpeed(attacker, bridge);
 
@@ -1180,6 +1247,7 @@ export class CombatSystem {
       rolledDamage: override.rolledDamage ?? baseAttack.rolledDamage,
       maxDamage: override.maxDamage,
       accuracySucceeded: override.accuracySucceeded ?? baseAttack.accuracySucceeded,
+      dealsDamageOnMiss: override.dealsDamageOnMiss,
       impactDelayTicks: this.normalizeNonNegativeInt(override.impactDelayTicks ?? baseAttack.impactDelayTicks),
       applyPoison: override.applyPoison,
       prayerReduction: override.prayerReduction ?? baseAttack.prayerReduction,
@@ -1198,6 +1266,7 @@ export class CombatSystem {
       damageCap: override.damageCap,
       ricochets: override.ricochets,
       weaponMotion: override.weaponMotion,
+      boltEffect: override.boltEffect,
       sourceDeathPolicy: override.sourceDeathPolicy,
       splashesOnMiss: override.splashesOnMiss,
     };
@@ -1236,7 +1305,7 @@ export class CombatSystem {
     // made prayed-against attacks (e.g. Yama P3 range/mage) always deal ≥1, so
     // they could never land a 0 and would leave the player stuck at 1 HP.
     const resolved = this.normalizeNonNegativeInt(resolveDamage(attack.rolledDamage, this.random));
-    const minDamageOnHit = source.kind === 'player' ? 1 : 0;
+    const minDamageOnHit = source.kind === 'player' && attack.accuracySucceeded ? 1 : 0;
     // The roll and the hit's maximum take the same steps, so a maximum roll stays the maximum.
     const scaleRoll = (roll: number): number => {
       let damage = Math.max(minDamageOnHit, roll);
@@ -1249,7 +1318,7 @@ export class CombatSystem {
       }
       return damage;
     };
-    let baseDamage = attack.accuracySucceeded ? scaleRoll(resolved) : 0;
+    let baseDamage = attack.accuracySucceeded || attack.dealsDamageOnMiss === true ? scaleRoll(resolved) : 0;
     const rolledDamage = baseDamage;
     // The roll is the hit's maximum: its own maximum (`maxDamage`), scaled as the roll was.
     let rolledMax =

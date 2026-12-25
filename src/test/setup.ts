@@ -115,7 +115,7 @@ if (typeof document !== 'undefined') {
 
 const originalFetch = globalThis.fetch?.bind(globalThis);
 
-/** What /osrs-cache/manifest.json answers in tests; its disk.zip is never there. */
+/** What /osrs-cache/manifest.json answers in tests; its cache.pack is never there. */
 const TEST_CACHE_MANIFEST = {
   id: 2437,
   scope: 'runescape',
@@ -124,6 +124,7 @@ const TEST_CACHE_MANIFEST = {
   environment: 'live',
   timestamp: '2024-01-01T00:00:00.000Z',
   builds: [{ major: 232, minor: 0 }],
+  packSha256: '0'.repeat(64),
 };
 
 function getRequestUrl(input: RequestInfo | URL): string {
@@ -141,7 +142,7 @@ vi.stubGlobal(
       return Response.json(TEST_CACHE_MANIFEST);
     }
 
-    if (url.includes('/osrs-cache/disk.zip')) {
+    if (url.includes('/osrs-cache/cache.pack')) {
       return new Response('not found', { status: 404, statusText: 'Not Found' });
     }
 
