@@ -18,7 +18,7 @@ Rules the simulator adopts where the [facts spec](./whisperer-facts-spec.md) set
 - The shot leaves with the blast for a player up to 6 tiles from her, and a tick later from 7. Fitted: three blasts at 6, the others at 7 or more (8).
 - Each seed pattern is drawn evenly from the Wiki's four. Policy.
 - Every light seed left deals 15 damage and takes 15 sanity, up to 75. Fitted: one recorded case, of a single seed (8).
-- A dark seed deals 55 to 65, the lower of the Wiki's two ranges. Policy (8).
+- A dark seed deals 60 to 75, as the Wiki's strategy guide has it; its Corrupted seed page has 55 to 65.
 - Mors left standing deals 60 to 75, evenly. Fitted: 67, 67, 62 and 63, with the Wiki's 75 as the most (8).
 - Every other set left also does for her what killing it does for the player: Vita heals her 100, Oratio takes 40 prayer points, and Sanitas deals a hit of 30 and takes 30 sanity. With no set killed that is 90 to 105 damage. The Wiki: sets left "will restore her as normal". The amounts are fitted to the four recorded chants, three with only Sanitas killed (prayer, one hit, the heal) and one with only Vita (sanity, prayer, two hits, no heal). Oratio and Mors were left all four times, so their parts go by the Wiki alone (8).
 - The last soul's death does not end the chant: its end, the fragment's and the result keep their ticks. Recorded: all 14 chants in the RSProx captures, two of them full clears ([facts](./whisperer-facts-spec.md)).

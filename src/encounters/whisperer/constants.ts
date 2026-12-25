@@ -205,8 +205,8 @@ export const INSANITY_MAX_DAMAGE = 160;
 
 /** Recorded in Awakened: from the pulse, as the charge bar counts (the Wiki has 26). A clean finish restores 15 sanity. */
 export const SEEDS_TICKS = 27;
-/** Wiki, Corrupted seed: 55-65 in Awakened, and "up to 65" in its strategy guide until April 2026, which has 60-75 since. UNVERIFIED (question 8). */
-export const DARK_SEED_DAMAGE = [55, 65] as const;
+/** Wiki, strategy guide (Awakened mode): 60-75. Its Corrupted seed page still has 55-65. */
+export const DARK_SEED_DAMAGE = [60, 75] as const;
 export const SEEDS_CLEAN_SANITY = 15;
 /**
  * Damage and sanity for each leech that hatches, one from every light seed left, and the most they take together. Recorded in Awakened: 15 and 15 for a single seed left. That more seeds add up, to the Wiki's 75, is UNVERIFIED (question 8).

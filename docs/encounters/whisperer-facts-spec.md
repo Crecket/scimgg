@@ -107,7 +107,7 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | No sanity left | 10 damage, doubling every 2 ticks to 160 (the first two recorded; the Wiki starts at 5) |
 | Screech | five blasts of 70 damage and sanity; cover is the 2×2 right behind a column, which breaks; the others lose 20 |
 | Soul Siphon | sixteen souls in four sets of four; 36 ticks, however soon the souls die; every soul must die; each set left works for her: Vita heals her 100, Oratio takes 40 prayer points, Sanitas deals 30 and takes 30 sanity, Mors deals 60 to 75; a full clear hits her for 75 a tick after the result |
-| Corrupted Seeds | 27 ticks; each light seed left deals 15, up to 75 together; dark seeds deal 55 to 65; a clean finish restores 15 sanity |
+| Corrupted Seeds | 27 ticks; each light seed left deals 15, up to 75 together; dark seeds deal 60 to 75; a clean finish restores 15 sanity |
 | Bind | after every special unless the next mark is passed; a freeze on her ends it |
 | Enrage | at 0 hitpoints she heals 250 and pulls the player into the Shadow Realm; a shot every 2 ticks, magic first, swapping each time; two or three tentacles every second shot, recorded |
 

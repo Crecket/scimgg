@@ -1965,7 +1965,7 @@ describe('useReplay core playback', () => {
       {
         kind: 'whisperer',
         start: { whispererStartPhase: 'enrage' },
-        version: 18,
+        version: 19,
         lastWithout: 15,
         switches: ['whispererTentacles', 'whispererVolleys', 'whispererBind'],
       },

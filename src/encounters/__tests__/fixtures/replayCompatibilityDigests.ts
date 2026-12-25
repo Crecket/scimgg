@@ -782,6 +782,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,whisperer=17': 'fbf35ea3',
     // The Mors souls' hit, and melee at her corners, neither of which this scenario reaches.
     'engine=38,whisperer=18': 'fbf35ea3',
+    // Dark seeds' damage, which this scenario does not reach.
+    'engine=38,whisperer=19': 'fbf35ea3',
   },
   'whisperer/first-special-and-enrage-preset': {
     'engine=34,whisperer=15': '5396f646',
@@ -790,6 +792,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,whisperer=16': '5396f646',
     'engine=38,whisperer=17': '5396f646',
     'engine=38,whisperer=18': '5396f646',
+    'engine=38,whisperer=19': '5396f646',
   },
   'verzik/phase-two-urn-impact': {
     'engine=32,verzik=1': '206216aa',
