@@ -71,11 +71,12 @@ export const XARPUS_LEAD_IN_TICKS = 8;
 export const XARPUS_FIRST_SPIT = 9;
 export const XARPUS_SPIT_INTERVAL = 4;
 /**
- * Policy fitted to 246 recorded rooms: from this far, acid lands a tick late unless a hit lands on him the
- * tick he spits, and at the near distance unless one lands the tick it is due. Between them it is on time.
+ * Policy: the first tick after he gets up on which he drops guano, as his fly-up clip ends. Recorded rooms
+ * put it 4 to 7 ticks after.
  */
-export const XARPUS_LATE_SPIT_FAR = 6;
-export const XARPUS_LATE_SPIT_NEAR = 3;
+export const XARPUS_FIRST_GUANO = 4;
+/** He screeches at or below this share of his phase 2 start. Recorded rooms put it between 33.21% and 33.26%. */
+export const XARPUS_SCREECH_SHARE = 0.3325;
 export const XARPUS_TWO_SPLATTERS_CHANCE = 0.46;
 /** Policy: the severity whose first hit is the Wiki's 2. */
 export const XARPUS_POISON_SEVERITY = 10;
@@ -83,10 +84,10 @@ export const XARPUS_ACID_DAMAGE: readonly [number, number] = [4, 8];
 /** Acid landing on the player's own tile, and beside them. */
 export const XARPUS_DIRECT_SPLASH_DAMAGE: readonly [number, number] = [5, 9];
 export const XARPUS_SPLASH_DAMAGE: readonly [number, number] = [3, 6];
-/** One range per dropping. Only their total, 7 to 13, is measured; the split is policy. */
+/** One range per dropping, in order. Only their total, 7 to 13, is measured; the split is policy. */
 export const XARPUS_GUANO_DAMAGE: readonly (readonly [number, number])[] = [
-  [3, 6],
   [4, 7],
+  [3, 6],
 ];
 export const XARPUS_POOL_HIT_DELAY = 2;
 
@@ -108,9 +109,13 @@ export const XARPUS_SOUNDS = {
   screech: { id: 4007, range: 15 },
   retaliation: { id: 604, range: 8 },
   guano: { id: 2285, range: 4, delayCycles: 20 },
-  hit: { id: 4018, range: 10 },
+  /** The server's cue on the killing tick; his death form's own clip plays it again a tick later. */
+  death: { id: 3549, range: 10 },
 } as const;
 export type XarpusSound = keyof typeof XARPUS_SOUNDS;
+/** Played to the attacker alone, at full volume, for each hitsplat on him, misses included. */
+export const XARPUS_HIT_SOUND = 4018;
+export const XARPUS_HIT_SOUND_EVENT = 'xarpus_hit_sound';
 
 // https://oldschool.runescape.wiki/w/Xarpus?oldid=15315550, Normal Mode
 export const XARPUS_STATS: NpcFormulaStats = {

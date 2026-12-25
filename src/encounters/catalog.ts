@@ -171,7 +171,7 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 2: the recorded settings gained the start phase (`doomStartPhase`), which a version 1 recording lacks, so
   // its rebuilt state could never match. A default start is unchanged. Version 1 plays back only.
   { kind: DOOM_KIND, variantKinds: [], slug: 'doom', registered: true, replayVersion: 2 },
-  { kind: 'xarpus', variantKinds: [], slug: 'xarpus', registered: true, replayVersion: 7 },
+  { kind: 'xarpus', variantKinds: [], slug: 'xarpus', registered: true, replayVersion: 1 },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(

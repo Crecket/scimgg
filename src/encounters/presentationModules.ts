@@ -50,7 +50,6 @@ import { createOlmSceneBuilder } from '../render/scene/olmSceneBuilder';
 import type { SceneBuilderFactory } from '../render/scene/sceneBuilderFactory';
 import { createSolHereditSceneBuilder } from '../render/scene/solHereditSceneBuilder';
 import { createVerzikSceneBuilder } from '../render/scene/verzikSceneBuilder';
-import { createXarpusSceneBuilder } from '../render/scene/xarpusSceneBuilder';
 import { createYamaSceneBuilder } from '../render/scene/yamaSceneBuilder';
 import { createZukSceneBuilder } from '../render/scene/zukSceneBuilder';
 import type { WidgetModelSource } from '../render/widgetModel/widgetModelPoser';
@@ -77,7 +76,7 @@ import { VARDORVIS_FIGHT_SPOT_ANIM_IDS } from './vardorvis/renderConfig';
 import { StrangleOverlay } from './vardorvis/StrangleOverlay';
 import { strangleBlocksGameView } from './vardorvis/strangleInterface';
 import { VERZIK_PHASE_THREE_NPC_ID, VERZIK_PHASE_THREE_SEQS } from './verzik/constants';
-import { XARPUS_NPC_ID, XARPUS_SEQS } from './xarpus/constants';
+import { XARPUS_NPC_ID, XARPUS_SEQS, XARPUS_SPOT_ANIM_IDS } from './xarpus/constants';
 import { ZULRAH_FIGHT_SPOT_ANIM_IDS } from './zulrah/renderConfig';
 
 /** Orbit camera the scene opens on. Omit to accept the default south-facing view. */
@@ -653,7 +652,11 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
   },
   {
     kind: 'xarpus',
-    sceneBuilder: createXarpusSceneBuilder,
+    // Drops the replaced fight's cues still playing after a practice phase jump.
+    sceneBuilder: createCueCutSceneBuilder({
+      spotAnimIds: XARPUS_SPOT_ANIM_IDS,
+      cutBeforeTick: ({ encounter }) => (encounter.kind === 'xarpus' ? encounter.state.cueCutBeforeTick : undefined),
+    }),
     // Facing north from the entrance. Simulator policy.
     defaultCamera: { yaw: 0, pitch: -58, zoom: 220 },
     audioRules: xarpusAudioRules,

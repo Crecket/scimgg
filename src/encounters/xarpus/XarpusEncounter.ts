@@ -41,14 +41,14 @@ import {
   XARPUS_FEEDING_SIZE,
   XARPUS_FEEDING_TILE,
   XARPUS_FIRST_EXHUMED,
+  XARPUS_FIRST_GUANO,
   XARPUS_FIRST_SPIT,
   XARPUS_GUANO_DAMAGE,
   XARPUS_HEAL,
+  XARPUS_HIT_SOUND_EVENT,
   XARPUS_ID,
   XARPUS_KIND,
   XARPUS_LAST_EXHUMED_TO_RISE,
-  XARPUS_LATE_SPIT_FAR,
-  XARPUS_LATE_SPIT_NEAR,
   XARPUS_LEAD_IN_TICKS,
   XARPUS_NPC_ID,
   XARPUS_ORB_FIRST,
@@ -58,6 +58,7 @@ import {
   XARPUS_POOL_HIT_DELAY,
   XARPUS_RETALIATION_DAMAGE,
   XARPUS_RETALIATION_UPLIFT,
+  XARPUS_SCREECH_SHARE,
   XARPUS_SIZE,
   XARPUS_SOUND_EVENT,
   XARPUS_SPIT_INTERVAL,
@@ -85,8 +86,6 @@ type Landing = {
   readonly tile: Coordinate;
   readonly tick: number;
   readonly splatters: boolean;
-  /** A spit that lands a tick late unless a hit reaches him on the tick it is due. */
-  readonly awaitsHit?: true;
 };
 type DueHit = { readonly tick: number; readonly damage: EnvironmentalDamage };
 
@@ -131,7 +130,7 @@ function createXarpusNpc(
 
 /**
  * Solo Normal Mode Xarpus (docs/encounters/xarpus-facts-spec.md). Tile hazards resolve at the start of
- * the tick from the tile the player ended the last one on, which is also what he aims at and stares at.
+ * the tick from the tile the player ended the last one on, which is also what he aims at.
  */
 export class XarpusEncounter implements Encounter {
   readonly kind = XARPUS_KIND;
@@ -154,12 +153,13 @@ export class XarpusEncounter implements Encounter {
   private exhumed: Tile[] = [];
   private pools = new Map<string, Tile>();
   private landings: Landing[] = [];
-  /** The last tick a hit landed on him, misses included. */
-  private lastHitTick = Number.NEGATIVE_INFINITY;
+  /** The last tick the player or their thrall started an attack on him. */
+  private lastAttackTick = Number.NEGATIVE_INFINITY;
+  private lastSpitLandingTick = Number.NEGATIVE_INFINITY;
+  private firstGuanoTick = Number.NEGATIVE_INFINITY;
   private healTicks: number[] = [];
   private hits: DueHit[] = [];
   private tickStartHp = 0;
-  private tickStartTile: Coordinate = XARPUS_PLAYER_START;
   private deathFormTick: number | null = null;
   private cueCutBeforeTick: number | null = null;
 
@@ -256,7 +256,6 @@ export class XarpusEncounter implements Encounter {
   }
 
   resolveHazards(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
-    this.tickStartTile = [...ctx.playerPos];
     this.tickStartHp = ctx.world.getNpc(XARPUS_ID)?.vitals.hp ?? 0;
     if (this.outcome.phase !== 'active') return [];
     const damages: EnvironmentalDamage[] = [];
@@ -270,7 +269,13 @@ export class XarpusEncounter implements Encounter {
     // After the landings: acid that lands where the player just stood or ran counts as touched.
     this.stepOnPools(ctx);
     // With a spit aimed, he drops nothing on a player who then steps under him.
-    if (!this.spitTarget && ctx.world.getNpc(XARPUS_ID)?.alive && isUnderXarpus(ctx.playerPos)) this.dropGuano(ctx);
+    if (
+      !this.spitTarget &&
+      ctx.tick >= this.firstGuanoTick &&
+      ctx.world.getNpc(XARPUS_ID)?.alive &&
+      isUnderXarpus(ctx.playerPos)
+    )
+      this.dropGuano(ctx);
     return damages;
   }
 
@@ -295,7 +300,7 @@ export class XarpusEncounter implements Encounter {
     }
     const sinceRead = ctx.tick - this.firstReadTick;
     if (sinceRead < 0 || sinceRead % XARPUS_SPIT_INTERVAL !== 0) return NO_ACTION;
-    if (this.tickStartHp * 3 <= this.poisonStartHp) {
+    if (this.tickStartHp <= this.poisonStartHp * XARPUS_SCREECH_SHARE) {
       this.screech(ctx);
     } else if (!isUnderXarpus(ctx.playerPos)) {
       const [x, y] = ctx.playerPos;
@@ -311,6 +316,7 @@ export class XarpusEncounter implements Encounter {
       ctx.despawnNpc(XARPUS_FEEDING_ID);
       ctx.spawnNpc(this.createBoss(this.poisonStartHp, ctx.tick));
       this.firstReadTick = ctx.tick + XARPUS_FIRST_SPIT - 1;
+      this.firstGuanoTick = ctx.tick + XARPUS_FIRST_GUANO;
       this.riseTick = null;
     }
     this.advanceDeath(ctx);
@@ -325,11 +331,13 @@ export class XarpusEncounter implements Encounter {
   }
 
   onPlayerAttackStarted(info: EncounterPlayerAttackStartedInfo, ctx: EncounterPlayerAttackContext): void {
-    if (info.targetId !== XARPUS_ID || info.via === 'thrall' || this.stare === null) return;
-    if (!isInQuadrant(this.tickStartTile, this.stare)) return;
+    if (info.targetId !== XARPUS_ID) return;
+    this.lastAttackTick = info.tick;
+    if (info.via === 'thrall' || this.stare === null) return;
+    // From the tile attacked from: the player has already moved this tick, and he has already turned.
     const player = ctx.world.getPlayer();
-    if (!player) return;
-    const distance = chebyshevDistance(this.tickStartTile, XARPUS_CENTER);
+    if (!player || !isInQuadrant(player.position, this.stare)) return;
+    const distance = chebyshevDistance(player.position, XARPUS_CENTER);
     const endDelayCycles = distance <= 3 ? 25 : 30 * (distance - 3);
     emitEncounterVisual(ctx.tickEvents, {
       animations: [{ actorId: XARPUS_ID, clipId: 'spit', delayCycles: 1 }],
@@ -350,7 +358,7 @@ export class XarpusEncounter implements Encounter {
         {
           spotAnimId: XARPUS_SPOTS.splash,
           target: { kind: 'attached', actorId: player.id },
-          delayCycles: endDelayCycles,
+          delayCycles: 0,
           height: 80,
         },
       ],
@@ -377,8 +385,7 @@ export class XarpusEncounter implements Encounter {
 
   onPlayerAttackResolved(info: EncounterPlayerAttackInfo, { tickEvents }: EncounterPlayerAttackContext): void {
     if (info.targetId !== XARPUS_ID) return;
-    this.lastHitTick = info.tick;
-    if (info.effectiveDamage > 0) this.emitSound(tickEvents, 'hit', XARPUS_CENTER);
+    tickEvents.emit({ type: XARPUS_HIT_SOUND_EVENT });
   }
 
   onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
@@ -389,6 +396,7 @@ export class XarpusEncounter implements Encounter {
     this.spitTarget = null;
     this.stare = null;
     this.deathFormTick = defeat.tick + 1;
+    this.emitSound(ctx.tickEvents, 'death', XARPUS_CENTER);
     if (ownership !== 'encounter-owned') return;
     this.outcome = {
       phase: 'resolving',
@@ -410,7 +418,9 @@ export class XarpusEncounter implements Encounter {
     this.exhumed = [];
     this.pools.clear();
     this.landings = [];
-    this.lastHitTick = Number.NEGATIVE_INFINITY;
+    this.lastAttackTick = Number.NEGATIVE_INFINITY;
+    this.lastSpitLandingTick = Number.NEGATIVE_INFINITY;
+    this.firstGuanoTick = Number.NEGATIVE_INFINITY;
     this.healTicks = [];
     this.hits = [];
     this.spitTarget = null;
@@ -438,7 +448,7 @@ export class XarpusEncounter implements Encounter {
   }
 
   private createOpeningActor(tick: number): NpcActor {
-    if (this.start === 'enrage') return this.createBoss(Math.floor(this.poisonStartHp / 3), tick);
+    if (this.start === 'enrage') return this.createBoss(Math.floor(this.poisonStartHp * XARPUS_SCREECH_SHARE), tick);
     return {
       ...createXarpusNpc(
         {
@@ -533,15 +543,8 @@ export class XarpusEncounter implements Encounter {
   private landAcid(ctx: EncounterContext, damages: EnvironmentalDamage[], bounces: boolean): void {
     const due = this.landings.filter(({ tick }) => tick <= ctx.tick);
     this.landings = this.landings.filter(({ tick }) => tick > ctx.tick);
-    // This runs before the tick's hits land on him, so they are still queued.
-    const isHitNow = ctx.world.pendingHits.some(
-      ({ targetId, impactTick }) => targetId === XARPUS_ID && impactTick <= ctx.tick,
-    );
-    for (const { tile, splatters, awaitsHit } of due) {
-      if (awaitsHit && !isHitNow) {
-        this.landings.push({ tile, tick: ctx.tick + 1, splatters });
-        continue;
-      }
+    for (const { tile, splatters } of due) {
+      if (splatters) this.lastSpitLandingTick = ctx.tick;
       this.emitGraphic(ctx.tickEvents, XARPUS_SPOTS.splash, tile);
       const isNew = !this.pools.has(tileKey(tile));
       if (isNew) this.pools.set(tileKey(tile), { tile, spawnTick: ctx.tick });
@@ -579,7 +582,7 @@ export class XarpusEncounter implements Encounter {
         startHeight: 0,
         endHeight: 0,
         slope: 45,
-        startOffset: 0,
+        startOffset: 32,
       });
     }
     this.emitProjectiles(ctx.tickEvents, projectiles);
@@ -588,14 +591,11 @@ export class XarpusEncounter implements Encounter {
   private spit(actor: NpcActor, tile: Coordinate, ctx: EncounterContext): void {
     const distance = chebyshevDistance(tile, XARPUS_CENTER);
     const ticks = Math.max(2, distance - 1);
-    // The projectile always arrives on time; only the acid is late. His hits land before he spits.
-    const late = distance >= XARPUS_LATE_SPIT_FAR && this.lastHitTick !== ctx.tick;
-    this.landings.push({
-      tile,
-      tick: ctx.tick + ticks + (late ? 1 : 0),
-      splatters: true,
-      ...(distance === XARPUS_LATE_SPIT_NEAR ? { awaitsHit: true as const } : {}),
-    });
+    // The projectile always arrives on time. The acid is a tick late unless, since he aimed last tick, an
+    // attack on him started then or an earlier spit landed (facts spec, "Late spits").
+    const aimTick = ctx.tick - 1;
+    const onTime = Math.max(this.lastAttackTick, this.lastSpitLandingTick) >= aimTick;
+    this.landings.push({ tile, tick: ctx.tick + ticks + (onTime ? 0 : 1), splatters: true });
     actor.combat.lastAttackTick = ctx.tick;
     emitEncounterVisual(ctx.tickEvents, {
       animations: [{ actorId: actor.id, clipId: 'spit', delayCycles: 0 }],

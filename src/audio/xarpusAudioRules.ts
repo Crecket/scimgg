@@ -1,4 +1,10 @@
-import { XARPUS_SOUND_EVENT, XARPUS_SOUNDS, type XarpusSound } from '../encounters/xarpus/constants';
+import {
+  XARPUS_HIT_SOUND,
+  XARPUS_HIT_SOUND_EVENT,
+  XARPUS_SOUND_EVENT,
+  XARPUS_SOUNDS,
+  type XarpusSound,
+} from '../encounters/xarpus/constants';
 import { coordinateFrom, play, type SoundRules, silent } from './EventAudioPlayer';
 
 const isXarpusSound = (sound: unknown): sound is XarpusSound =>
@@ -13,4 +19,5 @@ export const xarpusAudioRules: SoundRules = {
       return play(XARPUS_SOUNDS[event.sound], { position });
     },
   },
+  [XARPUS_HIT_SOUND_EVENT]: { preloadIds: [XARPUS_HIT_SOUND], resolve: () => play(XARPUS_HIT_SOUND) },
 };

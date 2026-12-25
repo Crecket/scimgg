@@ -24,8 +24,9 @@ export const XARPUS_OPEN_TILES: readonly Coordinate[] = FLOOR.filter((tile) => !
 
 /** The pool object's rotation, and its end graphic's: 0 SE, 1 SW, 2 NW, 3 NE of his centre. */
 export function poolRotation([x, y]: Coordinate): number {
-  if (y > CENTER_Y) return x >= CENTER_X ? 3 : 2;
-  return x >= CENTER_X ? 0 : 1;
+  // His own row turns with the north to his east and with the south to his west.
+  if (x >= CENTER_X) return y >= CENTER_Y ? 3 : 0;
+  return y > CENTER_Y ? 2 : 1;
 }
 
 /** The quadrants include his centre row and column, which belong to both neighbours. */
