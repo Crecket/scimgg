@@ -606,7 +606,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: XARPUS_KIND,
       displayName: 'Xarpus',
-      description: 'Fight Xarpus in solo Normal Mode from the exhumed, the poison phase or enrage.',
+      description: 'Fight Xarpus in solo Normal Mode from the poison phase or enrage.',
       mapSquare: XARPUS_MAP_SQUARE,
       mapLevel: XARPUS_MAP_LEVEL,
       playerStart: [...XARPUS_PLAYER_START],

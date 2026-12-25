@@ -12,6 +12,5 @@ export interface XarpusPublicState {
 }
 
 export interface XarpusVisuals {
-  readonly exhumed: readonly { readonly tile: Coordinate; readonly spawnTick: number }[];
   readonly pools: readonly { readonly tile: Coordinate; readonly spawnTick: number; readonly rotation: number }[];
 }

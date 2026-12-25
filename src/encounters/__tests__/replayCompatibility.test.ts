@@ -62,7 +62,7 @@ import { VERZIK_PHASE_THREE_ID, VERZIK_TORNADO_ID } from '../verzik/constants';
 import { VERZIK_START_KEY } from '../verzik/VerzikEncounter';
 import { WARDEN_ACTOR_ID } from '../wardens/constants';
 import { WARDENS_START_KEY } from '../wardens/controls';
-import { XARPUS_FEEDING_ID, XARPUS_ID } from '../xarpus/constants';
+import { XARPUS_ID } from '../xarpus/constants';
 import { XARPUS_START_KEY } from '../xarpus/controls';
 import { ZULRAH_ROTATION_KEY } from '../zulrah/controls';
 import { ZULRAH_ACTOR_ID, ZULRAH_PLAYER_START } from '../zulrah/ZulrahEncounter';
@@ -1376,22 +1376,6 @@ const SCENARIOS: readonly Scenario[] = [
           .npcs.map((npc) => npc.id)
           .sort(),
       ).toEqual([GRAARDOR_ACTOR_ID, 'bandos-grimspike', 'bandos-steelwill', 'bandos-strongstack']);
-    },
-  },
-  {
-    // Two exhumed rise, the player covering the first late, so some of its orbs heal him.
-    id: 'xarpus/exhumed-orbs',
-    kind: 'xarpus',
-    mechanics: { [XARPUS_START_KEY]: 'exhumed', infiniteHealth: true },
-    seeds: { encounterSeed: 0x6c0d0001 },
-    combatSeed: 0x6d0d0001,
-    startPosition: [34, 29],
-    equipment: {},
-    ticks: 30,
-    script: { 14: { walk: [38, 33] }, 20: { walk: [30, 33] } },
-    verify: ({ states }) => {
-      const feeding = states[30].npcs.find(({ id }) => id === XARPUS_FEEDING_ID);
-      expect(feeding?.hp).toBeGreaterThan(3750);
     },
   },
   {

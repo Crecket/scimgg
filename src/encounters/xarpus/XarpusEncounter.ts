@@ -32,33 +32,24 @@ import {
   XARPUS_DEATH_FORM_NPC_ID,
   XARPUS_DEATH_REMOVE_TICKS,
   XARPUS_DIRECT_SPLASH_DAMAGE,
-  XARPUS_EXHUMED_COUNT,
-  XARPUS_EXHUMED_INTERVAL,
-  XARPUS_EXHUMED_LIFE,
   XARPUS_FEEDING_ID,
   XARPUS_FEEDING_MAX_HP,
   XARPUS_FEEDING_NPC_ID,
   XARPUS_FEEDING_SIZE,
   XARPUS_FEEDING_TILE,
-  XARPUS_FIRST_EXHUMED,
   XARPUS_FIRST_GUANO,
   XARPUS_FIRST_SPIT,
   XARPUS_GUANO_DAMAGE,
-  XARPUS_HEAL,
   XARPUS_HIT_SOUND_EVENT,
   XARPUS_ID,
   XARPUS_KIND,
-  XARPUS_LAST_EXHUMED_TO_RISE,
   XARPUS_LEAD_IN_TICKS,
   XARPUS_NPC_ID,
-  XARPUS_ORB_FIRST,
-  XARPUS_ORB_LAST,
   XARPUS_PLAYER_START,
   XARPUS_POISON_SEVERITY,
   XARPUS_POOL_HIT_DELAY,
   XARPUS_RETALIATION_DAMAGE,
-  XARPUS_RETALIATION_UPLIFT,
-  XARPUS_SCREECH_SHARE,
+  XARPUS_SCREECH_HP,
   XARPUS_SIZE,
   XARPUS_SOUND_EVENT,
   XARPUS_SPIT_INTERVAL,
@@ -91,10 +82,6 @@ type DueHit = { readonly tick: number; readonly damage: EnvironmentalDamage };
 
 const center = ([x, y]: Coordinate): Coordinate => [x + 0.5, y + 0.5];
 const drawSeed = (): number => Math.floor(Math.random() * 0x100000000);
-
-function scaled([low, high]: readonly [number, number], uplift: number): [number, number] {
-  return [Math.floor(low * (1 + uplift)), Math.floor(high * (1 + uplift))];
-}
 
 function createXarpusNpc(
   form: { id: string; npcTypeId: number; position: Coordinate; size: number },
@@ -140,24 +127,20 @@ export class XarpusEncounter implements Encounter {
   private encounterSeed: number;
   private random: () => number;
   private outcome: EncounterOutcome = ACTIVE_ENCOUNTER_OUTCOME;
-  private firstExhumedTick: number | null = null;
   /** The tick he gets up; null for a start that opens after it. */
   private riseTick: number | null = null;
   private firstReadTick = Number.POSITIVE_INFINITY;
-  private poisonStartHp = XARPUS_START_HP;
   /** An enrage start's screech; otherwise his hitpoints decide it. */
   private scriptedScreechTick: number | null = null;
   private screechTick: number | null = null;
   private stare: XarpusQuadrant | null = null;
   private spitTarget: Coordinate | null = null;
-  private exhumed: Tile[] = [];
   private pools = new Map<string, Tile>();
   private landings: Landing[] = [];
   /** The last tick the player or their thrall started an attack on him. */
   private lastAttackTick = Number.NEGATIVE_INFINITY;
   private lastSpitLandingTick = Number.NEGATIVE_INFINITY;
   private firstGuanoTick = Number.NEGATIVE_INFINITY;
-  private healTicks: number[] = [];
   private hits: DueHit[] = [];
   private tickStartHp = 0;
   private deathFormTick: number | null = null;
@@ -229,7 +212,6 @@ export class XarpusEncounter implements Encounter {
           ? { stage, ...(this.stare === null ? {} : { stare: this.stare }), ...cueCut }
           : cueCut,
       visuals: {
-        exhumed: this.exhumed.map(({ tile, spawnTick }) => ({ tile: [...tile], spawnTick })),
         pools: [...this.pools.values()].map(({ tile, spawnTick }) => ({
           tile: [...tile],
           spawnTick,
@@ -264,7 +246,6 @@ export class XarpusEncounter implements Encounter {
       damages.push(hit.damage);
       return false;
     });
-    this.advanceExhumed(ctx);
     this.landAcid(ctx, damages, mechanics[XARPUS_BOUNCES_KEY] !== false);
     // After the landings: acid that lands where the player just stood or ran counts as touched.
     this.stepOnPools(ctx);
@@ -300,7 +281,7 @@ export class XarpusEncounter implements Encounter {
     }
     const sinceRead = ctx.tick - this.firstReadTick;
     if (sinceRead < 0 || sinceRead % XARPUS_SPIT_INTERVAL !== 0) return NO_ACTION;
-    if (this.tickStartHp <= this.poisonStartHp * XARPUS_SCREECH_SHARE) {
+    if (this.tickStartHp <= XARPUS_SCREECH_HP) {
       this.screech(ctx);
     } else if (!isUnderXarpus(ctx.playerPos)) {
       const [x, y] = ctx.playerPos;
@@ -312,9 +293,8 @@ export class XarpusEncounter implements Encounter {
 
   completeNpcBand(ctx: EncounterContext): EnvironmentalDamage[] {
     if (ctx.tick === this.riseTick) {
-      this.poisonStartHp = ctx.world.getNpc(XARPUS_FEEDING_ID)?.vitals.hp ?? this.poisonStartHp;
       ctx.despawnNpc(XARPUS_FEEDING_ID);
-      ctx.spawnNpc(this.createBoss(this.poisonStartHp, ctx.tick));
+      ctx.spawnNpc(this.createBoss(XARPUS_START_HP, ctx.tick));
       this.firstReadTick = ctx.tick + XARPUS_FIRST_SPIT - 1;
       this.firstGuanoTick = ctx.tick + XARPUS_FIRST_GUANO;
       this.riseTick = null;
@@ -376,7 +356,7 @@ export class XarpusEncounter implements Encounter {
         damage: {
           source: 'Xarpus retaliation',
           attackType: 'typeless',
-          baseDamage: scaled(XARPUS_RETALIATION_DAMAGE, this.uplift * XARPUS_RETALIATION_UPLIFT),
+          baseDamage: [...XARPUS_RETALIATION_DAMAGE],
           hitsplatType: 'poison',
         },
       });
@@ -407,48 +387,28 @@ export class XarpusEncounter implements Encounter {
     };
   }
 
-  /** How far the exhumed he absorbed raised his stats, taken as his hitpoint gain (policy). */
-  private get uplift(): number {
-    return (this.poisonStartHp - XARPUS_START_HP) / XARPUS_START_HP;
-  }
-
   /** Sets the clocks of a fight that opens on `tick`, from this run's start. */
   private open(tick: number): void {
     this.outcome = ACTIVE_ENCOUNTER_OUTCOME;
-    this.exhumed = [];
     this.pools.clear();
     this.landings = [];
     this.lastAttackTick = Number.NEGATIVE_INFINITY;
     this.lastSpitLandingTick = Number.NEGATIVE_INFINITY;
     this.firstGuanoTick = Number.NEGATIVE_INFINITY;
-    this.healTicks = [];
     this.hits = [];
     this.spitTarget = null;
     this.stare = null;
     this.screechTick = null;
     this.scriptedScreechTick = null;
     this.deathFormTick = null;
-    this.firstExhumedTick = null;
     this.riseTick = null;
     this.firstReadTick = Number.POSITIVE_INFINITY;
-    this.poisonStartHp = XARPUS_START_HP;
-    switch (this.start) {
-      case 'exhumed': {
-        this.firstExhumedTick = tick + this.drawFirstExhumed();
-        this.riseTick =
-          this.firstExhumedTick + (XARPUS_EXHUMED_COUNT - 1) * XARPUS_EXHUMED_INTERVAL + XARPUS_LAST_EXHUMED_TO_RISE;
-        break;
-      }
-      case 'base':
-        this.riseTick = tick + XARPUS_LEAD_IN_TICKS;
-        break;
-      case 'enrage':
-        this.scriptedScreechTick = tick + XARPUS_LEAD_IN_TICKS;
-    }
+    if (this.start === 'enrage') this.scriptedScreechTick = tick + XARPUS_LEAD_IN_TICKS;
+    else this.riseTick = tick + XARPUS_LEAD_IN_TICKS;
   }
 
   private createOpeningActor(tick: number): NpcActor {
-    if (this.start === 'enrage') return this.createBoss(Math.floor(this.poisonStartHp * XARPUS_SCREECH_SHARE), tick);
+    if (this.start === 'enrage') return this.createBoss(XARPUS_SCREECH_HP, tick);
     return {
       ...createXarpusNpc(
         {
@@ -457,7 +417,7 @@ export class XarpusEncounter implements Encounter {
           position: XARPUS_FEEDING_TILE,
           size: XARPUS_FEEDING_SIZE,
         },
-        this.poisonStartHp,
+        XARPUS_START_HP,
         XARPUS_FEEDING_MAX_HP,
         tick,
       ),
@@ -470,7 +430,7 @@ export class XarpusEncounter implements Encounter {
     return createXarpusNpc(
       { id: XARPUS_ID, npcTypeId: XARPUS_NPC_ID, position: XARPUS_TILE, size: XARPUS_SIZE },
       hp,
-      this.poisonStartHp,
+      XARPUS_START_HP,
       tick,
     );
   }
@@ -486,58 +446,12 @@ export class XarpusEncounter implements Encounter {
         damage: {
           source: 'Xarpus acid pool',
           attackType: 'typeless',
-          baseDamage: scaled(XARPUS_ACID_DAMAGE, this.uplift),
+          baseDamage: [...XARPUS_ACID_DAMAGE],
           applyPoison: XARPUS_POISON_SEVERITY,
           hitsplatType: 'poison',
         },
       });
     }
-  }
-
-  private advanceExhumed(ctx: EncounterContext): void {
-    if (this.firstExhumedTick === null) return;
-    const feeding = ctx.world.getNpc(XARPUS_FEEDING_ID);
-    const heals = this.healTicks.filter((tick) => tick === ctx.tick).length;
-    if (feeding && heals > 0) {
-      feeding.vitals.hp = Math.min(feeding.vitals.maxHp, feeding.vitals.hp + heals * XARPUS_HEAL);
-      this.emitSound(ctx.tickEvents, 'heal', XARPUS_CENTER);
-    }
-    this.healTicks = this.healTicks.filter((tick) => tick > ctx.tick);
-
-    for (const { tile, spawnTick } of this.exhumed) {
-      const age = ctx.tick - spawnTick;
-      if (age < XARPUS_ORB_FIRST || age > XARPUS_ORB_LAST || tileKey(tile) === tileKey(ctx.playerPos)) continue;
-      const endDelayCycles = 10 * chebyshevDistance(tile, XARPUS_CENTER);
-      this.emitProjectiles(ctx.tickEvents, [
-        {
-          spotAnimId: XARPUS_SPOTS.orb,
-          sourcePosition: center(tile),
-          target: { kind: 'tile', position: [...XARPUS_CENTER] },
-          startDelayCycles: 0,
-          endDelayCycles,
-          startHeight: 0,
-          endHeight: 270,
-          slope: 50,
-          startOffset: 0,
-        },
-      ]);
-      this.emitSound(ctx.tickEvents, 'orb', tile);
-      this.healTicks.push(ctx.tick + Math.floor(endDelayCycles / 30) + 1);
-    }
-    this.exhumed = this.exhumed.filter(({ tile, spawnTick }) => {
-      if (ctx.tick < spawnTick + XARPUS_EXHUMED_LIFE) return true;
-      this.emitGraphic(ctx.tickEvents, XARPUS_SPOTS.exhumedEnd, tile);
-      this.emitSound(ctx.tickEvents, 'exhumedClose', tile);
-      return false;
-    });
-
-    const elapsed = ctx.tick - this.firstExhumedTick;
-    if (elapsed < 0 || elapsed % XARPUS_EXHUMED_INTERVAL !== 0) return;
-    if (elapsed / XARPUS_EXHUMED_INTERVAL >= XARPUS_EXHUMED_COUNT) return;
-    const tile = this.drawTile(XARPUS_OPEN_TILES);
-    if (!tile) return;
-    this.exhumed.push({ tile, spawnTick: ctx.tick });
-    this.emitSound(ctx.tickEvents, 'exhumedOpen', tile);
   }
 
   private landAcid(ctx: EncounterContext, damages: EnvironmentalDamage[], bounces: boolean): void {
@@ -675,15 +589,6 @@ export class XarpusEncounter implements Encounter {
     }
     this.pools.clear();
     this.deathFormTick = null;
-  }
-
-  private drawFirstExhumed(): number {
-    let roll = this.random() * XARPUS_FIRST_EXHUMED.reduce((sum, [, kills]) => sum + kills, 0);
-    for (const [tick, kills] of XARPUS_FIRST_EXHUMED) {
-      roll -= kills;
-      if (roll < 0) return tick;
-    }
-    return XARPUS_FIRST_EXHUMED[0][0];
   }
 
   /**

@@ -666,7 +666,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
       tagline: 'Theatre of Blood · Normal Mode',
       setupContext: 'Xarpus',
       entryName: 'Xarpus',
-      blurb: 'Start at the exhumed, the poison phase or enrage.',
+      blurb: 'Start at the poison phase or enrage.',
       wikiUrl: 'https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies',
       portrait: {
         npcTypeId: XARPUS_NPC_ID,

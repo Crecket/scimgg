@@ -875,9 +875,6 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 2: the start phase joined the recorded settings. This run starts at the opening: the same run.
     'engine=38,doom=2': 'f5f45faa',
   },
-  'xarpus/exhumed-orbs': {
-    'engine=38,xarpus=1': '3bc79c3c',
-  },
   'xarpus/base-spits': {
     'engine=38,xarpus=1': '2c2790c9',
   },

@@ -52,6 +52,8 @@ Pools never land on his 5 × 5 except its four corners. S1 has two there, (3172,
 
 ## Phase 1: exhumed
 
+The simulator does not include this phase ([policy 1](./xarpus-policy.md)). It is recorded here because it sets his phase 2 hitpoints.
+
 | Fact | Solo Normal | Evidence |
 | --- | --- | --- |
 | Exhumed | 7, one every 12 ticks | S1: they rise at t8, 20, 32, 44, 56, 68 and 80. Logs: 16 of 17 gaps between orb streams are 12 ticks and the other is 24 |
@@ -126,7 +128,7 @@ S246 settles which tiles count, using only events with no other poison nearby:
 
 ## Phase 3: stare
 
-He screeches on a target-read tick once his hitpoints, as that tick began, are at or below about **33.2%** of what he started phase 2 with, not the Wiki's 25%. That is just under one third: in B81 every one of the 81 screeches came at 33.21% or less, and no slot at 33.26% or more was one, though eight of those were already below a third. A hit that takes him past it on the read tick itself waits for the next slot, 4 ticks later. He stops spitting.
+He screeches on a target-read tick once his hitpoints, as that tick began, are at or below about **33.2%** of what he started phase 2 with, not the Wiki's 25%. That is just under one third: in B81 every one of the 81 screeches came at 33.21% or less, and no slot at 33.26% or more was one, though eight of those were already below a third. The threshold moves with the exhumed: each orb he absorbed adds 20 to his phase 2 start, and so about 7 to the threshold. In the Normal rooms of B81, the highest hitpoints that screeched and the lowest that did not are 1,284 and 1,288 with four to six orbs, 1,303 and 1,308 with nine or ten, and 1,335 and 1,338 with eleven to fourteen; no fixed number fits them. A hit that takes him past it on the read tick itself waits for the next slot, 4 ticks later. He stops spitting.
 
 He first stares at a quadrant 8 ticks after the screech and turns every 8 ticks: S1 has 17 stares from t440 to t568, all 8 apart, as are all 1,508 in S103. So are all 2,858 in S246. He never picks the same quadrant twice in a row. (S1, S246, wiki)
 

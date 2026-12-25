@@ -38,22 +38,14 @@ function floorObject(
   };
 }
 
-/** The exhumed and the acid pools. Their one-frame opening sequences are skipped for the loops. */
+/** The acid pools. Their one-frame opening sequence is skipped for the loop. */
 export class XarpusSceneObjectController implements SceneObjectController<SimulationState, SceneObjectLocData> {
   consumeEvents(): void {}
 
   update({ state }: SceneObjectFrameContext<SimulationState>): readonly SceneObjectSpec<SceneObjectLocData>[] {
     if (state.encounter.kind !== 'xarpus') return [];
-    const { exhumed, pools } = state.encounter.visuals;
+    const { pools } = state.encounter.visuals;
     return [
-      ...exhumed.map(({ tile, spawnTick }) =>
-        floorObject(`xarpus-exhumed-${tile[0]}-${tile[1]}-${spawnTick}`, tile, {
-          locId: XARPUS_LOCS.exhumed,
-          seqId: XARPUS_SEQS.exhumed,
-          rotation: 0,
-          spawnTick,
-        }),
-      ),
       ...pools.map(({ tile, spawnTick, rotation }) =>
         floorObject(`xarpus-pool-${tile[0]}-${tile[1]}-${spawnTick}`, tile, {
           locId: XARPUS_LOCS.pool,

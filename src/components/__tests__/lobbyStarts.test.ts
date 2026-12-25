@@ -53,7 +53,7 @@ describe('lobbyStarts', () => {
     ['vardorvis', 'phase', ['Full', 'Heads', 'Pairs', 'Enrage'], 'Full'],
     ['great_olm', 'phase', ['P1', 'P2', 'P3', 'Head'], 'P1'],
     ['verzik', 'phase', ['P2', 'P3', 'Webs', 'Enrage'], 'P2'],
-    ['xarpus', 'phase', ['Exhumed', 'Base', 'Enrage'], 'Base'],
+    ['xarpus', 'phase', ['Base', 'Enrage'], 'Base'],
     ['inferno', 'wave', waves(69), 'Wave 69'],
     ['sol_heredit', 'wave', waves(12), 'Wave 12'],
     // As the encounter words them: its control only numbers them.

@@ -12,14 +12,14 @@ const FLOOR: readonly Coordinate[] = Array.from({ length: maxX - minX + 1 }, (_,
 
 export const tileKey = ([x, y]: Coordinate): string => `${x},${y}`;
 
-/** Under his 5 × 5. Its four corners are open floor: pools and exhumed land there. */
+/** Under his 5 × 5. Its four corners are open floor: pools land there. */
 export function isUnderXarpus([x, y]: Coordinate): boolean {
   const dx = Math.abs(x - CENTER_X);
   const dy = Math.abs(y - CENTER_Y);
   return Math.max(dx, dy) <= 2 && !(dx === 2 && dy === 2);
 }
 
-/** Every tile acid and exhumed can appear on. */
+/** Every tile acid can land on. */
 export const XARPUS_OPEN_TILES: readonly Coordinate[] = FLOOR.filter((tile) => !isUnderXarpus(tile));
 
 /** The pool object's rotation, and its end graphic's: 0 SE, 1 SW, 2 NW, 3 NE of his centre. */

@@ -1,4 +1,4 @@
-export type XarpusPhase = 'exhumed' | 'base' | 'enrage';
+export type XarpusPhase = 'base' | 'enrage';
 
 export type XarpusEncounterCommand = {
   readonly encounter: 'xarpus';

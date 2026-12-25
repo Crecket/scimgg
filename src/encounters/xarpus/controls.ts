@@ -3,7 +3,6 @@ import type { XarpusPhase } from './commands';
 
 export const XARPUS_START_KEY = 'xarpusStart';
 export const XARPUS_BOUNCES_KEY = 'xarpusBounces';
-/** Policy: a run skips the exhumed unless asked, as they are mostly a team mechanic. */
 const DEFAULT_START = 'base' satisfies XarpusPhase;
 
 export const XARPUS_PHASES: readonly {
@@ -11,7 +10,6 @@ export const XARPUS_PHASES: readonly {
   readonly label: string;
   readonly opening: string;
 }[] = [
-  { phase: 'exhumed', label: 'Exhumed', opening: 'Phase 1 · Exhumed' },
   { phase: 'base', label: 'Base', opening: 'Phase 2' },
   { phase: 'enrage', label: 'Enrage', opening: 'Phase 3 · Enrage' },
 ];
@@ -22,7 +20,7 @@ export function readXarpusStart(value: unknown): XarpusPhase {
 }
 
 export function xarpusPhaseInfo(phase: XarpusPhase) {
-  return XARPUS_PHASES.find((info) => info.phase === phase) ?? XARPUS_PHASES[1];
+  return XARPUS_PHASES.find((info) => info.phase === phase) ?? XARPUS_PHASES[0];
 }
 
 export const XARPUS_CONTROLS: EncounterControls = {
@@ -31,7 +29,7 @@ export const XARPUS_CONTROLS: EncounterControls = {
     {
       key: XARPUS_START_KEY,
       label: 'Start',
-      info: 'Exhumed plays the whole fight. Base opens just before he gets up. Enrage opens just before the screech.',
+      info: 'Base opens just before he gets up. Enrage opens just before the screech.',
       choices: XARPUS_PHASES.map(({ phase, label }) => ({ value: phase, label })),
       setup: true,
     },

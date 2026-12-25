@@ -31,39 +31,21 @@ export const XARPUS_SEQS = {
   spit: 8059,
   death: 8062,
   deathForm: 8063,
-  exhumed: 8065,
   pool: 8068,
 } as const;
-export const XARPUS_LOCS = { exhumed: 32743, pool: 32744 } as const;
+export const XARPUS_LOCS = { pool: 32744 } as const;
 export const XARPUS_SPOTS = {
-  exhumedEnd: 1549,
-  orb: 1550,
   /** Plus the pool's rotation. */
   poolEnd: 1551,
   spit: 1555,
   splash: 1556,
   guano: 1557,
 } as const;
-export const XARPUS_SPOT_ANIM_IDS: readonly number[] = [1549, 1550, 1551, 1552, 1553, 1554, 1555, 1556, 1557];
+export const XARPUS_SPOT_ANIM_IDS: readonly number[] = [1551, 1552, 1553, 1554, 1555, 1556, 1557];
 
 export const XARPUS_START_HP = 3750;
-export const XARPUS_HEAL = 20;
-export const XARPUS_EXHUMED_COUNT = 7;
-export const XARPUS_EXHUMED_INTERVAL = 12;
-export const XARPUS_EXHUMED_LIFE = 11;
-export const XARPUS_ORB_FIRST = 3;
-export const XARPUS_ORB_LAST = 10;
-/** The feeding health bar's maximum: every orb he could take. */
-export const XARPUS_FEEDING_MAX_HP =
-  XARPUS_START_HP + XARPUS_EXHUMED_COUNT * (XARPUS_ORB_LAST - XARPUS_ORB_FIRST + 1) * XARPUS_HEAL;
-/** Ticks before the first exhumed rises, with how many of 63 recorded kills had each. */
-export const XARPUS_FIRST_EXHUMED: readonly (readonly [tick: number, kills: number])[] = [
-  [8, 48],
-  [9, 10],
-  [10, 4],
-  [11, 1],
-];
-export const XARPUS_LAST_EXHUMED_TO_RISE = 20;
+/** The feeding health bar's maximum: his start and every orb the exhumed could heal him for. */
+export const XARPUS_FEEDING_MAX_HP = 4870;
 
 /** Policy: ticks a base start leaves before he gets up, and an enrage start before he screeches. */
 export const XARPUS_LEAD_IN_TICKS = 8;
@@ -75,8 +57,11 @@ export const XARPUS_SPIT_INTERVAL = 4;
  * put it 4 to 7 ticks after.
  */
 export const XARPUS_FIRST_GUANO = 4;
-/** He screeches at or below this share of his phase 2 start. Recorded rooms put it between 33.21% and 33.26%. */
-export const XARPUS_SCREECH_SHARE = 0.3325;
+/**
+ * He screeches at or below this: 33.25% of his phase 2 start, where recorded rooms put it between 33.21% and
+ * 33.26%. In the game it rises with every orb that heals him first; here none does.
+ */
+export const XARPUS_SCREECH_HP = Math.floor(XARPUS_START_HP * 0.3325);
 export const XARPUS_TWO_SPLATTERS_CHANCE = 0.46;
 /** Policy: the severity whose first hit is the Wiki's 2. */
 export const XARPUS_POISON_SEVERITY = 10;
@@ -93,17 +78,11 @@ export const XARPUS_POOL_HIT_DELAY = 2;
 
 export const XARPUS_STARE_INTERVAL = 8;
 export const XARPUS_RETALIATION_DAMAGE: readonly [number, number] = [50, 75];
-/** Share of his absorbed-stat uplift that the retaliation takes (Mod Ash). */
-export const XARPUS_RETALIATION_UPLIFT = 0.4;
 
 export const XARPUS_DEATH_REMOVE_TICKS = 3;
 
 export const XARPUS_SOUND_EVENT = 'xarpus_sound';
 export const XARPUS_SOUNDS = {
-  exhumedOpen: { id: 3230, range: 7 },
-  exhumedClose: { id: 3995, range: 7 },
-  orb: { id: 3231, range: 7 },
-  heal: { id: 3956, range: 12 },
   pool: { id: 4005, range: 7 },
   splash: { id: 3944, range: 7 },
   screech: { id: 4007, range: 15 },

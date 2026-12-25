@@ -21,7 +21,7 @@ Scim.GG runs locally in your browser. No account or backend is required.
 | Great Olm (Beta) | All phases of the solo fight |
 | General Graardor | Solo Graardor and his three sergeants |
 | Verzik Vitur (Beta) | Solo Normal Mode, from Phase 2, Phase 3, webs or enrage |
-| Xarpus (Beta) | Solo Normal Mode, from the exhumed, the poison phase or enrage |
+| Xarpus (Beta) | Solo Normal Mode, from the poison phase or enrage |
 | Tumeken's Warden (Beta) | Solo enrage with 1–9 rows left, at raid levels 0–600 |
 | Doom of Mokhaiotl (Beta) | Delve 8 |
 

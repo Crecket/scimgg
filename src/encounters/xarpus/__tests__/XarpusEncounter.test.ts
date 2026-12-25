@@ -10,7 +10,7 @@ import { createSimulationEngineForNewRun, createSimulationEngineFromRunConfig } 
 import { isInQuadrant, isUnderXarpus, poolRotation, XARPUS_OPEN_TILES } from '../arena';
 import type { XarpusPhase } from '../commands';
 import { XARPUS_FEEDING_ID, XARPUS_HIT_SOUND_EVENT, XARPUS_ID, XARPUS_SOUND_EVENT, XARPUS_SPOTS } from '../constants';
-import { XARPUS_BOUNCES_KEY, XARPUS_START_KEY } from '../controls';
+import { readXarpusStart, XARPUS_BOUNCES_KEY, XARPUS_START_KEY } from '../controls';
 import { XarpusSceneObjectController } from '../sceneObjects';
 import type { XarpusPublicState, XarpusQuadrant, XarpusVisuals } from '../snapshot';
 import { RECORDED_ATTACK_TICKS, RECORDED_SPITS } from './fixtures/recordedSpits';
@@ -123,6 +123,10 @@ describe('Xarpus starts', () => {
     expect(run.frames.flatMap(spits)).toEqual([]);
   });
 
+  it('reads a saved start it does not offer as the default', () => {
+    expect(readXarpusStart('exhumed')).toBe('base');
+  });
+
   it('jumps between phases, clearing the floor and dropping earlier cues', () => {
     const run = new Run();
     run.until(({ visuals }) => visuals.pools.length > 3);
@@ -135,39 +139,10 @@ describe('Xarpus starts', () => {
     expect(run.until((frame) => says(frame, 'Screeeeech!')).tick).toBe(jump.tick + 8);
     const back = run.tick(undefined, {
       type: 'encounterCommand',
-      command: { encounter: 'xarpus', type: 'jump-to-phase', phase: 'exhumed' },
+      command: { encounter: 'xarpus', type: 'jump-to-phase', phase: 'base' },
     });
     expect(back.state.npcs.map(({ id }) => id)).toEqual([XARPUS_FEEDING_ID]);
     expect(back.fight).toMatchObject({ stage: 1 });
-  });
-});
-
-describe('Xarpus exhumed', () => {
-  it('raises seven, 12 ticks apart, and heals 20 for each of their eight orbs', () => {
-    const run = new Run('exhumed', [27, 28]);
-    const up = run.until(({ state }) => boss(state) !== undefined);
-    const rises = [...new Set(run.frames.flatMap(({ visuals }) => visuals.exhumed.map(({ spawnTick }) => spawnTick)))];
-    expect(rises).toHaveLength(7);
-    expect(rises[0]).toBeGreaterThanOrEqual(8);
-    expect(rises[0]).toBeLessThanOrEqual(11);
-    expect(rises.slice(1).map((tick, i) => tick - rises[i])).toEqual([12, 12, 12, 12, 12, 12]);
-    expect(up.tick).toBe(rises[6] + 20);
-    expect(run.frames.flatMap((frame) => flights(frame, XARPUS_SPOTS.orb))).toHaveLength(56);
-    expect(boss(up.state)?.hp).toBe(3750 + 56 * 20);
-  });
-
-  it('gives no orb on a tick after the player ended one on it', () => {
-    const run = new Run('exhumed');
-    const { visuals } = run.until((frame) => frame.visuals.exhumed.length > 0);
-    const [{ tile, spawnTick }] = visuals.exhumed;
-    while (run.frames[run.frames.length - 1].tick < spawnTick + 11) run.tick([...tile]);
-    for (const [index, frame] of run.frames.entries()) {
-      const age = frame.tick - spawnTick;
-      const before = run.frames[index - 1]?.state.playerPosition ?? FAR_SOUTH;
-      const covered = before[0] === tile[0] && before[1] === tile[1];
-      expect(flights(frame, XARPUS_SPOTS.orb), `age ${age}`).toHaveLength(age >= 3 && age <= 10 && !covered ? 1 : 0);
-    }
-    expect(run.frames.some(({ state }) => state.playerPosition.join() === tile.join())).toBe(true);
   });
 });
 
@@ -568,7 +543,7 @@ describe('Xarpus floor', () => {
     ).toEqual([3, 1, 3, 0]);
   });
 
-  it('draws each exhumed and pool as a floor object on level 1', () => {
+  it('draws each pool as a floor object on level 1', () => {
     const run = new Run();
     const { state } = run.until(({ visuals }) => visuals.pools.length > 0);
     const specs = new XarpusSceneObjectController().update({ state } as never);
