@@ -77,6 +77,7 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | Columns | 100, 80, 60, 40 and four of 20, not side by side; three layouts, two of them mirrored (`COLUMN_LAYOUTS`) |
 | Attacks from behind a column | it blocks the line to her: the player walks until it is clear and fires from there, mostly on the tick of the click, but from 27, 29 not yet after the step to 26, 28 (every attack clicked in the three Screeches) |
 | Soul Siphon | four souls in each set, the same sixteen tiles all three times; 36 ticks from the message; with only Sanitas killed, 62 to 67 damage and 40 prayer points, she heals 100, and the set still pays |
+| Soul Siphon, only Vita killed (RSProx 3285, once) | 30 sanity, 40 prayer points and two hits, 30 and 63; no heal seen on her |
 | Screech | the fragment closes 15 ticks after her teleport (14 in the regular fight), and the blast's graphic sits higher on her (140 for 125) |
 | Corrupted Seeds | 27 ticks from the pulse, for both patterns seen (of 14 and 16 light seeds); one light seed left dealt 15 damage and 15 sanity a tick later, and the bind came 6 ticks after the end instead of 4; two patterns seen, tile for tile as drawn |
 | Bind | lands 5 ticks after the cast, and its graphic with it; she walks from the 3rd, a tile a tick, with no run seen; all eight chases ended in a freeze, and her next volley came 6 ticks after its cast |
@@ -105,7 +106,7 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | Shadow Realm | 4 sanity and 4 prayer a drain; no sanity comes back outside |
 | No sanity left | 10 damage, doubling every 2 ticks to 160 (the first two recorded; the Wiki starts at 5) |
 | Screech | five blasts of 70 damage and sanity; cover is the 2×2 right behind a column, which breaks; the others lose 20 |
-| Soul Siphon | sixteen souls in four sets of four; 36 ticks, however soon the souls die; every soul must die; failing deals 60 to 75, takes 40 prayer points and heals her 100; a full clear hits her for 75 a tick after the result |
+| Soul Siphon | sixteen souls in four sets of four; 36 ticks, however soon the souls die; every soul must die; failing deals 60 to 75, and each set left adds its own: Vita heals her 100, Oratio takes 40 prayer points, Sanitas deals 30 more and takes 30 sanity; a full clear hits her for 75 a tick after the result |
 | Corrupted Seeds | 27 ticks; each light seed left deals 15, up to 75 together; dark seeds deal 55 to 65; a clean finish restores 15 sanity |
 | Bind | after every special unless the next mark is passed; a freeze on her ends it |
 | Enrage | at 0 hitpoints she heals 250 and pulls the player into the Shadow Realm; a shot every 2 ticks, magic first, swapping each time; two or three tentacles every second shot, recorded |

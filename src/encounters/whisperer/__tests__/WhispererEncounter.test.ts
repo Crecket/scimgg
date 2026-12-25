@@ -50,6 +50,9 @@ import {
   SEEDS_TICKS,
   SHOT_IMPACT_TICKS,
   SOULS_FAIL_DAMAGE,
+  SOULS_FAIL_HEAL,
+  SOULS_FAIL_PRAYER,
+  SOULS_FAIL_SANITY,
   SOULS_PAYOUT_TICKS,
   SPECIAL_ACTIVATION_TICKS,
   SPECIAL_HP,
@@ -81,7 +84,7 @@ import {
 } from './fixtures/awakenedCapture';
 import { playUntil } from './fixtures/playUntil';
 import { RisingWhisperer } from './fixtures/risingWhisperer';
-import { AWAKENED_FULL_CLEARS, RSPROX_CHANTS } from './fixtures/rsproxCapture';
+import { AWAKENED_FULL_CLEARS, AWAKENED_VITA_ONLY_CHANT, RSPROX_CHANTS } from './fixtures/rsproxCapture';
 import {
   CAPTURE_CHARGE,
   CAPTURE_COVER,
@@ -1224,9 +1227,9 @@ describe('WhispererEncounter', () => {
       true,
     );
     advance(37);
-    expect(hits).toMatchObject([{ source: 'Soul Siphon' }]);
-    expect(hits[0].damage).toBeGreaterThanOrEqual(SOULS_FAIL_DAMAGE[0]);
-    expect(hits[0].damage).toBeLessThanOrEqual(SOULS_FAIL_DAMAGE[1]);
+    expect(hits).toMatchObject([{ source: 'Soul Siphon (Sanitas)' }, { source: 'Soul Siphon' }]);
+    expect(hits[1].damage).toBeGreaterThanOrEqual(SOULS_FAIL_DAMAGE[0]);
+    expect(hits[1].damage).toBeLessThanOrEqual(SOULS_FAIL_DAMAGE[1]);
     expect(souls()).toEqual([]);
     expect(whisperer(engine).shadowRealm).toBe(false);
   });
@@ -1412,6 +1415,54 @@ describe('WhispererEncounter', () => {
     fallen.engine.setBossHp(0);
     fallen.advance(4);
     expect(bossOf(fallen.engine)?.hp).toBe(ENRAGE_HP);
+  });
+
+  it('does what each set left does in a failed chant, as recorded with only Vita or only Sanitas killed', () => {
+    const fail = (killed: string) => {
+      // Infinite Health would keep the sanity full.
+      const run = start('souls', [32, 45], false);
+      const { engine, encounter, advance } = run;
+      playUntil(
+        'the souls',
+        () => engine.getState().npcs.some(({ id }) => id.startsWith('whisperer-soul')),
+        () => advance(1),
+      );
+      killSouls(run, [killed]);
+      Object.assign(encounter, { sanity: 80 });
+      let before = engine.getState();
+      playUntil(
+        "the special's end",
+        () => !whisperer(engine).special,
+        () => {
+          before = engine.getState();
+          advance(1);
+        },
+      );
+      const bossHp = (state: typeof before) => state.npcs.find(({ id }) => id === WHISPERER_ID)?.hp ?? 0;
+      return {
+        hits: run.hits.map(({ damage }) => damage),
+        sanity: 80 - whisperer(engine).sanity,
+        prayer: before.prayerState.points - engine.getState().prayerState.points,
+        bossHeal: bossHp(engine.getState()) - bossHp(before),
+      };
+    };
+    const large = expect.toSatisfy((hit: number) => hit >= SOULS_FAIL_DAMAGE[0] && hit <= SOULS_FAIL_DAMAGE[1]);
+    const { hits, ...rest } = AWAKENED_VITA_ONLY_CHANT;
+    expect(fail('vita')).toEqual({ hits: [hits[0], large], ...rest });
+    expect(hits[1]).toEqual(large);
+    // It still pays its own 15 sanity.
+    expect(fail('sanitas')).toEqual({
+      hits: [large],
+      sanity: -15,
+      prayer: SOULS_FAIL_PRAYER,
+      bossHeal: SOULS_FAIL_HEAL,
+    });
+    // Not recorded: the prayer goes with Oratio, by its reward.
+    expect(fail('oratio')).toMatchObject({
+      hits: [SOULS_FAIL_SANITY, large],
+      sanity: SOULS_FAIL_SANITY,
+      bossHeal: 100,
+    });
   });
 
   it('pays only Mors’ 50 on her with other sets left, on the result itself', () => {

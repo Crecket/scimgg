@@ -19,6 +19,8 @@ export interface SpecialFight {
   hurtBossLater(ticks: number, amount: number): void;
   gainSanity(amount: number): void;
   loseSanity(amount: number): void;
+  /** Prayer points that go with the souls' hit of this tick. */
+  drainPrayerWithSouls(points: number): void;
   closeFragment(): void;
   say(message: keyof typeof WHISPERER_MESSAGES): void;
 }

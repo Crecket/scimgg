@@ -14,6 +14,8 @@ import {
   SOULS_ALL_HIT_TICKS,
   SOULS_FAIL_DAMAGE,
   SOULS_FAIL_HEAL,
+  SOULS_FAIL_PRAYER,
+  SOULS_FAIL_SANITY,
   SOULS_PAYOUT_TICKS,
   SOULS_RESOLVE_TICKS,
   SOULS_REWARD_DAMAGE,
@@ -35,6 +37,8 @@ export const SOUL_SETS: Readonly<Record<SoulSet, { readonly phrase: string; read
 };
 
 export const SOULS_SOURCE = 'Soul Siphon';
+/** The Sanitas souls' own hit, which takes as much sanity. */
+export const SOULS_SANITY_SOURCE = 'Soul Siphon (Sanitas)';
 const STRANGE_WHISPER_ORDER: readonly SoulSet[] = ['sanitas', 'mors', 'vita', 'oratio'];
 
 /** The chant's end, however early the last soul died (recorded), counted from the special's message, a tick after her teleport. */
@@ -187,7 +191,7 @@ export class SoulSiphon implements Special {
     });
   }
 
-  /** Awakened: every set killed takes effect, and a soul left standing still brings the full attack (Wiki). The graphic is on the player if any set was killed, and on her as she heals or after a full clear (recorded, with the player outside). */
+  /** Awakened: every set killed takes effect, a soul left standing still brings the full attack, and each set left works for her (Wiki; which does what is fitted to four recorded chants). The graphic is on the player if any set was killed, and on her as she heals or after a full clear (recorded, with the player outside). */
   private payOut(fight: SpecialFight): void {
     const { ctx, boss } = fight;
     const player = ctx.world.getPlayer();
@@ -213,11 +217,15 @@ export class SoulSiphon implements Special {
       fight.say('soulsFull');
       return;
     }
-    fight.damages.push({ source: SOULS_SOURCE, attackType: 'typeless', baseDamage: [...SOULS_FAIL_DAMAGE] });
-    applyNpcHealing(boss, SOULS_FAIL_HEAL, ctx.tickEvents);
-    fight.say(this.broken.length > 0 ? 'soulsPartial' : 'soulsFailed');
     // It names the sets left, in this order (recorded).
     const left = STRANGE_WHISPER_ORDER.filter((set) => this.souls.some((soul) => soul.set === set));
+    if (left.includes('sanitas')) {
+      fight.damages.push({ source: SOULS_SANITY_SOURCE, attackType: 'typeless', baseDamage: SOULS_FAIL_SANITY });
+    }
+    if (left.includes('oratio')) fight.drainPrayerWithSouls(SOULS_FAIL_PRAYER);
+    fight.damages.push({ source: SOULS_SOURCE, attackType: 'typeless', baseDamage: [...SOULS_FAIL_DAMAGE] });
+    if (left.includes('vita')) applyNpcHealing(boss, SOULS_FAIL_HEAL, ctx.tickEvents);
+    fight.say(this.broken.length > 0 ? 'soulsPartial' : 'soulsFailed');
     ctx.tickEvents.emit({
       type: 'game_message',
       kind: 'public',

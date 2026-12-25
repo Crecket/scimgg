@@ -22,3 +22,6 @@ export const AWAKENED_FULL_CLEARS: readonly {
   { lastSoul: 30, bossHit: 40, damage: 75, sanity: 15 },
   { lastSoul: 26, bossHit: 40, damage: 75, sanity: 15 },
 ];
+
+/** 3285: the one Awakened chant with only the Vita souls killed, at its result. She showed no heal. The recorded attempt's three, with only Sanitas killed, are in `awakenedCapture.ts`. */
+export const AWAKENED_VITA_ONLY_CHANT = { hits: [30, 63], sanity: 30, prayer: 40, bossHeal: 0 } as const;

@@ -292,11 +292,14 @@ export const SOUL_TILES: readonly Coordinate[] = [
   [31, 40],
 ];
 /**
- * Recorded in Awakened, with only the Sanitas souls killed: 67, 67 and 62, and she heals 100. The Wiki's infobox has 75, taken as the most; the least is UNVERIFIED (question 8). Mors deals 50 to her (Wiki).
+ * Recorded in Awakened: 67, 67 and 62 with only the Sanitas souls killed, 63 with only the Vita ones (`AWAKENED_VITA_ONLY_CHANT`). The Wiki's infobox has 75, taken as the most; the least is UNVERIFIED (question 8). Mors deals 50 to her (Wiki).
  */
 export const SOULS_FAIL_DAMAGE = [60, 75] as const;
+/** Fitted to the four recorded failed chants: each set left has its effect, as the Wiki has it for Awakened. Vita left, she heals this. */
 export const SOULS_FAIL_HEAL = 100;
-/** Recorded in Awakened, three times: a failed chant takes this many prayer points too. The drops were 41, 40 and 40, the other drains of the tick included. */
+/** Sanitas left: a second hit, and as much sanity. */
+export const SOULS_FAIL_SANITY = 30;
+/** Oratio left: this many prayer points. Recorded in Awakened, four times. The drops were 41, 40 and 40, the other drains of the tick included. */
 export const SOULS_FAIL_PRAYER = 40;
 export const SOULS_REWARD_PERCENT = 20;
 export const SOULS_REWARD_SANITY = 15;

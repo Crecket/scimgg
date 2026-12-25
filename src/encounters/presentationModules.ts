@@ -546,7 +546,9 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     defaultCamera: { yaw: 180, pitch: -40, zoom: 190 },
     presentation: {
       title: 'The Whisperer',
+      section: 'Awakened',
       tagline: 'The Whisperer · Awakened',
+      librarySummary: 'Opening, specials or enrage',
       setupContext: 'Awakened',
       entryName: 'Awakened',
       blurb: 'Practice her volleys, all three specials in both realms, the bind and the enrage.',
