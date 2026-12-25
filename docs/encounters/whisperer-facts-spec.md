@@ -97,7 +97,7 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | Regular attack | five projectiles, every 10 ticks, and 8 after the fifth special (recorded) |
 | Mix | R-R-M-M-M (recorded; the Wiki has R-R-R-M-M), then R-M-M-R-R after two specials, then R-M-R-M-R after the seventh |
 | Max hits | ranged 53, magic 45; the right prayer blocks fully if it is up before the hit |
-| Melee | next to or under her; cancels a volley at once; two hits in two ticks, the second equal to the first; 50 to 72, or 37 to 52 through Protect from Melee |
+| Melee | next to or under her, corners included (a player's account); cancels a volley at once; two hits in two ticks, the second equal to the first; 50 to 72, or 37 to 52 through Protect from Melee |
 | Tentacles | seven for the "X", four tiles from the player, converging on the player's tile at the moment they rise; 30 damage, one hit a wave; none on blocked tiles or under her |
 | Special marks | about 2,400, 2,120, 1,820, 1,600, 1,310, 1,050, 800 and 500 hitpoints |
 | Elemental weakness | earth, 60% |
@@ -106,7 +106,7 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | Shadow Realm | 4 sanity and 4 prayer a drain; no sanity comes back outside |
 | No sanity left | 10 damage, doubling every 2 ticks to 160 (the first two recorded; the Wiki starts at 5) |
 | Screech | five blasts of 70 damage and sanity; cover is the 2×2 right behind a column, which breaks; the others lose 20 |
-| Soul Siphon | sixteen souls in four sets of four; 36 ticks, however soon the souls die; every soul must die; failing deals 60 to 75, and each set left adds its own: Vita heals her 100, Oratio takes 40 prayer points, Sanitas deals 30 more and takes 30 sanity; a full clear hits her for 75 a tick after the result |
+| Soul Siphon | sixteen souls in four sets of four; 36 ticks, however soon the souls die; every soul must die; each set left works for her: Vita heals her 100, Oratio takes 40 prayer points, Sanitas deals 30 and takes 30 sanity, Mors deals 60 to 75; a full clear hits her for 75 a tick after the result |
 | Corrupted Seeds | 27 ticks; each light seed left deals 15, up to 75 together; dark seeds deal 55 to 65; a clean finish restores 15 sanity |
 | Bind | after every special unless the next mark is passed; a freeze on her ends it |
 | Enrage | at 0 hitpoints she heals 250 and pulls the player into the Shadow Realm; a shot every 2 ticks, magic first, swapping each time; two or three tentacles every second shot, recorded |

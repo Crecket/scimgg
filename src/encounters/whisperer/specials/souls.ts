@@ -36,6 +36,7 @@ export const SOUL_SETS: Readonly<Record<SoulSet, { readonly phrase: string; read
   mors: { phrase: 'Mors!', size: 4 },
 };
 
+/** The Mors souls' hit. */
 export const SOULS_SOURCE = 'Soul Siphon';
 /** The Sanitas souls' own hit, which takes as much sanity. */
 export const SOULS_SANITY_SOURCE = 'Soul Siphon (Sanitas)';
@@ -191,7 +192,7 @@ export class SoulSiphon implements Special {
     });
   }
 
-  /** Awakened: every set killed takes effect, a soul left standing still brings the full attack, and each set left works for her (Wiki; which does what is fitted to four recorded chants). The graphic is on the player if any set was killed, and on her as she heals or after a full clear (recorded, with the player outside). */
+  /** Awakened: every set killed takes effect, and every set left works for her the same way (Wiki; the amounts fit four recorded chants). The graphic is on the player if any set was killed, and on her as she heals or after a full clear (recorded, with the player outside). */
   private payOut(fight: SpecialFight): void {
     const { ctx, boss } = fight;
     const player = ctx.world.getPlayer();
@@ -222,8 +223,10 @@ export class SoulSiphon implements Special {
     if (left.includes('sanitas')) {
       fight.damages.push({ source: SOULS_SANITY_SOURCE, attackType: 'typeless', baseDamage: SOULS_FAIL_SANITY });
     }
-    if (left.includes('oratio')) fight.drainPrayerWithSouls(SOULS_FAIL_PRAYER);
-    fight.damages.push({ source: SOULS_SOURCE, attackType: 'typeless', baseDamage: [...SOULS_FAIL_DAMAGE] });
+    if (left.includes('oratio')) ctx.drainPlayerPrayer(SOULS_FAIL_PRAYER);
+    if (left.includes('mors')) {
+      fight.damages.push({ source: SOULS_SOURCE, attackType: 'typeless', baseDamage: [...SOULS_FAIL_DAMAGE] });
+    }
     if (left.includes('vita')) applyNpcHealing(boss, SOULS_FAIL_HEAL, ctx.tickEvents);
     fight.say(this.broken.length > 0 ? 'soulsPartial' : 'soulsFailed');
     ctx.tickEvents.emit({

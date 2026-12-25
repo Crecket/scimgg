@@ -440,10 +440,20 @@ describe('WhispererEncounter', () => {
     }
   });
 
-  it('reaches her footprint and the tiles beside it, not the corners', () => {
+  it('reaches her footprint and every tile around it, the corners too', () => {
     expect(isInMeleeReach([32, 33], WHISPERER_TILE)).toBe(true);
     expect(isInMeleeReach([32, 35], WHISPERER_TILE)).toBe(true);
-    expect(isInMeleeReach([34, 35], WHISPERER_TILE)).toBe(false);
+    const corners: Coordinate[] = [
+      [30, 31],
+      [34, 31],
+      [30, 35],
+      [34, 35],
+    ];
+    for (const corner of corners) {
+      expect(isInMeleeReach(corner, WHISPERER_TILE)).toBe(true);
+    }
+    expect(isInMeleeReach([35, 35], WHISPERER_TILE)).toBe(false);
+    expect(isInMeleeReach([32, 36], WHISPERER_TILE)).toBe(false);
     expect([protectedMeleeDamage(50), protectedMeleeDamage(72)]).toEqual([37, 52]);
   });
 
@@ -1417,8 +1427,8 @@ describe('WhispererEncounter', () => {
     expect(bossOf(fallen.engine)?.hp).toBe(ENRAGE_HP);
   });
 
-  it('does what each set left does in a failed chant, as recorded with only Vita or only Sanitas killed', () => {
-    const fail = (killed: string) => {
+  it('turns each set left her way in a failed chant, as recorded with only Vita or only Sanitas killed', () => {
+    const fail = (...killed: string[]) => {
       // Infinite Health would keep the sanity full.
       const run = start('souls', [32, 45], false);
       const { engine, encounter, advance } = run;
@@ -1427,7 +1437,7 @@ describe('WhispererEncounter', () => {
         () => engine.getState().npcs.some(({ id }) => id.startsWith('whisperer-soul')),
         () => advance(1),
       );
-      killSouls(run, [killed]);
+      killSouls(run, killed);
       Object.assign(encounter, { sanity: 80 });
       let before = engine.getState();
       playUntil(
@@ -1457,12 +1467,10 @@ describe('WhispererEncounter', () => {
       prayer: SOULS_FAIL_PRAYER,
       bossHeal: SOULS_FAIL_HEAL,
     });
-    // Not recorded: the prayer goes with Oratio, by its reward.
-    expect(fail('oratio')).toMatchObject({
-      hits: [SOULS_FAIL_SANITY, large],
-      sanity: SOULS_FAIL_SANITY,
-      bossHeal: 100,
-    });
+    // Not recorded: each of the others left alone.
+    expect(fail('vita', 'sanitas', 'mors')).toMatchObject({ hits: [], prayer: SOULS_FAIL_PRAYER });
+    expect(fail('vita', 'sanitas', 'oratio')).toMatchObject({ hits: [large] });
+    expect(fail('vita', 'oratio', 'mors')).toMatchObject({ hits: [SOULS_FAIL_SANITY], sanity: SOULS_FAIL_SANITY });
   });
 
   it('pays only Mors’ 50 on her with other sets left, on the result itself', () => {

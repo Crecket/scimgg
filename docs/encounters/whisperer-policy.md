@@ -7,7 +7,7 @@ Rules the simulator adopts where the [facts spec](./whisperer-facts-spec.md) set
 - From the fourth special on, each wave is the two rows on a coin flip, else the "X". Fitted: 10 of 25 recorded waves were rows (4).
 - The rows stand north and south of the player, or east and west when she is on one of those sides. Fitted: both recorded waves with her there (4).
 - The shot style that opens a volley, and the direction an "X" leaves out, are drawn evenly. Policy.
-- Her melee reaches no corners. Policy (5).
+- Her melee reaches the tiles at her corners too, in a volley, the enrage and the chase alike. From a player's account of the fight, not a recording.
 - Her next volley comes 4 ticks after a melee, or a special that is due 1 tick after it, and the canceled volley raises no tentacles. Regular, one case each (5).
 
 ## Specials
@@ -19,8 +19,8 @@ Rules the simulator adopts where the [facts spec](./whisperer-facts-spec.md) set
 - Each seed pattern is drawn evenly from the Wiki's four. Policy.
 - Every light seed left deals 15 damage and takes 15 sanity, up to 75. Fitted: one recorded case, of a single seed (8).
 - A dark seed deals 55 to 65, the lower of the Wiki's two ranges. Policy (8).
-- A failed chant deals 60 to 75, evenly, whichever sets are left. Fitted: 67, 67, 62 and 63, with the Wiki's 75 as the most (8).
-- Each set left standing adds its own effect: Vita heals her 100, Oratio takes 40 prayer points, and Sanitas deals a second hit of 30 and takes 30 sanity. So a chant with no set killed deals 90 to 105. Fitted: the Wiki says sets left "will restore her as normal", and the four recorded chants agree, three with only Sanitas killed (prayer, one hit, the heal) and one with only Vita (sanity, prayer, two hits, no heal). That the prayer is Oratio's goes by its reward alone, as it was left all four times (8).
+- Mors left standing deals 60 to 75, evenly. Fitted: 67, 67, 62 and 63, with the Wiki's 75 as the most (8).
+- Every other set left also does for her what killing it does for the player: Vita heals her 100, Oratio takes 40 prayer points, and Sanitas deals a hit of 30 and takes 30 sanity. With no set killed that is 90 to 105 damage. The Wiki: sets left "will restore her as normal". The amounts are fitted to the four recorded chants, three with only Sanitas killed (prayer, one hit, the heal) and one with only Vita (sanity, prayer, two hits, no heal). Oratio and Mors were left all four times, so their parts go by the Wiki alone (8).
 - The last soul's death does not end the chant: its end, the fragment's and the result keep their ticks. Recorded: all 14 chants in the RSProx captures, two of them full clears ([facts](./whisperer-facts-spec.md)).
 - With every soul dead, she takes one hit of 75 a tick after the result, in place of Mors' 50, and never her last hitpoint. The hit and its tick are recorded (two full clears); the last hitpoint is Policy.
 - A Lost Soul has 1 hitpoint, and every hit on one lands. Fitted: all 32 hits on souls in the two full clears dealt 1 and killed (8).

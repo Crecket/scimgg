@@ -61,7 +61,7 @@ import { ENRAGE_PHASE, WHISPERER_CONTROLS, WHISPERER_START_PHASE_KEY, whispererS
 import { isFragment, withFragment } from './fragment';
 import { Screech } from './specials/screech';
 import { CorruptedSeeds, LEECHES_SOURCE } from './specials/seeds';
-import { hurtBySouls, SOULS_SANITY_SOURCE, SOULS_SOURCE, SoulSiphon } from './specials/souls';
+import { hurtBySouls, SOULS_SANITY_SOURCE, SoulSiphon } from './specials/souls';
 import type { RealmChangeContext, Special, SpecialFight } from './specials/special';
 import { rowSpots, scatteredSpots, type TentacleSpot, type TentacleWave, tentacleSpots } from './tentacles';
 import { type ShotStyle, volleyPattern, volleyStyles } from './volley';
@@ -84,11 +84,11 @@ export function protectedMeleeDamage(damage: number): number {
   return protectedLow + Math.round(((damage - low) * (protectedHigh - protectedLow)) / (high - low));
 }
 
-/** "Next to or under her" (Wiki): in her footprint or orthogonally beside it, as for any melee. */
+/** "Next to or under her" (Wiki): in her footprint or on any tile around it, the corners included (a player's account of the fight). */
 export function isInMeleeReach([x, y]: Coordinate, [bx, by]: Coordinate): boolean {
   const dx = Math.max(bx - x, 0, x - (bx + WHISPERER_SIZE - 1));
   const dy = Math.max(by - y, 0, y - (by + WHISPERER_SIZE - 1));
-  return dx + dy <= 1;
+  return Math.max(dx, dy) <= 1;
 }
 
 function isUnder([x, y]: Coordinate, { position: [bx, by] }: NpcActor): boolean {
@@ -165,8 +165,6 @@ export class WhispererEncounter implements Encounter {
   private lastHitSoundTick: number | null = null;
   /** The bind in flight or holding, with her chase, from its cast. */
   private bindCastTick: number | null = null;
-  /** Prayer points to go with the souls' hit of this tick. */
-  private soulsPrayerDrain = 0;
   private sanity: number = C.MAX_SANITY;
   /** The tick the sanity ran out, from which its hits count. Null while any is left. */
   private emptyTick: number | null = null;
@@ -227,7 +225,6 @@ export class WhispererEncounter implements Encounter {
     this.waves = [];
     this.laterHits = [];
     this.laterBossHits = [];
-    this.soulsPrayerDrain = 0;
     // Drawn whatever the phase, so a phase never shifts the rolls after it.
     const rotation = Math.floor(mulberry32(this.seed ^ 0x5eed)() * C.SPECIAL_ROTATIONS.length);
     this.rotation = this.startPhase.rotation ?? rotation;
@@ -382,7 +379,6 @@ export class WhispererEncounter implements Encounter {
     this.special?.run?.clear(ctx);
     this.laterHits = [];
     this.laterBossHits = [];
-    this.soulsPrayerDrain = 0;
     this.special = null;
     this.fragmentReady = false;
     this.shadowRealm = false;
@@ -430,11 +426,6 @@ export class WhispererEncounter implements Encounter {
         return this.realmDrains() ? { prayerPointsDelta: -C.SHADOW_REALM_DRAIN } : null;
       },
       onPlayerDamageTaken: ({ source, baseDamage, tick }) => {
-        if (source === SOULS_SOURCE) {
-          const points = this.soulsPrayerDrain;
-          this.soulsPrayerDrain = 0;
-          return points > 0 ? { prayerPointsDelta: -points } : null;
-        }
         const lost = SANITY_SOURCES.has(source) ? -this.changeSanity(-baseDamage, tick) : 0;
         return lost > 0 ? { playerHitsplats: [{ amount: lost, hitsplatType: 'sanity_drain' }] } : null;
       },
@@ -772,9 +763,6 @@ export class WhispererEncounter implements Encounter {
       hurtBossLater: (ticks, damage) => this.laterBossHits.push({ tick: ctx.tick + ticks, damage }),
       gainSanity: (amount) => this.gainSanity(amount, ctx),
       loseSanity: (amount) => this.loseSanity(amount, ctx),
-      drainPrayerWithSouls: (points) => {
-        this.soulsPrayerDrain = points;
-      },
       closeFragment: () => this.closeFragment(ctx),
       say: (message) => this.say(ctx, message),
     };
