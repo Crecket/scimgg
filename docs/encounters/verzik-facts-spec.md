@@ -1686,7 +1686,7 @@ on the player's start-of-tick tile. Webs bind after player movement. The yellow 
 solo lightning, caps damage through the engine's shared tick-eat cap. Web throws take their cosmetic
 launch delay outside the combat random stream, so it cannot shift combat rolls. Tornado spawns skip
 her footprint during the web spin, and tornadoes move through it. The default Scythe preset
-wears Radiant oathplate and carries a locator orb for the green ball.
+wears a Sanguine torva full helm, Radiant oathplate body and legs and an Amulet of rancour, and carries a locator orb for the green ball.
 
 The **ToB Mistake Tracker** is on by default and appears in Plugins only at Verzik Vitur.
 It shows messages above the player for bounces, cabbage hits, melee mistakes, web binds
