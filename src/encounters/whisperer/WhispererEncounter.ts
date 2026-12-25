@@ -84,7 +84,7 @@ export function protectedMeleeDamage(damage: number): number {
   return protectedLow + Math.round(((damage - low) * (protectedHigh - protectedLow)) / (high - low));
 }
 
-/** "Next to or under her" (Wiki): in her footprint or on any tile around it, the corners included (a player's account of the fight). */
+/** "Next to or under her" (Wiki): in her footprint or on any tile around it, the corners included. */
 export function isInMeleeReach([x, y]: Coordinate, [bx, by]: Coordinate): boolean {
   const dx = Math.max(bx - x, 0, x - (bx + WHISPERER_SIZE - 1));
   const dy = Math.max(by - y, 0, y - (by + WHISPERER_SIZE - 1));

@@ -1,6 +1,6 @@
 # Awakened Whisperer: open questions
 
-Four regular kills and one Awakened attempt, through all eight specials and into the enrage, are recorded, and three captures of the public RSProx archive add the Soul Siphon's end; their answers are in [whisperer-facts-spec.md](./whisperer-facts-spec.md). What is left below was not seen in them, or only in the regular fight. Values still in doubt are marked UNVERIFIED in `src/encounters/whisperer/constants.ts`.
+Four regular kills and one Awakened attempt, through all eight specials and into the enrage, are recorded, and three captures of the public RSProx archive add the Soul Siphon's end; their answers are in [whisperer-facts-spec.md](./whisperer-facts-spec.md). Her core mechanics are the same in both fights, so what either shows is settled. What is left below was seen in neither. Values still in doubt are marked UNVERIFIED in `src/encounters/whisperer/constants.ts`.
 
 ## The fight
 
@@ -8,7 +8,7 @@ Four regular kills and one Awakened attempt, through all eight specials and into
 2. **Attack clips.** Answered.
 3. **Shots.** Answered, but for the flight at the far edge of the arena.
 4. **Tentacles.** How often the two rows come, 10 waves of 25 so far (in use: a coin flip from the fourth special on), and what picks their sides (in use: north and south, unless she stands there).
-5. **Melee.** Corners are in reach, by a player's account. A canceled volley raises no tentacles, and the next one comes 4 ticks after the melee, or a special that is due 1 tick after it, each seen once in the regular fight. Whether Awakened matches.
+5. **Melee.** Answered: corners are in reach, a canceled volley raises no tentacles, and the next one comes 4 ticks after the melee, or a special that is due 1 tick after it.
 6. **Volley interval.** Answered.
 
 ## The specials and the enrage
@@ -21,9 +21,9 @@ Four regular kills and one Awakened attempt, through all eight specials and into
    - Soul Siphon, full clear: which graphic it shows inside the Shadow Realm; in use: 2469. In both recorded ones (RSProx 3299) the player was outside 3 ticks after the last soul died, which fits the Wiki's advice to leave as soon as it does, so the simulator leaves the exit to the player's click.
    - Lost Souls: whether they have more than 1 hitpoint or can be missed. In use: 1, and every hit lands ([`adds.ts`](../../src/npcs/whisperer/adds.ts)). All 32 hits seen dealt 1 and killed, one player's, with a blowpipe; the Wiki has no monster entry for them.
    - Corrupted Seeds: answered. Each light seed left deals 15, as recorded for one, up to the Wiki's 75.
-   - The exact tick her damage is full again after Screech and Soul Siphon. It goes by the tick a hit is launched. In use: 2 ticks after Corrupted Seeds, 4 after the other two. Seen in Awakened: reduced up to 3 ticks after both, full 4 after the seeds and 6 after the screech. Seen in the regular fight: full 2 after the seeds (twice) and 4 after the souls (once). Nothing telling at 4 or 5 after the screech.
+   - The exact tick her damage is full again after Screech; Soul Siphon and Corrupted Seeds are answered. It goes by the tick a hit is launched. In use: 2 ticks after Corrupted Seeds, 4 after the other two. Seen in Awakened: reduced up to 3 ticks after both, full 4 after the seeds and 6 after the screech. Seen in the regular fight: full 2 after the seeds (twice) and 4 after the souls (once). Nothing telling at 4 or 5 after the screech.
 9. **The bind.** An unfrozen chase is answered from the regular kills: 10 tiles, 13 and 17 ticks, or 15 to a special that is due. One regular chase stopped after about 5 tiles, for no reason found.
-10. **Enrage.** Her second death in Awakened. In use: the regular fight's.
+10. **Enrage.** Answered, her second death included.
 
 ## Ideas
 

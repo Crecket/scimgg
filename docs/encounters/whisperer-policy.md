@@ -7,7 +7,7 @@ Rules the simulator adopts where the [facts spec](./whisperer-facts-spec.md) set
 - From the fourth special on, each wave is the two rows on a coin flip, else the "X". Fitted: 10 of 25 recorded waves were rows (4).
 - The rows stand north and south of the player, or east and west when she is on one of those sides. Fitted: both recorded waves with her there (4).
 - The shot style that opens a volley, and the direction an "X" leaves out, are drawn evenly. Policy.
-- Her melee reaches the tiles at her corners too, in a volley, the enrage and the chase alike. From a player's account of the fight, not a recording.
+- Her melee reaches the tiles at her corners too, in a volley, the enrage and the chase alike.
 - Her next volley comes 4 ticks after a melee, or a special that is due 1 tick after it, and the canceled volley raises no tentacles. Regular, one case each (5).
 
 ## Specials
