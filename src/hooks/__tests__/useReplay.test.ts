@@ -1959,18 +1959,21 @@ describe('useReplay core playback', () => {
         kind: 'wardens',
         start: { wardensStart: 'enrage' },
         version: 2,
+        lastWithout: 1,
         switches: ['wardensZebakAttacks', 'wardensBabaAttacks', 'wardensLightning', 'wardensFallingFloor'],
       },
       {
         kind: 'whisperer',
         start: { whispererStartPhase: 'enrage' },
-        version: 16,
+        version: 17,
+        lastWithout: 15,
         switches: ['whispererTentacles', 'whispererVolleys', 'whispererBind'],
       },
     ])('plays back a $kind recording from before its practice switches, and refuses to take it over', async ({
       kind,
       start,
       version,
+      lastWithout,
       switches,
     }) => {
       const { result, engine, engineRef, onTakeOver } = recordRealRun({
@@ -1991,7 +1994,7 @@ describe('useReplay core playback', () => {
             ...data.runConfig!,
             bootstrap: {
               ...bootstrap!,
-              encounterVersion: version - 1,
+              encounterVersion: lastWithout,
               mechanicsConfig: withoutSwitches(bootstrap!.mechanicsConfig),
             },
           },
