@@ -646,6 +646,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     audioRules: xarpusAudioRules,
     presentation: {
       title: 'Xarpus',
+      section: 'Raids',
       tagline: 'Theatre of Blood · Normal Mode',
       setupContext: 'Xarpus',
       entryName: 'Xarpus',

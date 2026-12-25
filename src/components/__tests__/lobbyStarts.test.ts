@@ -53,6 +53,7 @@ describe('lobbyStarts', () => {
     ['vardorvis', 'phase', ['Full', 'Heads', 'Pairs', 'Enrage'], 'Full'],
     ['great_olm', 'phase', ['P1', 'P2', 'P3', 'Head'], 'P1'],
     ['verzik', 'phase', ['P2', 'P3', 'Webs', 'Enrage'], 'P2'],
+    ['xarpus', 'phase', ['Exhumed', 'Base', 'Enrage'], 'Base'],
     ['inferno', 'wave', waves(69), 'Wave 69'],
     ['sol_heredit', 'wave', waves(12), 'Wave 12'],
     // As the encounter words them: its control only numbers them.
@@ -278,7 +279,7 @@ describe('searchLobbyStarts', () => {
     ['olm head', ['great_olm: Head']],
     ['head phase', ['great_olm: Head']],
     ['heads', ['vardorvis: Heads', 'great_olm: Head']],
-    ['phase 2', ['great_olm: P2', 'verzik: P2']],
+    ['phase 2', ['great_olm: P2', 'verzik: P2', 'xarpus: Base']],
     ['olm 3', ['great_olm: P3']],
     ['awakened enrage', ['duke: Enrage', 'leviathan: Enrage', 'vardorvis: Enrage']],
     ['zulrah rotation 2', ['zulrah: Rotation 2']],
@@ -362,7 +363,7 @@ describe('searchLobbyStarts', () => {
     ['rotation', ['zulrah']],
     // Described by a contract, not its name.
     ['purifying sigil top', ['yama_p3']],
-    ['raids', ['great_olm', 'verzik', 'wardens']],
+    ['raids', ['great_olm', 'verzik', 'wardens', 'xarpus']],
     ['graardor', ['bandos']],
     ["tumeken's warden", ['wardens']],
     ['wardens', ['wardens']],
@@ -392,7 +393,7 @@ describe('searchLobbyStarts', () => {
 
   it('puts names before starts, and starts before descriptions', () => {
     expect(find('sol')[0]).toBe('sol_heredit: Wave 12');
-    expect(find('blood')).toEqual(['verzik', 'yama_p3: Bloodied Blows']);
+    expect(find('blood')).toEqual(['verzik', 'xarpus', 'yama_p3: Bloodied Blows']);
     expect(find('full')).toEqual(['vardorvis: Full', 'duke', 'leviathan']);
     // One letter could still become any start.
     expect(find('v')).toEqual(['vardorvis', 'verzik', 'doom', 'yama_p3', 'duke']);

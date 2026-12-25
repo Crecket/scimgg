@@ -13,6 +13,7 @@ import { encounterControlsForKind, encounterOpeningLabel, resolveEncounterEntry 
 import { COLOSSEUM_START_WAVE_KEY, resolveColosseumStartWave } from '../encounters/solHeredit/controls';
 import { VERZIK_START_KEY } from '../encounters/verzik/VerzikEncounter';
 import { WARDENS_START_KEY, wardensOpeningLabel } from '../encounters/wardens/controls';
+import { XARPUS_START_KEY } from '../encounters/xarpus/controls';
 import { ZULRAH_ROTATION_KEY } from '../encounters/zulrah/controls';
 import { allowedEdits, damerauLevenshtein, normalizeText, stem } from '../settingsSearch/match';
 import { DUKE_START_PHASE_KEY } from '../types/duke';
@@ -74,6 +75,7 @@ const START_SETTINGS: Readonly<Record<string, StartSetting>> = {
   [VARDORVIS_KIND]: { type: 'phase', key: VARDORVIS_START_PHASE_KEY },
   great_olm: { type: 'phase', key: OLM_START_PHASE_KEY },
   verzik: { type: 'phase', key: VERZIK_START_KEY },
+  xarpus: { type: 'phase', key: XARPUS_START_KEY },
   inferno: {
     type: 'wave',
     key: INFERNO_START_WAVE_KEY,
