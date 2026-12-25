@@ -150,7 +150,7 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 1: First released version.
   // 2: the Webs start and jump open on the web anchor and spin on her first turn, without the walk.
   // 3: the Webs start and jump open five tiles north of the anchor and walk in before the spin.
-  // 4: the Webs start and jump open at a chosen health, 26% by default, instead of full.
+  // 4: the Webs start and jump open at a chosen health, 27% by default, instead of full.
   // Versions 1 to 3 play back only.
   { kind: 'verzik', variantKinds: [], slug: 'verzik', registered: true, replayVersion: 4 },
 ];

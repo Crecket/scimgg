@@ -686,7 +686,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 3: she opens five tiles north of the anchor, walks in and spins on arrival at +6.
     'engine=32,verzik=3': '14e2ad96',
     'engine=34,verzik=3': '14e2ad96',
-    // Version 4: she opens at 26% health.
-    'engine=34,verzik=4': 'c7b4b0b6',
+    // Version 4: she opens at 27% health.
+    'engine=34,verzik=4': '3b850d3f',
   },
 };

@@ -99,11 +99,11 @@ describe('Verzik start query', () => {
 
 describe('Verzik Webs health query', () => {
   it.each([
-    ['?phase=webs', '26', 'phase=webs'],
-    ['?phase=webs&hp=26', '26', 'phase=webs'],
+    ['?phase=webs', '27', 'phase=webs'],
+    ['?phase=webs&hp=27', '27', 'phase=webs'],
     ['?phase=webs&hp=40', '40', 'phase=webs&hp=40'],
-    ['?phase=webs&hp=0', '26', 'phase=webs'],
-    ['?phase=webs&hp=low', '26', 'phase=webs'],
+    ['?phase=webs&hp=0', '27', 'phase=webs'],
+    ['?phase=webs&hp=low', '27', 'phase=webs'],
   ])('reads %s as %s%% and writes it back as %j', (search, hp, query) => {
     const mechanics = encounterRouteMechanics('verzik', search);
     expect(mechanics).toEqual({ [VERZIK_START_KEY]: 'webs', [VERZIK_WEBS_HP_KEY]: hp });

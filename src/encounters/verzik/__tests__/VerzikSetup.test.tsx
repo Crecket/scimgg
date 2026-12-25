@@ -86,7 +86,7 @@ describe('Verzik setup', () => {
     );
     fireEvent.click(screen.getByText('Webs'));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ [VERZIK_START_KEY]: 'webs' }));
-    expect(verzikSetupSummary({ ...DEFAULT_MECHANICS_CONFIG, [VERZIK_START_KEY]: 'webs' })).toBe('Webs · 26% HP');
+    expect(verzikSetupSummary({ ...DEFAULT_MECHANICS_CONFIG, [VERZIK_START_KEY]: 'webs' })).toBe('Webs · 27% HP');
   });
 
   it('offers her starting health only while Webs is the start', () => {
@@ -106,8 +106,8 @@ describe('Verzik setup', () => {
     expect(screen.queryByLabelText('Start Verzik at')).toBeNull();
     rerender(setup('webs'));
     const field = screen.getByLabelText<HTMLInputElement>('Start Verzik at');
-    expect(field.value).toBe('26');
-    expect(screen.getByText('683 HP')).toBeTruthy();
+    expect(field.value).toBe('27');
+    expect(screen.getByText('709 HP')).toBeTruthy();
     fireEvent.change(field, { target: { value: '150' } });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ [VERZIK_WEBS_HP_KEY]: '100' }));
     rerender(setup('webs', '40'));

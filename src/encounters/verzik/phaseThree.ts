@@ -45,7 +45,7 @@ export function phaseThreeOpeningDelay(opening: PhaseThreeOpening): number {
  * Where the Webs start and jump open her health unless the player picks another percent. A practice
  * policy, not an OSRS rule: teams usually reach webs low, just above her 20% enrage.
  */
-export const DEFAULT_WEBS_HP_PERCENT = 26;
+export const DEFAULT_WEBS_HP_PERCENT = 27;
 
 /** A whole health percent from 1 to 100; anything else is the Webs default. */
 export function readWebsHpPercent(value: unknown): number {

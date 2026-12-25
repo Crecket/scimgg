@@ -2965,7 +2965,7 @@ describe('Verzik Phase 2 combat', () => {
       }
       return ticks;
     };
-    const expectWebOpening = (engine: SimulationEngine, spawn: number, hp = 683) => {
+    const expectWebOpening = (engine: SimulationEngine, spawn: number, hp = 709) => {
       const boss = engine['worldState'].getNpc(BOSS)!;
       // Practice policy: she opens five tiles north of the anchor, facing south with no target, and
       // walks in from +1. She arrives at +5 and spins on her next turn, with no basic attack before it.
@@ -2984,7 +2984,7 @@ describe('Verzik Phase 2 combat', () => {
       expect(webShotTicks(engine, spin.tick + 1, spin.tick + 6)).toEqual([spin.tick + 4, spin.tick + 5, spin.tick + 6]);
     };
 
-    it('opens Phase 3 at 26% health and walks to the anchor and spins the webs on arrival', () => {
+    it('opens Phase 3 at 27% health and walks to the anchor and spins the webs on arrival', () => {
       const engine = setup({ start: 'webs', tile: [32, 20], mechanics: { infiniteHealth: true } });
       expect(engine.getState().playerPosition).toEqual([32, 20]);
       expect(engine.getState().npcs.map(({ npcTypeId }) => npcTypeId)).toEqual([8374]);
@@ -3015,10 +3015,10 @@ describe('Verzik Phase 2 combat', () => {
       expectWebOpening(jumped, 11, 578);
     });
 
-    it('falls back to 26% for a health it cannot read', () => {
+    it('falls back to 27% for a health it cannot read', () => {
       for (const value of ['0', '101', '26.5', 'low', '', true]) {
         const engine = setup({ start: 'webs', tile: [32, 20], mechanics: { [VERZIK_WEBS_HP_KEY]: value } });
-        expect(engine.getState().npcs[0].hp, String(value)).toBe(683);
+        expect(engine.getState().npcs[0].hp, String(value)).toBe(709);
       }
     });
 
@@ -3094,7 +3094,7 @@ describe('Verzik Phase 2 combat', () => {
     ]);
     expect(VERZIK_CONTROLS.defaultMechanicsConfig).toEqual({
       [VERZIK_START_KEY]: 'phase-two-entry',
-      [VERZIK_WEBS_HP_KEY]: '26',
+      [VERZIK_WEBS_HP_KEY]: '27',
     });
     const query = VERZIK_CONTROLS.routeQuery;
     const mechanics = query?.read(new URLSearchParams(''));
