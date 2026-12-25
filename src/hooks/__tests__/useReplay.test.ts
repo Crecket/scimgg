@@ -1954,18 +1954,36 @@ describe('useReplay core playback', () => {
       expect(result.current.replayMode).toBe(true);
     });
 
-    it('plays back a Warden recording from before his practice switches, and refuses to take it over', async () => {
+    it.each([
+      {
+        kind: 'wardens',
+        start: { wardensStart: 'enrage' },
+        version: 2,
+        switches: ['wardensZebakAttacks', 'wardensBabaAttacks', 'wardensLightning', 'wardensFallingFloor'],
+      },
+      {
+        kind: 'whisperer',
+        start: { whispererStartPhase: 'enrage' },
+        version: 16,
+        switches: ['whispererTentacles', 'whispererVolleys', 'whispererBind'],
+      },
+    ])('plays back a $kind recording from before its practice switches, and refuses to take it over', async ({
+      kind,
+      start,
+      version,
+      switches,
+    }) => {
       const { result, engine, engineRef, onTakeOver } = recordRealRun({
         ticks: 12,
-        encounter: { kind: 'wardens' },
-        recordedMechanics: { infiniteHealth: true, wardensStart: 'enrage' },
+        encounter: { kind },
+        recordedMechanics: { infiniteHealth: true, ...start },
       });
       const data = result.current.exportReplayData();
-      const switches = ['wardensZebakAttacks', 'wardensBabaAttacks', 'wardensLightning', 'wardensFallingFloor'];
       const withoutSwitches = <T extends Partial<MechanicsConfig>>(config: T) =>
         Object.fromEntries(Object.entries(config).filter(([key]) => !switches.includes(key))) as T;
       const { bootstrap } = data.runConfig!;
-      expect(bootstrap?.encounterVersion).toBe(2);
+      expect(bootstrap?.encounterVersion).toBe(version);
+      expect(Object.keys(bootstrap!.mechanicsConfig)).toEqual(expect.arrayContaining(switches));
       act(() =>
         result.current.loadExternalReplay({
           ...data,
@@ -1973,7 +1991,7 @@ describe('useReplay core playback', () => {
             ...data.runConfig!,
             bootstrap: {
               ...bootstrap!,
-              encounterVersion: 1,
+              encounterVersion: version - 1,
               mechanicsConfig: withoutSwitches(bootstrap!.mechanicsConfig),
             },
           },
@@ -1985,7 +2003,7 @@ describe('useReplay core playback', () => {
       );
       act(() => result.current.controlProps.onSeek(8));
       expect(result.current.replayMode).toBe(true);
-      expect(result.current.displayState).toMatchObject({ currentTick: 8, encounter: { kind: 'wardens' } });
+      expect(result.current.displayState).toMatchObject({ currentTick: 8, encounter: { kind } });
 
       await act(async () => await result.current.controlProps.onTakeOver());
 

@@ -39,5 +39,10 @@ Rules the simulator adopts where the [facts spec](./whisperer-facts-spec.md) set
 - Infinite Health also keeps sanity full, by the setting on the tick of each drain or hit.
 - A practice health preset opens its phase afresh from any state: she is up on her own tile, the player is free, outside the Shadow Realm and at full sanity, and nothing in flight lands. The health slider keeps the fight as it is, but at 0 it enrages her even as the Odd Figure, and nothing she sent lands from then on.
 - A Practice action starts its attack on her next turn, in place of whatever is under way, which goes as it does for a preset; her place, her health and the sanity stay, but the enrage sets its own 250. She wakes for it if she is still the Odd Figure. Tentacles alone replace nothing, and at most one wave rises a tick. A special started this way is not one of her eight. At 0 hitpoints the actions do nothing.
+- **Tentacles**, **Volleys** and **Bind and chase**, on by default and live during a run, each stop new ones of that attack; one under way finishes. Her clocks and random draws run on, so with one off the rest of the fight keeps its timing (but for the chase's own steps, which draw), and nothing is made up for once it is back on.
+  - **Tentacles off:** no wave rises, a volley's or the enrage's, by the switch on the tick it would.
+  - **Volleys off:** a volley that starts so fires none of its five shots, even if switched back on halfway, and one that started before fires them all. The enrage reads it shot by shot. The tentacles, the melee and the specials come as ever.
+  - **Bind and chase off:** read as the bind would be cast. The next volley comes 17 ticks from there and a special that is due 15, as after an unfrozen chase.
+  - The Volley, Tentacles and Bind actions each bring their attack once with its switch off. A triggered volley's own tentacles, and all of a triggered enrage's attacks, follow the switches.
 - A loadout without the Blackstone fragment is given it, where the game refuses to start the fight.
 - A tentacle wave plays its converging splash once, where the game plays it once a tentacle.

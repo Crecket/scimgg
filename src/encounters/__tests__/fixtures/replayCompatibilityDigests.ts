@@ -746,10 +746,13 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // The first special on, and practice presets, neither of which this scenario reaches.
     'engine=34,whisperer=15': 'fbf35ea3',
     'engine=37,whisperer=15': 'fbf35ea3',
+    // The practice switches, all on here.
+    'engine=37,whisperer=16': 'fbf35ea3',
   },
   'whisperer/first-special-and-enrage-preset': {
     'engine=34,whisperer=15': '5396f646',
     'engine=37,whisperer=15': '5396f646',
+    'engine=37,whisperer=16': '5396f646',
   },
   'verzik/phase-two-urn-impact': {
     'engine=32,verzik=1': '206216aa',

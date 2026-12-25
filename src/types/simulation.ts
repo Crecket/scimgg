@@ -102,6 +102,10 @@ export interface MechanicsConfig {
   vardorvisAxes?: boolean;
   vardorvisHeads?: boolean;
   vardorvisStrangle?: boolean;
+  /** Awakened Whisperer: tentacles, shots, and the bind with its chase. Off, no new one starts. */
+  whispererTentacles?: boolean;
+  whispererVolleys?: boolean;
+  whispererBind?: boolean;
   /** Verzik: Phase 3's special rotation. Off, each special's turn is a basic attack. */
   verzikP3Specials?: boolean;
   /** Verzik: Phase 2's purple Nylocas. Off, she never casts one. */
@@ -183,6 +187,9 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'vardorvisAxes',
   'vardorvisHeads',
   'vardorvisStrangle',
+  'whispererTentacles',
+  'whispererVolleys',
+  'whispererBind',
   'verzikP3Specials',
   'verzikPurpleNylocas',
   'leviathanTornado',

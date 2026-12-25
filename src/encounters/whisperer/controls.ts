@@ -1,6 +1,11 @@
 import type { EncounterControls } from '../../core/encounters/types';
 import { WHISPERER_MAX_HP } from '../../npcs/whisperer/whisperer';
-import { WHISPERER_COLUMN_OUTLINES_KEY } from '../../types/whisperer';
+import {
+  WHISPERER_BIND_KEY,
+  WHISPERER_COLUMN_OUTLINES_KEY,
+  WHISPERER_TENTACLES_KEY,
+  WHISPERER_VOLLEYS_KEY,
+} from '../../types/whisperer';
 import { WHISPERER_DEBUG_ACTIONS } from './commands';
 import { ENRAGE_HP, SPECIAL_HP } from './constants';
 
@@ -31,6 +36,9 @@ export const WHISPERER_CONTROLS: EncounterControls = {
   defaultMechanicsConfig: {
     infiniteHealth: false,
     [WHISPERER_START_PHASE_KEY]: 'opening',
+    [WHISPERER_TENTACLES_KEY]: true,
+    [WHISPERER_VOLLEYS_KEY]: true,
+    [WHISPERER_BIND_KEY]: true,
     [WHISPERER_COLUMN_OUTLINES_KEY]: true,
   },
   mechanicsToggles: [
@@ -41,6 +49,21 @@ export const WHISPERER_CONTROLS: EncounterControls = {
       choices: START_PHASES.map(({ value, label }) => ({ value, label })),
       info: 'Choose the phase and Hitpoints for the next attempt.',
       visibleInPractice: () => false,
+    },
+    {
+      key: WHISPERER_TENTACLES_KEY,
+      label: 'Tentacles',
+      info: 'Turn off to stop new tentacles, including during the enrage. Those already up still lash.',
+    },
+    {
+      key: WHISPERER_VOLLEYS_KEY,
+      label: 'Volleys',
+      info: 'Turn off her magic and ranged shots, including during the enrage. Tentacles keep their usual timing.',
+    },
+    {
+      key: WHISPERER_BIND_KEY,
+      label: 'Bind and chase',
+      info: 'Turn off the bind and chase after each special. A bind she has already cast still plays out.',
     },
     {
       key: WHISPERER_COLUMN_OUTLINES_KEY,

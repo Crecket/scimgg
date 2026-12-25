@@ -52,6 +52,7 @@ import { CollisionFlag } from '../../rs/collision/CollisionFlag';
 import { overlayCollisionMap } from '../../rs/collision/WalkabilityAnalyzer';
 import type { Inventory } from '../../types/inventory';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
+import { WHISPERER_BIND_KEY, WHISPERER_TENTACLES_KEY, WHISPERER_VOLLEYS_KEY } from '../../types/whisperer';
 import { WHISPERER_KIND } from '../catalog';
 import { emitWhispererAudio } from './audioCues';
 import type { WhispererEncounterCommand } from './commands';
@@ -109,6 +110,8 @@ const SANITY_SOURCES: ReadonlySet<string> = new Set([TENTACLE_SOURCE, LEECHES_SO
 interface Volley {
   readonly startTick: number;
   readonly styles: readonly ShotStyle[];
+  /** The Volleys switch as it started. Off, it runs through all its shots in silence. */
+  readonly enabled: boolean;
 }
 
 const SPECIALS: Readonly<Record<C.SpecialKind, new () => Special>> = {
@@ -581,7 +584,11 @@ export class WhispererEncounter implements Encounter {
     });
   }
 
-  processNpcTick(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
+  processNpcTick(
+    actor: NpcActor,
+    ctx: EncounterContext,
+    mechanics: Readonly<Partial<MechanicsConfig>>,
+  ): EncounterTickResult {
     const player = ctx.world.getPlayer();
     if (actor.id !== WHISPERER_ID || !actor.alive || !player?.alive) return { environmentalDamages: [] };
     this.takeTriggered(actor, ctx);
@@ -607,12 +614,14 @@ export class WhispererEncounter implements Encounter {
     this.laterBossHits = this.laterBossHits.filter(({ tick }) => tick > ctx.tick);
     if (this.tentaclesDueTick !== null && ctx.tick >= this.tentaclesDueTick) {
       this.tentaclesDueTick = null;
-      this.raiseTentacles(this.volleySpots(actor, ctx), actor, ctx);
+      // Drawn with the Tentacles switch off too, so that it never shifts the rolls after it.
+      const spots = this.volleySpots(actor, ctx);
+      if (mechanics[WHISPERER_TENTACLES_KEY] !== false) this.raiseTentacles(spots, actor, ctx);
     }
-    if (this.enrage) return this.actEnraged(this.enrage, actor, ctx);
+    if (this.enrage) return this.actEnraged(this.enrage, actor, ctx, mechanics);
     if (this.special) return this.stepSpecial(actor, ctx);
     if (this.bindDueTick !== null) {
-      if (ctx.tick >= this.bindDueTick) this.castBind(actor, ctx);
+      if (ctx.tick >= this.bindDueTick) this.castBind(actor, ctx, mechanics);
       return { environmentalDamages: [] };
     }
     if (this.bindCastTick !== null && this.chaseReaches(actor, ctx, this.bindCastTick)) return this.melee(actor, ctx);
@@ -630,16 +639,16 @@ export class WhispererEncounter implements Encounter {
     // attack" (Wiki, Fight overview).
     if (isInMeleeReach(player.position, actor.position)) return this.melee(actor, ctx);
 
-    const volley = this.volley ?? this.startVolley(actor, ctx.tick);
+    const volley = this.volley ?? this.startVolley(actor, ctx.tick, mechanics[WHISPERER_VOLLEYS_KEY] !== false);
     const index = ctx.tick - volley.startTick;
     const style = volley.styles[index];
     if (index >= volley.styles.length - 1) this.volley = null;
-    return style ? this.shoot(style, index, actor, ctx) : { environmentalDamages: [] };
+    return style ? this.shoot(style, index, actor, ctx, volley.enabled) : { environmentalDamages: [] };
   }
 
-  private startVolley(actor: NpcActor, tick: number): Volley {
+  private startVolley(actor: NpcActor, tick: number, enabled: boolean): Volley {
     const first: ShotStyle = this.random() < 0.5 ? 'range' : 'magic';
-    const volley = { startTick: tick, styles: volleyStyles(volleyPattern(this.specialsUsed), first) };
+    const volley = { startTick: tick, styles: volleyStyles(volleyPattern(this.specialsUsed), first), enabled };
     this.volley = volley;
     this.tentaclesDueTick = tick + volley.styles.length - 1 + C.TENTACLE_DELAY_TICKS;
     const late = this.specialsUsed >= C.LATE_VOLLEY_SPECIALS;
@@ -673,7 +682,8 @@ export class WhispererEncounter implements Encounter {
 
   /**
    * `attack` in place of whatever is under way, which goes as it does in a phase jump. The fight around it stands: her
-   * place, the sanity, and her health but for the enrage's. A special started here is not one of her eight.
+   * place, the sanity, and her health but for the enrage's. A special started here is not one of her eight. A volley or
+   * a bind comes with its Practice switch off too; the enrage's own attacks follow theirs.
    */
   private startTriggered(attack: NonNullable<Triggered['attack']>, actor: NpcActor, ctx: EncounterContext): void {
     ctx.releasePlayerMovementBind();
@@ -684,7 +694,7 @@ export class WhispererEncounter implements Encounter {
     this.enrage = null;
     // A freeze, or the immunity after one, would end the bind's chase before it starts or keep the player from doing so.
     if (actor.debuffs) actor.debuffs = { ...actor.debuffs, boundFromTick: undefined, boundUntilTick: undefined };
-    if (attack === 'volley') this.startVolley(actor, ctx.tick);
+    if (attack === 'volley') this.startVolley(actor, ctx.tick, true);
     else if (attack === 'bind') this.launchBind(actor, ctx);
     else if (attack === 'enrage') {
       actor.vitals.hp = C.ENRAGE_HP;
@@ -813,7 +823,7 @@ export class WhispererEncounter implements Encounter {
     this.schedule(actor, this.bindDueTick, C.BIND_NEXT_VOLLEY_TICKS);
   }
 
-  private castBind(actor: NpcActor, ctx: EncounterContext): void {
+  private castBind(actor: NpcActor, ctx: EncounterContext, mechanics: Readonly<Partial<MechanicsConfig>>): void {
     this.bindDueTick = null;
     // "If the Whisperer is damaged below the next special attack health threshold, she will begin that special rather
     // than launch the bind" (Wiki, Post Special Attack Bind).
@@ -821,7 +831,9 @@ export class WhispererEncounter implements Encounter {
       this.startSpecial(actor, ctx);
       return;
     }
-    this.launchBind(actor, ctx);
+    if (mechanics[WHISPERER_BIND_KEY] !== false) this.launchBind(actor, ctx);
+    // Her clock runs on as after a bind and a chase that reached no one.
+    else this.schedule(actor, ctx.tick, C.BIND_NEXT_VOLLEY_TICKS, C.SPECIAL_LEAD_TICKS.bind);
   }
 
   private launchBind(actor: NpcActor, ctx: EncounterContext): void {
@@ -881,6 +893,7 @@ export class WhispererEncounter implements Encounter {
     enrage: { readonly startTick: number; shots: number },
     actor: NpcActor,
     ctx: EncounterContext,
+    mechanics: Readonly<Partial<MechanicsConfig>>,
   ): EncounterTickResult {
     const age = ctx.tick - enrage.startTick;
     if (age === C.ENRAGE_PULL_TICKS) {
@@ -893,9 +906,10 @@ export class WhispererEncounter implements Encounter {
     const shot = enrage.shots++;
     this.schedule(actor, ctx.tick, C.ENRAGE_ATTACK_TICKS);
     if (shot % 2 === 1) {
-      this.raiseTentacles(scatteredSpots(ctx.playerPos, this.random, C.ENRAGE_TENTACLE_DRAWS), actor, ctx);
+      const spots = scatteredSpots(ctx.playerPos, this.random, C.ENRAGE_TENTACLE_DRAWS);
+      if (mechanics[WHISPERER_TENTACLES_KEY] !== false) this.raiseTentacles(spots, actor, ctx);
     }
-    return this.shoot(shot % 2 === 0 ? 'magic' : 'range', shot, actor, ctx);
+    return this.shoot(shot % 2 === 0 ? 'magic' : 'range', shot, actor, ctx, mechanics[WHISPERER_VOLLEYS_KEY] !== false);
   }
 
   private schedule(
@@ -909,7 +923,14 @@ export class WhispererEncounter implements Encounter {
     actor.combat.attackSpeed = ticks;
   }
 
-  private shoot(style: ShotStyle, index: number, actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
+  /** With `enabled` false, only the shot's rolls: none is fired, and the ones after it stay as they would have been. */
+  private shoot(
+    style: ShotStyle,
+    index: number,
+    actor: NpcActor,
+    ctx: EncounterContext,
+    enabled: boolean,
+  ): EncounterTickResult {
     const player = ctx.world.getPlayer();
     if (!player) return { environmentalDamages: [] };
     const magic = style === 'magic';
@@ -930,6 +951,7 @@ export class WhispererEncounter implements Encounter {
       },
     });
     if (!attack) throw new TypeError('Missing Whisperer formula stats');
+    if (!enabled) return { environmentalDamages: [] };
     actor.combat.attackStyle = style;
     this.impacts.push({ tick: ctx.tick + C.SHOT_IMPACT_TICKS, magic });
     actor.combat.lastAttackTick = ctx.tick;

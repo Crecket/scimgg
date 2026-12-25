@@ -11,13 +11,20 @@ import { WorldState } from '../../../core/WorldState';
 import { BLACKSTONE_FRAGMENT_ITEM_ID, GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID } from '../../../data/itemIds';
 import { RUNE } from '../../../data/spellRunes';
 import { SOUL_NPC_ID, SOUL_SHADOW_NPC_ID } from '../../../npcs/whisperer/adds';
-import { WHISPERER_ID, WHISPERER_TENTACLE_NPC_ID } from '../../../npcs/whisperer/whisperer';
+import { ODD_FIGURE_NPC_ID, WHISPERER_ID, WHISPERER_TENTACLE_NPC_ID } from '../../../npcs/whisperer/whisperer';
 import { markersInShownRegion } from '../../../render/scene/encounterRenderConfig';
 import { createCollisionMap } from '../../../rs/collision/WalkabilityAnalyzer';
 import { createEmptyCombatSupplies } from '../../../types/encounterLoadout';
 import { createEmptyInventory } from '../../../types/inventory';
 import { createDefaultStats } from '../../../types/playerState';
-import type { Coordinate } from '../../../types/simulation';
+import { BOOLEAN_MECHANICS_KEY_SET, type Coordinate } from '../../../types/simulation';
+import {
+  WHISPERER_AUDIO_EVENT,
+  WHISPERER_BIND_KEY,
+  WHISPERER_COLUMN_OUTLINES_KEY,
+  WHISPERER_TENTACLES_KEY,
+  WHISPERER_VOLLEYS_KEY,
+} from '../../../types/whisperer';
 import { createSimulationEngineForNewRun, createSimulationEngineFromRunConfig } from '../../simulationEngineFactory';
 import type { WhispererEncounterCommand } from '../commands';
 import {
@@ -25,6 +32,7 @@ import {
   BARRIER_SHADOW_LOC_ID,
   BARRIER_TILES,
   BIND_LAND_TICKS,
+  BIND_NEXT_VOLLEY_TICKS,
   COLUMN_LAYOUTS,
   COLUMN_TILES,
   DEATH_TICKS,
@@ -44,6 +52,7 @@ import {
   SOULS_FAIL_DAMAGE,
   SOULS_PAYOUT_TICKS,
   SPECIAL_ACTIVATION_TICKS,
+  SPECIAL_HP,
   SPECIAL_SPOTANIMS,
   TENTACLE_DAMAGE,
   TENTACLE_DISTANCE,
@@ -1680,7 +1689,9 @@ describe('WhispererEncounter', () => {
   const trigger = (engine: SimulationEngine, attack: WhispererEncounterCommand['attack']) =>
     engine.applyAction({ type: 'encounterCommand', command: { encounter: 'whisperer', type: 'trigger', attack } });
   const herShots = (cues: ReturnType<typeof start>['cues']) =>
-    shots(cues).filter(({ spotAnimId }) => spotAnimId !== SPECIAL_SPOTANIMS.bind);
+    shots(cues).filter(
+      ({ spotAnimId }) => spotAnimId === WHISPERER_SPOTANIMS.magic || spotAnimId === WHISPERER_SPOTANIMS.ranged,
+    );
   const teleports = (cues: ReturnType<typeof start>['cues']) =>
     cues.flatMap(({ tick, cue }) => (cue.animations.some(({ clipId }) => clipId === 'teleport') ? [tick] : []));
   const tentaclesOf = (engine: SimulationEngine) =>
@@ -1915,6 +1926,321 @@ describe('WhispererEncounter', () => {
       };
       expect(play(true), label).toEqual(play(false));
     }
+  });
+
+  describe('practice switches', () => {
+    const SWITCHES = [WHISPERER_TENTACLES_KEY, WHISPERER_VOLLEYS_KEY, WHISPERER_BIND_KEY] as const;
+    type Run = ReturnType<typeof start>;
+    const flip = ({ engine }: Run, key: (typeof SWITCHES)[number], on: boolean) =>
+      engine.setMechanicsConfig({ ...engine.getMechanicsConfig(), [key]: on });
+    /** Plays `ticks` ticks, with `inputs` before the tick they name, and logs each tick of the fight. */
+    const play = (run: Run, ticks: number, inputs: Readonly<Record<number, () => void>> = {}) => {
+      const log = { waves: [] as string[], impacts: [] as number[], positions: [] as string[] };
+      for (let i = 0; i < ticks; i++) {
+        inputs[run.engine.getState().currentTick + 1]?.();
+        run.advance(1);
+        const { currentTick } = run.engine.getState();
+        for (const { id, position } of tentaclesOf(run.engine)) log.waves.push(`${currentTick} ${id} ${position}`);
+        log.positions.push(`${currentTick} ${bossOf(run.engine)?.position}`);
+        for (const event of run.engine.getLastTickEvents()) {
+          if (
+            event.type === WHISPERER_AUDIO_EVENT &&
+            'cue' in event &&
+            /^(ranged|magic)Impact$/.test(String(event.cue))
+          )
+            log.impacts.push(currentTick);
+        }
+      }
+      return { ...run, ...log, fired: herShots(run.cues), taken: run.hits.filter(({ style }) => style !== 'typeless') };
+    };
+    /** From 1,500 health on, a coin flip picks each volley's tentacles: the draw a skipped wave could lose. */
+    const lateFight = () => {
+      const run = start('opening', [32, 45]);
+      run.engine.setBossHp(1500);
+      return run;
+    };
+    const bindsOf = ({ cues }: Pick<Run, 'cues'>) =>
+      shots(cues).flatMap(({ tick, spotAnimId }) => (spotAnimId === SPECIAL_SPOTANIMS.bind ? [tick] : []));
+    /** The tick of the bind after the first special of a run started at it. */
+    const bindTick = (phase: string) => {
+      const run = start(phase, [32, 45]);
+      return playUntil(
+        'the bind',
+        () => bindsOf(run).length > 0,
+        () => run.advance(1),
+      );
+    };
+
+    it('offers the three first among her mechanics, on by default', () => {
+      const { mechanicsToggles, defaultMechanicsConfig } = WHISPERER_CONTROLS;
+      expect(mechanicsToggles.slice(1).map(({ key, label }) => [key, label])).toEqual([
+        [WHISPERER_TENTACLES_KEY, 'Tentacles'],
+        [WHISPERER_VOLLEYS_KEY, 'Volleys'],
+        [WHISPERER_BIND_KEY, 'Bind and chase'],
+        [WHISPERER_COLUMN_OUTLINES_KEY, 'Pillar outlines'],
+      ]);
+      for (const key of SWITCHES) {
+        expect(defaultMechanicsConfig[key]).toBe(true);
+        expect(BOOLEAN_MECHANICS_KEY_SET.has(key)).toBe(true);
+      }
+    });
+
+    it('leaves the Odd Figure asleep and the fight as it stands when one is switched', () => {
+      for (const key of SWITCHES) {
+        const asleep = PRACTICE_STATES.sleeping();
+        flip(asleep, key, false);
+        asleep.advance(5);
+        expect(bossOf(asleep.engine)?.npcTypeId, key).toBe(ODD_FIGURE_NPC_ID);
+        expect(asleep.cues, key).toEqual([]);
+        const special = PRACTICE_STATES.special();
+        const before = { ...snapshot(special.engine), npcs: special.engine.getState().npcs };
+        flip(special, key, false);
+        expect({ ...snapshot(special.engine), npcs: special.engine.getState().npcs }, key).toEqual(before);
+      }
+    });
+
+    it('raises no tentacles while they are off, and keeps every other draw and tick', () => {
+      const on = play(lateFight(), 100);
+      const run = lateFight();
+      const wave = (tick: number) => on.waves.filter((line) => line.split(' ')[1].split('-')[2] === String(tick));
+      const rises = [...new Set(on.waves.map((line) => Number(line.split(' ')[1].split('-')[2])))];
+      expect(rises.length).toBeGreaterThan(6);
+      // Off just before the second rise, on again after the fourth: neither missed wave comes late.
+      const off = play(run, 100, {
+        [rises[1]]: () => flip(run, WHISPERER_TENTACLES_KEY, false),
+        [rises[3] + 1]: () => flip(run, WHISPERER_TENTACLES_KEY, true),
+      });
+      expect(off.waves).toEqual(on.waves.filter((line) => ![1, 2, 3].some((i) => wave(rises[i]).includes(line))));
+      expect(off.fired).toEqual(on.fired);
+      expect(off.taken).toEqual(on.taken);
+    });
+
+    it('lets tentacles already up lash and go when they are switched off', () => {
+      for (const phase of ['opening', 'enrage']) {
+        const run = start(phase, [32, 45]);
+        playUntil(
+          'the tentacles',
+          () => tentaclesOf(run.engine).length > 0,
+          () => run.advance(1),
+        );
+        const rise = run.engine.getState().currentTick;
+        flip(run, WHISPERER_TENTACLES_KEY, false);
+        run.hits.length = 0;
+        run.advance(TENTACLE_LIFE_TICKS - 1);
+        expect(
+          run.hits.filter(({ source }) => source === 'Shadow tentacle'),
+          phase,
+        ).toMatchObject([{ damage: TENTACLE_DAMAGE }]);
+        expect(
+          tentaclesOf(run.engine).every(({ id }) => id.includes(`-${rise}-`)),
+          phase,
+        ).toBe(true);
+        run.advance(1);
+        expect(tentaclesOf(run.engine), phase).toEqual([]);
+      }
+    });
+
+    it('keeps the enrage’s shots without its tentacles, and its tentacles without its shots', () => {
+      const on = play(start('enrage', [32, 45]), 40);
+      expect(on.waves.length).toBeGreaterThan(0);
+      const bare = start('enrage', [32, 45]);
+      flip(bare, WHISPERER_TENTACLES_KEY, false);
+      const noTentacles = play(bare, 40);
+      expect(noTentacles.waves).toEqual([]);
+      expect(noTentacles.fired).toEqual(on.fired);
+      expect(noTentacles.taken).toEqual(on.taken);
+
+      // Shot by shot: off for the ticks between, and the same shots as ever on either side.
+      const run = start('enrage', [32, 45]);
+      const [from, to] = [on.fired[3].tick, on.fired[8].tick];
+      const noShots = play(run, 40, {
+        [from]: () => flip(run, WHISPERER_VOLLEYS_KEY, false),
+        [to]: () => flip(run, WHISPERER_VOLLEYS_KEY, true),
+      });
+      const kept = (tick: number) => tick < from || tick >= to;
+      expect(noShots.fired).toEqual(on.fired.filter(({ tick }) => kept(tick)));
+      expect(noShots.impacts).toEqual(on.impacts.filter((tick) => kept(tick - SHOT_IMPACT_TICKS)));
+      expect(noShots.taken).toEqual(on.taken.filter(({ tick }) => kept(tick - SHOT_IMPACT_TICKS)));
+      expect(noShots.waves).toEqual(on.waves);
+    });
+
+    it('raises a triggered wave with the tentacles off, once, on a tick of her own wave too', () => {
+      const plain = play(start('opening', [32, 45]), 40);
+      const due = Number(plain.waves[0].split(' ')[0]);
+      for (const at of [due - 3, due]) {
+        const run = start('opening', [32, 45]);
+        flip(run, WHISPERER_TENTACLES_KEY, false);
+        const { waves } = play(run, 40, { [at]: () => trigger(run.engine, 'tentacles') });
+        expect(new Set(waves.map((line) => line.split(' ')[1].split('-')[2]))).toEqual(new Set([String(at)]));
+        expect(run.engine.getMechanicsConfig()[WHISPERER_TENTACLES_KEY]).toBe(false);
+      }
+      // A volley brings its own shots, not its tentacles.
+      const run = start('opening', [32, 45]);
+      flip(run, WHISPERER_TENTACLES_KEY, false);
+      expect(play(run, 40, { 5: () => trigger(run.engine, 'volley') }).waves).toEqual([]);
+    });
+
+    it('takes the switch of a volley as it starts, for all five shots', () => {
+      const on = play(lateFight(), 100);
+      const volleys = Array.from({ length: on.fired.length / 5 }, (_, i) => on.fired[i * 5].tick);
+      expect(volleys.length).toBeGreaterThan(5);
+      const run = lateFight();
+      const off = play(run, 100, {
+        // Off halfway through the second: it finishes. On halfway through the third: it stays silent.
+        [volleys[1] + 2]: () => flip(run, WHISPERER_VOLLEYS_KEY, false),
+        [volleys[2] + 2]: () => flip(run, WHISPERER_VOLLEYS_KEY, true),
+      });
+      const kept = (tick: number) => tick < volleys[2] || tick >= volleys[3];
+      expect(off.fired).toEqual(on.fired.filter(({ tick }) => kept(tick)));
+      expect(off.impacts).toEqual(on.impacts.filter((tick) => kept(tick - SHOT_IMPACT_TICKS)));
+      expect(off.taken).toEqual(on.taken.filter(({ tick }) => kept(tick - SHOT_IMPACT_TICKS)));
+      expect(off.waves).toEqual(on.waves);
+      // Nor does she move for a shot she does not fire.
+      const clips = ({ cues }: Run) =>
+        cues.flatMap(({ tick, cue }) =>
+          cue.animations.some(({ clipId }) => /^(magic|ranged)[AB]$/.test(clipId)) ? [tick] : [],
+        );
+      expect(clips(off)).toEqual(off.fired.map(({ tick }) => tick));
+    });
+
+    it('cuts a silent volley short for a melee all the same', () => {
+      const chase = (on: boolean) => {
+        const run = start();
+        flip(run, WHISPERER_VOLLEYS_KEY, on);
+        run.advance(FIRST_VOLLEY_DELAY_TICKS);
+        run.advance(16, [32, 35]);
+        return { ...run, melees: run.hits.filter(({ style }) => style === 'melee') };
+      };
+      const [on, off] = [chase(true), chase(false)];
+      expect(herShots(on.cues).length).toBeGreaterThan(0);
+      expect(herShots(off.cues)).toEqual([]);
+      expect(on.melees.length).toBeGreaterThan(0);
+      expect(off.melees).toEqual(on.melees);
+    });
+
+    it('fires one triggered volley with the volleys off, and only a silent enrage', () => {
+      const run = start('opening', [32, 45]);
+      flip(run, WHISPERER_VOLLEYS_KEY, false);
+      const { fired } = play(run, 45, { 5: () => trigger(run.engine, 'volley') });
+      expect(fired.map(({ tick }) => tick)).toEqual([5, 6, 7, 8, 9]);
+      expect(run.engine.getMechanicsConfig()[WHISPERER_VOLLEYS_KEY]).toBe(false);
+      const enraged = play(run, 30, { 46: () => trigger(run.engine, 'enrage') });
+      expect(whisperer(run.engine)).toMatchObject({ enraged: true, shadowRealm: true });
+      expect(enraged.fired).toHaveLength(5);
+      expect(enraged.waves.length).toBeGreaterThan(0);
+    });
+
+    it('casts no bind while it is off, and keeps her clock as after a chase that reached no one', () => {
+      for (const phase of ['screech', 'souls', 'seeds'] as const) {
+        const cast = bindTick(phase);
+        // `due`: a special is due from the tick after the cast on.
+        const afterSpecial = (on: boolean, due: boolean) => {
+          const run = start(phase, [32, 49]);
+          // Off mid-special, for the bind still to come.
+          const log = play(run, cast + 25, {
+            [cast - 8]: () => flip(run, WHISPERER_BIND_KEY, on),
+            [cast + 1]: () => due && run.engine.setBossHp(SPECIAL_HP[whisperer(run.engine).specialsUsed]),
+          });
+          return { ...log, run };
+        };
+        const [on, off] = [afterSpecial(true, false), afterSpecial(false, false)];
+        expect([bindsOf(on), bindsOf(off)], phase).toEqual([[cast], []]);
+        const places = ({ positions }: typeof on) => new Set(positions.slice(cast).map((line) => line.split(' ')[1]));
+        expect(places(on).size, phase).toBeGreaterThan(1);
+        expect(places(off).size, phase).toBe(1);
+        for (const { fired } of [on, off]) expect(fired[0]?.tick, phase).toBe(cast + BIND_NEXT_VOLLEY_TICKS);
+        for (const { cues } of [afterSpecial(true, true), afterSpecial(false, true)]) {
+          expect(teleports(cues).at(-1), phase).toBe(cast + BIND_NEXT_VOLLEY_TICKS - 2);
+        }
+      }
+    });
+
+    it('holds no one, and takes no sure freeze, for a bind that is off', () => {
+      const cast = bindTick('screech');
+      for (const on of [true, false]) {
+        const run = start('screech', [32, 45]);
+        flip(run, WHISPERER_BIND_KEY, on);
+        run.advance(cast + BIND_LAND_TICKS);
+        const freeze = { style: 'magic', targetId: WHISPERER_ID, spellId: 'Ice Barrage' } as const;
+        expect(run.encounter.getEngineRules().playerAttackAlwaysAccurate?.(freeze, {} as never)).toBe(on);
+        const from = run.engine.getState().playerPosition;
+        run.advance(2, [36, 45]);
+        expect(String(run.engine.getState().playerPosition) === String(from)).toBe(on);
+      }
+    });
+
+    it('starts a special that is due in place of a bind that is off', () => {
+      const cast = bindTick('screech');
+      const run = start('screech', [32, 45]);
+      flip(run, WHISPERER_BIND_KEY, false);
+      play(run, cast, { [cast - 3]: () => run.engine.setBossHp(SPECIAL_HP[1]) });
+      expect(teleports(run.cues).at(-1)).toBe(cast);
+      expect(whisperer(run.engine)).toMatchObject({ special: 'souls', specialsUsed: 2 });
+    });
+
+    it('plays out a bind already cast, casts one switched back on in time, and any that is triggered', () => {
+      const cast = bindTick('screech');
+      const plain = play(start('screech', [32, 45]), cast + 30);
+      // In flight, then mid-chase.
+      for (const at of [cast + 1, cast + 6]) {
+        const run = start('screech', [32, 45]);
+        const { positions, fired, taken } = play(run, cast + 30, {
+          [at]: () => flip(run, WHISPERER_BIND_KEY, false),
+        });
+        expect({ positions, fired, taken }).toEqual({
+          positions: plain.positions,
+          fired: plain.fired,
+          taken: plain.taken,
+        });
+      }
+      const back = start('screech', [32, 45]);
+      flip(back, WHISPERER_BIND_KEY, false);
+      play(back, cast + 5, { [cast]: () => flip(back, WHISPERER_BIND_KEY, true) });
+      expect(bindsOf(back)).toEqual([cast]);
+      const triggered = start('opening', [32, 45]);
+      flip(triggered, WHISPERER_BIND_KEY, false);
+      play(triggered, 5 + BIND_LAND_TICKS, { 5: () => trigger(triggered.engine, 'bind') });
+      expect(bindsOf(triggered)).toEqual([5]);
+      const held = triggered.engine.getState().playerPosition;
+      triggered.advance(1, [36, 45]);
+      expect(triggered.engine.getState().playerPosition).toEqual(held);
+      expect(triggered.engine.getMechanicsConfig()[WHISPERER_BIND_KEY]).toBe(false);
+    });
+
+    it('runs her specials, their marks, the enrage and her death with all three off', () => {
+      const run = start('opening', [32, 45]);
+      const { engine, cues, advance } = run;
+      for (const key of SWITCHES) flip(run, key, false);
+      for (const [used, hp] of SPECIAL_HP.slice(0, 3).entries()) {
+        playUntil(
+          `special ${used + 1}`,
+          () => whisperer(engine).specialsUsed === used + 1,
+          () => {
+            // Held at the mark: a boss regenerates a hitpoint every 100 ticks.
+            engine.setBossHp(hp);
+            advance(1);
+          },
+        );
+        expect(whisperer(engine).special).not.toBeNull();
+        playUntil(
+          'its end',
+          () => whisperer(engine).special === null,
+          () => advance(1),
+        );
+      }
+      expect(new Set(teleports(cues)).size).toBe(3);
+      advance(30);
+      expect(bindsOf(run)).toEqual([]);
+      expect(herShots(cues)).toEqual([]);
+      expect(tentaclesOf(engine)).toEqual([]);
+      engine.setBossHp(0);
+      advance(12);
+      expect(bossOf(engine)).toMatchObject({ alive: true, hp: ENRAGE_HP });
+      expect(whisperer(engine)).toMatchObject({ enraged: true, shadowRealm: true });
+      engine.setBossHp(0);
+      advance(DEATH_TICKS + 2);
+      expect(engine.getEncounterOutcome().phase).toBe('victory');
+    });
   });
 
   it('moves an unstarted player to the start of a changed setup, but keeps a run’s own start', () => {

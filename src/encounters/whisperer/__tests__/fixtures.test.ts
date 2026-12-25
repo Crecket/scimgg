@@ -413,11 +413,11 @@ describe('recorded facts of the Awakened fight', () => {
       // A freeze cast on one tick holds her from the next (`postHitEffects`).
       let freezeTick = Number.POSITIVE_INFINITY;
       const act = encounter.processNpcTick.bind(encounter);
-      encounter.processNpcTick = (actor, ctx) => {
+      encounter.processNpcTick = (actor, ctx, mechanics) => {
         if (actor.id === WHISPERER_ID && ctx.tick > freezeTick) {
           actor.debuffs = { ...actor.debuffs, boundFromTick: freezeTick + 1, boundUntilTick: freezeTick + 33 };
         }
-        return act(actor, ctx);
+        return act(actor, ctx, mechanics);
       };
       const boss = () => engine.getState().npcs.find(({ id }) => id === WHISPERER_ID);
       const step = (walk: Coordinate = [32, 40]) => {
