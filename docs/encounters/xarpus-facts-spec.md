@@ -82,7 +82,7 @@ A spit lands `max(2, d - 1)` ticks after it is spat, with `d` the Chebyshev dist
 
 When the player stands under his 5 × 5 on the tick the target is read, he does not spit. S1 has 25 such slots, and none left a direct pool or a bounce. That tick explains all 25 with no false case; reading the player's position a tick earlier or later explains 2 at most. S103 has 2,525 such slots, not counting his corner tiles, and none left a pool; on a corner he still spat in 23 of 25. The slot is spent: the next spit still comes 4 ticks later. The Wiki says his close-range attack interrupts the poison. A player under him is hit for each tick there instead (guano, graphic 1557). (S1, wiki)
 
-That hit lands 2 ticks later and costs 7 to 13, most often 10, in the poison and stare phases alike and however many exhumed he absorbed. S103 has over 1,100 single ticks under him that show it. On the tick right after he aims a spit he drops nothing: 23 of 27 steps under him then cost nothing. The Wiki calls the damage light, up to 9. S246 agrees: 46 of 56 such steps cost nothing.
+That hit lands 2 ticks later and costs 7 to 13, most often 10, in the poison and stare phases alike and however many exhumed he absorbed. S103 has over 1,100 single ticks under him that show it. A spit he has already aimed does not stop the droppings: in B81 the nine players who stepped under him on the tick after a read, with that spit then landing, were hit as usual in eight cases (7 to 11), and a heal hides the ninth. His four corner tiles are free: all 35 steps onto one then cost nothing. The Wiki calls the damage light, up to 9.
 
 ### Splatters
 

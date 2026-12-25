@@ -33,7 +33,7 @@ export const XARPUS_SEQS = {
   deathForm: 8063,
   pool: 8068,
 } as const;
-export const XARPUS_LOCS = { pool: 32744 } as const;
+export const XARPUS_POOL_LOC_ID = 32744;
 export const XARPUS_SPOTS = {
   /** Plus the pool's rotation. */
   poolEnd: 1551,

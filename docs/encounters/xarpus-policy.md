@@ -5,7 +5,7 @@ What the simulator chooses where the [facts spec](./xarpus-facts-spec.md) has no
 | # | Choice | Why |
 | --- | --- | --- |
 | 1 | The exhumed are not simulated. A run starts at Base, the default, or Enrage, and practice can jump to either mid-run | They are mostly a team mechanic, and the later phases are what players practice |
-| 2 | Base opens 8 ticks before he gets up, and Enrage 8 ticks before he screeches | Time to get into position |
+| 2 | Base opens 8 ticks before he gets up, and Enrage 8 ticks before he screeches | Time to get into position. Practice cannot change his hitpoints until he is up |
 | 3 | He has 3,750 hitpoints and no damage uplift, as if every orb was stopped | 103 solo Normal kills from Blert absorbed four to 18 orbs, with a median of eight. Each adds 20 hitpoints and so raises the screech by about 7 |
 | 4 | Enrage opens at the screech threshold, 1,246 hitpoints, with his Defence undrained | 33.25% of his 3,750; recorded rooms put the share between 33.21% and 33.26%. The Defence left at the screech depends on the player's specials |
 | 5 | His four corner tiles do not count as under him | Pools land there, and in 103 solo Normal kills from Blert he still spat in 23 of the 25 slots with the player on a corner |

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
 import type { GameEvent } from '../../../core/events/types';
 import type { EngineAction, SimulationEngine } from '../../../core/SimulationEngine';
+import { BOOK_OF_THE_DEAD_ITEM_ID } from '../../../core/thralls/thrallData';
 import { createEmptyCombatSupplies } from '../../../types/encounterLoadout';
 import { createEmptyInventory } from '../../../types/inventory';
 import { createDefaultStats } from '../../../types/playerState';
@@ -9,7 +10,14 @@ import type { Coordinate, SimulationState } from '../../../types/simulation';
 import { createSimulationEngineForNewRun, createSimulationEngineFromRunConfig } from '../../simulationEngineFactory';
 import { isInQuadrant, isUnderXarpus, poolRotation, XARPUS_OPEN_TILES } from '../arena';
 import type { XarpusPhase } from '../commands';
-import { XARPUS_FEEDING_ID, XARPUS_HIT_SOUND_EVENT, XARPUS_ID, XARPUS_SOUND_EVENT, XARPUS_SPOTS } from '../constants';
+import {
+  XARPUS_DEATH_FORM_ID,
+  XARPUS_FEEDING_ID,
+  XARPUS_HIT_SOUND_EVENT,
+  XARPUS_ID,
+  XARPUS_SOUND_EVENT,
+  XARPUS_SPOTS,
+} from '../constants';
 import { readXarpusStart, XARPUS_BOUNCES_KEY, XARPUS_START_KEY } from '../controls';
 import { XarpusSceneObjectController } from '../sceneObjects';
 import type { XarpusPublicState, XarpusQuadrant, XarpusVisuals } from '../snapshot';
@@ -55,7 +63,7 @@ class Run {
       equipment: { weapon },
       combatSupplies: createEmptyCombatSupplies(),
       attackStylePerCategory: {},
-      combatSeed: 1,
+      combatSeed: encounterSeed,
       startPosition,
     });
     const recorded = fresh.getRunConfig();
@@ -176,21 +184,29 @@ describe('Xarpus acid', () => {
     expect(((first?.tick ?? 0) - 17) % 4).toBe(0);
   });
 
-  it('drops 7 to 13 on a player for one tick under him, unless he has just aimed a spit', () => {
+  it('drops 7 to 13 on a player for one tick under him, with a spit aimed or not', () => {
     const stepUnderOn = (tick: number, seed: number) => {
       const run = new Run('base', [34, 32], seed);
       for (let i = 1; i <= 22; i++) run.tick(i === tick ? [34, 33] : [34, 32]);
-      return hitsOf(run, 'Under Xarpus');
+      return { hits: hitsOf(run, 'Under Xarpus'), spat: run.frames.filter((frame) => spits(frame).length > 0) };
     };
+    const totals = new Set<number>();
     for (let seed = 1; seed <= 20; seed++) {
       // Tick 16 aims the first spit from where tick 15 ended.
-      const hits = stepUnderOn(15, seed);
-      expect(hits.map(({ tick }) => tick)).toEqual([17, 17]);
-      const total = hits.reduce((sum, hit) => sum + hit.effectiveDamage, 0);
-      expect(total).toBeGreaterThanOrEqual(7);
-      expect(total).toBeLessThanOrEqual(13);
-      expect(stepUnderOn(16, seed)).toEqual([]);
+      for (const [under, firstSpit] of [
+        [15, 21],
+        [16, 17],
+      ]) {
+        const { hits, spat } = stepUnderOn(under, seed);
+        expect(spat[0].tick).toBe(firstSpit);
+        expect(hits.map(({ tick }) => tick)).toEqual([under + 2, under + 2]);
+        const total = hits.reduce((sum, hit) => sum + hit.effectiveDamage, 0);
+        expect(total).toBeGreaterThanOrEqual(7);
+        expect(total).toBeLessThanOrEqual(13);
+        totals.add(total);
+      }
     }
+    expect(totals.size).toBeGreaterThan(3);
   });
 
   it('drops nothing on a player under him until 4 ticks after he gets up', () => {
@@ -355,7 +371,9 @@ describe('Xarpus acid', () => {
       }
       const landed = seen.slice(0, RECORDED_SPITS.length).map((spit) => {
         const due = spit.tick + Math.max(2, Math.max(Math.abs(spit.tile[0] - 34), Math.abs(spit.tile[1] - 35)) - 1);
-        return { ...spit, late: !splashedOn.get(due)?.includes(String(spit.tile)) };
+        const late = !splashedOn.get(due)?.includes(String(spit.tile));
+        expect(splashedOn.get(due + Number(late))).toContain(String(spit.tile));
+        return { ...spit, late };
       });
       expect(landed).toEqual(RECORDED_SPITS);
     });
@@ -365,6 +383,34 @@ describe('Xarpus acid', () => {
       for (const run of runs) for (const { late, attackedOnAim } of run) expect(late).toBe(!attackedOnAim);
       expect(runs.filter((run) => run.every(({ late }) => !late))).toHaveLength(1);
       expect(runs.filter((run) => run.every(({ late }) => late))).toHaveLength(3);
+    });
+
+    it.each([1, 9])('take no account of a thrall attack as he spits, for one summoned on tick %i', (castTick) => {
+      // The thrall attacks on 13 and 17 either way, but acts before him or after him by when it came.
+      const run = new Run('base', [34, 32], 7, false);
+      const player = run.engine['worldState'].getPlayer()!;
+      player.combatSupplies = { ...player.combatSupplies, spellbook: 'arceuus' };
+      const [fire, blood, cosmic] = [554, 565, 564];
+      player.inventory[24] = { id: BOOK_OF_THE_DEAD_ITEM_ID };
+      for (const [i, id] of [fire, blood, cosmic].entries()) player.inventory[25 + i] = { id, quantity: 100 };
+      const started: string[] = [];
+      const encounter = run.engine['encounter'];
+      const onStarted = encounter.onPlayerAttackStarted?.bind(encounter);
+      encounter.onPlayerAttackStarted = (info, ctx) => {
+        started.push(`${info.via === 'thrall' ? 'thrall' : 'player'} ${info.tick}`);
+        onStarted?.(info, ctx);
+      };
+      for (let i = 1; i <= 24; i++) {
+        run.tick(
+          undefined,
+          ...(i === castTick ? [{ type: 'castThrall' as const, spellName: 'Resurrect Greater Ghost' }] : []),
+          ...(i === 12 ? [{ type: 'attackTarget' as const, targetId: XARPUS_ID }] : []),
+          ...(i === 14 ? [{ type: 'attackTarget' as const, targetId: null }] : []),
+        );
+      }
+      expect(started.slice(0, 3)).toEqual(['player 12', 'thrall 13', 'thrall 17']);
+      const landed = run.frames.find(({ visuals }) => visuals.pools.length > 0);
+      expect(landed?.tick).toBe(20);
     });
   });
 
@@ -434,7 +480,7 @@ describe('Xarpus stare', () => {
     }
     for (const { baseDamage } of hitsOf(run, 'Xarpus retaliation')) {
       expect(baseDamage).toBeGreaterThanOrEqual(50);
-      expect(baseDamage).toBeLessThanOrEqual(76);
+      expect(baseDamage).toBeLessThanOrEqual(75);
     }
     for (const [stare, tile] of Object.entries(opposite)) {
       expect(isInQuadrant(tile, stare as XarpusQuadrant)).toBe(false);
@@ -512,6 +558,45 @@ describe('Xarpus stare', () => {
     expect(last.tick).toBe((killed?.tick ?? 0) + 4);
     expect(last.visuals.pools).toEqual([]);
     expect(last.state.npcs).toEqual([]);
+  });
+});
+
+describe('Xarpus practice hitpoints', () => {
+  const advance = (run: Run, to: number) => {
+    while (run.engine.getState().currentTick < to) run.tick();
+  };
+  const jumpToBase: EngineAction = {
+    type: 'encounterCommand',
+    command: { encounter: 'xarpus', type: 'jump-to-phase', phase: 'base' },
+  };
+
+  it('cannot be changed until he gets up', () => {
+    const run = new Run();
+    advance(run, 4);
+    expect(run.engine.setBossHp(0)).toBe(0);
+    expect(run.engine.getState().npcs[0]).toMatchObject({ id: XARPUS_FEEDING_ID, hp: 3750, alive: true });
+    advance(run, 8);
+    expect(run.engine.setBossHp(2000)).toBe(2000);
+  });
+
+  it('set to 0, end the acid in flight and leave his death form', () => {
+    const run = new Run('base', FAR_SOUTH, 7, false);
+    advance(run, 22);
+    run.engine.setBossHp(0);
+    expect(run.tick().state.npcs).toEqual([expect.objectContaining({ id: XARPUS_DEATH_FORM_ID })]);
+    advance(run, 26);
+    expect(hitsOf(run, 'Xarpus acid splash')).toEqual([]);
+    expect(run.engine.getState()).toMatchObject({ npcs: [], encounterOutcome: { phase: 'victory' } });
+  });
+
+  it('set to 0 and followed by a phase jump, do not end the new fight', () => {
+    const run = new Run('enrage');
+    advance(run, 5);
+    run.engine.setBossHp(0);
+    run.tick(undefined, jumpToBase);
+    for (let i = 0; i < 12; i++) run.tick();
+    expect(run.engine.getState().encounterOutcome.phase).toBe('active');
+    expect(boss(run.engine.getState())).toMatchObject({ hp: 3750, alive: true });
   });
 });
 

@@ -139,10 +139,13 @@ export class XarpusEncounter implements Encounter {
   private landings: Landing[] = [];
   /** The last tick the player or their thrall started an attack on him. */
   private lastAttackTick = Number.NEGATIVE_INFINITY;
+  /** Read before anyone acts: a thrall's turn can come before or after his. */
+  private attackedLastTick = false;
   private lastSpitLandingTick = Number.NEGATIVE_INFINITY;
   private firstGuanoTick = Number.NEGATIVE_INFINITY;
   private hits: DueHit[] = [];
   private tickStartHp = 0;
+  private defeated = false;
   private deathFormTick: number | null = null;
   private cueCutBeforeTick: number | null = null;
 
@@ -202,15 +205,17 @@ export class XarpusEncounter implements Encounter {
     return this.outcome;
   }
 
+  /** Until he gets up there is only the feeding form, which has no fight to change. */
+  acceptsBossHpChange(): boolean {
+    return this.riseTick === null;
+  }
+
   getSnapshot(): EncounterSnapshot {
     const cueCut = this.cueCutBeforeTick === null ? {} : { cueCutBeforeTick: this.cueCutBeforeTick };
     const stage = this.screechTick !== null ? 3 : this.riseTick === null ? 2 : 1;
     return {
       kind: XARPUS_KIND,
-      state:
-        this.outcome.phase === 'active'
-          ? { stage, ...(this.stare === null ? {} : { stare: this.stare }), ...cueCut }
-          : cueCut,
+      state: !this.defeated ? { stage, ...(this.stare === null ? {} : { stare: this.stare }), ...cueCut } : cueCut,
       visuals: {
         pools: [...this.pools.values()].map(({ tile, spawnTick }) => ({
           tile: [...tile],
@@ -238,8 +243,11 @@ export class XarpusEncounter implements Encounter {
   }
 
   resolveHazards(ctx: EncounterContext, mechanics: Partial<MechanicsConfig>): EnvironmentalDamage[] {
-    this.tickStartHp = ctx.world.getNpc(XARPUS_ID)?.vitals.hp ?? 0;
-    if (this.outcome.phase !== 'active') return [];
+    const boss = ctx.world.getNpc(XARPUS_ID);
+    this.tickStartHp = boss?.vitals.hp ?? 0;
+    this.attackedLastTick = this.lastAttackTick === ctx.tick - 1;
+    // His life, not the outcome: a practice kill reaches onNpcDefeated only at the end of this tick.
+    if (!boss?.alive) return [];
     const damages: EnvironmentalDamage[] = [];
     this.hits = this.hits.filter((hit) => {
       if (hit.tick > ctx.tick) return true;
@@ -249,14 +257,7 @@ export class XarpusEncounter implements Encounter {
     this.landAcid(ctx, damages, mechanics[XARPUS_BOUNCES_KEY] !== false);
     // After the landings: acid that lands where the player just stood or ran counts as touched.
     this.stepOnPools(ctx);
-    // With a spit aimed, he drops nothing on a player who then steps under him.
-    if (
-      !this.spitTarget &&
-      ctx.tick >= this.firstGuanoTick &&
-      ctx.world.getNpc(XARPUS_ID)?.alive &&
-      isUnderXarpus(ctx.playerPos)
-    )
-      this.dropGuano(ctx);
+    if (ctx.tick >= this.firstGuanoTick && isUnderXarpus(ctx.playerPos)) this.dropGuano(ctx);
     return damages;
   }
 
@@ -369,19 +370,22 @@ export class XarpusEncounter implements Encounter {
   }
 
   onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
-    // A phase jump on the kill tick has already replaced him under the same id.
-    if (defeat.npcId !== XARPUS_ID || ctx.world.getNpc(XARPUS_ID)?.alive) return;
+    // A phase jump after a practice kill replaces him before the engine delivers the defeat.
+    if (defeat.npcId !== XARPUS_ID || ctx.world.getNpc(XARPUS_ID)?.death?.killTick !== defeat.tick) return;
+    this.defeated = true;
     this.landings = [];
     this.hits = [];
     this.spitTarget = null;
     this.stare = null;
     this.deathFormTick = defeat.tick + 1;
     this.emitSound(ctx.tickEvents, 'death', XARPUS_CENTER);
+    // A practice kill's defeat arrives a tick late, when his death form is already due.
+    this.advanceDeath(ctx);
     if (ownership !== 'encounter-owned') return;
     this.outcome = {
       phase: 'resolving',
       decisiveTick: defeat.tick,
-      completionTick: this.deathFormTick + XARPUS_DEATH_REMOVE_TICKS,
+      completionTick: defeat.tick + 1 + XARPUS_DEATH_REMOVE_TICKS,
       primaryActorId: XARPUS_ID,
       completionActorIds: [XARPUS_ID],
     };
@@ -390,6 +394,7 @@ export class XarpusEncounter implements Encounter {
   /** Sets the clocks of a fight that opens on `tick`, from this run's start. */
   private open(tick: number): void {
     this.outcome = ACTIVE_ENCOUNTER_OUTCOME;
+    this.defeated = false;
     this.pools.clear();
     this.landings = [];
     this.lastAttackTick = Number.NEGATIVE_INFINITY;
@@ -507,8 +512,7 @@ export class XarpusEncounter implements Encounter {
     const ticks = Math.max(2, distance - 1);
     // The projectile always arrives on time. The acid is a tick late unless, since he aimed last tick, an
     // attack on him started then or an earlier spit landed (facts spec, "Late spits").
-    const aimTick = ctx.tick - 1;
-    const onTime = Math.max(this.lastAttackTick, this.lastSpitLandingTick) >= aimTick;
+    const onTime = this.attackedLastTick || this.lastSpitLandingTick >= ctx.tick - 1;
     this.landings.push({ tile, tick: ctx.tick + ticks + (onTime ? 0 : 1), splatters: true });
     actor.combat.lastAttackTick = ctx.tick;
     emitEncounterVisual(ctx.tickEvents, {
@@ -531,10 +535,8 @@ export class XarpusEncounter implements Encounter {
   }
 
   private dropGuano(ctx: EncounterContext): void {
-    const player = ctx.world.getPlayer();
-    if (!player) return;
     const drop = { spotAnimId: XARPUS_SPOTS.guano, sourcePosition: center(XARPUS_CENTER), slope: 0, startOffset: 0 };
-    const target = actorVisualTarget(player);
+    const target = { kind: 'tile' as const, position: [...ctx.playerPos] as Coordinate };
     this.emitProjectiles(ctx.tickEvents, [
       { ...drop, target, startDelayCycles: 0, endDelayCycles: 20, startHeight: 160, endHeight: 96 },
       { ...drop, target, startDelayCycles: 10, endDelayCycles: 30, startHeight: 150, endHeight: 96 },

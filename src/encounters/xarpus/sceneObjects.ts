@@ -7,7 +7,7 @@ import type {
 } from '../../render/graphics/sceneObjectTypes';
 import { LocModelType } from '../../rs/config/loctype/LocModelType';
 import type { Coordinate, SimulationState } from '../../types/simulation';
-import { XARPUS_LOCS, XARPUS_MAP_LEVEL, XARPUS_SEQS } from './constants';
+import { XARPUS_MAP_LEVEL, XARPUS_POOL_LOC_ID, XARPUS_SEQS } from './constants';
 
 const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
@@ -48,7 +48,7 @@ export class XarpusSceneObjectController implements SceneObjectController<Simula
     return [
       ...pools.map(({ tile, spawnTick, rotation }) =>
         floorObject(`xarpus-pool-${tile[0]}-${tile[1]}-${spawnTick}`, tile, {
-          locId: XARPUS_LOCS.pool,
+          locId: XARPUS_POOL_LOC_ID,
           seqId: XARPUS_SEQS.pool,
           rotation,
           spawnTick,
