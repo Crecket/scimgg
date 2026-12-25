@@ -876,9 +876,34 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,doom=2': 'f5f45faa',
   },
   'xarpus/base-spits': {
-    'engine=38,xarpus=1': '2c2790c9',
+    'engine=32,xarpus=1': '47a89a93',
+    // Version 2: a start that skips the exhumed gives him 3,750 hitpoints, not 3,930.
+    'engine=32,xarpus=2': 'a589cc6f',
+    // Version 3: exhumed and splatters pick a row first, then a tile in it.
+    'engine=32,xarpus=3': '0a5514f5',
+    // Version 4: standing under him costs 7 to 13.
+    'engine=32,xarpus=4': '2c78928f',
+    // Version 5: acid splashes by distance, pools count from the tick they land, each pool crossed hits.
+    'engine=32,xarpus=5': '4bca3b03',
+    'engine=32,xarpus=6': '4bca3b03',
+    'engine=38,xarpus=6': '4bca3b03',
+    // Version 7: some spits land a tick late, by distance and by the hits on him.
+    'engine=38,xarpus=7': '04eac86d',
+    // Version 8: one late-spit rule at every distance, and the exhumed are gone.
+    'engine=38,xarpus=8': '2c2790c9',
   },
   'xarpus/enrage-retaliation': {
-    'engine=38,xarpus=1': '0dfaadcb',
+    'engine=32,xarpus=1': '489cfdf3',
+    // Version 2: his hitpoints follow the 3,750 start.
+    'engine=32,xarpus=2': 'c2108a56',
+    'engine=32,xarpus=3': 'c2108a56',
+    'engine=32,xarpus=4': 'c2108a56',
+    'engine=32,xarpus=5': 'c2108a56',
+    // Version 6: each hitsplat of an attack is answered; this one is unarmed, so its fight is unchanged.
+    'engine=32,xarpus=6': 'c2108a56',
+    'engine=38,xarpus=6': 'c2108a56',
+    'engine=38,xarpus=7': 'c2108a56',
+    // Version 8: he screeches at 1,246 hitpoints, not 1,250.
+    'engine=38,xarpus=8': '0dfaadcb',
   },
 };
