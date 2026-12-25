@@ -621,6 +621,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '206216aa',
     'engine=32,verzik=3': '206216aa',
     'engine=34,verzik=3': '206216aa',
+    'engine=34,verzik=4': '206216aa',
   },
   'verzik/phase-two-center-stomp': {
     'engine=32,verzik=1': '796d7b84',
@@ -629,6 +630,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '796d7b84',
     'engine=32,verzik=3': '796d7b84',
     'engine=34,verzik=3': '796d7b84',
+    'engine=34,verzik=4': '796d7b84',
   },
   'verzik/phase-two-entry': {
     'engine=32,verzik=1': '635c074e',
@@ -637,6 +639,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '635c074e',
     'engine=32,verzik=3': '635c074e',
     'engine=34,verzik=3': '635c074e',
+    'engine=34,verzik=4': '635c074e',
   },
   'verzik/practice-enrage-after-bounce': {
     'engine=32,verzik=1': '59d8f107',
@@ -645,6 +648,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '59d8f107',
     'engine=32,verzik=3': '59d8f107',
     'engine=34,verzik=3': '59d8f107',
+    'engine=34,verzik=4': '59d8f107',
   },
   'verzik/enrage': {
     'engine=32,verzik=1': '25404d77',
@@ -653,6 +657,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '25404d77',
     'engine=32,verzik=3': '25404d77',
     'engine=34,verzik=3': '25404d77',
+    'engine=34,verzik=4': '25404d77',
   },
   'verzik/practice-p3-jump': {
     'engine=32,verzik=1': '9019bfe9',
@@ -661,6 +666,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '9019bfe9',
     'engine=32,verzik=3': '9019bfe9',
     'engine=34,verzik=3': '9019bfe9',
+    'engine=34,verzik=4': '9019bfe9',
   },
   'verzik/practice-p3-from-full': {
     'engine=32,verzik=1': '5bbaf685',
@@ -669,6 +675,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=34,verzik=2': '5bbaf685',
     'engine=32,verzik=3': '5bbaf685',
     'engine=34,verzik=3': '5bbaf685',
+    'engine=34,verzik=4': '5bbaf685',
   },
   'verzik/webs': {
     'engine=32,verzik=1': '0e24b55a',
@@ -679,5 +686,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 3: she opens five tiles north of the anchor, walks in and spins on arrival at +6.
     'engine=32,verzik=3': '14e2ad96',
     'engine=34,verzik=3': '14e2ad96',
+    // Version 4: she opens at 26% health.
+    'engine=34,verzik=4': 'c7b4b0b6',
   },
 };

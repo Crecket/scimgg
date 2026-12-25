@@ -42,7 +42,14 @@ import {
   VERZIK_TORNADO_ID,
 } from '../constants';
 import { VERZIK_RENDER_CONFIG } from '../renderConfig';
-import { SPECIALS, VERZIK_CONTROLS, VERZIK_PHASE_JUMPS, VERZIK_START_KEY, VerzikEncounter } from '../VerzikEncounter';
+import {
+  SPECIALS,
+  VERZIK_CONTROLS,
+  VERZIK_PHASE_JUMPS,
+  VERZIK_START_KEY,
+  VERZIK_WEBS_HP_KEY,
+  VerzikEncounter,
+} from '../VerzikEncounter';
 import {
   ATHANATOS_BLOWPIPE_CAPTURE,
   ATHANATOS_DIRECT_HIT,
@@ -2958,11 +2965,11 @@ describe('Verzik Phase 2 combat', () => {
       }
       return ticks;
     };
-    const expectWebOpening = (engine: SimulationEngine, spawn: number) => {
+    const expectWebOpening = (engine: SimulationEngine, spawn: number, hp = 683) => {
       const boss = engine['worldState'].getNpc(BOSS)!;
       // Practice policy: she opens five tiles north of the anchor, facing south with no target, and
       // walks in from +1. She arrives at +5 and spins on her next turn, with no basic attack before it.
-      expect(boss).toMatchObject({ npcTypeId: 8374, position: [29, 26], facing: 0, vitals: { hp: 2625 } });
+      expect(boss).toMatchObject({ npcTypeId: 8374, position: [29, 26], facing: 0, vitals: { hp, maxHp: 2625 } });
       expect(boss.combat.targetId).toBeNull();
       expect(boss.combat.attackSpeed).not.toBe(5);
       for (let step = 1; step <= 5; step++) {
@@ -2977,7 +2984,7 @@ describe('Verzik Phase 2 combat', () => {
       expect(webShotTicks(engine, spin.tick + 1, spin.tick + 6)).toEqual([spin.tick + 4, spin.tick + 5, spin.tick + 6]);
     };
 
-    it('opens a full-health Phase 3 that walks to the anchor and spins the webs on arrival', () => {
+    it('opens Phase 3 at 26% health and walks to the anchor and spins the webs on arrival', () => {
       const engine = setup({ start: 'webs', tile: [32, 20], mechanics: { infiniteHealth: true } });
       expect(engine.getState().playerPosition).toEqual([32, 20]);
       expect(engine.getState().npcs.map(({ npcTypeId }) => npcTypeId)).toEqual([8374]);
@@ -2991,6 +2998,43 @@ describe('Verzik Phase 2 combat', () => {
       advance(engine, 11);
       expect(engine.getState().npcs.map(({ npcTypeId }) => npcTypeId)).toEqual([8374]);
       expectWebOpening(engine, 11);
+    });
+
+    it('opens at the chosen health from the start, a tick-zero edit and a practice jump', () => {
+      const mechanics = { infiniteHealth: true, [VERZIK_START_KEY]: 'webs', [VERZIK_WEBS_HP_KEY]: '40' };
+      expectWebOpening(setup({ start: 'webs', tile: [32, 20], mechanics }), 0, 1050);
+
+      const edited = setup({ start: 'webs', tile: [32, 20], mechanics: { infiniteHealth: true } });
+      edited.setMechanicsConfig(mechanics);
+      expect(edited.getState().npcs).toEqual([expect.objectContaining({ npcTypeId: 8374, hp: 1050 })]);
+
+      const jumped = setup({ start: 'phase-three', tile: [32, 20], mechanics: { infiniteHealth: true } });
+      advance(jumped, 10);
+      jumped.queueEncounterCommand({ encounter: 'verzik', type: 'jump-to-phase', phase: 'webs', hpPercent: 22 });
+      advance(jumped, 11);
+      expectWebOpening(jumped, 11, 578);
+    });
+
+    it('falls back to 26% for a health it cannot read', () => {
+      for (const value of ['0', '101', '26.5', 'low', '', true]) {
+        const engine = setup({ start: 'webs', tile: [32, 20], mechanics: { [VERZIK_WEBS_HP_KEY]: value } });
+        expect(engine.getState().npcs[0].hp, String(value)).toBe(683);
+      }
+    });
+
+    it('enrages on the first tick at 20% or less and keeps the walk and spin on time', () => {
+      const engine = setup({
+        start: 'webs',
+        tile: [32, 20],
+        mechanics: { infiniteHealth: true, [VERZIK_WEBS_HP_KEY]: '20' },
+      });
+      const boss = engine['worldState'].getNpc(BOSS)!;
+      expect(engine.getState().npcs.map(({ npcTypeId, hp }) => [npcTypeId, hp])).toEqual([[8374, 525]]);
+      advance(engine, 1);
+      expect(boss.combat.attackSpeed).toBe(5);
+      expect(engine.getState().npcs.map(({ npcTypeId }) => npcTypeId)).toEqual([8374, 8386]);
+      expect(firstBossClip(engine, 6)).toEqual({ tick: 6, clipId: 'web' });
+      expect(boss.position).toEqual([29, 21]);
     });
 
     it('drops attacks during the walk in and takes one clicked on arrival at spin start', () => {
@@ -3048,7 +3092,10 @@ describe('Verzik Phase 2 combat', () => {
         ],
       }),
     ]);
-    expect(VERZIK_CONTROLS.defaultMechanicsConfig).toEqual({ [VERZIK_START_KEY]: 'phase-two-entry' });
+    expect(VERZIK_CONTROLS.defaultMechanicsConfig).toEqual({
+      [VERZIK_START_KEY]: 'phase-two-entry',
+      [VERZIK_WEBS_HP_KEY]: '26',
+    });
     const query = VERZIK_CONTROLS.routeQuery;
     const mechanics = query?.read(new URLSearchParams(''));
     expect(mechanics).toEqual({ [VERZIK_START_KEY]: 'phase-two-entry' });
