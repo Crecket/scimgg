@@ -80,8 +80,9 @@ export const LOBBY_STATUE_SIZE = 3;
 
 /**
  * Explore follows this horseshoe west to east: Awakened, Raids, the north aisle, Waves, Bosses. The narrow
- * serpents turn in at its tips, with Duke and Doom one station farther back. The west side holds seven and the
- * east six, so only the tips mirror across the aisle; the angles split the difference between the opening view and each group's portrait, not a common vanishing point.
+ * serpents turn in at its tips, with Duke and Doom one station farther back. The Whisperer rounds the west
+ * corner just beyond Vardorvis. The angles split the difference between the opening view and each group's
+ * portrait, not a common vanishing point.
  *
  * Preserve actor ids when reordering. Moving or adding a blocker needs a new lobby `replayVersion`.
  */
@@ -130,11 +131,12 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   {
     actorId: 'lobby-npc-12',
     position: [16, 40],
-    facingAngle: 1698,
-    drawnWidth: 1.58,
+    facingAngle: 1740,
+    drawnWidth: 1.61,
     npcTypeId: WHISPERER_NPC_ID,
-    // Thin and upright: 3.9 tiles tall in her idle (seq 10230, pinned cache).
-    displaySize: 2.85,
+    // Four tiles tall in her idle (seq 10230, pinned cache). Her torso leans forward of the tentacles.
+    displaySize: 2.9,
+    beamFocusForward: 0.35,
     card: {
       encounterKind: WHISPERER_KIND,
       displayName: 'The Whisperer',
@@ -143,8 +145,8 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   {
     actorId: 'lobby-npc-8',
     position: [22, 34],
-    facingAngle: 1828,
-    drawnWidth: 3.55,
+    facingAngle: 1720,
+    drawnWidth: 3.19,
     npcTypeId: OLM_HEAD_NPC_ID,
     locFigure: OLM_LOC_FIGURE,
     card: {
@@ -153,18 +155,17 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
     },
     // The idle collapses unused geometry below the origin; measure the fitted rock base, not that point.
     hiddenBelowModelY: 0,
-    // As large as the rock base can stand within its blocker (lobbyBossModels.test.ts): shorter than Zuk,
-    // but as wide across its claws.
-    displaySize: 3.12,
+    // On the near side of the bend, leave both claws clear without dwarfing the other two in Explore.
+    displaySize: 2.82,
   },
   {
     actorId: 'lobby-npc-10',
     position: [23, 40],
-    facingAngle: 1859,
-    drawnWidth: 1.78,
+    facingAngle: 1880,
+    drawnWidth: 1.8,
     npcTypeId: WARDEN_STANDING_NPC_ID,
-    // At 4.13 tiles tall his blades reach 2.3 tiles forward but only 1.8 across the whole idle.
-    displaySize: 3.71,
+    // At 4.17 tiles tall his blades reach 2.32 tiles forward but only 1.8 across the whole idle.
+    displaySize: 3.75,
     hiddenBelowModelY: 64,
     card: {
       encounterKind: WARDENS_KIND,
@@ -174,12 +175,12 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   {
     actorId: 'lobby-npc-9',
     position: [27, 45],
-    facingAngle: 1945,
-    drawnWidth: 5.2,
+    facingAngle: 1905,
+    drawnWidth: 5.3,
     // Her final form, as her encounter portrait shows her. Its idle (seq 8120, pinned cache) stands about
     // 1.9 tiles tall at the default display size; this sets her about as tall as Zuk.
     npcTypeId: VERZIK_PHASE_THREE_NPC_ID,
-    displaySize: 6.13,
+    displaySize: 6.25,
     card: {
       encounterKind: 'verzik',
       displayName: 'Verzik Vitur',

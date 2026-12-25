@@ -103,8 +103,8 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 11: all ten statues now block at their permanent gallery positions. Versions 1-10 play back only.
   // 12: blockers added for Tumeken's Warden and the Doom of Mokhaiotl, every other statue's but Yama's
   // moved, and the arrival tile moved from (31, 25) to (31, 22). Versions 1-11 play back only.
-  // 13: a blocker added for the Whisperer; Vardorvis's, the Great Olm's and Tumeken's Warden's moved. Versions 1-12
-  // play back only.
+  // 13: a blocker added for the Whisperer; Duke, Vardorvis, the Great Olm, Tumeken's Warden and Verzik moved.
+  // Versions 1-12 play back only.
   { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 13 },
   // 2: the Fortis Colosseum waves before Sol, the Quartet warbander leaving at its death sequence + 3
   // and exploding with Volatility, molten pools, and a tick-zero start-wave edit rebuilding the opening

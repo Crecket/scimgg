@@ -1257,14 +1257,14 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby statues posed from the pi
             }
           }
           expect(clicks.length, actorId).toBeGreaterThan(20);
-          // Its middle opens it and nothing else, except in Fixed, where a neighbor's margin reaches the thin Whisperer's.
+          // Its middle opens it and nothing else, even in Fixed.
           const [midX, midY] = (['x', 'y'] as const).map(
             (k) => clicks.reduce((sum, c) => sum + c[k], 0) / clicks.length,
           );
           const middle = clicks.reduce((best, c) =>
             Math.hypot(c.x - midX, c.y - midY) < Math.hypot(best.x - midX, best.y - midY) ? c : best,
           );
-          if (viewport.width !== 512) expect(middle.opens).toEqual([actorId]);
+          expect(middle.opens).toEqual([actorId]);
         }
       }
       // Without contested clicks at Fixed's size, this would show nothing about which of two statues wins.

@@ -121,8 +121,8 @@ describe('lobby Explore framing', () => {
       expect(y / 844, kind).toBeGreaterThan(0.459);
       // A full-height close-up can start at the header and fill 42% of the screen.
       expect(y, kind).toBeLessThan(88 + 0.42 * 844 + 6);
-      // The Warden's weight can rest just behind the tile center, within a pixel of it.
-      expect(captionY!, kind).toBeGreaterThan(y - 1);
+      // The Warden's weight can rest just behind the tile center, on the same pixel row.
+      expect(Math.ceil(captionY!), kind).toBeGreaterThanOrEqual(Math.ceil(y));
     }
   });
 
@@ -749,9 +749,12 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby Explore framing of the fi
     }
   });
 
-  it('shows the raids trio facing the camera at 250 to 350 px tall on a 1440 x 900 desktop', () => {
-    const { top, bottom } = boxOf(createLobbyExploreProjection({ kinds: RAIDS }, DESKTOP), 'verzik');
-    expect(bottom - top).toBeGreaterThan(250);
-    expect(bottom - top).toBeLessThan(350);
+  it('shows the raids trio facing the camera at 300 to 350 px tall on a 1440 x 900 desktop', () => {
+    const projection = createLobbyExploreProjection({ kinds: RAIDS }, DESKTOP);
+    for (const kind of RAIDS) {
+      const { top, bottom } = boxOf(projection, kind);
+      expect(bottom - top, kind).toBeGreaterThan(300);
+      expect(bottom - top, kind).toBeLessThan(350);
+    }
   });
 });

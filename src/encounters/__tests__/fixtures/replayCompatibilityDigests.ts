@@ -46,7 +46,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=36,lobby=12': '5cf5d845',
     'engine=37,lobby=12': '5cf5d845',
     'engine=38,lobby=12': '5cf5d845',
-    // Version 13: a thirteenth statue, with three more moved. No blocker is on this run's walk: the same run.
+    // Version 13: a thirteenth statue, with five more moved. No blocker is on this run's walk: the same run.
     'engine=38,lobby=13': '5cf5d845',
   },
   'inferno/wave1': {

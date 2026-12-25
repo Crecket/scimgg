@@ -163,13 +163,13 @@ describe('lobby gallery', () => {
         }
       }
     }
-    // Seven stand west of the aisle and six east, so only Leviathan and Zulrah pair up.
+    // Even with an extra statue west of the aisle, the two tips still pair up.
     const [west, east] = [statueCenter(LOBBY_BOSS_NPCS[0]), statueCenter(LOBBY_BOSS_NPCS[12])];
     expect(west.x + east.x).toBe(2 * LOBBY_CENTER.x);
     expect(west.y).toBe(east.y);
     // OSRS angles: 0 south, 512 west, 1024 north, 1536 east. The west side looks east of south, the east side west.
     expect(LOBBY_BOSS_NPCS.map((boss) => boss.facingAngle)).toEqual([
-      1604, 1579, 1661, 1698, 1828, 1859, 1945, 51, 137, 228, 387, 489, 398,
+      1604, 1579, 1661, 1740, 1720, 1880, 1905, 51, 137, 228, 387, 489, 398,
     ]);
   });
 
