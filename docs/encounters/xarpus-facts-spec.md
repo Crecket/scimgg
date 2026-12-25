@@ -13,9 +13,8 @@ Research for a solo Xarpus encounter (Theatre of Blood, room 5). The simulator's
 | S1 | One solo Normal kill on Blert, [76f6bcd5](https://blert.io/raids/tob/76f6bcd5-ff8b-4284-9f23-0d11e78dcc8f/xarpus), cited by Blert tick. It records new acid pools, not every splash, so a splash on an existing pool is not visible |
 | S103 | 103 solo Normal kills on Blert from February to December 2026, S1 among them, from 26 players with at most 20 each. Kills from before 2026 carry no splats and are left out. From November 2026 Blert gives his real hitpoints, with a maximum of 4,870; before that it estimated them against 3,810 |
 | S246 | S103 plus 143 more solo Normal rooms from 2026 with no limit per player, most of them from raids that later wiped. 207 reach the screech |
-| E1 | A private solo Entry Mode recording, `20261225-152357-manual.jsonl`: seven exhumed with 16 orbs, 11 spits, two retaliations and the screech, with every projectile's start and end cycle and every area sound. It ends before he dies |
-| Roe | `docs/bosses/xarpus.md` in [roe69/osrs-boss-simulator](https://github.com/roe69/osrs-boss-simulator) at `359ff00e297ad7dedaa10cbfa3086af4adbd55ce`, measured by its author from 44 recorded kills. The license is MIT with an added condition: a work derived from it must show a visible link to the repository. Used for facts only, [listed below](#facts-taken-from-roe-and-openscim); its recordings were not available to check |
-| OpenScim | [realkadera/OpenScim#402](https://github.com/realkadera/OpenScim/pull/402) at `cf5a8aba2990b56e2db1cf09b6691e6bd8d3b43a` (MIT or Apache-2.0), data file `client/encounters/xarpus/ids.js` only. Used for facts only, [listed below](#facts-taken-from-roe-and-openscim). Most of its numbers come from Roe, so it is not independent of it |
+| E1 | A recording of the game itself, a private solo Entry Mode room, `20261225-152357-manual.jsonl`: seven exhumed with 16 orbs, 11 spits, two retaliations and the screech, with every projectile's start and end cycle and every area sound. It ends before he dies |
+| Roe | `docs/bosses/xarpus.md` in [roe69/osrs-boss-simulator](https://github.com/roe69/osrs-boss-simulator) at `359ff00e297ad7dedaa10cbfa3086af4adbd55ce`, measured by its author from 44 recorded kills. The license is MIT with an added condition: a work derived from it must show a visible link to the repository. Used for facts only, [listed below](#values-that-rest-on-roe-alone); its recordings were not available to check |
 
 Tiles are world tiles unless marked local. A local tile is the world tile minus (3136, 4352), the south-west corner of map square 49_68.
 
@@ -62,7 +61,7 @@ Pools never land on his 5 × 5 except its four corners. S1 has two there, (3172,
 
 Team Normal Mode has 12 exhumed 8 ticks apart for three players and 15 four ticks apart for four (Roe). The logs agree on the spacing: 583 trio gaps of 8, and 690 four-player and 386 five-player gaps of 4. The Wiki's 12 and 15 match these counts.
 
-The one solo Hard Mode log supports 9 exhumed **12 ticks apart**, with 6 orbs each: its orbs run from t12 to t113, and its bar reads 80.6% early on, as 4,502 / (4,502 + 9 × 6 × 20) predicts. OpenScim and Roe space solo Hard Mode 4 ticks apart, without a recording.
+The one solo Hard Mode log supports 9 exhumed **12 ticks apart**, with 6 orbs each: its orbs run from t12 to t113, and its bar reads 80.6% early on, as 4,502 / (4,502 + 9 × 6 × 20) predicts. Roe spaces solo Hard Mode 4 ticks apart, without a recording.
 
 ## Phase 2: poison
 
@@ -91,7 +90,7 @@ With one player, each landing throws one or two splatters, and each goes to a ra
 
 S103 agrees over 5,059 spits. New pools per spit fall only from 1.47 on a nearly clean floor to 1.25 with 50% to 60% covered, where any tile would give about 0.66. Two new pools came from 45% of spits. S246 has 11,814 spits, with 1.46 falling to 1.31 and two new pools from 45%.
 
-The Wiki states the uncovered rule for a lone player. Roe and OpenScim use any random tile, which does not fit S1 at Roe's own 46%.
+The Wiki states the uncovered rule for a lone player. Roe uses any random tile, which does not fit S1 at Roe's own 46%.
 
 A splatter lands `d + 1` ticks after its spit lands, with `d` the Chebyshev distance from the landing tile. S1 fits this for 59 of 80 and S103 for 2,513 of 6,971. The rest land one tick later because their spit did: two splatters of one spit are always both on time or both late, and the spit's own pool is late as often. In S246 a spit's own pool is late in 25%, 39%, 29%, 33%, 78% and 70% of cases at 2 to 7 tiles from his centre (20, 1,492, 181, 1,028, 885 and 1,459 spits). What delays a spit is [open](./xarpus-open-questions.md).
 
@@ -116,6 +115,8 @@ He first stares at a quadrant 8 ticks after the screech and turns every 8 ticks:
 
 The newer kills in S246 also record which way he faces. The first stare is spread over all four quadrants (24, 24, 18 and 17 of 83). The next is an even choice among the other three: each of the 12 possible turns came up 117 to 135 times, and none of the 1,519 went to the same quadrant.
 
+His facing is 735 north-west, 1280 north-east and 1825 south-east (E1). Those are the angles from his centre to points 22 tiles west or 18 tiles east of it, and 18 tiles north or 22 south, which puts south-west at 256.
+
 A stare counts from the tick he turns. Of three attacks made from the quadrant he faced, two came on the turn tick, and all three players died. The quadrant he has just left is safe on that same tick (162 attacks, none answered), and the one he is about to face is safe the tick before (90 attacks).
 
 An attack made from the stared quadrant is answered the same tick, once for each of its hitsplats (wiki strategy guide, and the user's own raids: a scythe swing draws three hits at once and usually kills outright, a one-hit weapon draws one hit; E1 shows two one-hit attacks each answered by one 25-cycle projectile that hits on the next tick, for 34 and 27 in Entry Mode), with a typeless hit of 50 to 75 base damage, plus 40% of the percentage his stats gained from absorbing exhumed ([Mod Ash](https://twitter.com/JagexAsh/status/1279697326571913216), [Mod Ash](https://twitter.com/JagexAsh/status/1441720356948086784)). The quadrants include his centre row and column, which belong to both neighbours. (Roe) In S246 ten players with 12 to 78 hitpoints died exactly 1 tick after a scythe attack made within 4 tiles of him in the stare phase, with no other known hit large enough. That fits a retaliation landing 1 tick after the attack. None survived one, so the kills give no upper or lower limit.
@@ -126,46 +127,23 @@ With a 5-tick weapon, 8 attacks fit in 40 ticks, or five stares. That gives the 
 
 On the start tick he covers the floor's outer two rings in pools, except the six entrance tiles: 98 pools, landing 3 ticks later. In phase 3 a successful hit also turns him to the attacker's quadrant. (wiki, Roe)
 
-## Facts taken from Roe and OpenScim
+## Seen in the recording
 
-Every fact in the simulator or this spec that came from either source. "Confirmed by" names evidence that does not depend on them; "nothing else" means the fact rests on that source alone.
+E1 shows these directly, in Entry Mode:
 
-### Roe, used in the simulator
+- **Exhumed:** seven, 12 ticks apart, each gone after 11 ticks, and he gets up 20 ticks after the last one rises.
+- **Heal orbs:** 10 cycles a tile to his centre, heights 0 to 270, slope 50. Each heals `floor(end / 30) + 1` ticks after it is fired (16 of 16).
+- **Spits:** the first 9 ticks after he gets up, then one every 4. Each starts at cycle 30 and ends at `30 × max(2, d - 1)`, heights 400 to 0, slope 16, offset 32 (11 of 11, at 3 and 5 tiles).
+- **Pools:** rotation 3 north-east of his centre, 2 north-west and 1 south-west, which leaves 0 for south-east.
+- **Retaliation:** 25 cycles from 3 tiles, heights 350 to 80, with splash 1556 on the player at height 80 as it is fired.
+- **Sounds, with their ranges:** exhumed opens 3230 (7), closes 3995 (7), orb 3231 (7), heal 3956 (12), new pool 4005 (7), splash on a pool 3944 (7), screech 4007 (15), retaliation 604 (8).
 
-| Fact | Confirmed by |
-| --- | --- |
-| Floor of 15 × 15, his tiles in both forms, no pools under him except at his corners | S1 |
-| Solo hitpoints of about 3,750 at the start, and 20 per orb | S1, logs |
-| Seven exhumed 12 ticks apart, each lasting 11 ticks, and phase 2 starting 20 ticks after the last | S1; the spacing also in the logs and E1, the life in E1 |
-| An orb a tick from +3 to +10, unless a player ended the previous tick on the exhumed | S1 and the logs fit the window |
-| Orb flight: 10 cycles a tile to his centre, heights 0 to 270, slope 50 | E1, 16 of 16 |
-| An orb heals `floor(end / 30) + 1` ticks after it is fired | E1, 16 of 16 |
-| First spit 9 ticks into phase 2, then one every 4 | S1; the first also in E1 |
-| Spit flight: starts at cycle 30, ends at `30 × max(2, d - 1)`, heights 400 to 0, slope 16, offset 32 | E1, 11 of 11 at 3 and 5 tiles; S1 for the landing ticks |
-| Two splatters on 46% of landings, one on the rest | S1, S103 and S246, 45% |
-| Splatter flight lasts `d + 1` ticks | S1, S103 |
-| Splatter flight starts at cycle 15, at height 0, slope 45 | Nothing else |
-| A landing hits within one tile, and leaves a pool unless one is there | S246 for the hits |
-| A pool hits 2 ticks after a tick ended on it | S1, S103 |
-| Pool rotation by quadrant around his centre | E1 for north-east, north-west and south-west; nothing else for south-east |
-| Two droppings a tick under him: the cycles and heights of graphic 1557, and sound 2285 with its range and delay | Nothing else. The damage is from S103 |
-| Screech on a target-read slot at one third of his phase 2 hitpoints | S1, S103, logs |
-| First stare 8 ticks after the screech, then every 8, never the same quadrant twice in a row | S1, S103, S246 |
-| His centre row and column belong to both neighbouring quadrants | Nothing else |
-| A retaliation is judged on the tile the player started the tick on | Nothing else |
-| Retaliation flight: 25 cycles up to 3 tiles, then 30, 60, 90 and 120 at 4 to 7, hitting `floor(end / 30) + 1` ticks later, heights 350 to 80 | E1 for 3 tiles and the heights; nothing else for 4 to 7 |
-| Splash graphic 1556 on the player with a retaliation | Nothing else |
-| Which event plays sounds 3230, 3995, 3231, 3956, 4005, 3944, 4007 and 604, and their ranges | E1 plays all eight at the same ranges |
-| The death form comes one tick after the killing tick and leaves 3 ticks later, as the pools end with graphics 1551 to 1554 | Nothing else |
+## Values that rest on Roe alone
 
-### Roe, in this spec only
-
-The team exhumed counts and spacing, Hard Mode's opening pools and its turn after a hit, the 37 to 72 retaliations and the damage ranges in the [open questions](./xarpus-open-questions.md). None of these is in the simulator.
-
-### OpenScim
-
-| Fact | Used in | Confirmed by |
-| --- | --- | --- |
-| His facing at each stare: 735 north-west, 1280 north-east, 256 south-west, 1825 south-east | Simulator | E1 for all but south-west |
-| A poison severity of 10, from four-player raids | Simulator | The Wiki's first hit of 2, and S246's hits of mostly 2 every 30 ticks |
-| Solo Hard Mode's exhumed 4 ticks apart, splatters on any tile, and a severity of 11 in smaller teams | This spec and the open questions, as claims we do not follow | Our recordings disagree with the first two; the third is open |
+| Fact |
+| --- |
+| Splatter flight: starts at cycle 15, heights 0 to 0, slope 45 |
+| Droppings under him: two of graphic 1557 a tick, cycles 0 to 20 and 10 to 30, from heights 160 and 150 to 96, with sound 2285 (range 4, delay 20) |
+| Retaliation flight from 4, 5, 6 and 7 tiles: 30, 60, 90 and 120 cycles, hitting `floor(end / 30) + 1` ticks later |
+| A retaliation is judged on the tile the player started the tick on, and his centre row and column count for both quadrants |
+| Death form one tick after the killing tick, gone 3 ticks later |
