@@ -131,6 +131,8 @@ describe('spell visual profiles', () => {
       castSpotanimHeight: 120,
       hitSpotanimId: 179,
       hitSpotanimHeight: 100,
+      hitSpotanimHeightMode: 'actor',
+      impactTiming: { delay: 51, lengthAdjustment: -5, stepMultiplier: 10, progress: 64 },
       projectileId: 178,
       projectileStartHeight: 180,
       projectileEndHeight: 0,

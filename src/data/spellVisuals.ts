@@ -117,6 +117,8 @@ export const SPELL_VISUALS = {
     ...standardSpell(1161, [177, 178, 179]),
     castSpotanimHeight: 120,
     hitSpotanimHeight: 100,
+    hitSpotanimHeightMode: 'actor',
+    impactTiming: PROJ_ANIM_TIMINGS.magic_spell,
     projectileStartHeight: 180,
     projectileEndHeight: 0,
     projectileStartDelay: 75,

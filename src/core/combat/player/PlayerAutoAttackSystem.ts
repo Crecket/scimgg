@@ -340,10 +340,15 @@ export function processPlayerAutoAttack(player: PlayerActor, deps: PlayerAutoAtt
     if (manualCastSpell) clearPlayerAttackIntent(player);
     return;
   }
-  // Entangle is refused on a target still held or immune to freezing, where an Ice spell would land without
-  // its freeze: the game sends this line and casts and spends nothing, recorded two ticks after a hold
-  // ended (Scim recorder, 2026-12-26).
-  if (manualCastSpell === 'Entangle' && isNpcFreezeImmune(npc, deps.world.tick)) {
+  // Entangle is refused on a target still held or in the immunity after a hold, where an Ice spell would land
+  // without its freeze: the game sends this line and casts and spends nothing, recorded two ticks after a hold
+  // ended (Scim recorder, 2026-12-26). Unverified: the same line while still held, and casting it on a fully
+  // freeze-resistant target, which is allowed here. Condemn replaces the clicked spell, so it is not refused.
+  if (
+    attackResources.kind === 'spell' &&
+    attackResources.spellId === 'Entangle' &&
+    isNpcFreezeImmune(npc, deps.world.tick)
+  ) {
     deps.tickEvents.emit({
       type: 'game_message',
       kind: 'game',

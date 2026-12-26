@@ -777,6 +777,7 @@ describe('processPlayerAutoAttack — first-party ordinary attack route', () => 
         messages: events.flatMap((event) => (isCoreEvent(event, 'game_message') ? [event.segments] : [])),
       };
     };
+    // Only the refusal on 229 was recorded; the simulator gives the same line for the whole window.
     const refused = { cast: false, messages: [[{ text: 'Your target is currently immune to that spell.' }]] };
 
     expect(castAt(203)).toEqual({ cast: true, messages: [] });
@@ -1003,12 +1004,12 @@ describe('processPlayerAutoAttack — first-party ordinary attack route', () => 
       expect(killed.death).toMatchObject({ status: 'pending', processTick: 11 });
     });
 
-    /** A manual Blood Barrage clicked with the special toggled on and an Accursed sceptre wielded. */
-    function castWithCondemnArmed(primary: NpcActor) {
+    /** A manual cast clicked with the special toggled on and an Accursed sceptre wielded. */
+    function castWithCondemnArmed(primary: NpcActor, spell: 'Blood Barrage' | 'Entangle' = 'Blood Barrage') {
       const world = makeMultiNpcWorld(10, [primary]);
       const player = getRequiredPlayer(world);
       player.equipment = { weapon: ACCURSED_SCEPTRE };
-      player.manualCastSpell = 'Blood Barrage';
+      player.manualCastSpell = spell;
       player.isSpecialAttackActive = true;
       mockGetFormulaStyle.mockReturnValue('magic');
       mockFormulaStyleToDamageType.mockReturnValue('magic');
@@ -1025,16 +1026,16 @@ describe('processPlayerAutoAttack — first-party ordinary attack route', () => 
 
       processPlayerAutoAttack(player, deps);
 
-      const attacks = deps.tickEvents
-        .flush()
-        .flatMap((event) =>
-          isCoreEvent(event, 'attack_started') && event.sourceId === player.id
-            ? [{ spellId: event.spellId, usingSpecialAttack: event.usingSpecialAttack }]
-            : [],
-        );
+      const events = deps.tickEvents.flush();
+      const attacks = events.flatMap((event) =>
+        isCoreEvent(event, 'attack_started') && event.sourceId === player.id
+          ? [{ spellId: event.spellId, usingSpecialAttack: event.usingSpecialAttack }]
+          : [],
+      );
       return {
         player,
         attacks,
+        messages: events.filter((event) => isCoreEvent(event, 'game_message')),
         queued: world.pendingHits.map((hit) => ({
           usingSpecialAttack: hit.usingSpecialAttack,
           postHitEffects: hit.postHitEffects,
@@ -1060,6 +1061,16 @@ describe('processPlayerAutoAttack — first-party ordinary attack route', () => 
       expect(cast.queued).toEqual([{ usingSpecialAttack: true, postHitEffects: [{ effect: 'condemn' }] }]);
       expect(cast.player.specialAttack.energy).toBe(50);
       expect(cast.player.isSpecialAttackActive).toBe(false);
+    });
+
+    it('fires Condemn in place of Entangle at a held target, which only Entangle itself is refused on', () => {
+      const held = npcAt('primary', 30);
+      held.debuffs = { boundFromTick: 5, boundUntilTick: 29 };
+      const cast = castWithCondemnArmed(held, 'Entangle');
+
+      expect(cast.messages).toEqual([]);
+      expect(cast.attacks).toEqual([{ spellId: undefined, usingSpecialAttack: true }]);
+      expect(cast.player.specialAttack.energy).toBe(50);
     });
 
     it('freezes only the living targets of a manual Ice Barrage cast on a kill tick', () => {
