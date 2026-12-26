@@ -123,6 +123,22 @@ describe('spell visual profiles', () => {
     });
   });
 
+  // 2004Scape (MIT, 647886c) `magic_combat_spells.dbrow`, magic_spell_entangle.
+  it('flies Entangle from 180 to the ground with its own graphics', () => {
+    expect(getSpellVisuals('Entangle')).toEqual({
+      castAnimationId: 1161,
+      castSpotanimId: 177,
+      castSpotanimHeight: 0,
+      hitSpotanimId: 179,
+      hitSpotanimHeight: 124,
+      projectileId: 178,
+      projectileStartHeight: 180,
+      projectileEndHeight: 0,
+      projectileSlope: 16,
+      projectileStartDelay: 51,
+    });
+  });
+
   it('uses nonnegative IDs or the explicit none sentinel when enumerating profiles', () => {
     const profiles = Object.keys(SPELL_VISUALS).map((name) => getSpellVisuals(name));
 
@@ -145,9 +161,12 @@ describe('spell visual profiles', () => {
 
     const covered = spells.filter((spell) => getSpellVisuals(spell.name) !== undefined);
 
-    expect(spells).toHaveLength(42);
-    expect(selectable.map((spell) => spell.name)).toEqual(spells.map((spell) => spell.name));
-    expect(covered).toHaveLength(39);
+    expect(spells).toHaveLength(43);
+    // Entangle is cast by hand only.
+    expect(selectable.map((spell) => spell.name)).toEqual(
+      spells.map((spell) => spell.name).filter((name) => name !== 'Entangle'),
+    );
+    expect(covered).toHaveLength(40);
     expect(Object.keys(SPELL_VISUALS).sort()).toEqual(covered.map((spell) => spell.name).sort());
     expect(spells.filter((spell) => getSpellVisuals(spell.name) === undefined).map((spell) => spell.name)).toEqual([
       'Ghostly Grasp',

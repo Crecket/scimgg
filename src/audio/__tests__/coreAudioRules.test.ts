@@ -513,6 +513,30 @@ describe('coreAudioRules', () => {
     expect(mockAudioEngine.play.mock.calls).toEqual([[106, { channel: 'sfx', volume: 1 }, 'event:attack_started']]);
   });
 
+  it('plays Entangle’s own cast sound, whatever weapon casts it', () => {
+    const player = createPlayer();
+
+    player.onEvents(
+      [
+        {
+          type: 'attack_started',
+          eventId: 90,
+          tick: 0,
+          sourceId: 'player',
+          targetId: 'target',
+          style: 'magic',
+          attackKind: 'magic_fire',
+          spellId: 'Entangle',
+          weaponId: 27275,
+          spellCast: { sourcePosition: [0, 0], targetPosition: [1, 0], targetSize: 1, accurate: true },
+        },
+      ],
+      [0, 0],
+    );
+
+    expect(mockAudioEngine.play.mock.calls).toEqual([[151, { channel: 'sfx', volume: 1 }, 'event:attack_started']]);
+  });
+
   it('attenuates the Ancient impact from its target emission tile with range 10', () => {
     const player = createPlayer();
 

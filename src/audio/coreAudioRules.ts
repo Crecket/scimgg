@@ -254,6 +254,9 @@ const ANCIENT_SPELL_SOUNDS: Readonly<Record<string, readonly [number, number]>> 
   'Ice Barrage': [171, 168],
 };
 
+/** ENTANGLE_CAST_AND_FIRE, recorded with the Entangle cast graphic (177) as the Whisperer casts her bind. Its impact sound is unknown. */
+const ENTANGLE_CAST = 151;
+
 const ACCURSED_SCEPTRE_CAST = MAGIC_SHADOW;
 /**
  * Condemn: 183 on the swing, then 163 when its projectile arrives (`endtime = 46 + 10 * distance`), on
@@ -751,6 +754,7 @@ function resolvePlayerAttackSound(event: GameEvent): SoundRuleValue | null {
   if (ancientSounds) {
     return castWithTargetImpact(ancientSounds[0], ancientSounds[1], event.spellCast, PROJ_ANIM_TIMINGS.magic_spell);
   }
+  if (spellId === 'Entangle') return ENTANGLE_CAST;
   if (spellId === 'Dark Demonbane') {
     return resolveProjectileLayeredAttack(event, DARK_DEMONBANE_CAST[0], DARK_DEMONBANE_CAST[1]);
   }
@@ -916,6 +920,7 @@ const PLAYER_ATTACK_PRELOAD_IDS: number[] = [
   ...[...Object.values(STYLE_ATTACK_SOUNDS), POLEARM_STYLE_SOUNDS].flatMap((byKind) =>
     Object.values(byKind).filter((id): id is number => typeof id === 'number'),
   ),
+  ENTANGLE_CAST,
   ...DARK_DEMONBANE_CAST,
   ...Object.values(ANCIENT_SPELL_SOUNDS).flat(),
   ACCURSED_SCEPTRE_CAST,

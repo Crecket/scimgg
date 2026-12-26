@@ -111,6 +111,14 @@ export const SPELL_VISUALS = {
   'Water Surge': standardSpell(7855, [1458, 1459, 1460]),
   'Earth Surge': standardSpell(7855, [1461, 1462, 1463]),
   'Fire Surge': standardSpell(7855, [1464, 1465, 1466]),
+  // HUMAN_CASTENTANGLE_STAFF (1161) and the ENTANGLE_CASTING/_TRAVEL/_IMPACT names. Heights from 2004Scape
+  // (MIT, 647886c) `magic_combat_spells.dbrow`: projectile 45 to 0 in 1/32 tiles, impact 124. No capture.
+  Entangle: {
+    ...standardSpell(1161, [177, 178, 179]),
+    castSpotanimHeight: 0,
+    projectileStartHeight: 180,
+    projectileEndHeight: 0,
+  },
   'Smoke Rush': ancientSpell(10091, [384, 385], { height: 124 }),
   'Shadow Rush': ancientSpell(10091, [378, 379]),
   'Blood Rush': ancientSpell(10091, [-1, 373]),
