@@ -143,4 +143,6 @@ it('splits item icons by id, so a new item changes one pack', () => {
   expect(packGroupOf('/assets/items/28338.png')).toBe('items-7');
   expect(packGroupOf('/osrs-cache/cache.pack')).toBeNull();
   expect(packGroupOf('/osrs-cache/manifest.json')).toBe('shell');
+  // Not in the shell, which every release downloads again.
+  expect(packGroupOf('/icons/icon-512.png')).toBe('icons');
 });

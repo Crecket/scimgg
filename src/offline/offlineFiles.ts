@@ -61,7 +61,8 @@ export function packGroupOf(path: string): string | null {
   if (item) return `items-${Math.floor(Number(item[1]) / ITEM_IDS_PER_PACK)}`;
   if (/^\/assets\/(?:ui|encounters)\//.test(path) || /^\/[^/]+\.webp$/.test(path)) return 'interface';
   if (path.startsWith('/fonts/')) return 'fonts';
-  if (/^\/(?:index\.html|manifest\.json|icons\/[^/]+|osrs-cache\/[^/]+\.json)$/.test(path)) return 'shell';
+  if (path.startsWith('/icons/')) return 'icons';
+  if (/^\/(?:index\.html|manifest\.json|osrs-cache\/[^/]+\.json)$/.test(path)) return 'shell';
   return null;
 }
 
