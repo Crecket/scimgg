@@ -51,7 +51,7 @@ The same summary sits beside the profiles in [`spellVisuals.ts`](../../src/data/
 | Blast | Gameval names (S2); Strike pose reused; no capture | Shared model | Generic only |
 | Wave | Gameval names (S3, `HUMAN_CASTWAVE_STAFF`). Earth and Fire Wave cast and impact graphics observed in game (community encounter recordings, [Twinflame staff](./twinflame-staff.md#observations)); those casts animated `HUMAN_CASTWAVE_STAFF_WALKMERGE` (11430), not 1167 | Shared model; the same recordings show launch delay 51, heights 172/124, slope 16 and offset 64 | Generic only; the recordings show spell-specific cast sounds (134, 162) the simulator does not play |
 | Surge | Gameval names (S4, `HUMAN_CAST_SURGE`); no capture | Shared model | Generic only |
-| Entangle | Gameval names (S5, `HUMAN_CASTENTANGLE_STAFF`); no capture | Shared model but for its heights: projectile 180 to 0 (45 and 0 in 1/32 tiles) and impact 124, from [2004Scape/Server][2004scape] `magic_combat_spells.dbrow`, which also has its delay 51, slope 16, length -5, step 10 and offset 64 | Cast 151 `ENTANGLE_CAST_AND_FIRE`, recorded with the same cast graphic on a boss's cast; impact unknown and not played |
+| Entangle | Three landed player casts at 1, 3 and 10 tiles (Scim recorder, 2026-12-26), all animating 1161; names S5 | Measured: cast height 120, impact 100, projectile 180 to 0, start 75, slope 16, offset 64, end `46 + 10 * distance` as for every spell. Within 2 tiles it ends before it starts, so none is drawn | Cast 151 `ENTANGLE_CAST_AND_FIRE`, impact 153 `ENTANGLE_HIT` at the projectile's end. A splash is not recorded |
 
 "Generic only" means the spell plays the one `magic_fire` cast sound in `ATTACK_KIND_SOUNDS` ([`coreAudioRules.ts`](../../src/audio/coreAudioRules.ts)) and no spell-specific cast or impact sound: an unverified gap. No committed test fixture contains a standard spell cast.
 
@@ -81,7 +81,7 @@ Every row is one actual catalog entry. `M` refers to the explicit standard model
 | Water Surge | 7855 | 1458 | 1459 | 1460 | M, S4 |
 | Earth Surge | 7855 | 1461 | 1462 | 1463 | M, S4 |
 | Fire Surge | 7855 | 1464 | 1465 | 1466 | M, S4 |
-| Entangle | 1161 | 177 | 178 | 179 | S5; projectile 180 to 0, impact height 124 |
+| Entangle | 1161 | 177 | 178 | 179 | Recorded, S5; heights 120 cast, 180 to 0 projectile, 100 impact |
 | Blood Burst | 10092 | none | none | 376 | P1; impact height 0 |
 | Blood Blitz | 10091 | none | 374 | 375 | P2; impact height 0 |
 | Ice Burst | 10092 | none | 366 | **363** | P3; impact height 0 |

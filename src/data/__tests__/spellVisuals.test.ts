@@ -123,19 +123,19 @@ describe('spell visual profiles', () => {
     });
   });
 
-  // 2004Scape (MIT, 647886c) `magic_combat_spells.dbrow`, magic_spell_entangle.
+  // Three landed player casts (Scim recorder, 2026-12-26).
   it('flies Entangle from 180 to the ground with its own graphics', () => {
     expect(getSpellVisuals('Entangle')).toEqual({
       castAnimationId: 1161,
       castSpotanimId: 177,
-      castSpotanimHeight: 0,
+      castSpotanimHeight: 120,
       hitSpotanimId: 179,
-      hitSpotanimHeight: 124,
+      hitSpotanimHeight: 100,
       projectileId: 178,
       projectileStartHeight: 180,
       projectileEndHeight: 0,
       projectileSlope: 16,
-      projectileStartDelay: 51,
+      projectileStartDelay: 75,
     });
   });
 
