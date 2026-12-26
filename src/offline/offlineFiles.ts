@@ -21,6 +21,26 @@ export interface OfflineIndex {
   readonly packs: Readonly<Record<string, OfflineFile>>;
 }
 
+/** The index as `sw.js` carries it, which browsers download again to look for updates: only what cannot be worked out. */
+export interface CompactIndex {
+  readonly files: Readonly<Record<string, readonly [hash: string, size: number]>>;
+  readonly packs: Readonly<Record<string, readonly [hash: string, size: number]>>;
+}
+
+export const PACK_DIR = '/assets/offline';
+
+/** Built files have their hash in their name, except the game cache: this is the URL the game itself gives it. */
+const fileUrl = (path: string, hash: string) => (path.startsWith('/osrs-cache/') ? `${path}?v=${hash}` : path);
+const packUrl = (group: string, hash: string) => `${PACK_DIR}/${group}-${hash.slice(0, 10)}.bin`;
+
+export function expandIndex({ files, packs }: CompactIndex): OfflineIndex {
+  const expand = (entries: CompactIndex['files'], urlOf: (name: string, hash: string) => string) =>
+    Object.fromEntries(
+      Object.entries(entries).map(([name, [hash, size]]) => [name, { url: urlOf(name, hash), hash, size }]),
+    );
+  return { files: expand(files, fileUrl), packs: expand(packs, packUrl) };
+}
+
 /** The one cache every version shares, which is what lets a new version reuse an old one's files. */
 export const OFFLINE_CACHE = 'scimgg-offline';
 
@@ -90,7 +110,7 @@ export async function openPack(pack: Blob): Promise<(path: string) => Blob | nul
   const start = 4 + headerLength;
   const entries = JSON.parse(await pack.slice(4, start).text()) as PackEntries;
   return (path) => {
-    if (!Object.hasOwn(entries, path)) return null;
+    if (!(path in entries)) return null;
     const [from, to] = entries[path];
     return pack.slice(start + from, start + to, contentTypeOf(path));
   };

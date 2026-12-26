@@ -6,13 +6,19 @@
  *   npx tsx scripts/build-offline.ts [dist-directory]
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'vite';
-import { encodePack, type OfflineFile, type OfflineIndex, packGroupOf } from '../src/offline/offlineFiles';
+import {
+  type CompactIndex,
+  encodePack,
+  expandIndex,
+  type OfflineIndex,
+  PACK_DIR,
+  packGroupOf,
+} from '../src/offline/offlineFiles';
 
-const PACK_DIR = '/assets/offline';
 const GAME_CACHE = '/osrs-cache/cache.pack';
 
 /** Shipped but never loaded by the game: the Node-only decoder, and the notices the page only links to. */
@@ -29,8 +35,8 @@ function builtPaths(dist: string): string[] {
 }
 
 /** Writes the packs into `dist` and returns the index of everything an offline copy needs. */
-export function writeOfflineFiles(dist: string): OfflineIndex {
-  const files: Record<string, OfflineFile> = {};
+export function writeOfflineFiles(dist: string): CompactIndex {
+  const files: Record<string, [string, number]> = {};
   const grouped = new Map<string, [string, Uint8Array][]>();
   for (const file of builtPaths(dist)) {
     const bytes = readFileSync(path.join(dist, file));
@@ -39,23 +45,24 @@ export function writeOfflineFiles(dist: string): OfflineIndex {
       grouped.set(group, [...(grouped.get(group) ?? []), [file, bytes]]);
       continue;
     }
-    const hash = sha256(bytes);
-    // The rest have their hash in their name. This is the URL the game itself downloads the cache from.
-    files[file] = { url: file === GAME_CACHE ? `${file}?v=${hash}` : file, hash, size: bytes.length };
+    files[file] = [sha256(bytes), bytes.length];
   }
   if (!files[GAME_CACHE]) throw new Error(`${dist} has no ${GAME_CACHE}: run \`npm run setup\` and build again`);
 
   rmSync(path.join(dist, PACK_DIR), { recursive: true, force: true });
   mkdirSync(path.join(dist, PACK_DIR), { recursive: true });
-  const packs: Record<string, OfflineFile> = {};
+  const packs: Record<string, [string, number]> = {};
+  const contents = new Map<string, Uint8Array>();
   for (const [group, members] of grouped) {
     const bytes = encodePack(members);
-    const hash = sha256(bytes);
-    const url = `${PACK_DIR}/${group}-${hash.slice(0, 10)}.bin`;
-    writeFileSync(path.join(dist, url), bytes);
-    packs[group] = { url, hash, size: bytes.length };
+    contents.set(group, bytes);
+    packs[group] = [sha256(bytes), bytes.length];
   }
-  return { files, packs };
+  const index = { files, packs };
+  for (const [group, { url }] of Object.entries(expandIndex(index).packs)) {
+    writeFileSync(path.join(dist, url), contents.get(group)!);
+  }
+  return index;
 }
 
 export async function buildOffline(dist: string): Promise<OfflineIndex> {
@@ -75,13 +82,16 @@ export async function buildOffline(dist: string): Promise<OfflineIndex> {
       },
     },
   });
-  return index;
+  return expandIndex(index);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const dist = path.resolve(process.argv[2] ?? 'dist');
   const { files, packs } = await buildOffline(dist);
   const all = [...Object.values(files), ...Object.values(packs)];
+  const workerBytes = statSync(path.join(dist, 'sw.js')).size;
   const megabytes = all.reduce((sum, file) => sum + file.size, 0) / 1e6;
-  console.log(`[build-offline] ${dist}: ${all.length} files, ${megabytes.toFixed(1)} MB for offline play`);
+  console.log(
+    `[build-offline] ${dist}: ${all.length} files, ${megabytes.toFixed(1)} MB for offline play; sw.js is ${workerBytes} bytes`,
+  );
 }

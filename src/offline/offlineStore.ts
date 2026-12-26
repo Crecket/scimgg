@@ -71,9 +71,9 @@ export async function pruneStored(index: OfflineIndex): Promise<void> {
 export function offlinePathOf(index: OfflineIndex, url: URL, isNavigation: boolean): string | null {
   // Every route is the one page, except a real file opened in a tab (licenses.txt).
   const path = isNavigation && !/\.[^/]+$/.test(url.pathname) ? '/index.html' : url.pathname;
-  if (Object.hasOwn(index.files, path)) return path;
+  if (path in index.files) return path;
   const group = packGroupOf(path);
-  return group !== null && Object.hasOwn(index.packs, group) ? path : null;
+  return group !== null && group in index.packs ? path : null;
 }
 
 /** Answers from the stored copy; null when the file is not there (never packed, or deleted by the browser). */
@@ -87,12 +87,12 @@ export function createOfflineReader(index: OfflineIndex): (path: string) => Prom
   };
 
   return async (path) => {
-    if (Object.hasOwn(index.files, path)) {
+    if (path in index.files) {
       const stored = await readStored(index.files[path]);
       return stored ? new Response(stored.body, { headers: { 'Content-Type': contentTypeOf(path) } }) : null;
     }
     const group = packGroupOf(path);
-    if (group === null || !Object.hasOwn(index.packs, group)) return null;
+    if (group === null || !(group in index.packs)) return null;
     let pack = packs.get(group);
     if (!pack) {
       const stored = await readStored(index.packs[group]);

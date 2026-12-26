@@ -11,6 +11,9 @@ import { OFFLINE_CACHE, storedKey } from './offlineFiles';
 
 const WORKER_URL = '/sw.js';
 
+/** Browsers look for a new version only when the page loads, and a session can last for hours. */
+const UPDATE_CHECK_MS = 15 * 60 * 1000;
+
 export type OfflineState =
   | { readonly status: 'unavailable' }
   | { readonly status: 'off' }
@@ -125,6 +128,10 @@ export function createOfflineMode(available: boolean, reload = () => window.loca
         percent: totalBytes > 0 ? Math.floor((receivedBytes / totalBytes) * 100) : 100,
       });
     });
+    setInterval(() => {
+      // Rejects without internet, which is no fault here.
+      if (state.status === 'ready' && !state.updateReady) registration?.update().catch(() => {});
+    }, UPDATE_CHECK_MS);
     const thisTurn = turn;
     const existing = await navigator.serviceWorker.getRegistration('/');
     if (existing && turn === thisTurn) await follow(existing, thisTurn, false);

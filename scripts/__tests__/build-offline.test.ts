@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { openPack } from '../../src/offline/offlineFiles';
+import { expandIndex, openPack } from '../../src/offline/offlineFiles';
 import { writeOfflineFiles } from '../build-offline';
 
 let dist: string;
@@ -25,7 +25,7 @@ beforeEach(() => {
 afterEach(() => rmSync(dist, { recursive: true, force: true }));
 
 it('lists what the game loads, with small files packed', async () => {
-  const { files, packs } = writeOfflineFiles(dist);
+  const { files, packs } = expandIndex(writeOfflineFiles(dist));
   expect(Object.keys(files)).toEqual(['/assets/index-abc.js', '/osrs-cache/cache.pack']);
   expect(files['/osrs-cache/cache.pack'].url).toBe(`/osrs-cache/cache.pack?v=${files['/osrs-cache/cache.pack'].hash}`);
   expect(Object.keys(packs).sort()).toEqual(['items-1', 'items-7', 'shell']);
@@ -35,10 +35,10 @@ it('lists what the game loads, with small files packed', async () => {
 });
 
 it('keeps every other hash when one item icon changes, and the same index when nothing does', () => {
-  const before = writeOfflineFiles(dist);
-  expect(writeOfflineFiles(dist)).toEqual(before);
+  const before = expandIndex(writeOfflineFiles(dist));
+  expect(expandIndex(writeOfflineFiles(dist))).toEqual(before);
   write('assets/items/28338.png', 'new axe');
-  const after = writeOfflineFiles(dist);
+  const after = expandIndex(writeOfflineFiles(dist));
   expect(after.files).toEqual(before.files);
   expect(after.packs['items-1']).toEqual(before.packs['items-1']);
   expect(after.packs.shell).toEqual(before.packs.shell);

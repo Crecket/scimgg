@@ -30,6 +30,7 @@ class FakeRegistration extends EventTarget {
   installing: FakeWorker | null = null;
   waiting: FakeWorker | null = null;
   active: FakeWorker | null = null;
+  readonly update = vi.fn(async () => {});
   readonly unregister = vi.fn(async () => true);
 }
 
@@ -128,5 +129,22 @@ describe('offline mode', () => {
     expect(reload).not.toHaveBeenCalled();
     next.become('activated');
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('checks for a new version every 15 minutes while it is on, and never while it is off', async () => {
+    vi.useFakeTimers();
+    try {
+      mounted();
+      await vi.advanceTimersByTimeAsync(900_000);
+      expect(registration.update).not.toHaveBeenCalled();
+
+      existing = registration;
+      registration.active = new FakeWorker('activated');
+      mounted();
+      await vi.advanceTimersByTimeAsync(900_000);
+      expect(registration.update).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

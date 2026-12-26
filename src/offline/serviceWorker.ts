@@ -1,16 +1,16 @@
 /**
  * The service worker behind Settings → Offline play, bundled to `dist/sw.js` by
  * scripts/build-offline.ts. Only registered once a player turns it on; see
- * docs/architecture/offline-play.md.
+ * docs/architecture/offline-play.md. Kept small, because browsers fetch it again and again to look for
+ * updates; without the app's polyfills, it must not use what they add (Object.hasOwn, Array.at).
  */
 
-import '../polyfills';
 import type { DownloadResult, FromWorker, ToWorker } from './messages';
-import type { OfflineIndex } from './offlineFiles';
+import { type CompactIndex, expandIndex } from './offlineFiles';
 import { createOfflineReader, downloadMissing, offlinePathOf, pruneStored } from './offlineStore';
 
 /** The build's own index. Part of the worker's bytes, so a release that changes any file is a new worker. */
-declare const __OFFLINE_INDEX__: OfflineIndex;
+declare const __OFFLINE_INDEX__: CompactIndex;
 
 // TypeScript's `webworker` library cannot be loaded beside `dom`, so only what is used here is typed.
 interface ExtendableEvent extends Event {
@@ -38,7 +38,7 @@ interface WorkerScope {
 }
 
 const scope = self as unknown as WorkerScope;
-const index = __OFFLINE_INDEX__;
+const index = expandIndex(__OFFLINE_INDEX__);
 const readOffline = createOfflineReader(index);
 
 const downloadAll = () =>

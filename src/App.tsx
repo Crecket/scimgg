@@ -58,6 +58,7 @@ import {
   trainingCourseForEncounterKind,
   trainingDestinations,
 } from './components/trainingCourses';
+import { UpdateToast } from './components/UpdateToast';
 import { HoverHintButton } from './components/ui/HoverHintControl';
 import { isMobileUi, useMobileUiRoot } from './components/ui/mobileSheet';
 import { VictoryModal } from './components/VictoryModal';
@@ -2934,6 +2935,16 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             gpuStatus={gpuStatus.status}
             renderer={gpuStatus.renderer}
             hidden={hideHardwareAccelWarning}
+          />
+        )}
+        {!IS_POPOUT_WINDOW && (
+          <UpdateToast
+            busy={
+              !isFullyLoaded ||
+              replay.replayMode ||
+              sceneState.kind === 'loading' ||
+              (sceneState.kind === 'encounter' && simulationState.encounterOutcome.phase === 'active')
+            }
           />
         )}
         <ViewportSizeWarning
