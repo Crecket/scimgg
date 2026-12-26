@@ -1,0 +1,108 @@
+/** The service worker's work, apart from its events: downloading, serving and pruning the offline copy. */
+
+import {
+  contentTypeOf,
+  OFFLINE_CACHE,
+  type OfflineFile,
+  type OfflineIndex,
+  openPack,
+  packGroupOf,
+  storedKey,
+} from './offlineFiles';
+
+function filesOf(index: OfflineIndex): OfflineFile[] {
+  return [...Object.values(index.files), ...Object.values(index.packs)];
+}
+
+async function sha256(bytes: ArrayBuffer): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function missingFiles(index: OfflineIndex): Promise<OfflineFile[]> {
+  const cache = await caches.open(OFFLINE_CACHE);
+  const stored = new Set((await cache.keys()).map((request) => new URL(request.url).pathname));
+  return filesOf(index).filter((file) => !stored.has(storedKey(file.hash)));
+}
+
+/** A wrong copy can sit in the HTTP cache or at a server mid-deploy, so one that fails its hash is fetched once more. */
+async function download(file: OfflineFile): Promise<ArrayBuffer> {
+  for (const cache of ['default', 'reload'] as const) {
+    const response = await fetch(file.url, { cache });
+    if (!response.ok) throw new Error(`${file.url}: ${response.status}`);
+    const bytes = await response.arrayBuffer();
+    if ((await sha256(bytes)) === file.hash) return bytes;
+  }
+  throw new Error(`${file.url} does not match its published checksum`);
+}
+
+/**
+ * Downloads the files of `index` that are not stored yet. Each is kept as soon as it arrives, so an
+ * interrupted download carries on where it stopped. Rejects unless everything ends up stored.
+ */
+export async function downloadMissing(
+  index: OfflineIndex,
+  onProgress: (receivedBytes: number, totalBytes: number) => void,
+): Promise<void> {
+  const missing = await missingFiles(index);
+  const total = missing.reduce((sum, file) => sum + file.size, 0);
+  const cache = await caches.open(OFFLINE_CACHE);
+  let received = 0;
+  onProgress(received, total);
+  for (const file of missing) {
+    await cache.put(storedKey(file.hash), new Response(await download(file)));
+    received += file.size;
+    onProgress(received, total);
+  }
+  // Turning offline play off deletes the cache, and writes to a deleted one still succeed.
+  if ((await missingFiles(index)).length > 0) throw new Error('the offline copy was removed while downloading');
+}
+
+/** Deletes every stored file that `index` does not name. */
+export async function pruneStored(index: OfflineIndex): Promise<void> {
+  const keep = new Set(filesOf(index).map((file) => storedKey(file.hash)));
+  const cache = await caches.open(OFFLINE_CACHE);
+  for (const request of await cache.keys()) {
+    if (!keep.has(new URL(request.url).pathname)) await cache.delete(request);
+  }
+}
+
+/** The path a request reads from the offline copy, or null when it is not part of it. */
+export function offlinePathOf(index: OfflineIndex, url: URL, isNavigation: boolean): string | null {
+  // Every route is the one page, except a real file opened in a tab (licenses.txt).
+  const path = isNavigation && !/\.[^/]+$/.test(url.pathname) ? '/index.html' : url.pathname;
+  if (Object.hasOwn(index.files, path)) return path;
+  const group = packGroupOf(path);
+  return group !== null && Object.hasOwn(index.packs, group) ? path : null;
+}
+
+/** Answers from the stored copy; null when the file is not there (never packed, or deleted by the browser). */
+export function createOfflineReader(index: OfflineIndex): (path: string) => Promise<Response | null> {
+  const packs = new Map<string, ReturnType<typeof openPack>>();
+
+  const readStored = async (file: OfflineFile): Promise<Response | undefined> => {
+    // `has` first: opening a cache creates it, and turning offline play off has deleted it.
+    if (!(await caches.has(OFFLINE_CACHE))) return undefined;
+    return (await caches.open(OFFLINE_CACHE)).match(storedKey(file.hash));
+  };
+
+  return async (path) => {
+    if (Object.hasOwn(index.files, path)) {
+      const stored = await readStored(index.files[path]);
+      return stored ? new Response(stored.body, { headers: { 'Content-Type': contentTypeOf(path) } }) : null;
+    }
+    const group = packGroupOf(path);
+    if (group === null || !Object.hasOwn(index.packs, group)) return null;
+    let pack = packs.get(group);
+    if (!pack) {
+      const stored = await readStored(index.packs[group]);
+      if (!stored) return null;
+      // Another request may have opened it meanwhile.
+      pack = packs.get(group) ?? stored.blob().then(openPack);
+      packs.set(group, pack);
+      pack.catch(() => packs.delete(group));
+    }
+    const file = (await pack)(path);
+    return file && new Response(file, { headers: { 'Content-Type': contentTypeOf(path) } });
+  };
+}

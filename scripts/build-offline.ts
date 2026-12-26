@@ -1,0 +1,87 @@
+/**
+ * `npm run build`'s offline step: packs the small files of a finished build, then writes `sw.js`, the
+ * service worker that keeps the game on a player's device once they turn on offline play. Runs last,
+ * so what it lists is what ships.
+ *
+ *   npx tsx scripts/build-offline.ts [dist-directory]
+ */
+import { createHash } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { build } from 'vite';
+import { encodePack, type OfflineFile, type OfflineIndex, packGroupOf } from '../src/offline/offlineFiles';
+
+const PACK_DIR = '/assets/offline';
+const GAME_CACHE = '/osrs-cache/cache.pack';
+
+/** Shipped but never loaded by the game: the Node-only decoder, and the notices the page only links to. */
+const NOT_OFFLINE = new Set(['/bzip2.wasm', '/bzip2-module.js', '/licenses.txt', '/sw.js']);
+
+const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+
+function builtPaths(dist: string): string[] {
+  return readdirSync(dist, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => `/${path.relative(dist, path.join(entry.parentPath, entry.name)).split(path.sep).join('/')}`)
+    .filter((file) => !NOT_OFFLINE.has(file) && !file.startsWith(`${PACK_DIR}/`) && !file.includes('/.'))
+    .sort();
+}
+
+/** Writes the packs into `dist` and returns the index of everything an offline copy needs. */
+export function writeOfflineFiles(dist: string): OfflineIndex {
+  const files: Record<string, OfflineFile> = {};
+  const grouped = new Map<string, [string, Uint8Array][]>();
+  for (const file of builtPaths(dist)) {
+    const bytes = readFileSync(path.join(dist, file));
+    const group = packGroupOf(file);
+    if (group !== null) {
+      grouped.set(group, [...(grouped.get(group) ?? []), [file, bytes]]);
+      continue;
+    }
+    const hash = sha256(bytes);
+    // The rest have their hash in their name. This is the URL the game itself downloads the cache from.
+    files[file] = { url: file === GAME_CACHE ? `${file}?v=${hash}` : file, hash, size: bytes.length };
+  }
+  if (!files[GAME_CACHE]) throw new Error(`${dist} has no ${GAME_CACHE}: run \`npm run setup\` and build again`);
+
+  rmSync(path.join(dist, PACK_DIR), { recursive: true, force: true });
+  mkdirSync(path.join(dist, PACK_DIR), { recursive: true });
+  const packs: Record<string, OfflineFile> = {};
+  for (const [group, members] of grouped) {
+    const bytes = encodePack(members);
+    const hash = sha256(bytes);
+    const url = `${PACK_DIR}/${group}-${hash.slice(0, 10)}.bin`;
+    writeFileSync(path.join(dist, url), bytes);
+    packs[group] = { url, hash, size: bytes.length };
+  }
+  return { files, packs };
+}
+
+export async function buildOffline(dist: string): Promise<OfflineIndex> {
+  const index = writeOfflineFiles(dist);
+  await build({
+    configFile: false,
+    logLevel: 'warn',
+    define: { __OFFLINE_INDEX__: JSON.stringify(index) },
+    build: {
+      outDir: dist,
+      emptyOutDir: false,
+      copyPublicDir: false,
+      target: ['chrome98', 'edge98', 'firefox94', 'safari15', 'ios15'],
+      rolldownOptions: {
+        input: path.join(import.meta.dirname, '../src/offline/serviceWorker.ts'),
+        output: { format: 'iife', entryFileNames: 'sw.js' },
+      },
+    },
+  });
+  return index;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  const dist = path.resolve(process.argv[2] ?? 'dist');
+  const { files, packs } = await buildOffline(dist);
+  const all = [...Object.values(files), ...Object.values(packs)];
+  const megabytes = all.reduce((sum, file) => sum + file.size, 0) / 1e6;
+  console.log(`[build-offline] ${dist}: ${all.length} files, ${megabytes.toFixed(1)} MB for offline play`);
+}

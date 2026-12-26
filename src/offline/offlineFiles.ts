@@ -1,0 +1,97 @@
+/**
+ * What an offline copy of the game holds, shared by the build step that lists it
+ * (scripts/build-offline.ts), the service worker that stores it and the page that seeds it.
+ *
+ * Everything is stored by content hash, so a release downloads only what it changed: usually the
+ * script and stylesheet, and the game cache only when the cache itself changed.
+ */
+
+export interface OfflineFile {
+  /** Where it is downloaded from. A URL whose bytes can change under the same path carries a `?v=`. */
+  readonly url: string;
+  /** SHA-256 of its bytes, hex. */
+  readonly hash: string;
+  readonly size: number;
+}
+
+export interface OfflineIndex {
+  /** Files served as they are, by path. */
+  readonly files: Readonly<Record<string, OfflineFile>>;
+  /** Many small files downloaded as one, by the group {@link packGroupOf} names. */
+  readonly packs: Readonly<Record<string, OfflineFile>>;
+}
+
+/** The one cache every version shares, which is what lets a new version reuse an old one's files. */
+export const OFFLINE_CACHE = 'scimgg-offline';
+
+/** The key a file is stored under in {@link OFFLINE_CACHE}. Never requested from the server. */
+export function storedKey(hash: string): string {
+  return `/__offline/${hash}`;
+}
+
+/** Item icons per pack are split by id, so a new item re-downloads one pack rather than all of them. */
+const ITEM_IDS_PER_PACK = 4000;
+
+/**
+ * The pack holding `path`, or null for a file stored on its own. The small files that name a version
+ * (the page and the manifests) are packed too: a host that rewrites HTML cannot then change their bytes.
+ */
+export function packGroupOf(path: string): string | null {
+  const item = /^\/assets\/items\/(\d+)\.png$/.exec(path);
+  if (item) return `items-${Math.floor(Number(item[1]) / ITEM_IDS_PER_PACK)}`;
+  if (/^\/assets\/(?:ui|encounters)\//.test(path) || /^\/[^/]+\.webp$/.test(path)) return 'interface';
+  if (path.startsWith('/fonts/')) return 'fonts';
+  if (/^\/(?:index\.html|manifest\.json|icons\/[^/]+|osrs-cache\/[^/]+\.json)$/.test(path)) return 'shell';
+  return null;
+}
+
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  html: 'text/html; charset=utf-8',
+  js: 'text/javascript; charset=utf-8',
+  css: 'text/css; charset=utf-8',
+  json: 'application/json',
+  png: 'image/png',
+  svg: 'image/svg+xml',
+  webp: 'image/webp',
+  ttf: 'font/ttf',
+  wasm: 'application/wasm',
+};
+
+export function contentTypeOf(path: string): string {
+  return CONTENT_TYPES[path.slice(path.lastIndexOf('.') + 1)] ?? 'application/octet-stream';
+}
+
+/** A pack's table of contents: each path's start and end in the bytes after the header. */
+type PackEntries = Readonly<Record<string, readonly [start: number, end: number]>>;
+
+/** A pack is a 4-byte big-endian header length, the {@link PackEntries} as JSON, then the files. */
+export function encodePack(files: ReadonlyArray<readonly [path: string, bytes: Uint8Array]>): Uint8Array {
+  const entries: Record<string, [number, number]> = {};
+  let end = 0;
+  for (const [path, bytes] of files) {
+    entries[path] = [end, end + bytes.length];
+    end += bytes.length;
+  }
+  const header = new TextEncoder().encode(JSON.stringify(entries));
+  const pack = new Uint8Array(4 + header.length + end);
+  new DataView(pack.buffer).setUint32(0, header.length);
+  pack.set(header, 4);
+  let position = 4 + header.length;
+  for (const [, bytes] of files) {
+    pack.set(bytes, position);
+    position += bytes.length;
+  }
+  return pack;
+}
+
+/** Reads files out of a pack without copying the rest of it into memory. */
+export async function openPack(pack: Blob): Promise<(path: string) => Blob | null> {
+  const headerLength = new DataView(await pack.slice(0, 4).arrayBuffer()).getUint32(0);
+  const start = 4 + headerLength;
+  const entries = JSON.parse(await pack.slice(4, start).text()) as PackEntries;
+  return (path) => {
+    if (!Object.hasOwn(entries, path)) return null;
+    const [from, to] = entries[path];
+    return pack.slice(start + from, start + to, contentTypeOf(path));
+  };
+}
