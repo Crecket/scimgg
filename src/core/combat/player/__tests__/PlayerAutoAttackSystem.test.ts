@@ -783,6 +783,8 @@ describe('processPlayerAutoAttack — first-party ordinary attack route', () => 
     expect(guard.debuffs).toMatchObject({ boundFromTick: 204, boundUntilTick: 228 });
     const nextAttackTick = deps.combatSystem.getNextAttackTick(player.id);
 
+    // Still held, then two ticks after the hold ended.
+    expect(castAt(215)).toEqual(refused);
     expect(castAt(229)).toEqual(refused);
     expect(player).toMatchObject({ attackTarget: null, attackInteractionActive: false, manualCastSpell: null });
     expect(deps.combatSystem.getNextAttackTick(player.id)).toBe(nextAttackTick);
