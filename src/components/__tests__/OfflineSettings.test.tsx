@@ -27,8 +27,15 @@ it('starts the download when turned on', () => {
 it('shows progress, and can be turned off meanwhile', () => {
   const { mode, box } = renderIn({ status: 'downloading', percent: 40 });
   expect(screen.getByRole('status')).toHaveTextContent('Downloading: 40%');
+  expect(screen.getByRole('progressbar', { name: 'Offline download' })).toHaveAttribute('aria-valuenow', '40');
   fireEvent.click(box);
   expect(mode.disable).toHaveBeenCalledOnce();
+});
+
+it('does not report a percentage before the size is known', () => {
+  renderIn({ status: 'downloading', percent: null });
+  expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
+  expect(screen.getByRole('status')).not.toHaveTextContent('%');
 });
 
 it('says when a failed download was for lack of internet', () => {
@@ -38,7 +45,15 @@ it('says when a failed download was for lack of internet', () => {
 });
 
 it('offers a downloaded update', () => {
-  const { mode } = renderIn({ status: 'ready', updateReady: true });
+  const { mode } = renderIn({ status: 'ready', updateReady: true, otherWindowsOpen: false });
+  expect(screen.getByRole('status')).toHaveTextContent('Update downloaded.');
+  fireEvent.click(screen.getByRole('button', { name: 'Reload to update' }));
+  expect(mode.applyUpdate).toHaveBeenCalledOnce();
+});
+
+it('says when other windows hold the update back, and can be tried again', () => {
+  const { mode } = renderIn({ status: 'ready', updateReady: true, otherWindowsOpen: true });
+  expect(screen.getByRole('status')).toHaveTextContent('Close other Scim.GG windows first.');
   fireEvent.click(screen.getByRole('button', { name: 'Reload to update' }));
   expect(mode.applyUpdate).toHaveBeenCalledOnce();
 });

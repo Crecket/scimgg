@@ -473,7 +473,7 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
     keywords: ['offline', 'no internet', 'no wifi', 'install', 'app', 'pwa', 'download'],
   }),
   setting('setting', ['Offline', 'Play offline'], {
-    description: 'Downloads the whole game so it opens and runs without internet.',
+    description: 'Downloads the game to this device so you can play without internet.',
     keywords: [
       'offline',
       'no internet',
@@ -486,6 +486,7 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
       'pwa',
       'storage',
       'update',
+      'reload to update',
     ],
   }),
 

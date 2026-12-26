@@ -4,22 +4,26 @@
  * so what it lists is what ships.
  *
  *   npx tsx scripts/build-offline.ts [dist-directory]
+ *
+ * With `--withdraw` it writes a `sw.js` that removes offline play from every device that has it instead;
+ * docs/architecture/offline-play.md has the steps.
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 import { build } from 'vite';
 import {
   type CompactIndex,
   encodePack,
   expandIndex,
+  GAME_CACHE_PATH,
+  OFFLINE_CACHE,
   type OfflineIndex,
   PACK_DIR,
   packGroupOf,
 } from '../src/offline/offlineFiles';
-
-const GAME_CACHE = '/osrs-cache/cache.pack';
 
 /**
  * The only shipped files left out: the decoder only Node runs, and the worker itself. Everything else is
@@ -50,7 +54,8 @@ export function writeOfflineFiles(dist: string): CompactIndex {
     }
     files[file] = [sha256(bytes), bytes.length];
   }
-  if (!files[GAME_CACHE]) throw new Error(`${dist} has no ${GAME_CACHE}: run \`npm run setup\` and build again`);
+  if (!files[GAME_CACHE_PATH])
+    throw new Error(`${dist} has no ${GAME_CACHE_PATH}: run \`npm run setup\` and build again`);
 
   rmSync(path.join(dist, PACK_DIR), { recursive: true, force: true });
   mkdirSync(path.join(dist, PACK_DIR), { recursive: true });
@@ -88,13 +93,31 @@ export async function buildOffline(dist: string): Promise<OfflineIndex> {
   return expandIndex(index);
 }
 
+/** No fetch handler, so every request goes to the network as soon as it takes over. */
+const WITHDRAWN_WORKER = `// Offline play was withdrawn: this removes it from the devices that have it.
+addEventListener('install', () => skipWaiting());
+addEventListener('activate', (event) => {
+  event.waitUntil(caches.delete('${OFFLINE_CACHE}').finally(() => registration.unregister()));
+});
+`;
+
+export function withdrawOffline(dist: string): void {
+  writeFileSync(path.join(dist, 'sw.js'), WITHDRAWN_WORKER);
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const dist = path.resolve(process.argv[2] ?? 'dist');
-  const { files, packs } = await buildOffline(dist);
-  const all = [...Object.values(files), ...Object.values(packs)];
-  const workerBytes = statSync(path.join(dist, 'sw.js')).size;
-  const megabytes = all.reduce((sum, file) => sum + file.size, 0) / 1e6;
-  console.log(
-    `[build-offline] ${dist}: ${all.length} files, ${megabytes.toFixed(1)} MB for offline play; sw.js is ${workerBytes} bytes`,
-  );
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { withdraw: { type: 'boolean' } } });
+  const dist = path.resolve(positionals[0] ?? 'dist');
+  if (values.withdraw) {
+    withdrawOffline(dist);
+    console.log(`[build-offline] ${dist}: sw.js now removes offline play`);
+  } else {
+    const { files, packs } = await buildOffline(dist);
+    const all = [...Object.values(files), ...Object.values(packs)];
+    const workerBytes = statSync(path.join(dist, 'sw.js')).size;
+    const megabytes = all.reduce((sum, file) => sum + file.size, 0) / 1e6;
+    console.log(
+      `[build-offline] ${dist}: ${all.length} files, ${megabytes.toFixed(1)} MB for offline play; sw.js is ${workerBytes} bytes`,
+    );
+  }
 }

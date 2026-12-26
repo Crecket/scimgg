@@ -1,22 +1,34 @@
+import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OFFLINE_CACHE } from '../offlineFiles';
+import { OFFLINE_CACHE, storedKey } from '../offlineFiles';
 import { createOfflineMode } from '../offlineMode';
 import { createFakeCaches } from './fakeCaches';
 
-vi.mock('../../cache/OpenRS2Client', () => ({
+const { game } = vi.hoisted(() => ({ game: { packSha256: '', pack: null as ArrayBuffer | null } }));
+vi.mock('../../cache/OpenRS2Client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../cache/OpenRS2Client')>()),
   OpenRS2Client: class {
-    getManifest = async () => {
-      throw new Error('no manifest in this test');
-    };
+    getManifest = async () => ({ id: 1, packSha256: game.packSha256 });
+  },
+}));
+vi.mock('../../cache/CacheStorage', () => ({
+  CacheStorage: class {
+    getCacheMeta = async () => (game.pack ? { manifestHash: game.packSha256 } : null);
+    getCacheFile = async () => game.pack;
+    close = async () => {};
   },
 }));
 vi.mock('../../util/Logger', () => ({ log: { warn: () => {}, debug: () => {} } }));
 
 class FakeWorker extends EventTarget {
   readonly postMessage = vi.fn((message: { type: string }, transfer?: MessagePort[]) => {
-    if (message.type === 'offline-download') transfer?.[0].postMessage({ ok: this.canDownload });
+    if (transfer) this.answer(message.type, transfer[0]);
   });
-  canDownload = true;
+  answer = (type: string, port: MessagePort) => {
+    if (type !== 'offline-download') return;
+    port.postMessage({ receivedBytes: 0, totalBytes: 0 });
+    port.postMessage({ ok: true });
+  };
   constructor(public state: string) {
     super();
   }
@@ -35,6 +47,7 @@ class FakeRegistration extends EventTarget {
 }
 
 let registration: FakeRegistration;
+let page: EventTarget;
 let existing: FakeRegistration | undefined;
 let container: EventTarget & { getRegistration?: unknown; register?: ReturnType<typeof vi.fn> };
 
@@ -45,9 +58,17 @@ beforeEach(() => {
   container.getRegistration = async () => existing;
   container.register = vi.fn(async () => registration);
   vi.stubGlobal('navigator', { serviceWorker: container });
+  page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  vi.stubGlobal('document', page);
   vi.stubGlobal('caches', createFakeCaches());
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  Object.assign(game, { packSha256: '', pack: null });
+});
+
+const READY = { status: 'ready', updateReady: false, otherWindowsOpen: false };
 
 const mounted = (reload = vi.fn()) => {
   const mode = createOfflineMode(true, reload);
@@ -77,7 +98,7 @@ describe('offline mode', () => {
     expect(mode.getState()).toEqual({ status: 'downloading', percent: 25 });
     worker.become('activated');
     await enabling;
-    expect(mode.getState()).toEqual({ status: 'ready', updateReady: false });
+    expect(mode.getState()).toEqual(READY);
   });
 
   it('reports a download that failed', async () => {
@@ -92,7 +113,7 @@ describe('offline mode', () => {
     registration.active = new FakeWorker('activated');
     await mode.enable();
     expect(registration.active.postMessage).toHaveBeenCalledWith({ type: 'offline-download' }, [expect.anything()]);
-    expect(mode.getState()).toEqual({ status: 'ready', updateReady: false });
+    expect(mode.getState()).toEqual(READY);
   });
 
   it('turns off during a download, deleting what was stored, and stays off', async () => {
@@ -115,20 +136,147 @@ describe('offline mode', () => {
     registration.active = new FakeWorker('activated');
     const reload = vi.fn();
     const mode = mounted(reload);
-    await vi.waitFor(() => expect(mode.getState()).toEqual({ status: 'ready', updateReady: false }));
+    await vi.waitFor(() => expect(mode.getState()).toEqual(READY));
 
     const next = new FakeWorker('installing');
     registration.installing = next;
     registration.dispatchEvent(new Event('updatefound'));
     registration.waiting = next;
     next.become('installed');
-    expect(mode.getState()).toEqual({ status: 'ready', updateReady: true });
+    expect(mode.getState()).toEqual({ ...READY, updateReady: true });
 
     mode.applyUpdate();
-    expect(next.postMessage).toHaveBeenCalledWith({ type: 'offline-activate' });
+    expect(next.postMessage).toHaveBeenCalledWith({ type: 'offline-activate' }, [expect.anything()]);
     expect(reload).not.toHaveBeenCalled();
     next.become('activated');
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('says when other windows hold an update back, and lets it be tried again', async () => {
+    existing = registration;
+    registration.active = new FakeWorker('activated');
+    const waiting = new FakeWorker('installed');
+    registration.waiting = waiting;
+    waiting.answer = (_, port) => port.postMessage('other-windows-open');
+    const reload = vi.fn();
+    const mode = mounted(reload);
+    await vi.waitFor(() => expect(mode.getState()).toEqual({ ...READY, updateReady: true }));
+
+    mode.applyUpdate();
+    await vi.waitFor(() => expect(mode.getState()).toEqual({ ...READY, updateReady: true, otherWindowsOpen: true }));
+    mode.applyUpdate();
+    expect(waiting.postMessage).toHaveBeenCalledTimes(2);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    // Taking over later, unasked, must not reload a window that may be in a fight.
+    waiting.become('activated');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('checks the stored files at startup, and shows nothing while it does', async () => {
+    existing = registration;
+    registration.active = new FakeWorker('activated');
+    const mode = createOfflineMode(true, vi.fn());
+    const seen: string[] = [];
+    mode.subscribe(() => seen.push(mode.getState().status));
+    await vi.waitFor(() => expect(mode.getState()).toEqual(READY));
+    expect(registration.active.postMessage).toHaveBeenCalledWith({ type: 'offline-download' }, [expect.anything()]);
+    expect(seen).toEqual(['ready']);
+  });
+
+  it('shows the download of files that are gone at startup, then how it ended', async () => {
+    existing = registration;
+    const worker = new FakeWorker('activated');
+    registration.active = worker;
+    let port: MessagePort | undefined;
+    worker.answer = (_, to) => {
+      port = to;
+    };
+    const mode = mounted();
+    await vi.waitFor(() => expect(port).toBeDefined());
+    port!.postMessage({ receivedBytes: 50, totalBytes: 200 });
+    await vi.waitFor(() => expect(mode.getState()).toEqual({ status: 'downloading', percent: 25 }));
+    // An update downloading at the same time reports to every window.
+    report(180);
+    expect(mode.getState()).toEqual({ status: 'downloading', percent: 25 });
+    port!.postMessage({ ok: false });
+    await vi.waitFor(() => expect(mode.getState()).toEqual({ status: 'failed', noInternet: false }));
+
+    // The new version is complete, so it is offered all the same.
+    const next = new FakeWorker('installing');
+    registration.installing = next;
+    registration.dispatchEvent(new Event('updatefound'));
+    registration.waiting = next;
+    next.become('installed');
+    expect(mode.getState()).toEqual({ ...READY, updateReady: true });
+  });
+
+  it('gives up on a worker that is replaced, or silent for five minutes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    for (const end of ['redundant', 'silent']) {
+      existing = new FakeRegistration();
+      const worker = new FakeWorker('activated');
+      existing.active = worker;
+      worker.answer = () => {};
+      const mode = mounted();
+      await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalled());
+      if (end === 'redundant') worker.become('redundant');
+      else {
+        await vi.advanceTimersByTimeAsync(299_000);
+        expect(mode.getState().status).toBe('off');
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+      await vi.waitFor(() => expect(mode.getState().status).toBe('failed'));
+    }
+  });
+
+  it('follows the version that replaced the one it was asking', async () => {
+    existing = registration;
+    const old = new FakeWorker('activated');
+    old.answer = () => {};
+    registration.active = old;
+    const mode = mounted();
+    await vi.waitFor(() => expect(old.postMessage).toHaveBeenCalled());
+    registration.active = new FakeWorker('activated');
+    old.become('redundant');
+    await vi.waitFor(() => expect(mode.getState()).toEqual(READY));
+  });
+
+  it('shows off once visible again after another window turned it off', async () => {
+    existing = registration;
+    registration.active = new FakeWorker('activated');
+    const mode = mounted();
+    await vi.waitFor(() => expect(mode.getState()).toEqual(READY));
+    page.dispatchEvent(new Event('visibilitychange'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mode.getState()).toEqual(READY);
+    existing = undefined;
+    page.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(mode.getState()).toEqual({ status: 'off' }));
+  });
+
+  it('stays on when the browser refuses to turn it off', async () => {
+    existing = registration;
+    registration.active = new FakeWorker('activated');
+    registration.unregister.mockRejectedValue(new Error('storage is broken'));
+    const mode = mounted();
+    await vi.waitFor(() => expect(mode.getState()).toEqual(READY));
+    await mode.disable();
+    expect(mode.getState()).toEqual(READY);
+  });
+
+  it('reuses the stored game cache only when it is the published one', async () => {
+    game.packSha256 = createHash('sha256').update('the game cache').digest('hex');
+    registration.active = new FakeWorker('activated');
+    const seeded = async () => (await caches.open(OFFLINE_CACHE)).match(storedKey(game.packSha256));
+
+    game.pack = new TextEncoder().encode('damaged since').buffer;
+    await mounted().enable();
+    expect(await seeded()).toBeUndefined();
+
+    game.pack = new TextEncoder().encode('the game cache').buffer;
+    await mounted().enable();
+    expect(await (await seeded())?.text()).toBe('the game cache');
   });
 
   it('checks for a new version every 15 minutes while it is on, and never while it is off', async () => {

@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { expandIndex, openPack } from '../../src/offline/offlineFiles';
-import { writeOfflineFiles } from '../build-offline';
+import { expandIndex, OFFLINE_CACHE, openPack } from '../../src/offline/offlineFiles';
+import { withdrawOffline, writeOfflineFiles } from '../build-offline';
 
 let dist: string;
 const write = (file: string, text: string) => {
@@ -13,6 +13,7 @@ const write = (file: string, text: string) => {
 beforeEach(() => {
   dist = mkdtempSync(path.join(tmpdir(), 'scimgg-build-offline-'));
   write('index.html', 'page');
+  write('legal/index.html', 'legal page');
   write('assets/index-abc.js', 'script');
   write('assets/items/4151.png', 'whip');
   write('assets/items/28338.png', 'axe');
@@ -31,6 +32,7 @@ it('lists what the game loads, with small files packed', async () => {
   expect(Object.keys(packs).sort()).toEqual(['items-1', 'items-7', 'shell']);
   const shell = await openPack(new Blob([readFileSync(path.join(dist, packs.shell.url))]));
   expect(await shell('/index.html')?.text()).toBe('page');
+  expect(await shell('/legal/index.html')?.text()).toBe('legal page');
   expect(shell('/missing')).toBeNull();
 });
 
@@ -60,6 +62,7 @@ it('leaves out nothing but what the browser never loads', async () => {
     '/assets/items/28338.png',
     '/assets/items/4151.png',
     '/index.html',
+    '/legal/index.html',
     '/licenses.txt',
     '/osrs-cache/cache.pack',
     '/osrs-cache/manifest.json',
@@ -69,6 +72,41 @@ it('leaves out nothing but what the browser never loads', async () => {
 it('refuses a build without the game cache', () => {
   rmSync(path.join(dist, 'osrs-cache'), { recursive: true });
   expect(() => writeOfflineFiles(dist)).toThrow('npm run setup');
+});
+
+it('withdraws with a worker that deletes the copy and itself, and serves nothing', async () => {
+  withdrawOffline(dist);
+  const listeners = new Map<string, (event: { waitUntil(work: Promise<unknown>): void }) => void>();
+  const done: string[] = [];
+  const run = new Function(
+    'addEventListener',
+    'skipWaiting',
+    'caches',
+    'registration',
+    readFileSync(path.join(dist, 'sw.js'), 'utf-8'),
+  );
+  run(
+    (type: string, listener: () => void) => listeners.set(type, listener),
+    () => done.push('skipWaiting'),
+    {
+      delete: async (name: string) => {
+        done.push(`delete ${name}`);
+        throw new Error('storage is broken');
+      },
+    },
+    { unregister: async () => done.push('unregister') },
+  );
+  expect([...listeners.keys()]).toEqual(['install', 'activate']);
+  let work: Promise<unknown> = Promise.resolve();
+  for (const listener of listeners.values()) {
+    listener({
+      waitUntil: (promise) => {
+        work = promise;
+      },
+    });
+  }
+  await expect(work).rejects.toThrow('storage is broken');
+  expect(done).toEqual(['skipWaiting', `delete ${OFFLINE_CACHE}`, 'unregister']);
 });
 
 it('runs last in the build, once every file is final', () => {

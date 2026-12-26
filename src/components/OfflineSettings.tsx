@@ -4,23 +4,56 @@ import { settingsSearchId } from '../settingsSearch/ids';
 import { OsrsButton } from './ui/OsrsButton';
 import { OsrsCheckbox } from './ui/OsrsCheckbox';
 import { SettingRow } from './ui/SettingRow';
+import './OfflineSettings.css';
 
-function hintFor(state: OfflineState): string {
+function hintFor(state: OfflineState) {
   switch (state.status) {
     case 'unavailable':
-      return 'This browser cannot keep the game for offline play here.';
+      return 'Offline play is unavailable in this browser.';
     case 'off':
-      return 'Keeps the whole game on this device so it opens without internet. Uses about 20 MB more storage.';
+      return (
+        <>
+          Download the game to this device.
+          <br />
+          Uses about 20 MB of extra storage.
+        </>
+      );
     case 'downloading':
-      return state.percent === null ? 'Downloading...' : `Downloading: ${state.percent}%`;
+      return (
+        <>
+          <span className="offline-download">
+            {state.percent === null ? 'Starting download...' : `Downloading: ${state.percent}%`}
+          </span>
+          <div
+            className="offline-progress"
+            role="progressbar"
+            aria-label="Offline download"
+            aria-valuenow={state.percent ?? undefined}
+          >
+            {state.percent !== null && <div style={{ width: `${state.percent}%` }} />}
+          </div>
+        </>
+      );
     case 'failed':
-      return state.noInternet
-        ? 'No internet connection, so the download could not finish. Turn it on again once you are online.'
-        : 'The download did not finish. Turn it on again to continue where it stopped.';
+      return (
+        <>
+          <span className="offline-failure">{state.noInternet ? 'No internet connection.' : 'Download failed.'}</span>
+          <br />
+          {state.noInternet ? 'Reconnect, then select Play offline.' : 'Select Play offline again to resume.'}
+        </>
+      );
     case 'ready':
-      return state.updateReady
-        ? 'A new version is downloaded. It starts when you reload.'
-        : 'Ready to play without internet. Updates download only what changed.';
+      return (
+        <>
+          <span className="offline-ready">Ready to play without internet.</span>
+          <br />
+          {state.otherWindowsOpen
+            ? 'Close other Scim.GG windows first.'
+            : state.updateReady
+              ? 'Update downloaded.'
+              : 'Updates download only what changed.'}
+        </>
+      );
   }
 }
 
@@ -29,18 +62,16 @@ export function OfflineSettings({ mode = offlineMode }: { mode?: OfflineMode }) 
   const state = useSyncExternalStore(mode.subscribe, mode.getState);
   const on = state.status === 'downloading' || state.status === 'ready';
   return (
-    <div className="control-group">
+    <div className="control-group offline-settings">
       <SettingRow
         searchId={settingsSearchId('Offline', 'Play offline')}
         isModified={on}
         onReset={() => void mode.disable()}
         // Announced only while there is something to report.
         hint={
-          state.status === 'off' || state.status === 'unavailable' ? (
-            hintFor(state)
-          ) : (
-            <span role="status">{hintFor(state)}</span>
-          )
+          <div role={state.status === 'off' || state.status === 'unavailable' ? undefined : 'status'}>
+            {hintFor(state)}
+          </div>
         }
       >
         <OsrsCheckbox
@@ -51,7 +82,7 @@ export function OfflineSettings({ mode = offlineMode }: { mode?: OfflineMode }) 
         />
       </SettingRow>
       {state.status === 'ready' && state.updateReady && (
-        <OsrsButton fullWidth onClick={mode.applyUpdate}>
+        <OsrsButton variant="primary" fullWidth onClick={mode.applyUpdate}>
           Reload to update
         </OsrsButton>
       )}

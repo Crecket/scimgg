@@ -1,15 +1,21 @@
 /** What the page and the service worker say to each other. */
 
 export type ToWorker =
-  /** Take over from the running version now, rather than once every tab of it is closed. */
+  /** Take over from the running version now. Answered on the message's port only when refused: {@link ActivateRefusal}. */
   | { readonly type: 'offline-activate' }
-  /** Download whatever is missing, and answer on the message's port. */
+  /** Download whatever is missing. Answered on the message's port: {@link DownloadAnswer}. */
   | { readonly type: 'offline-download' };
 
-export type DownloadResult = { readonly ok: boolean };
+/** Taking over deletes files that another window may still be using, so only the last one open may ask for it. */
+export type ActivateRefusal = 'other-windows-open';
 
-export type FromWorker = {
-  readonly type: 'offline-progress';
+export interface DownloadProgress {
   readonly receivedBytes: number;
   readonly totalBytes: number;
-};
+}
+
+/** Progress, any number of times, then the result once. */
+export type DownloadAnswer = DownloadProgress | { readonly ok: boolean };
+
+/** Sent to every window while a version installs, which no message asked for. */
+export type FromWorker = { readonly type: 'offline-progress' } & DownloadProgress;

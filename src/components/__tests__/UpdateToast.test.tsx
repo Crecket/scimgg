@@ -5,8 +5,8 @@ import { expect, it, vi } from 'vitest';
 import type { OfflineMode } from '../../offline/offlineMode';
 import { UpdateToast } from '../UpdateToast';
 
-function modeWith(updateReady: boolean) {
-  const state = { status: 'ready', updateReady } as const;
+function modeWith(updateReady: boolean, otherWindowsOpen = false) {
+  const state = { status: 'ready', updateReady, otherWindowsOpen } as const;
   return {
     subscribe: () => () => {},
     getState: () => state,
@@ -19,7 +19,15 @@ function modeWith(updateReady: boolean) {
 it('offers the reload once a new version is downloaded', () => {
   const mode = modeWith(true);
   render(<UpdateToast busy={false} mode={mode} />);
-  expect(screen.getByRole('status')).toHaveTextContent('A new version is ready.');
+  expect(screen.getByRole('status')).toHaveTextContent('Update ready');
+  fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+  expect(mode.applyUpdate).toHaveBeenCalledOnce();
+});
+
+it('says when other windows hold the update back, and can be tried again', () => {
+  const mode = modeWith(true, true);
+  render(<UpdateToast busy={false} mode={mode} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Close other windows first');
   fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
   expect(mode.applyUpdate).toHaveBeenCalledOnce();
 });

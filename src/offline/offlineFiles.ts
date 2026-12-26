@@ -28,6 +28,7 @@ export interface CompactIndex {
 }
 
 export const PACK_DIR = '/assets/offline';
+export const GAME_CACHE_PATH = '/osrs-cache/cache.pack';
 
 /** Built files have their hash in their name. The others take it as `?v=`, as the game itself requests its cache. */
 const fileUrl = (path: string, hash: string) =>
@@ -55,7 +56,7 @@ const ITEM_IDS_PER_PACK = 4000;
 
 /**
  * The pack holding `path`, or null for a file stored on its own. The small files that name a version
- * (the page and the manifests) are packed too: a host that rewrites HTML cannot then change their bytes.
+ * (the pages and the manifests) are packed too: a host that rewrites HTML cannot then change their bytes.
  */
 export function packGroupOf(path: string): string | null {
   const item = /^\/assets\/items\/(\d+)\.png$/.exec(path);
@@ -63,7 +64,7 @@ export function packGroupOf(path: string): string | null {
   if (/^\/assets\/(?:ui|encounters)\//.test(path) || /^\/[^/]+\.webp$/.test(path)) return 'interface';
   if (path.startsWith('/fonts/')) return 'fonts';
   if (path.startsWith('/icons/')) return 'icons';
-  if (/^\/(?:index\.html|manifest\.json|osrs-cache\/[^/]+\.json)$/.test(path)) return 'shell';
+  if (/\.html$|^\/(?:manifest|osrs-cache\/[^/]+)\.json$/.test(path)) return 'shell';
   return null;
 }
 

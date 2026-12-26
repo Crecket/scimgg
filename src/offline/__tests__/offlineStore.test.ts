@@ -8,7 +8,7 @@ import {
   packGroupOf,
   storedKey,
 } from '../offlineFiles';
-import { createOfflineReader, downloadMissing, offlinePathOf, pruneStored } from '../offlineStore';
+import { createOfflineReader, downloadMissing, offlinePathOf, pruneStored, replaceStored } from '../offlineStore';
 import { createFakeCaches } from './fakeCaches';
 
 const bytesOf = (text: string) => new TextEncoder().encode(text);
@@ -62,6 +62,29 @@ describe('the offline copy', () => {
     const icon = await createOfflineReader(index)('/assets/items/4151.png');
     expect(icon?.headers.get('Content-Type')).toBe('image/png');
     expect(progress.mock.lastCall?.[0]).toBe(progress.mock.lastCall?.[1]);
+  });
+
+  it('opens a page of the build as itself, and every other route as the game', async () => {
+    const index: OfflineIndex = {
+      files: {},
+      packs: {
+        shell: publish(
+          '/shell.bin',
+          encodePack([
+            ['/index.html', bytesOf('the game')],
+            ['/yama/index.html', bytesOf('the Yama page')],
+          ]),
+        ),
+      },
+    };
+    await downloadMissing(index, progress);
+    const open = (path: string) => read(index, offlinePathOf(index, new URL(path, 'http://localhost'), true)!);
+    expect(await open('/yama')).toBe('the Yama page');
+    expect(await open('/yama/?popout=1')).toBe('the Yama page');
+    expect(await open('/inferno/')).toBe('the game');
+    expect(await open('/')).toBe('the game');
+    // Not a route, so the network decides what it is.
+    expect(await open('/legal/terms.html')).toBeNull();
   });
 
   it('downloads only what a new release changed, then drops what only the old one used', async () => {
@@ -121,14 +144,56 @@ describe('the offline copy', () => {
   });
 });
 
-describe('offlinePathOf', () => {
-  const at = (path: string, navigation = false) =>
-    offlinePathOf(release('v1'), new URL(path, 'http://localhost'), navigation);
+describe('replacing a damaged file', () => {
+  const damaged = async () => {
+    const index = release('v1');
+    await downloadMissing(index, progress);
+    const pack = index.files['/osrs-cache/cache.pack'];
+    await (await caches.open(OFFLINE_CACHE)).put(storedKey(pack.hash), new Response('damaged'));
+    return { pack, stored: () => read(index, '/osrs-cache/cache.pack') };
+  };
 
-  it('opens every route as the one page, but not a file opened in a tab', () => {
+  it('stores the published bytes in its place', async () => {
+    const { pack, stored } = await damaged();
+    await replaceStored(pack, new Response('the game cache'));
+    expect(await stored()).toBe('the game cache');
+  });
+
+  it('stores neither other bytes nor an error page', async () => {
+    const { pack, stored } = await damaged();
+    await replaceStored(pack, new Response('another cache'));
+    await replaceStored(pack, new Response('the game cache', { status: 503 }));
+    expect(await stored()).toBe('damaged');
+  });
+
+  it('does not bring back a copy that was turned off', async () => {
+    const { pack } = await damaged();
+    await caches.delete(OFFLINE_CACHE);
+    await replaceStored(pack, new Response('the game cache'));
+    expect(await caches.has(OFFLINE_CACHE)).toBe(false);
+  });
+});
+
+describe('offlinePathOf', () => {
+  const index = release('v1');
+  const at = (path: string, navigation = false) => offlinePathOf(index, new URL(path, 'http://localhost'), navigation);
+
+  it('opens a route as its own page, and a file opened in a tab as itself', () => {
     expect(at('/', true)).toBe('/index.html');
-    expect(at('/inferno?popout=1', true)).toBe('/index.html');
-    expect(at('/licenses.txt', true)).not.toBe('/index.html');
+    expect(at('/inferno?popout=1', true)).toBe('/inferno/index.html');
+    expect(at('/inferno/', true)).toBe('/inferno/index.html');
+    expect(at('/licenses.txt', true)).toBeNull();
+    expect(at('/legal/terms.html', true)).toBe('/legal/terms.html');
+  });
+
+  it('leaves a game cache of another version to the network', () => {
+    const { hash } = index.files['/osrs-cache/cache.pack'];
+    expect(at(`/osrs-cache/cache.pack?v=${hash}`)).toBe('/osrs-cache/cache.pack');
+    expect(at(`/osrs-cache/cache.pack?v=${hash}&retry=1`)).toBe('/osrs-cache/cache.pack');
+    expect(at('/osrs-cache/cache.pack')).toBe('/osrs-cache/cache.pack');
+    expect(at('/osrs-cache/cache.pack?v=another')).toBeNull();
+    // A file whose `?v=` is not one of the index's hashes.
+    expect(at('/assets/v1.js?v=15a18ebf3e')).toBe('/assets/v1.js');
   });
 
   it('leaves alone what this version does not hold', () => {
@@ -143,6 +208,8 @@ it('splits item icons by id, so a new item changes one pack', () => {
   expect(packGroupOf('/assets/items/28338.png')).toBe('items-7');
   expect(packGroupOf('/osrs-cache/cache.pack')).toBeNull();
   expect(packGroupOf('/osrs-cache/manifest.json')).toBe('shell');
+  expect(packGroupOf('/manifest.json')).toBe('shell');
+  expect(packGroupOf('/yama/index.html')).toBe('shell');
   // Not in the shell, which every release downloads again.
   expect(packGroupOf('/icons/icon-512.png')).toBe('icons');
 });

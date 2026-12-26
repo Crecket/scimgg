@@ -95,7 +95,8 @@ for the [UI test harness](./docs/testing/ui-harness.md).
 
 To host your own copy, serve the built `dist/` directory over HTTPS rather than exposing the
 development server. Serve `sw.js`, which [offline play](./docs/architecture/offline-play.md) runs
-on, without long-lived caching, and never rewrite a missing file to `index.html`.
+on, without browser or CDN caching, even where other `.js` files are cached, and never rewrite a
+missing file to `index.html`.
 
 ## Project structure
 
