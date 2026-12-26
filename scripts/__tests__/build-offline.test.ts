@@ -26,7 +26,7 @@ afterEach(() => rmSync(dist, { recursive: true, force: true }));
 
 it('lists what the game loads, with small files packed', async () => {
   const { files, packs } = expandIndex(writeOfflineFiles(dist));
-  expect(Object.keys(files)).toEqual(['/assets/index-abc.js', '/osrs-cache/cache.pack']);
+  expect(Object.keys(files)).toEqual(['/assets/index-abc.js', '/licenses.txt', '/osrs-cache/cache.pack']);
   expect(files['/osrs-cache/cache.pack'].url).toBe(`/osrs-cache/cache.pack?v=${files['/osrs-cache/cache.pack'].hash}`);
   expect(Object.keys(packs).sort()).toEqual(['items-1', 'items-7', 'shell']);
   const shell = await openPack(new Blob([readFileSync(path.join(dist, packs.shell.url))]));
@@ -43,6 +43,27 @@ it('keeps every other hash when one item icon changes, and the same index when n
   expect(after.packs['items-1']).toEqual(before.packs['items-1']);
   expect(after.packs.shell).toEqual(before.packs.shell);
   expect(after.packs['items-7'].hash).not.toBe(before.packs['items-7'].hash);
+});
+
+it('leaves out nothing but what the browser never loads', async () => {
+  write('assets/a-new-kind-of-file.glb', 'model');
+  const { files, packs } = expandIndex(writeOfflineFiles(dist));
+  const listed = new Set(Object.keys(files));
+  for (const { url } of Object.values(packs)) {
+    const header = readFileSync(path.join(dist, url));
+    const entries = JSON.parse(header.subarray(4, 4 + header.readUInt32BE(0)).toString()) as Record<string, unknown>;
+    for (const file of Object.keys(entries)) listed.add(file);
+  }
+  expect([...listed].sort()).toEqual([
+    '/assets/a-new-kind-of-file.glb',
+    '/assets/index-abc.js',
+    '/assets/items/28338.png',
+    '/assets/items/4151.png',
+    '/index.html',
+    '/licenses.txt',
+    '/osrs-cache/cache.pack',
+    '/osrs-cache/manifest.json',
+  ]);
 });
 
 it('refuses a build without the game cache', () => {

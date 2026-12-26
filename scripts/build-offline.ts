@@ -21,8 +21,11 @@ import {
 
 const GAME_CACHE = '/osrs-cache/cache.pack';
 
-/** Shipped but never loaded by the game: the Node-only decoder, and the notices the page only links to. */
-const NOT_OFFLINE = new Set(['/bzip2.wasm', '/bzip2-module.js', '/licenses.txt', '/sw.js']);
+/**
+ * The only shipped files left out: the decoder only Node runs, and the worker itself. Everything else is
+ * listed, so every encounter works offline (they share one script and one game cache).
+ */
+const NOT_OFFLINE = new Set(['/bzip2.wasm', '/bzip2-module.js', '/sw.js']);
 
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 

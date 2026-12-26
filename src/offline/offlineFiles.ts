@@ -29,8 +29,9 @@ export interface CompactIndex {
 
 export const PACK_DIR = '/assets/offline';
 
-/** Built files have their hash in their name, except the game cache: this is the URL the game itself gives it. */
-const fileUrl = (path: string, hash: string) => (path.startsWith('/osrs-cache/') ? `${path}?v=${hash}` : path);
+/** Built files have their hash in their name. The others take it as `?v=`, as the game itself requests its cache. */
+const fileUrl = (path: string, hash: string) =>
+  /^\/(?:osrs-cache\/|licenses\.txt$)/.test(path) ? `${path}?v=${hash}` : path;
 const packUrl = (group: string, hash: string) => `${PACK_DIR}/${group}-${hash.slice(0, 10)}.bin`;
 
 export function expandIndex({ files, packs }: CompactIndex): OfflineIndex {
@@ -71,6 +72,7 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   js: 'text/javascript; charset=utf-8',
   css: 'text/css; charset=utf-8',
   json: 'application/json',
+  txt: 'text/plain; charset=utf-8',
   png: 'image/png',
   svg: 'image/svg+xml',
   webp: 'image/webp',

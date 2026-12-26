@@ -2,6 +2,8 @@
 
 Settings → Offline → Play offline keeps the whole game on the player's device. It is off by default, and until it is turned on no service worker is registered and nothing extra is downloaded.
 
+The copy is the whole app, not only what was opened before: every encounter is in the one script and the one game cache, and every image is included. Only links to other sites need internet.
+
 ## Pieces
 
 - [`scripts/build-offline.ts`](../../scripts/build-offline.ts) is the last step of `npm run build`. It packs the thousands of small files into a few under `dist/assets/offline/`, then writes `dist/sw.js` with an index of every file and its SHA-256.

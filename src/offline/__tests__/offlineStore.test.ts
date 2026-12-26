@@ -128,7 +128,7 @@ describe('offlinePathOf', () => {
   it('opens every route as the one page, but not a file opened in a tab', () => {
     expect(at('/', true)).toBe('/index.html');
     expect(at('/inferno?popout=1', true)).toBe('/index.html');
-    expect(at('/licenses.txt', true)).toBeNull();
+    expect(at('/licenses.txt', true)).not.toBe('/index.html');
   });
 
   it('leaves alone what this version does not hold', () => {
