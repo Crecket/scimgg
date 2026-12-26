@@ -84,7 +84,7 @@ describe('offline mode', () => {
     const mode = mounted();
     registration.installing = new FakeWorker('redundant');
     await mode.enable();
-    expect(mode.getState()).toEqual({ status: 'failed' });
+    expect(mode.getState()).toEqual({ status: 'failed', noInternet: false });
   });
 
   it('downloads again when the browser revives a worker whose files were deleted', async () => {

@@ -31,6 +31,12 @@ it('shows progress, and can be turned off meanwhile', () => {
   expect(mode.disable).toHaveBeenCalledOnce();
 });
 
+it('says when a failed download was for lack of internet', () => {
+  const { box } = renderIn({ status: 'failed', noInternet: true });
+  expect(screen.getByRole('status')).toHaveTextContent('No internet connection');
+  expect(box).toHaveAttribute('aria-checked', 'false');
+});
+
 it('offers a downloaded update', () => {
   const { mode } = renderIn({ status: 'ready', updateReady: true });
   fireEvent.click(screen.getByRole('button', { name: 'Reload to update' }));

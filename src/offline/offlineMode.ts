@@ -19,7 +19,8 @@ export type OfflineState =
   | { readonly status: 'off' }
   /** `percent` is null until the worker has said how much there is to download. */
   | { readonly status: 'downloading'; readonly percent: number | null }
-  | { readonly status: 'failed' }
+  /** `noInternet`: the browser had no connection when the download gave up. */
+  | { readonly status: 'failed'; readonly noInternet: boolean }
   /** `updateReady`: a newer version is downloaded and waits for a reload. */
   | { readonly status: 'ready'; readonly updateReady: boolean };
 
@@ -89,6 +90,8 @@ export function createOfflineMode(available: boolean, reload = () => window.loca
   const watched = new WeakSet<ServiceWorkerRegistration>();
   const refreshReady = () => setState({ status: 'ready', updateReady: Boolean(registration?.waiting) });
 
+  const setFailed = () => setState({ status: 'failed', noInternet: navigator.onLine === false });
+
   const watchUpdates = (target: ServiceWorkerRegistration) => {
     if (watched.has(target)) return;
     watched.add(target);
@@ -116,7 +119,7 @@ export function createOfflineMode(available: boolean, reload = () => window.loca
     }
     if (turn !== thisTurn) return;
     if (ok) refreshReady();
-    else setState({ status: 'failed' });
+    else setFailed();
   };
 
   const start = async () => {
@@ -165,7 +168,7 @@ export function createOfflineMode(available: boolean, reload = () => window.loca
         await follow(target, thisTurn, true);
       } catch (error) {
         log.warn('Cache', 'Could not turn on offline play:', error);
-        if (turn === thisTurn) setState({ status: 'failed' });
+        if (turn === thisTurn) setFailed();
       }
     },
     async disable() {

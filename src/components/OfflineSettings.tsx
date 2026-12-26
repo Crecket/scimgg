@@ -14,7 +14,9 @@ function hintFor(state: OfflineState): string {
     case 'downloading':
       return state.percent === null ? 'Downloading...' : `Downloading: ${state.percent}%`;
     case 'failed':
-      return 'The download did not finish. Turn it on again to continue where it stopped.';
+      return state.noInternet
+        ? 'No internet connection, so the download could not finish. Turn it on again once you are online.'
+        : 'The download did not finish. Turn it on again to continue where it stopped.';
     case 'ready':
       return state.updateReady
         ? 'A new version is downloaded. It starts when you reload.'
