@@ -518,9 +518,10 @@ export interface EncounterContext {
   bindPlayerMovementUntil: (unbindTick: number) => void;
   /**
    * Ends a movement bind early ({@link bindPlayerMovementUntil}): the player may step again from the
-   * next tick, whichever band calls it, so the current tick's step is held either way.
+   * next tick, whichever band calls it, so the current tick's step is held either way. Pass the
+   * current tick as `fromTick`, from a band before the player's step, to let them step on it too.
    */
-  releasePlayerMovementBind: () => void;
+  releasePlayerMovementBind: (fromTick?: number) => void;
   /**
    * Use up the item in inventory slot `slotIndex` by turning it into `withId` (a watering can's next
    * dose down, an emptied vial), as a consumable's `replace` policy does. An empty slot is left as it is.

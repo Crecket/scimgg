@@ -57,6 +57,8 @@ A local test version of the whole fight, from her opening volleys to the enrage.
 | Soul Siphon | the regular 20 ticks run from the message; the result 3 ticks after the chant ends. They raise their arms on the first phrase after the player crosses over and on every other one from it; none speaks on the tick the chant ends. At the result graphic 2469 is on the player inside the Shadow Realm, 2468 outside it, and on her too when she heals; a Strange Whisper then names the sets left |
 | Bind after the result | Corrupted Seeds 4, Screech 2, Soul Siphon 5 ticks |
 | Bind | lands 6 ticks after the cast; she walks ten tiles from the 5th; next volley at 17; next special at 16, or at 15 when her health was already low enough (2026-12-23, twice) |
+| The bind's hold (RSProx 3281, 3285) | from the tick it lands to the 7th after it, when the player walks again: one hold ran to its end, and in two a click a tick sooner did nothing. Her melee ends it: in four chases the player walked 0, 1, 3 and 3 ticks after the swing, each before the 7 were up |
+| Below 100 hitpoints (RSProx 3281, 3285) | once the bind after her last special is cast, she gives up the chase on the tick she falls below 100 and fires a volley 2 ticks later: nine of nine, four on her way and five before she set out. The player walked on the very next tick in two of the four. In the five the bind still landed, and the player walked 1 tick after that at the soonest |
 | Enrage | she heals 1 tick after 0 hitpoints, the pull comes at 5, first shot at 8, then every 2 |
 | Sounds | [`whispererAudioRules.ts`](../../src/audio/whispererAudioRules.ts), listed in [audio-sound-ids.md](../architecture/audio-sound-ids.md) |
 
@@ -87,6 +89,7 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | Soul Siphon's end (RSProx) | the chant's end and the result come 36 and 39 ticks after the message in Awakened (3 of 3) and 20 and 23 in the regular fight (11 of 11), whether souls are left or not: in the two full clears the last soul had died at 30 and 26. At the end the fragment closes and her 10259 is sent with a delay of 60 cycles |
 | Soul Siphon, every soul dead (RSProx 3299, twice) | at the result 15 sanity, and graphic 2468 on the player, outside the Shadow Realm, and on her; a tick later one hit of 75 on her as another source's (hitsplat 17), after the player's own hit of that tick |
 | Regeneration (RSProx) | none: over the Awakened kill (3299, 435 ticks) she loses 2950 hitpoints to hits of 2950 in all, each update of her health continues from the last, and only the enrage's heal raises it |
+| A freeze before the bind lands (RSProx 3299, twice) | it stops her, but the bind still lands on its tick, with its message and graphic |
 | Freezes on her | all eight Ice Barrages cast on her as she chased after a bind landed, none splashed, and each ended the chase |
 
 ## Rules built (Wiki)

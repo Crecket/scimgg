@@ -1324,6 +1324,49 @@ describe('WhispererEncounter', () => {
     expect(boss?.position[1]).toBeGreaterThan(WHISPERER_TILE[1]);
   });
 
+  it('holds the player for 7 ticks from the landing, to her melee, or for a tick if she is frozen by then', () => {
+    const cast = (startPos: Coordinate) => {
+      const run = start('souls', startPos);
+      playUntil(
+        "the bind's cast",
+        () => shots(run.cues).some(({ spotAnimId }) => spotAnimId === SPECIAL_SPOTANIMS.bind),
+        () => run.advance(1),
+      );
+      return run;
+    };
+    /** Ticks from the cast on which a player clicking to pace on the spot does not move, over the hold's longest. */
+    const held = ({ engine, advance }: ReturnType<typeof start>, before: (tick: number) => void = () => {}) => {
+      const stuck: number[] = [];
+      for (let tick = 1; tick <= 14; tick++) {
+        before(tick);
+        const [x, y] = engine.getState().playerPosition;
+        advance(1, [tick % 2 ? x + 1 : x - 1, y]);
+        if (String(engine.getState().playerPosition) === String([x, y])) stuck.push(tick);
+      }
+      return stuck;
+    };
+    expect(held(cast([32, 47]))).toEqual([5, 6, 7, 8, 9, 10, 11]);
+
+    const near = cast([32, 41]);
+    const castTick = near.engine.getState().currentTick;
+    const stuck = held(near);
+    const swing = near.hits.find(({ style, tick }) => style === 'melee' && tick > castTick)?.tick ?? 0;
+    // She gets there after the bind lands, and the player walks on the tick of her swing (recorded).
+    expect(swing - castTick).toBeGreaterThan(BIND_LAND_TICKS);
+    expect(swing - castTick).toBeLessThan(BIND_LAND_TICKS + 7);
+    expect(stuck).toEqual([5, 6, 7, 8, 9, 10, 11].filter((tick) => tick < swing - castTick));
+
+    // RSProx 3299: frozen on her way, she stops, and the bind lands all the same.
+    const frozen = cast([32, 45]);
+    const freeze = (tick: number) => {
+      if (tick !== 3) return;
+      const boss = worldBoss(frozen.engine);
+      const { currentTick } = frozen.engine.getState();
+      boss.debuffs = { ...boss.debuffs, boundFromTick: currentTick, boundUntilTick: currentTick + 32 };
+    };
+    expect(held(frozen, freeze)).toEqual([5]);
+  });
+
   it('always takes a freeze cast on her as she chases', () => {
     const { engine, encounter, advance } = start('souls', [32, 42]);
     const lands = (spellId?: string) =>

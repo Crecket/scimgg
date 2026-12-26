@@ -328,7 +328,7 @@ export const SPECIAL_END_TICKS: Readonly<Record<SpecialKind, { readonly exit: nu
   souls: { exit: 3, bind: 5 },
 };
 
-/** Recorded in Awakened, eight times: the bind's flight and landing, a tick sooner than the regular fight's. The hold, counted from the cast, and the next volley of an unfrozen chase are the regular fight's. */
+/** Recorded in Awakened, eight times: the bind's flight and landing, a tick sooner than the regular fight's. The next volley of an unfrozen chase is the regular fight's. */
 export const BIND_PROJECTILE = {
   startDelayCycles: 80,
   endDelayCycles: 140,
@@ -340,7 +340,8 @@ export const BIND_PROJECTILE = {
 export const BIND_LAND_TICKS = 5;
 /** Recorded: its graphic on the player comes as it takes hold, a little after the flight ends. */
 export const BIND_IMPACT_DELAY_CYCLES = BIND_LAND_TICKS * 30;
-export const BIND_HOLD_TICKS = 13;
+/** Recorded in the regular fight: from the bind's landing to the first tick the player can walk (one hold ran to its end, and in two a click a tick sooner did nothing). Every unfrozen Awakened chase recorded ended sooner, so its length there is UNVERIFIED (question 9). */
+export const BIND_HOLD_TICKS = 7;
 export const BIND_NEXT_VOLLEY_TICKS = 17;
 /** Recorded in Awakened, eight times: from the cast of a freeze on her to her next volley. */
 export const FREEZE_NEXT_VOLLEY_TICKS = 6;

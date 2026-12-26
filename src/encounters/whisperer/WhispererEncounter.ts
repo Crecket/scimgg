@@ -163,8 +163,10 @@ export class WhispererEncounter implements Encounter {
   /** Shots in flight, for their impact sounds. */
   private impacts: { readonly tick: number; readonly magic: boolean }[] = [];
   private lastHitSoundTick: number | null = null;
-  /** The bind in flight or holding, with her chase, from its cast. */
+  /** The bind's cast, for as long as her chase goes on. */
   private bindCastTick: number | null = null;
+  /** When the bind in flight lands, whatever has become of the chase (recorded). */
+  private bindLandTick: number | null = null;
   private sanity: number = C.MAX_SANITY;
   /** The tick the sanity ran out, from which its hits count. Null while any is left. */
   private emptyTick: number | null = null;
@@ -239,6 +241,7 @@ export class WhispererEncounter implements Encounter {
     this.crossing = null;
     this.bindDueTick = null;
     this.bindCastTick = null;
+    this.bindLandTick = null;
     this.sanity = C.MAX_SANITY;
     this.emptyTick = null;
     this.turnsFromTick = SIMULATION_START_TICK + C.FACING_HOLD_TICKS.opening;
@@ -386,6 +389,7 @@ export class WhispererEncounter implements Encounter {
     this.crossing = null;
     this.bindDueTick = null;
     this.bindCastTick = null;
+    this.bindLandTick = null;
     this.dropShareTail(ctx.tick);
     this.noteDamageShare(ctx.tick);
     this.installArena();
@@ -522,8 +526,10 @@ export class WhispererEncounter implements Encounter {
     // The health tool takes her to 0 between ticks, and her defeat is told only as the next one ends: until then
     // nothing she sent lands, as after it (`onNpcDefeated`).
     const fallen = ctx.world.getNpc(WHISPERER_ID)?.alive === false;
-    if (!fallen && this.bindCastTick !== null && ctx.tick === this.bindCastTick + C.BIND_LAND_TICKS) {
-      ctx.bindPlayerMovementUntil(this.bindCastTick + C.BIND_HOLD_TICKS);
+    if (!fallen && ctx.tick === this.bindLandTick) {
+      this.bindLandTick = null;
+      // With the chase already over it holds for this tick alone.
+      ctx.bindPlayerMovementUntil(ctx.tick + (this.bindCastTick === null ? 1 : C.BIND_HOLD_TICKS));
       this.say(ctx, 'bind');
       emitWhispererAudio(ctx.tickEvents, 'bindLand');
     }
@@ -839,6 +845,7 @@ export class WhispererEncounter implements Encounter {
     const player = ctx.world.getPlayer();
     if (!player) return;
     this.bindCastTick = ctx.tick;
+    this.bindLandTick = ctx.tick + C.BIND_LAND_TICKS;
     this.schedule(actor, ctx.tick, C.BIND_NEXT_VOLLEY_TICKS, C.SPECIAL_LEAD_TICKS.bind);
     emitWhispererAudio(ctx.tickEvents, 'bindCast');
     const target = actorVisualTarget(player);
@@ -869,7 +876,7 @@ export class WhispererEncounter implements Encounter {
     });
   }
 
-  /** Her chase: a freeze ends it and the player's bind (Wiki); true on the tick she reaches the player. */
+  /** Her chase: a freeze ends it and the player's bind (Wiki), and so does reaching the player (recorded), which is when it is true. */
   private chaseReaches(actor: NpcActor, ctx: EncounterContext, castTick: number): boolean {
     if (isNpcBound(actor, ctx.tick)) {
       this.bindCastTick = null;
@@ -882,6 +889,8 @@ export class WhispererEncounter implements Encounter {
     if (chased < 0) return false;
     if (isInMeleeReach(ctx.playerPos, actor.position)) {
       this.bindCastTick = null;
+      // Her turn comes before the player's, who walked on the tick of her swing (recorded).
+      ctx.releasePlayerMovementBind(ctx.tick);
       return true;
     }
     if (chased >= C.CHASE_TICKS) this.bindCastTick = null;

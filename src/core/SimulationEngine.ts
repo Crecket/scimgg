@@ -693,7 +693,7 @@ export class SimulationEngine {
       drainPlayerPrayer: (points: number): void => this.applyPrayerPointsDelta(-points),
       lockPlayerActionsUntil: (unlockTick: number): void => this.lockPlayerActionsUntil(unlockTick),
       bindPlayerMovementUntil: (unbindTick: number): void => this.bindPlayerMovementUntil(unbindTick),
-      releasePlayerMovementBind: (): void => this.releasePlayerMovementBind(),
+      releasePlayerMovementBind: (fromTick): void => this.releasePlayerMovementBind(fromTick),
       refreshEngineRules: (): void => this.refreshEncounterRules(false),
       replacePlayerInventoryItem: (slotIndex: number, withId: number): void =>
         this.replacePlayerInventoryItem(slotIndex, withId),
@@ -829,8 +829,8 @@ export class SimulationEngine {
   }
 
   /** See {@link EncounterContext.releasePlayerMovementBind}. */
-  private releasePlayerMovementBind(): void {
-    this.playerMovementUnbindTick = Math.min(this.playerMovementUnbindTick, this.worldState.tick + 1);
+  private releasePlayerMovementBind(fromTick = this.worldState.tick + 1): void {
+    this.playerMovementUnbindTick = Math.min(this.playerMovementUnbindTick, fromTick);
   }
 
   /**
