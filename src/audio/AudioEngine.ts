@@ -106,6 +106,7 @@ export class AudioEngine {
   private areaVolumeValue = 1.0;
   private metronomeVolumeValue = 1.0;
   private focusSuspended = false;
+  private mutedSounds: ReadonlySet<number> | null = null;
   private playListeners: Array<(event: SoundPlayEvent) => void> = [];
   private playEventSeq = 0;
   private playEventHistory: SoundPlayEvent[] = [];
@@ -277,12 +278,18 @@ export class AudioEngine {
 
   private playGeneration = 0;
 
+  /** Drops every later {@link play} of these sounds; null mutes none. */
+  setMutedSounds(soundIds: ReadonlySet<number> | null): void {
+    this.mutedSounds = soundIds;
+  }
+
   play(soundId: number, options?: SoundPlayOptions, trigger?: string): void {
     if (this.disposed || this.playbackPaused) return;
     // Checked again when a sound still loading arrives: a fight sound landing in a suspension is dropped.
     if (this.fightSuspended && !options?.interfaceSound) return;
     if (this.masterVolume <= 0) return;
     if (this.focusSuspended) return;
+    if (this.mutedSounds?.has(soundId)) return;
 
     const playGeneration = this.playGeneration;
 

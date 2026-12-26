@@ -50,6 +50,7 @@ export interface MechanicsConfig {
   solHereditAttacks?: boolean;
   zulrahAttacks?: boolean;
   zulrahClouds?: boolean;
+  xarpusBounces?: boolean;
   zulrahSnakelings?: boolean;
   zulrahVenom?: boolean;
   solHereditSand?: boolean;
@@ -160,6 +161,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'solHereditAttacks',
   'zulrahAttacks',
   'zulrahClouds',
+  'xarpusBounces',
   'zulrahSnakelings',
   'zulrahVenom',
   'solHereditSand',

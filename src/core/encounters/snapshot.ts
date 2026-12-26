@@ -9,6 +9,7 @@ import type { VardorvisState, VardorvisVisuals } from '../../encounters/vardorvi
 import type { VerzikPublicState, VerzikVisuals } from '../../encounters/verzik/snapshot';
 import type { WardensPublicState, WardensVisuals } from '../../encounters/wardens/snapshot';
 import type { WhispererState, WhispererVisuals } from '../../encounters/whisperer/snapshot';
+import type { XarpusPublicState, XarpusVisuals } from '../../encounters/xarpus/snapshot';
 import type { YamaEncounterKind } from '../../encounters/yamaP3/contracts';
 import type { YamaPublicState, YamaVisuals } from '../../encounters/yamaP3/snapshot';
 import type { ZukPublicState, ZukVisuals } from '../../encounters/zuk/snapshot';
@@ -68,7 +69,8 @@ export type EncounterSnapshot =
   | { readonly kind: 'bandos'; readonly state: BandosPublicState; readonly visuals: BandosVisuals }
   | { readonly kind: 'verzik'; readonly state: VerzikPublicState; readonly visuals: VerzikVisuals }
   | { readonly kind: 'wardens'; readonly state: WardensPublicState; readonly visuals: WardensVisuals }
-  | { readonly kind: 'doom'; readonly state: DoomPublicState; readonly visuals: DoomVisuals };
+  | { readonly kind: 'doom'; readonly state: DoomPublicState; readonly visuals: DoomVisuals }
+  | { readonly kind: 'xarpus'; readonly state: XarpusPublicState; readonly visuals: XarpusVisuals };
 
 /** The lobby is a walkable scene with no fight state. */
 export type LobbyPublicState = Record<string, never>;

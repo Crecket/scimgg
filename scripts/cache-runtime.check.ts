@@ -92,6 +92,18 @@ import { VERZIK_START_KEY } from '../src/encounters/verzik/VerzikEncounter';
 import { WARDENS_START_KEY } from '../src/encounters/wardens/controls';
 import { WHISPERER_START_PHASE_KEY } from '../src/encounters/whisperer/controls';
 import { isFragment } from '../src/encounters/whisperer/fragment';
+import {
+  XARPUS_CENTER,
+  XARPUS_DEATH_FORM_NPC_ID,
+  XARPUS_FEEDING_NPC_ID,
+  XARPUS_HIT_SOUND,
+  XARPUS_ID,
+  XARPUS_KIND,
+  XARPUS_NPC_ID,
+  XARPUS_POOL_LOC_ID,
+  XARPUS_SOUNDS,
+  type XarpusSound,
+} from '../src/encounters/xarpus/constants';
 import { COLOSSEUM_SPOTANIMS } from '../src/npcs/colosseum/constants';
 import { DUKE_NPC_ID, WARDEN_ID } from '../src/npcs/duke/duke';
 import { OLM_CRYSTAL_BOMB_LOC_ID, OLM_FIRE_WALL_NPC_ID, OLM_HEAD_ACTOR_ID } from '../src/npcs/olm/constants';
@@ -191,6 +203,8 @@ const ENCOUNTER_DYNAMIC_COVERAGE: Readonly<Record<string, readonly string[]>> = 
   // demonic shield into the burrow: the shielded and burrowed forms, the rocks that fall, the dashes and slams,
   // the giant larvae and the volatile earth after it.
   [DOOM_KIND]: [...fightAndDeath(DOOM_KIND), 'doom delve 8 phases'],
+  // Every form, the acid pools as cache LOCs, the droppings, the stare's answer and the death.
+  [XARPUS_KIND]: ['xarpus acid, stare and death'],
 };
 
 const recorder = new ArchiveReadRecorder();
@@ -508,6 +522,7 @@ it('serves every archive, config entry and texture the production runtime asks t
 
     await runEncounterStartups();
     await runDuke();
+    await runXarpus();
     await runOlmDouse();
     await runDoomDeepDelve();
     await runLeviathanEnrage();
@@ -1930,6 +1945,57 @@ async function runDuke(): Promise<void> {
       engine.setBossHp(0);
       play(session, 20);
       scenario.require(engine.getState().encounterOutcome.phase === 'victory', 'the fight resolved after Duke died');
+    } finally {
+      scene.dispose?.();
+    }
+  });
+}
+
+/** Xarpus from before he gets up: his acid pools and droppings, then the stare he answers from, and his death. */
+async function runXarpus(): Promise<void> {
+  await runner.run('encounter dynamics', 'xarpus acid, stare and death', async (scenario) => {
+    const session = await openArmed(XARPUS_KIND);
+    const { engine, scene, compositor } = session;
+    try {
+      const rules = need(encounterPresentationModuleForKind(session.kind)?.audioRules, 'Xarpus sound rules');
+      compositor.setEventAudioPlayer(new EventAudioPlayer(soundReadingEngine, rules));
+      const forms = new Set<number>();
+      let sawPool = false;
+      const watch = (ticks: number, until: () => boolean = () => false) => {
+        for (let tick = 0; tick < ticks && !until(); tick++) {
+          play(session, 1);
+          for (const npc of engine.getState().npcs) forms.add(npc.npcTypeId);
+          sawPool ||= !!session.lastQueue?.commands.some(
+            (command) =>
+              command.kind === 'mesh3d' && command.meshId.startsWith(`scene-object-loc:${XARPUS_POOL_LOC_ID}:`),
+          );
+        }
+      };
+      const played = (sound: XarpusSound) => playedSounds.has(XARPUS_SOUNDS[sound].id);
+      watch(60);
+      scenario.require(sawPool, 'an acid pool rendered from a cache LOC');
+      scenario.require(played('pool') && played('splash'), 'the acid sounds on fresh floor and on a pool');
+      playerOf(engine).position = [...XARPUS_CENTER];
+      watch(4);
+      scenario.require(played('guano'), 'the droppings under him');
+
+      engine.queueEncounterCommand({ encounter: 'xarpus', type: 'jump-to-phase', phase: 'enrage' });
+      watch(160, () => {
+        if (played('retaliation')) return true;
+        const boss = livingBoss(engine);
+        if (boss) engine.setBossHp(boss.vitals.maxHp);
+        engine.applyAction({ type: 'attackTarget', targetId: XARPUS_ID });
+        return false;
+      });
+      scenario.require(played('screech') && played('retaliation'), 'the screech and an answered attack');
+      scenario.require(playedSounds.has(XARPUS_HIT_SOUND), 'his hit sound');
+
+      engine.setBossHp(0);
+      watch(8);
+      scenario.require(played('death'), 'his death sound');
+      for (const id of [XARPUS_FEEDING_NPC_ID, XARPUS_NPC_ID, XARPUS_DEATH_FORM_NPC_ID])
+        scenario.require(forms.has(id), `form ${id} appeared`);
+      scenario.require(engine.getState().encounterOutcome.phase === 'victory', 'the fight ended after his death form');
     } finally {
       scene.dispose?.();
     }

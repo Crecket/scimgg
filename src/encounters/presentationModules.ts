@@ -25,6 +25,7 @@ import { vardorvisAudioRules } from '../audio/vardorvisAudioRules';
 import { verzikAudioRules } from '../audio/verzikAudioRules';
 import { wardensAudioRules } from '../audio/wardensAudioRules';
 import { whispererAudioRules } from '../audio/whispererAudioRules';
+import { xarpusAudioRules } from '../audio/xarpusAudioRules';
 import { yamaAudioRules } from '../audio/yamaAudioRules';
 import { zukAudioRules } from '../audio/zukAudioRules';
 import { type EncounterSnapshot, isGreatOlmSnapshot } from '../core/encounters/snapshot';
@@ -88,6 +89,7 @@ import { strangleBlocksGameView } from './vardorvis/strangleInterface';
 import { VERZIK_PHASE_THREE_NPC_ID, VERZIK_PHASE_THREE_SEQS } from './verzik/constants';
 import { whispererNpcHighlights } from './whisperer/columnOutlines';
 import { WhispererOverlay } from './whisperer/WhispererOverlay';
+import { XARPUS_NPC_ID, XARPUS_SEQS, XARPUS_SPOT_ANIM_IDS } from './xarpus/constants';
 import { ZULRAH_FIGHT_SPOT_ANIM_IDS } from './zulrah/renderConfig';
 
 /** Orbit camera the scene opens on. Omit to accept the default south-facing view. */
@@ -681,6 +683,31 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
         // The lobby's standing figure, not the fight's torso, in its own idle. The span leaves his crest headroom.
         npcTypeId: WARDEN_STANDING_NPC_ID,
         framing: { yaw: -22, pitch: -8, focusHeight: 0.83, span: 0.38 },
+      },
+    },
+  },
+  {
+    kind: 'xarpus',
+    // Drops the replaced fight's cues still playing after a practice phase jump.
+    sceneBuilder: createCueCutSceneBuilder({
+      spotAnimIds: XARPUS_SPOT_ANIM_IDS,
+      cutBeforeTick: ({ encounter }) => (encounter.kind === 'xarpus' ? encounter.state.cueCutBeforeTick : undefined),
+    }),
+    // Facing north from the entrance. Simulator policy.
+    defaultCamera: { yaw: 0, pitch: -58, zoom: 220 },
+    audioRules: xarpusAudioRules,
+    presentation: {
+      title: 'Xarpus',
+      section: 'Raids',
+      tagline: 'Theatre of Blood · Normal Mode',
+      setupContext: 'Xarpus',
+      entryName: 'Xarpus',
+      blurb: 'Start at the poison phase or enrage.',
+      wikiUrl: 'https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies',
+      portrait: {
+        npcTypeId: XARPUS_NPC_ID,
+        idleSeqId: XARPUS_SEQS.idle,
+        framing: { yaw: -30, pitch: -12, focusHeight: 0.7, span: 0.6 },
       },
     },
   },

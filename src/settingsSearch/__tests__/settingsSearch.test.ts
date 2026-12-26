@@ -91,6 +91,7 @@ describe('search over the sidebar index', () => {
     ['smooth animations', ['plugins.animationSmoothing']],
     ['tweening', ['plugins.animationSmoothing']],
     ['interpolation', ['plugins.animationSmoothing']],
+    ['wing flap', ['plugins.annoyanceMute']],
     ['tile marker', ['plugins.tileMarkers']],
     ['ground markers', ['plugins.tileMarkers']],
     ['mark tile', ['plugins.tileMarkers']],

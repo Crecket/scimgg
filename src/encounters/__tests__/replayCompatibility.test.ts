@@ -63,6 +63,8 @@ import { VERZIK_PHASE_THREE_ID, VERZIK_TORNADO_ID } from '../verzik/constants';
 import { VERZIK_START_KEY } from '../verzik/VerzikEncounter';
 import { WARDEN_ACTOR_ID } from '../wardens/constants';
 import { WARDENS_START_KEY } from '../wardens/controls';
+import { XARPUS_ID } from '../xarpus/constants';
+import { XARPUS_START_KEY } from '../xarpus/controls';
 import { ZULRAH_ROTATION_KEY } from '../zulrah/controls';
 import { ZULRAH_ACTOR_ID, ZULRAH_PLAYER_START } from '../zulrah/ZulrahEncounter';
 import { REPLAY_COMPATIBILITY_DIGESTS } from './fixtures/replayCompatibilityDigests';
@@ -1429,6 +1431,40 @@ const SCENARIOS: readonly Scenario[] = [
       expect(whisperer(run.states[74])?.enraged).toBe(true);
       expect(last(run).npcs.find((npc) => npc.id === WHISPERER_ID)).toMatchObject({ hp: 250 });
       expect(taken(run).some((hit) => hit.tick > 74 && hit.source === 'The Whisperer')).toBe(true);
+    },
+  },
+  {
+    // He gets up, spits at a player standing, walking and under him, and splatters.
+    id: 'xarpus/base-spits',
+    kind: 'xarpus',
+    mechanics: { infiniteHealth: true },
+    seeds: { encounterSeed: 0x6c0d0002 },
+    combatSeed: 0x6d0d0002,
+    startPosition: [34, 29],
+    equipment: {},
+    ticks: 60,
+    script: { 26: { walk: [39, 31] }, 38: { walk: [34, 35] }, 44: { walk: [29, 38] } },
+    verify: ({ states, hits }) => {
+      expect(states[8].npcs).toEqual([expect.objectContaining({ id: XARPUS_ID, hp: 3750 })]);
+      const sources = new Set(hits.map(({ source }) => source));
+      for (const source of ['Xarpus acid splash', 'Xarpus acid pool', 'Under Xarpus'])
+        expect(sources).toContain(source);
+    },
+  },
+  {
+    // The screech, his stares, and attacks answered from the stared quadrant.
+    id: 'xarpus/enrage-retaliation',
+    kind: 'xarpus',
+    mechanics: { [XARPUS_START_KEY]: 'enrage', infiniteHealth: true },
+    seeds: { encounterSeed: 0x6c0d0003 },
+    combatSeed: 0x6d0d0003,
+    startPosition: [34, 38],
+    equipment: {},
+    ticks: 80,
+    script: { 5: { actions: [attack(XARPUS_ID)] } },
+    verify: ({ hits }) => {
+      expect(hits.some(({ source }) => source === 'Xarpus retaliation')).toBe(true);
+      expect(hits.some(({ targetId }) => targetId === XARPUS_ID)).toBe(true);
     },
   },
   {

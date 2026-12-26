@@ -224,6 +224,8 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   tzhaarHpTrackerEnabled: PERSISTED_SETTINGS_DEFAULTS.tzhaarHpTrackerEnabled,
   tobMistakesEnabled: PERSISTED_SETTINGS_DEFAULTS.tobMistakesEnabled,
   onTobMistakesToggle: noop,
+  annoyanceMuteEnabled: PERSISTED_SETTINGS_DEFAULTS.annoyanceMuteEnabled,
+  onAnnoyanceMuteToggle: noop,
   onTzhaarHpTrackerToggle: noop,
   tzhaarHpTracker: PERSISTED_SETTINGS_DEFAULTS.tzhaarHpTracker,
   onTzhaarHpTrackerChange: noop,
@@ -1831,6 +1833,18 @@ describe('PluginsPanel groups', () => {
     expect(screen.queryByRole('switch', { name: 'ToB Mistake Tracker' })).toBeNull();
   });
 
+  it('shows the enabled Annoyance Mute only at Xarpus', () => {
+    const onToggle = vi.fn();
+    const view = render(<PluginsPanel {...baseProps} encounterKind="xarpus" onAnnoyanceMuteToggle={onToggle} />);
+    expect(outline(view.container).slice(0, 3)).toEqual(['# Xarpus', 'Annoyance Mute', '# General']);
+    const toggle = screen.getByRole('switch', { name: 'Annoyance Mute' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledOnce();
+    view.rerender(<PluginsPanel {...baseProps} encounterKind="verzik" />);
+    expect(screen.queryByRole('switch', { name: 'Annoyance Mute' })).toBeNull();
+  });
+
   const setTimer = { enabled: false, onToggle: noop };
 
   it('leads the Inferno with its plugins under its name, each saying where it acts, then the general list', () => {
@@ -2177,6 +2191,7 @@ describe('PluginsPanel settings-search anchors', () => {
     collect(render(<PluginsPanel {...baseProps} encounterKind="vardorvis" />).container);
     collect(render(<PluginsPanel {...baseProps} encounterKind="whisperer" />).container);
     collect(render(<PluginsPanel {...baseProps} encounterKind="verzik" />).container);
+    collect(render(<PluginsPanel {...baseProps} encounterKind="xarpus" />).container);
     return anchors;
   }
 
