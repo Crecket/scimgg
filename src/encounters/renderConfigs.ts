@@ -18,6 +18,7 @@ import { SOL_HEREDIT_RENDER_CONFIG } from './solHeredit/renderConfig';
 import { VARDORVIS_RENDER_CONFIG } from './vardorvis/renderConfig';
 import { VERZIK_RENDER_CONFIG } from './verzik/renderConfig';
 import { WARDENS_RENDER_CONFIG } from './wardens/renderConfig';
+import { XARPUS_RENDER_CONFIG } from './xarpus/renderConfig';
 import { YAMA_ENCOUNTER_RENDER_CONFIG } from './yamaP3/renderConfig';
 import { ZULRAH_RENDER_CONFIG } from './zulrah/renderConfig';
 
@@ -40,6 +41,7 @@ export const ENCOUNTER_RENDER_CONFIGS: ReadonlyMap<string, AuthoredEncounterRend
   ['great_olm', GREAT_OLM_RENDER_CONFIG],
   ['verzik', VERZIK_RENDER_CONFIG],
   [WARDENS_KIND, WARDENS_RENDER_CONFIG],
+  ['xarpus', XARPUS_RENDER_CONFIG],
 ]);
 
 /**

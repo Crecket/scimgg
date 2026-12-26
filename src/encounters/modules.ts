@@ -88,6 +88,9 @@ import {
 import { WARDENS_MAP_LEVEL, WARDENS_MAP_SQUARE, WARDENS_PLAYER_START } from './wardens/constants';
 import { WARDENS_CONTROLS, wardensOpeningLabel } from './wardens/controls';
 import { WardensEncounter } from './wardens/WardensEncounter';
+import { XARPUS_KIND, XARPUS_MAP_LEVEL, XARPUS_MAP_SQUARE, XARPUS_PLAYER_START } from './xarpus/constants';
+import { readXarpusStart, XARPUS_CONTROLS, XARPUS_START_KEY, xarpusPhaseInfo } from './xarpus/controls';
+import { XarpusEncounter } from './xarpus/XarpusEncounter';
 import {
   BLOODIED_BLOWS_CONFIG,
   DIVINE_SEVERANCE_CONFIG,
@@ -596,6 +599,34 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       },
     },
     controls: buildDoomControls(),
+  },
+  {
+    kind: XARPUS_KIND,
+    factory: () => new XarpusEncounter(),
+    descriptor: {
+      kind: XARPUS_KIND,
+      displayName: 'Xarpus',
+      description: 'Fight Xarpus in solo Normal Mode from the poison phase or enrage.',
+      mapSquare: XARPUS_MAP_SQUARE,
+      mapLevel: XARPUS_MAP_LEVEL,
+      playerStart: [...XARPUS_PLAYER_START],
+      loadsMapLocs: true,
+      collision: { mode: 'auto', seed: [...XARPUS_PLAYER_START] },
+      isWorkInProgress: true,
+      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
+      victory: {
+        eyebrow: 'Triumphant',
+        title: 'VICTORY',
+        narrative: 'XARPUS DEFEATED',
+        accent: 'gold',
+      },
+    },
+    controls: XARPUS_CONTROLS,
+    practiceJumpCountdown: (command) => command.encounter === 'xarpus',
+    openingLabel: (opening) => {
+      if (!('command' in opening)) return xarpusPhaseInfo(readXarpusStart(opening.mechanics[XARPUS_START_KEY])).opening;
+      return opening.command.encounter === 'xarpus' ? xarpusPhaseInfo(opening.command.phase).opening : null;
+    },
   },
 ];
 

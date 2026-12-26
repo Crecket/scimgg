@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine, type SoundBufferLoader } from '../AudioEngine';
+import { XARPUS_ANNOYANCE_SOUNDS } from '../annoyanceMute';
 import { MAX_SIMULTANEOUS_SOUNDS } from '../constants';
 
 describe('AudioEngine', () => {
@@ -72,6 +73,26 @@ describe('AudioEngine', () => {
 
   /** A source that produces buffers straight from the context, as a synth would: no fetch at all. */
   const decodeOnly: SoundBufferLoader = () => mockContext.decodeAudioData(new ArrayBuffer(8));
+
+  it('plays no muted sound, not even one still loading when it was muted, and plays it again once unmuted', async () => {
+    mockContext.decodeAudioData.mockResolvedValue({ duration: 1, length: 1, numberOfChannels: 1 } as AudioBuffer);
+    const muting = new AudioEngine(undefined, decodeOnly);
+    await muting.loadSound(3290);
+
+    muting.play(3541);
+    muting.setMutedSounds(XARPUS_ANNOYANCE_SOUNDS);
+    await muting.loadSound(3541);
+    await Promise.resolve();
+    muting.play(3541);
+    expect(mockSource.start).not.toHaveBeenCalled();
+
+    muting.play(3290);
+    expect(mockSource.start).toHaveBeenCalledTimes(1);
+
+    muting.setMutedSounds(null);
+    muting.play(3541);
+    expect(mockSource.start).toHaveBeenCalledTimes(2);
+  });
 
   it('requests nothing and stays quiet without a sound source', async () => {
     const fetchMock = vi.fn();

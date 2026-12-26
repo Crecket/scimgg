@@ -58,7 +58,7 @@ describe('Lobby exploration', () => {
     click('Raids');
     const abandoned = view();
     fireEvent.wheel(gallery, { deltaY: 120 });
-    expect(view()?.kinds).toContain('inferno');
+    expect(view()?.kinds).toEqual(['xarpus']);
     click('Search encounters');
     search('verzik webs');
     click(/Verzik Vitur.*Webs/);
@@ -117,7 +117,7 @@ describe('Lobby exploration', () => {
     expect(screen.getByRole('dialog', { name: 'Explore encounters' })).toHaveClass('lobby-explore');
     expect(view()?.kinds).toEqual(['leviathan', 'duke', 'vardorvis']);
     expect(view()?.selectedKind).toBeUndefined();
-    expect(screen.getByText('1-3 of 12')).toBeInTheDocument();
+    expect(screen.getByText('1-3 of 13')).toBeInTheDocument();
     expect(screen.queryByText('Configure')).toBeNull();
     const duke = button('Duke Sucellus');
     expect(duke).toHaveTextContent(/Opening.*Vents.*Bile.*Orbs.*Enrage/);
@@ -279,7 +279,7 @@ describe('Lobby exploration', () => {
     expect(view()?.kinds).toEqual(['leviathan', 'duke', 'vardorvis']);
     click('Next group');
     expect(view()?.kinds).toEqual(['great_olm', 'wardens', 'verzik']);
-    expect(screen.getByText('4-6 of 12')).toBeInTheDocument();
+    expect(screen.getByText('4-6 of 13')).toBeInTheDocument();
     click('Verzik Vitur');
     expect(view()?.kinds).toEqual(['verzik']);
     expect(button('Back to lobby')).toBeEnabled();
@@ -288,6 +288,9 @@ describe('Lobby exploration', () => {
     expect(view()?.selectedKind).toBeUndefined();
     click('Verzik Vitur');
     fireEvent.wheel(button('Verzik Vitur'), { deltaY: 100 });
+    // Without a statue, Xarpus has a view of his own after the other Raids.
+    expect(view()?.kinds).toEqual(['xarpus']);
+    click('Next group');
     expect(view()?.kinds).toEqual(['inferno', 'sol_heredit']);
     click('Next group');
     expect(view()?.kinds).toEqual(['yama_p3', 'bandos', 'doom', 'zulrah']);
@@ -520,7 +523,7 @@ describe('Lobby exploration', () => {
       );
     });
     const [awakened, raids] = sections;
-    const point = { pointerId: 5, pointerType: 'mouse', isPrimary: true, clientX: 146, clientY: 744 };
+    const point = { pointerId: 5, pointerType: 'mouse', isPrimary: true, clientX: 129, clientY: 744 };
     const frame = view();
     fireEvent.pointerMove(raids, point);
     expect(nav.getByText('Verzik Vitur')).toBeInTheDocument();

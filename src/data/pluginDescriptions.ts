@@ -16,6 +16,7 @@ export const PLUGIN_DESCRIPTION_MAX_WORDS = 15;
 
 export const PLUGIN_DESCRIPTIONS = {
   // The loaded encounter's plugins (data/encounterPlugins.ts).
+  annoyanceMute: "Mutes Xarpus' wing flaps and hit sound, so his spit is easier to hear.",
   colosseumAdditions: "Marks the tiles under the Colosseum's pillars, and can hide them.",
   infernoAdditions: "Marks the tiles under the Inferno's pillars, and can hide them.",
   leviathanAdditions: "Outlines the Leviathan's tornado and the area around its abyssal pathfinder.",

@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { XARPUS_ANNOYANCE_SOUNDS } from './audio/annoyanceMute';
 import { INTERFACE_SOUNDS, type PlayInterfaceSound } from './audio/interfaceSounds';
 import './App.css';
 import './components/LoadingScreen.css';
@@ -412,6 +413,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     tickAudioMetronomeVolume,
     statusBarsEnabled,
     statusBarsShowValues,
+    annoyanceMuteEnabled,
     animationSmoothingEnabled,
     touchLongPressMs,
     touchMenuRowHeight,
@@ -628,6 +630,16 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   );
   const settledEncounterKind =
     sceneState.kind === 'encounter' ? sceneState.encounterKind : sceneState.kind === 'lobby' ? 'lobby' : null;
+  const mutedSounds = encounterPluginOptions(
+    'annoyanceMute',
+    settledEncounterKind,
+    annoyanceMuteEnabled,
+    XARPUS_ANNOYANCE_SOUNDS,
+  );
+  useEffect(() => {
+    audioEngine.setMutedSounds(mutedSounds);
+    return () => audioEngine.setMutedSounds(null);
+  }, [audioEngine, mutedSounds]);
   // Restarts and the Combat tab's autocast pick read and write the scene's saved loadout.
   const getActiveSetupEquipment = useCallback(
     (kind: string) => getActiveSetupLoadout(kind).equipment,
@@ -3996,6 +4008,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
               updatePluginSetting('entityHider', { ...entityHider, [option]: !entityHider[option] })
             }
             tzhaarHpTrackerEnabled={tzhaarHpTrackerEnabled}
+            annoyanceMuteEnabled={annoyanceMuteEnabled}
+            onAnnoyanceMuteToggle={() => updateSetting('annoyanceMuteEnabled', !annoyanceMuteEnabled)}
             tobMistakesEnabled={tobMistakesEnabled}
             onTobMistakesToggle={() => updatePluginSetting('tobMistakesEnabled', !tobMistakesEnabled)}
             onTzhaarHpTrackerToggle={() => updatePluginSetting('tzhaarHpTrackerEnabled', !tzhaarHpTrackerEnabled)}

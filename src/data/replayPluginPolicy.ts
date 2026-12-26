@@ -16,6 +16,7 @@ import type { PluginKey } from './pluginDescriptions';
 export type ReplayPluginPolicy = 'snapshot' | 'markers' | 'layout' | 'viewer' | 'mixed' | 'unavailable';
 
 export const REPLAY_PLUGIN_POLICY = {
+  annoyanceMute: 'viewer',
   colosseumAdditions: 'snapshot',
   infernoAdditions: 'snapshot',
   leviathanAdditions: 'snapshot',

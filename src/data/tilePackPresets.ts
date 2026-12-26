@@ -526,6 +526,67 @@ function rlTiles(aarrggbb: string, tiles: readonly (readonly [x: number, y: numb
   return tiles.map(([x, y]) => rl(x, y, aarrggbb));
 }
 
+// User-supplied ToB Xarpus export (region 12612, his origin square), with the exact alpha byte of its #83686868.
+const XARPUS_TILES: TilePackPreset = {
+  id: 'xarpus_tiles',
+  name: 'ToB Xarpus',
+  description: 'The ring around Xarpus, and the tiles beside him for the stare phase',
+  encounterKind: 'xarpus',
+  defaultActive: true,
+  markers: [
+    // Ring
+    [29, 31],
+    [29, 32],
+    [29, 33],
+    [29, 34],
+    [29, 35],
+    [29, 36],
+    [29, 37],
+    [29, 38],
+    [29, 39],
+    [30, 30],
+    [30, 31],
+    [30, 39],
+    [30, 40],
+    [31, 30],
+    [31, 40],
+    [32, 30],
+    [32, 40],
+    [33, 30],
+    [33, 40],
+    [34, 30],
+    [34, 40],
+    [35, 30],
+    [35, 40],
+    [36, 30],
+    [36, 40],
+    [37, 30],
+    [37, 40],
+    [38, 30],
+    [38, 31],
+    [38, 39],
+    [38, 40],
+    [39, 31],
+    [39, 32],
+    [39, 33],
+    [39, 34],
+    [39, 35],
+    [39, 36],
+    [39, 37],
+    [39, 38],
+    [39, 39],
+    // Beside him
+    [31, 36],
+    [31, 34],
+    [33, 32],
+    [35, 32],
+    [37, 34],
+    [37, 36],
+    [35, 38],
+    [33, 38],
+  ].map(([x, y]) => ({ x, y, color: '#686868', opacity: 0x83 / 0xff })),
+};
+
 /**
  * The OSRS Wiki's "Guide:Colosseum tile markers" (CC BY-NC-SA 3.0, attributed in
  * scripts/vendoredNotices.ts), revision 14689691 of 2024-06-29: all 195 tiles and every label
@@ -1238,6 +1299,7 @@ registerPresets(OLM_PRESETS);
 registerPresets([BANDOS_ALTAR_DOOR_MIDDLE_ROW, BANDOS_ALTAR_DOOR]);
 registerPresets([VERZIK_TILES]);
 registerPresets([DOOM_DEEP_DELVE, DOOM_DOUBLE_PARK]);
+registerPresets([XARPUS_TILES]);
 
 /**
  * A variant kind answers with its parent's packs: Yama's contracts are the same arena and the
