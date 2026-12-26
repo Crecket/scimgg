@@ -254,7 +254,7 @@ const ANCIENT_SPELL_SOUNDS: Readonly<Record<string, readonly [number, number]>> 
   'Ice Barrage': [171, 168],
 };
 
-/** ENTANGLE_CAST_AND_FIRE, recorded with the Entangle cast graphic (177) as the Whisperer casts her bind. Its impact sound is unknown. */
+/** ENTANGLE_CAST_AND_FIRE, recorded with the Entangle cast graphic (177), cast by a boss. The impact sound is unknown. */
 const ENTANGLE_CAST = 151;
 
 const ACCURSED_SCEPTRE_CAST = MAGIC_SHADOW;
