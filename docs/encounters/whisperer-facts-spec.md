@@ -1,10 +1,10 @@
 # Awakened Whisperer: facts
 
-A local test version of the whole fight, from her opening volleys to the enrage. It is listed under Awakened, with a statue in the lobby, and reached at `/awakened-whisperer`. Its timings and visuals are fitted to four recorded kills of the **regular** fight and one recorded **Awakened** attempt that died in the enrage. Where the two differ, Awakened's value is in use. Each fact is one of:
+A local test version of the whole fight, from her opening volleys to the enrage. It is listed under Awakened, with a statue in the lobby, and reached at `/awakened-whisperer`. Its timings and visuals are fitted to four recorded kills of the **regular** fight, one recorded **Awakened** attempt that died in the enrage, and three captures of the public RSProx archive with fifteen regular kills and one Awakened. Where the two differ, Awakened's value is in use. Each fact is one of:
 
 - **Recorded**: read from a regular kill made with the Scim recorder on 2026-12-15 (`20261215-170108-manual.jsonl`, private). The facts the tests need are in [`whispererCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/whispererCapture.ts). Three more kills of 2026-12-23 (`20261223-145314-region-10595.jsonl`, `20261223-145605-Odd-Figure.jsonl`, `20261223-145901-Odd-Figure.jsonl`, private) settled the points marked with that date.
 - **Recorded in Awakened**: read from an attempt of 2026-12-18 (`20261218-172813-manual.jsonl`, private), through all eight specials. Its facts are in [`awakenedCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/awakenedCapture.ts).
-- **RSProx**: read from three captures of the public RSProx archive (rev 234, Grid Master), 3281 and 3285 (regular kills, the second ending in an Awakened attempt) and 3299 (Awakened), decoded with RSProx's own MIT transcriber. Their facts are in [`rsproxCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/rsproxCapture.ts); the captures and transcripts stay out of the repository.
+- **RSProx**: read from three captures of the public RSProx archive (rev 234, Grid Master), 3281 and 3285 (regular kills, the second ending in an Awakened attempt) and 3299 (Awakened), decoded with RSProx's own MIT transcriber. Their facts are in [`rsproxCapture.ts`](../../src/encounters/whisperer/__tests__/fixtures/rsproxCapture.ts); the captures and transcripts stay out of the repository. All three are from Grid Master worlds, where the player takes 15% less damage.
 - **Cache**: read from the pinned cache 2772, with names from RuneLite gameval at `5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4`. The asset exists; how the game uses it is a separate claim.
 - **Wiki**: [The Whisperer](https://oldschool.runescape.wiki/w/The_Whisperer) and [its strategies](https://oldschool.runescape.wiki/w/The_Whisperer/Strategies), read 2026-12-13.
 - **Placeholder**: a guess that puts something on screen. Each one has a question in [whisperer-open-questions.md](./whisperer-open-questions.md), and the rules chosen or fitted are in [whisperer-policy.md](./whisperer-policy.md).
@@ -33,7 +33,7 @@ A local test version of the whole fight, from her opening volleys to the enrage.
 | Facing | she turns with the player, but keeps her facing for 15 ticks from emerging, after a teleport (Corrupted Seeds 10 ticks, the others 1) and for 2 as the player crosses into the Shadow Realm; the souls face her; the columns face south |
 | Emerging | 4 ticks as type 12203, the Odd Figure's model, playing 10227, then her own |
 | Her clips | a shot's clip is cut by the next shot's and the last plays out. 10227, 10247, 10248, 10250, 10252, 10256 and 10259 hold their last frame until her next clip (`frameStep` 1), 10251 and 10257 loop, 10254 and the attacks end. As the chant ends she chants on 2 ticks before 10259. The base pose's clock never restarts. `fixtures.test.ts` compares every tick |
-| Deaths | the clip starts 1 tick after 0 hitpoints; a soul goes 4 ticks later, she 5. A soul killed as the player has already crossed back goes on the next tick, without a clip (Awakened, three times). Tentacles already up live out their 4 ticks. The player stays in the Shadow Realm through her death: the crossing starts 5 ticks after it, and they are back as she goes |
+| Deaths | a soul's clip starts 1 tick after 0 hitpoints, and it goes 4 ticks later. For hers see [below](#rsprox-both-fights). A soul killed as the player has already crossed back goes on the next tick, without a clip (Awakened, three times). Tentacles already up live out their 4 ticks. |
 | Odd Figure | the player enters at 32, 46; she sits in her idle, turning with them, with Disturb as her one option; they walk up beside her (32, 35), reach down the next tick (sequence 827), and the tick after she rises and throws them back (9799, sound 3201); her health bar shows from the first hit |
 | Opening | the player is knocked back to 32, 38, five tiles north of her centre; first shot 8 ticks later |
 | Volley | a shot a tick, clips in turn; 30 cycles to launch, 60 in flight, the hit 3 ticks after the shot at every distance seen |
@@ -84,13 +84,40 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | Corrupted Seeds | 27 ticks from the pulse, for both patterns seen (of 14 and 16 light seeds); one light seed left dealt 15 damage and 15 sanity a tick later, and the bind came 6 ticks after the end instead of 4; two patterns seen, tile for tile as drawn |
 | Bind | lands 5 ticks after the cast, and its graphic with it; she walks from the 3rd, a tile a tick, with no run seen; all eight chases ended in a freeze, and her next volley came 6 ticks after its cast |
 | Enrage | one magic clip and one ranged clip in turn (10243, 10238); three tentacles drawn with every second shot, the same direction sometimes twice |
-| No sanity left | 10 damage 3 ticks after it ran out, then 20 two ticks later (one case) |
+| No sanity left | 10 damage 3 ticks after it ran out, then 20 two ticks later; the player died on the next |
 | Full damage again | for hits launched 4 ticks after the seeds' end and 6 after the screech's; hits launched 1 to 3 ticks after the end of a Screech or Soul Siphon were still reduced (five) |
 | Soul Siphon's end (RSProx) | the chant's end and the result come 36 and 39 ticks after the message in Awakened (3 of 3) and 20 and 23 in the regular fight (11 of 11), whether souls are left or not: in the two full clears the last soul had died at 30 and 26. At the end the fragment closes and her 10259 is sent with a delay of 60 cycles |
 | Soul Siphon, every soul dead (RSProx 3299, twice) | at the result 15 sanity, and graphic 2468 on the player, outside the Shadow Realm, and on her; a tick later one hit of 75 on her as another source's (hitsplat 17), after the player's own hit of that tick |
 | Regeneration (RSProx) | none: over the Awakened kill (3299, 435 ticks) she loses 2950 hitpoints to hits of 2950 in all, each update of her health continues from the last, and only the enrage's heal raises it |
 | A freeze before the bind lands (RSProx 3299, twice) | it stops her, but the bind still lands on its tick, with its message and graphic |
 | Freezes on her | all eight Ice Barrages cast on her as she chased after a bind landed, none splashed, and each ended the chase |
+
+## RSProx, both fights
+
+Read from captures 3281, 3285 and 3299. "Cast" is the bind's cast, and ticks count from it.
+
+| Thing | Value |
+| --- | --- |
+| Crossing | the player arrives on the tile they stood on before their step on the tick it starts, and the walk is dropped: 12 of 12 made on the move, by click and by pull (3 in Awakened: 3285, 3299) |
+| The attack and a crossing | a click that crosses ends the attack (5 of 5 in Awakened); one she forces does not (3285, a bow fired on through the exit) |
+| Dull fragment | a click brings "Your blackstone fragment seems unresponsive." and nothing else (3 in Awakened, 12 regular) |
+| Chase melee | the swing comes on the tick after the step that brings her there (7 of 7; Awakened, 3285: seven steps from the 3rd tick, the swing on the 10th) |
+| After a chase melee | with the bind's hold still on, her next volley comes 5 ticks later (regular, 2) and a special that is due 3 (Awakened, 3285, once; regular, 2). With the hold run out a special came 1 later (regular, 2) |
+| An early freeze | cast 1 or 2 ticks after the bind, it neither stops her nor changes her clock, and the next freeze takes hold as if it had not been (Awakened, 3299, 2) |
+| After a freeze that ends the chase | a special that is due comes 4 ticks after its cast (regular, 3 of 3) |
+| Coming up for a special | she faces the player at once, by their tile before the tick's step (12 of 12) |
+| Tentacle "X" with a side blocked | she stood on one of the eight tiles, and all the other seven rose (Awakened, 3 of 3 openings) |
+| Souls killed on a phrase's tick | they do not speak it (Awakened, 15 of 15) |
+| No sanity left | 10 damage, then 10 more every 2 ticks (Awakened, twice, 4 hits each; regular, once, 6 hits, to 60) |
+| Column hitpoints, Awakened | from the west 20, 20, 20, 40, 80, 60, 100, 40; 20, 20, 60, 40, 80, 20, 100, 20; and 40, 20, 20, 40, 80, 60, 100, 40 |
+| Corrupted Seeds, twelve light seeds | the charge bar drains at the pace of 23 ticks (Awakened, 3299, once; its end was not seen). Every pattern has 40 in the regular fight |
+| Corrupted Seeds, time running out | a light seed stepped on that very tick hatches with the others (Awakened, 3285: three hatched) |
+| Seeds, graphics and sounds | at the end 2461 (vanish), 2462 (hatch) and sound 7311 with the player inside the Shadow Realm (4 in Awakened), 2464, 2465 and 7480 outside it (2 regular). A dark one stepped on shows 2464 inside (Awakened, 3299) and 2461 outside (regular), with a light one's sound |
+| Failed Soul Siphon | graphic 2468 is always on the player, and on her only as she heals. Sound 7297 is missing from a full clear |
+| Her first 0 hitpoints | shots already launched land, with their prayer check, sound and graphic (13 of 13, one of them in Awakened: 3299). A finished volley's tentacles still rise and hit (regular, 3285, twice, once rising on the very tick) |
+| Her death | with another hit on her still to land, or landing after the lethal one, her clip starts and the sanity fills on the lethal tick (13 of 13: 12 regular, and the Awakened one in 3299), otherwise a tick later (3 of 3, regular). The way out starts 4 ticks into the clip, and at 5 the player is out and she is gone |
+| After her death | the sanity stays at 100, and the prayer drains until the player is out (Awakened, 3299; 13 regular) |
+| Her heal at the first 0 | on that tick (12, all regular) or a tick later (4, the Awakened one among them), with the pull and first shot 4 and 7 ticks after it. It looks like the same rule: none of the 4 had another hit on her still to land. But three of the 12 show none either |
 
 ## Rules built (Wiki)
 
@@ -100,18 +127,18 @@ What the Awakened attempt changed or settled. The rest of the regular timings ab
 | Regular attack | five projectiles, every 10 ticks, and 8 after the fifth special (recorded) |
 | Mix | R-R-M-M-M (recorded; the Wiki has R-R-R-M-M), then R-M-M-R-R after two specials, then R-M-R-M-R after the seventh |
 | Max hits | ranged 53, magic 45; the right prayer blocks fully if it is up before the hit |
-| Melee | next to or under her, corners included (a player's account); cancels a volley at once; two hits in two ticks, the second equal to the first; 50 to 72, or 37 to 52 through Protect from Melee |
-| Tentacles | seven for the "X", four tiles from the player, converging on the player's tile at the moment they rise; 30 damage, one hit a wave; none on blocked tiles or under her |
+| Melee | next to or under her, corners included (a player's account); cancels a volley at once; two hits in two ticks, the second equal to the first; 50 to 72, or 37 to 52 through Protect from Melee; a [Ring of recoil](https://oldschool.runescape.wiki/w/Ring_of_recoil) answers both |
+| Tentacles | seven for the "X", four tiles from the player, converging on the player's tile at the moment they rise; 30 damage, one hit a wave; none on blocked tiles or under her, which then count as the one left out |
 | Special marks | about 2,400, 2,120, 1,820, 1,600, 1,310, 1,050, 800 and 500 hitpoints |
 | Elemental weakness | earth, 60% |
 | Damage during a special | 30% outside the Shadow Realm, 40% inside, by the tick a hit is launched; thralls are exempt |
 | Rotations | Screech, Soul Siphon, Corrupted Seeds; or Corrupted Seeds, Screech, Soul Siphon; either repeats over the eight marks |
 | Shadow Realm | 4 sanity and 4 prayer a drain; no sanity comes back outside |
-| No sanity left | 10 damage, doubling every 2 ticks to 160 (the first two recorded; the Wiki starts at 5) |
+| No sanity left | 10 damage, then 10 more every 2 ticks, with no most (recorded; the Wiki doubles it from 5 to 160) |
 | Screech | five blasts of 70 damage and sanity; cover is the 2×2 right behind a column, which breaks; the others lose 20 |
 | Soul Siphon | sixteen souls in four sets of four; 36 ticks, however soon the souls die; every soul must die; each set left works for her, by amounts fitted to four recorded chants ([policy](./whisperer-policy.md)): Vita heals her 100, Oratio takes 40 prayer points, Sanitas deals 30 and takes 30 sanity, Mors deals 60 to 75; a full clear hits her for 75 a tick after the result |
-| Corrupted Seeds | 27 ticks; each light seed left deals 15 (recorded for one; that more add up is assumed), up to 75 together; dark seeds deal 60 to 75; a clean finish restores 15 sanity |
-| Bind | after every special unless the next mark is passed; a freeze on her ends it |
+| Corrupted Seeds | 27 ticks, or 23 with twelve light seeds; each light seed left deals 15 (recorded for one; that more add up is assumed), up to 75 together; dark seeds deal 60 to 75; a clean finish restores 15 sanity |
+| Bind | after every special unless the next mark is passed; a freeze on her once she has set out ends it |
 | Enrage | at 0 hitpoints she heals 250 and pulls the player into the Shadow Realm; a shot every 2 ticks, magic first, swapping each time; two or three tentacles every second shot, recorded |
 
 ## Second-hand data (unverified)

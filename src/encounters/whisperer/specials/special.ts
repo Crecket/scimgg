@@ -29,11 +29,13 @@ export interface SpecialFight {
  */
 export interface Special {
   readonly kind: SpecialKind;
-  /** From its end to her bind, where that differs from `SPECIAL_END_TICKS`. */
-  readonly bindTicks?: number;
+  /** From its end to the way out of the Shadow Realm and to her bind, where they differ from `SPECIAL_END_TICKS`. */
+  readonly endTicks?: { readonly exit: number; readonly bind: number };
   start(fight: SpecialFight): void;
   /** Her turn, `age` ticks after the pulse, before the player moves. True once the special is over. */
   step(age: number, fight: SpecialFight): boolean;
+  /** The end of the tick, after every hit of it has landed. */
+  endTick?(ctx: Pick<EncounterContext, 'tickEvents' | 'world'>): void;
   /** What her charge bar shows, `age` ticks after the pulse: the ticks left of the time the player has. */
   charge(age: number): { readonly remaining: number; readonly total: number } | null;
   onNpcDefeated?(npcId: string, fight: SpecialFight): void;

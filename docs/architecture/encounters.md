@@ -394,8 +394,10 @@ Engine primitives on `EncounterContext` let an encounter run a cutscene or hold 
   move clicks while delayed and lets an existing route continue, whereas this also ends a walk
   in progress.
 - `teleportPlayer(position, facing)` is a scripted placement and facing, called from an NPC-band
-  hook. Like the game's forced move, it ends the queued walk and the interaction, but it neither
-  locks the player's actions nor undoes inputs already processed that tick.
+  hook or `onTickStart`. Like the game's forced move, it ends the queued walk and the interaction, but it
+  neither locks the player's actions nor undoes inputs already processed that tick. With
+  `{ keepInteraction: true }` the attack target and an NPC interaction stay, and an attack that is ready
+  fires on the same tick from the new tile (the Awakened Whisperer's crossings).
 - `forceMovePlayer(position, { sequenceId })` is a forced move (the game's `exactmove`), called
   from a hazard or NPC-band hook: the true tile moves at once, the facing stays, and the renderer
   glides the player there over the next tick on the standing pose, playing `sequenceId`. Unlike a
@@ -412,6 +414,10 @@ Engine primitives on `EncounterContext` let an encounter run a cutscene or hold 
   discards the walk target (and a pending pickup) as a teleport does
   ([how it is drawn](movement-and-facing.md#scripted-walks)).
 - `bindPlayerMovementUntil(unbindTick)` binds the player's movement until `unbindTick`, the first tick they may step again (a freeze). Like the lock it is also offered on the `onTickStart` and `onPlayerDamageTaken` contexts and shares its deadline rules (safe integer or `RangeError`, extend never shorten, `reset()` clears it), with its own deadline, so the two stack. Each bound tick whose step is still to come takes no step and discards its walk target, so a walk in progress ends and a tile clicked while bound is not walked to afterwards (the simulator's policy). Only movement is restricted: the attack intent stays, so a target in reach is still attacked, and prayers and the inventory still apply. `releasePlayerMovementBind()` ends it early, freeing the step from the next tick whichever band calls it.
+
+An encounter item with no action of its own reaches the encounter as `EncounterInputState.usedItemIds` and leaves the
+player's attack alone. `EncounterEngineRules.itemUseEndsAttack(itemId)` ends it instead, asked in click order as the
+input is processed, so an attack clicked after the item stands (the Whisperer's blackstone fragment).
 
 A lock, a bind, a teleport, a forced move or a scripted walk makes `didLastTickDiscardWalkTarget()` true for the tick, and every caller that
 carries a walk target into the next tick drops it: the live loop, a manual step, the tutorial

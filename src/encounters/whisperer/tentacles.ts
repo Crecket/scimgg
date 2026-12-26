@@ -1,8 +1,6 @@
 import type { Coordinate } from '../../types/simulation';
 import { TENTACLE_DISTANCE } from './constants';
 
-const VOLLEY_TENTACLES = 7;
-
 export interface TentacleWave {
   readonly spawnTick: number;
   /** The tile they converge on: the player's as they rise. */
@@ -32,13 +30,22 @@ export interface TentacleSpot {
 }
 
 /**
- * An Awakened "X": tentacles round the player's tile on seven of the eight compass directions (Wiki: "all but one random
- * area"; recorded, with any of them left out).
+ * An Awakened "X": tentacles round the player's tile on all but one of the eight compass directions (Wiki: "all but one
+ * random area"; recorded, with any of them left out). One that is blocked is the one left out (fitted to three recorded
+ * openings), and only with none blocked is it the random one, which is drawn either way to keep the later rolls in place.
  */
-export function tentacleSpots(target: Coordinate, random: () => number): TentacleSpot[] {
-  const directions = COMPASS.map((_, index) => index);
-  while (directions.length > VOLLEY_TENTACLES) directions.splice(Math.floor(random() * directions.length), 1);
-  return spotsOn(target, directions);
+export function tentacleSpots(
+  target: Coordinate,
+  random: () => number,
+  isBlocked: (center: Coordinate) => boolean,
+): TentacleSpot[] {
+  const spots = spotsOn(
+    target,
+    COMPASS.map((_, index) => index),
+  );
+  const leftOut = Math.floor(random() * spots.length);
+  const open = spots.filter(({ center }) => !isBlocked(center));
+  return open.length < spots.length ? open : spots.filter((_, index) => index !== leftOut);
 }
 
 /** The enrage's: `draws` directions at random, one drawn twice counting once. */

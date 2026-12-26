@@ -65,9 +65,9 @@ afterEach(() => {
 });
 
 /** Every cue of a run started at `phase`, with ticks counted from its start. */
-function cuesOf(phase: string, ticks: number, startPos?: Coordinate) {
+function cuesOf(phase: string, ticks: number, startPos?: Coordinate, seed = 7) {
   const engine = new SimulationEngine({
-    encounter: new RisingWhisperer(7),
+    encounter: new RisingWhisperer(seed),
     mechanics: { infiniteHealth: true, [WHISPERER_START_PHASE_KEY]: phase },
     ...(startPos ? { startPos } : {}),
   });
@@ -376,7 +376,7 @@ describe('recorded facts of the Awakened fight', () => {
       const { kind, teleport, pulse, end, bind } = special;
       expect(pulse - teleport, kind).toBe(C.SPECIAL_ACTIVATION_TICKS[kind]);
       const failed = kind === 'seeds' && special.seedsLeft > 0;
-      expect(bind - end, kind).toBe(failed ? C.SEEDS_FAIL_BIND_TICKS : C.SPECIAL_END_TICKS[kind].bind);
+      expect(bind - end, kind).toBe(failed ? C.SEEDS_FAIL_END_TICKS.bind : C.SPECIAL_END_TICKS[kind].bind);
       if (failed) expect(end - pulse).toBe(C.SEEDS_TICKS);
       if (kind === 'souls') {
         // From the message, a tick after the teleport.
@@ -385,7 +385,8 @@ describe('recorded facts of the Awakened fight', () => {
       }
     }
     for (const kind of ['screech', 'souls', 'seeds'] as const) {
-      const cues = cuesOf(kind, 75);
+      // Seed 1 deals fourteen light seeds, as recorded.
+      const cues = cuesOf(kind, 75, undefined, 1);
       const [teleport] = clipTicks(cues, 'teleport');
       const recorded = AWAKENED_SPECIALS.find((special) => special.kind === kind);
       if (!recorded) throw new Error(kind);
@@ -497,6 +498,48 @@ describe('recorded facts of the Awakened fight', () => {
       expect(tick() - cast).toBe(volley);
       expect(volley - freeze).toBe(6);
       expect(boss()?.position, 'the chase is over').toEqual(held.boss);
+    }
+  });
+
+  it('is not held by an Ice Barrage from before she sets out, and is by the next one', () => {
+    // 3299: her binds of 15801 (frozen 1 tick after the cast) and 15943 (2 after), each time off on the third tick.
+    for (const [early, late, steps, volley] of [
+      [1, 6, [3, 4, 5, 6], 12],
+      [2, 7, [3, 4, 5, 6, 7], 13],
+    ] as const) {
+      const engine = new SimulationEngine({
+        encounter: new RisingWhisperer(7),
+        mechanics: { infiniteHealth: true, [WHISPERER_START_PHASE_KEY]: 'screech' },
+        startPos: [32, 32],
+        // Both casts land: only the later one, on her way, always does.
+        combatSeed: 1,
+      });
+      engine.setCombatSupplies({
+        ...engine.getCombatSupplies(),
+        spellbook: 'ancient',
+        runePouch: { kind: 'divine', slots: [{ id: RUNE.water }, { id: RUNE.blood }, { id: RUNE.death }, null] },
+      });
+      const fired = () =>
+        engine
+          .getLastTickEvents()
+          .filter(isEncounterVisualEvent)
+          .flatMap(({ projectiles }) => projectiles.map(({ spotAnimId }) => spotAnimId));
+      const boss = () => engine.getState().npcs.find(({ id }) => id === WHISPERER_ID);
+      const stay = () => engine.advanceTick(engine.getState().playerPosition);
+      playUntil("the bind's cast", () => fired().includes(C.SPECIAL_SPOTANIMS.bind), stay);
+      const moved: number[] = [];
+      let shot = 0;
+      for (let tick = 1; tick <= 20 && shot === 0; tick++) {
+        if (tick === early || tick === late) {
+          engine.applyAction({ type: 'manualCast', targetId: WHISPERER_ID, spellName: 'Ice Barrage' });
+        }
+        const from = String(boss()?.position);
+        stay();
+        if (String(boss()?.position) !== from) moved.push(tick);
+        if (fired().some((id) => id === C.WHISPERER_SPOTANIMS.ranged || id === C.WHISPERER_SPOTANIMS.magic))
+          shot = tick;
+      }
+      expect([moved, shot]).toEqual([steps, volley]);
     }
   });
 

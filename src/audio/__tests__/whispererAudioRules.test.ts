@@ -27,6 +27,11 @@ describe('Whisperer audio', () => {
       [7319, 18, 'sfx'],
       [7364, 21, 'sfx'],
     ]);
+    expect(played('melee')).toEqual([
+      [7359, 0, 'sfx'],
+      [7444, 30, 'sfx'],
+    ]);
+    expect([...played('seedsEndShadow'), ...played('soulsReturn')].map(([id]) => id)).toEqual([7311, 7297]);
     expect(played('tentacleSplash', PLAYER)).toEqual([[7321, 21, 'area']]);
     expect(played('tentacleSplash', [PLAYER[0] + 6, PLAYER[1]])).toEqual([]);
     expect(played('nope' as WhispererAudioCue)).toEqual([]);

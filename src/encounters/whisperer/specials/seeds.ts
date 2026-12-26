@@ -7,9 +7,10 @@ import {
   DARK_SEED_DAMAGE,
   LEECH_DAMAGE,
   SEEDS_CLEAN_SANITY,
-  SEEDS_FAIL_BIND_TICKS,
+  SEEDS_FAIL_END_TICKS,
   SEEDS_FAIL_HIT_TICKS,
   SEEDS_FAIL_MAX_DAMAGE,
+  SEEDS_SHORT,
   SEEDS_TICKS,
   SPECIAL_SPOTANIMS,
   WHISPERER_TILE,
@@ -109,11 +110,14 @@ export class CorruptedSeeds implements Special {
   readonly kind = 'seeds';
   private standing: SeedVisual[] = [];
   private clean = true;
+  /** The time the pattern gives. */
+  private ticks: number = SEEDS_TICKS;
   /** Set once the time has run out on a light seed. */
-  bindTicks?: number;
+  endTicks?: Special['endTicks'];
 
   start({ ctx, random }: SpecialFight): void {
     this.standing = [...SEED_PATTERNS[Math.floor(random() * SEED_PATTERNS.length)]];
+    if (this.lightLeft() === SEEDS_SHORT.light) this.ticks = SEEDS_SHORT.ticks;
     emitEncounterVisual(ctx.tickEvents, {
       animations: [],
       projectiles: [],
@@ -130,21 +134,25 @@ export class CorruptedSeeds implements Special {
         graphics: [],
       });
     }
-    if (this.squash(fight)) return true;
-    if (age < SEEDS_TICKS) return false;
+    // On the last tick the time runs out first: a seed stepped on just then hatches all the same (recorded in Awakened).
+    if (age < this.ticks) return this.squash(fight);
     fight.hitLater(SEEDS_FAIL_HIT_TICKS, {
       source: LEECHES_SOURCE,
       attackType: 'typeless',
-      baseDamage: Math.min(SEEDS_FAIL_MAX_DAMAGE, LEECH_DAMAGE * this.standing.filter(({ light }) => light).length),
+      baseDamage: Math.min(SEEDS_FAIL_MAX_DAMAGE, LEECH_DAMAGE * this.lightLeft()),
     });
     fight.say('seedsFailed');
-    this.bindTicks = SEEDS_FAIL_BIND_TICKS;
+    this.endTicks = SEEDS_FAIL_END_TICKS;
     this.end(fight);
     return true;
   }
 
   charge(age: number) {
-    return { remaining: SEEDS_TICKS - age, total: SEEDS_TICKS };
+    return { remaining: this.ticks - age, total: this.ticks };
+  }
+
+  private lightLeft(): number {
+    return this.standing.filter(({ light }) => light).length;
   }
 
   /**
@@ -155,38 +163,38 @@ export class CorruptedSeeds implements Special {
     const seed = this.standing.find(({ tile }) => coordToStr(tile) === under);
     if (!seed) return false;
     // The last light seed is not squashed: it hatches as the special ends, and its leech brings the sanity (recorded).
-    if (seed.light && this.standing.filter(({ light }) => light).length === 1) {
+    if (seed.light && this.lightLeft() === 1) {
       if (this.clean) fight.gainSanity(SEEDS_CLEAN_SANITY);
       fight.say(this.clean ? 'seedsPerfect' : 'seedsDone');
       this.end(fight);
       return true;
     }
     this.standing = this.standing.filter((other) => other !== seed);
-    if (seed.light) emitWhispererAudio(fight.ctx.tickEvents, 'seedStomp');
-    else {
+    emitWhispererAudio(fight.ctx.tickEvents, 'seedStomp');
+    if (!seed.light) {
       this.clean = false;
       fight.damages.push({ source: 'Corrupted seed', attackType: 'typeless', baseDamage: [...DARK_SEED_DAMAGE] });
     }
+    const { seedStomp, seedStompShadow, seedVanish, seedVanishShadow } = SPECIAL_SPOTANIMS;
+    // A dark one bursts with the graphic that the other realm's vanish with at the end (recorded).
+    const [outside, inside] = seed.light ? [seedStomp, seedStompShadow] : [seedVanish, seedVanishShadow];
     emitEncounterVisual(fight.ctx.tickEvents, {
       animations: [],
       projectiles: [],
-      graphics: [
-        tileGraphic(fight.shadowRealm ? SPECIAL_SPOTANIMS.seedStompShadow : SPECIAL_SPOTANIMS.seedStomp, seed.tile),
-      ],
+      graphics: [tileGraphic(fight.shadowRealm ? inside : outside, seed.tile)],
     });
     return false;
   }
 
   /** Dark seeds vanish; light ones left hatch, a leech flying from each to the player. */
-  private end({ ctx, boss }: SpecialFight): void {
+  private end({ ctx, boss, shadowRealm }: SpecialFight): void {
     const player = ctx.world.getPlayer();
-    emitWhispererAudio(ctx.tickEvents, 'seedsEnd');
+    const { seedHatch, seedHatchShadow, seedVanish, seedVanishShadow } = SPECIAL_SPOTANIMS;
+    const [hatch, vanish] = shadowRealm ? [seedHatch, seedVanish] : [seedHatchShadow, seedVanishShadow];
+    emitWhispererAudio(ctx.tickEvents, shadowRealm ? 'seedsEndShadow' : 'seedsEnd');
     emitEncounterVisual(ctx.tickEvents, {
       animations: [{ actorId: boss.id, clipId: 'screechBlast', delayCycles: 0 }],
-      graphics: this.standing.map(({ tile, light }) =>
-        // The Shadow Realm's own pair, seen from outside it too (recorded).
-        tileGraphic(light ? SPECIAL_SPOTANIMS.seedHatchShadow : SPECIAL_SPOTANIMS.seedVanishShadow, tile),
-      ),
+      graphics: this.standing.map(({ tile, light }) => tileGraphic(light ? hatch : vanish, tile)),
       projectiles: player
         ? this.standing
             .filter(({ light }) => light)

@@ -473,7 +473,7 @@ and 3859 on his death), which play beside these. The sergeants' clips carry none
 
 ## 8c. The Whisperer
 
-Live in [`whispererAudioRules.ts`](../../src/audio/whispererAudioRules.ts), through the encounter's `whisperer_audio` cues ([`audioCues.ts`](../../src/encounters/whisperer/audioCues.ts)). Read off one recorded kill of the regular fight (Scim recorder, schema 8, 2026-12-15); an Awakened attempt recorded on 2026-12-18 sounded the same, and added the bind's cast and the heal to this table. The counts are the regular kill's unless they say otherwise.
+Live in [`whispererAudioRules.ts`](../../src/audio/whispererAudioRules.ts), through the encounter's `whisperer_audio` cues ([`audioCues.ts`](../../src/encounters/whisperer/audioCues.ts)). Read off one recorded kill of the regular fight (Scim recorder, schema 8, 2026-12-15); an Awakened attempt recorded on 2026-12-18 sounded the same, and added the bind's cast and the heal to this table. Three captures of the public RSProx archive (3281, 3285 and 3299) added the melee and the seeds' end in the Shadow Realm. The counts are the regular kill's unless they say otherwise. An id without a name was not found under one.
 
 | Cause | Sound | Shape | Seen |
 |---|---|---|---|
@@ -484,12 +484,14 @@ Live in [`whispererAudioRules.ts`](../../src/audio/whispererAudioRules.ts), thro
 | It converges, 2 ticks after the rise | 7321 `TENTACLE_CENTRE_SPLASH_SEQ_02` `delay=21` | area, range 5, the tile it converges on; once a tentacle in game, once a wave here | every wave |
 | A lash hits | 7473 `WATER_SPLASH_PLAYER_IMPACT_05` | synth | 2 |
 | A hit on her | 7487 `HIT_01` | area, range 10, her centre | 40 or more |
+| Each of her melee swings | 7359, 7444 `delay=30` | synth | 8 of 8 (RSProx) |
 | The fragment pulses / a crossing starts | 1664 `MTA_DEPOSIT_ORB` / 3963 `TOB_SOTETSEG_TELEPORT_SHADOWREALM` | synth | 3 / 8 |
-| A light seed is stepped on / Corrupted Seeds ends | 7263 `EGG_HATCH_04` / 7480 `ALL_EGGS_HATCH_LAVRAE_RETURN_06` | synth | 13 / 1 |
+| A seed is stepped on, light or dark | 7263 `EGG_HATCH_04` | synth | 13 |
+| Corrupted Seeds ends, by the realm the player is in | outside 7480 `ALL_EGGS_HATCH_LAVRAE_RETURN_06`, inside the Shadow Realm 7311 | synth | 1, and in Awakened 4 inside (RSProx) |
 | Screech, her first breath | 7365, 7308 `delay=2`, 7275 `delay=3` | synth | 1 |
 | Screech, each blast | 7437, 7325, 7415 `delay=2`, 7293 `delay=5`, 7459 `delay=15` | synth | 3 |
 | Soul Siphon: pulse / souls land / a soul dies | 7412 / 7406 / 439 `GHOST_HIT` | synth | 1 / 1 / 9 |
-| Soul Siphon: chant ends / result | 7297, 7415, 7312 `delay=76` / 7310 `NIGHTMARE_01` (area, range 15, her centre) | synth | 1 / 1 |
+| Soul Siphon: chant ends / result | 7297 (only with souls left), 7415, 7312 `delay=76` / 7310 `NIGHTMARE_01` (area, range 15, her centre) | synth | 1 / 1 |
 | The bind is cast | 151 `ENTANGLE_CAST_AND_FIRE` | synth | 3, and 8 in Awakened |
 | She heals into the enrage | 167 `SELFHEAL` | synth | 1 in each |
 | The bind lands | 7461 `GREEN_BIND_04` | synth | 3 |

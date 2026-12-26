@@ -76,14 +76,14 @@ export const VOLLEY_INTERVAL_TICKS = 10;
 export const LATE_VOLLEY_INTERVAL_TICKS = 8;
 export const LATE_VOLLEY_SPECIALS = 5;
 /**
- * Recorded: how long before her next attack a special can start, by what that attack follows. After an unfrozen chase it came 15 ticks after the bind's cast (regular fight, twice, her health already low enough), and after a melee that ended a chase a tick after that melee (regular fight, once).
+ * Recorded: how long before her next attack a special can start, by what that attack follows. After an unfrozen chase it came 15 ticks after the bind's cast (regular fight, twice, her health already low enough), 4 after a freeze that ended the chase (regular, three of three), 1 after a melee that ended a chase once the hold had run out (regular, twice), and 3 after one inside the hold (Awakened once, regular twice).
  */
-export const SPECIAL_LEAD_TICKS = { volley: 1, bind: 2, melee: 3 } as const;
+export const SPECIAL_LEAD_TICKS = { volley: 1, bind: 2, freeze: 2, melee: 3, holdMelee: 2 } as const;
 /** Recorded: she emerges with the Odd Figure's model, and takes her own as the clip ends. */
 export const EMERGE_TICKS = 4;
 /** Recorded, all in ticks: she holds her facing from emerging to 15 after it, through her teleport, and as the player crosses into the Shadow Realm. */
 export const FACING_HOLD_TICKS = { opening: 15, seeds: 10, screech: 1, souls: 1, crossing: 2 } as const;
-/** Recorded: from 0 hitpoints to the death clip, hers and a soul's. */
+/** Recorded: from 0 hitpoints to a soul's death clip. Hers goes by the engine's hit queue (`onNpcDefeated`). */
 export const DEATH_CLIP_DELAY_TICKS = 1;
 /** Recorded: from the knock-back, as she emerges, to her first shot. Every opening time counts from there. */
 export const FIRST_VOLLEY_DELAY_TICKS = 8;
@@ -104,8 +104,9 @@ export const SHOT_MAX_HIT = { range: 53, magic: 45 } as const;
 /** Wiki, Awakened mode: 50-72 unprotected and 37-52 protected, the second hit the same as the first. */
 export const MELEE_DAMAGE = [50, 72] as const;
 export const MELEE_PROTECTED_DAMAGE = [37, 52] as const;
-/** Recorded once, in the regular fight: from a melee to her next volley. UNVERIFIED in Awakened (question 5). */
+/** Recorded in the regular fight: from a melee to her next volley, and from one that ends a chase while the bind would still have held the player (twice). UNVERIFIED in Awakened (question 5). */
 export const MELEE_RECOVERY_TICKS = 4;
+export const HOLD_MELEE_RECOVERY_TICKS = 5;
 
 /** Recorded in both fights: from a volley's last shot to its tentacles' rise, so that they lash as that shot lands. */
 export const TENTACLE_DELAY_TICKS = 2;
@@ -122,10 +123,10 @@ export const TENTACLE_HIT_TICKS = 3;
 /** Wiki, Awakened mode: 30, however many reach the player. */
 export const TENTACLE_DAMAGE = 30;
 
-/** Ticks of her death clip (180 cycles), after which the fight is won. */
-export const DEATH_TICKS = 6;
-/** Recorded: the player stays in the Shadow Realm as she dies, and starts back this long after, to arrive as she goes. */
-export const DEATH_REALM_EXIT_TICKS = 5;
+/** Recorded, 16 deaths of 16: from the start of her death clip to her going, when the fight is won. */
+export const DEATH_TICKS = 5;
+/** Recorded, the same 16: the player stays in the Shadow Realm through her death clip, and starts back this long into it, to arrive as she goes. */
+export const DEATH_REALM_EXIT_TICKS = 4;
 
 /*
  * The specials, the Shadow Realm and the enrage. OpenScim means the data of its unmerged Whisperer
@@ -174,6 +175,7 @@ export const SPECIAL_SPOTANIMS = {
   soulAbsorbShadow: 2458,
   seedSpawn: 2459,
   seedStomp: 2460,
+  // NPC_WHISPERER_EGG_VANISH_ and _HATCH_, _NORMAL then _SHADOW. The names do not say which realm shows them (`specials/seeds.ts`).
   seedVanish: 2461,
   seedHatch: 2462,
   seedStompShadow: 2463,
@@ -197,14 +199,15 @@ export const SHADOW_REALM_DRAIN = 4;
 export const SHADOW_REALM_DRAIN_TICKS = 4;
 /** Recorded: from the click on the fragment, or the end of a special, to the crossing. */
 export const CROSSING_TICKS = 1;
-/** Recorded in Awakened, once: the first hit 3 ticks after the sanity runs out, 10, then double every 2 ticks. The Wiki starts at 5 and has the sixth hit at 160, the most. */
+/** Recorded: the first hit 3 ticks after the sanity runs out, 10, then 10 more on every one, 2 ticks apart (Awakened twice to the fourth hit, regular once to the sixth, 60). The Wiki doubles them, from 5 to 160. */
 export const INSANITY_FIRST_TICKS = 3;
 export const INSANITY_TICKS = 2;
-export const INSANITY_FIRST_DAMAGE = 10;
-export const INSANITY_MAX_DAMAGE = 160;
+export const INSANITY_STEP_DAMAGE = 10;
 
-/** Recorded in Awakened: from the pulse, as the charge bar counts (the Wiki has 26). A clean finish restores 15 sanity. */
+/** Recorded in Awakened: from the pulse, as the charge bar counts (the Wiki has 26), for the patterns of 14 and 16 light seeds. A clean finish restores 15 sanity. */
 export const SEEDS_TICKS = 27;
+/** Recorded in Awakened, once, off the charge bar's pace alone: the pattern of 12 light seeds runs shorter (question 8). */
+export const SEEDS_SHORT = { light: 12, ticks: 23 } as const;
 /** Wiki, strategy guide (Awakened mode): 60-75. Its Corrupted seed page still has 55-65. */
 export const DARK_SEED_DAMAGE = [60, 75] as const;
 export const SEEDS_CLEAN_SANITY = 15;
@@ -213,9 +216,9 @@ export const SEEDS_CLEAN_SANITY = 15;
  */
 export const LEECH_DAMAGE = 15;
 export const SEEDS_FAIL_MAX_DAMAGE = 75;
-/** Recorded in Awakened: the hit comes a tick after the timer runs out, ahead of the leech's own flight, and the bind two ticks later than after a success. */
+/** Recorded in Awakened: the hit comes a tick after the timer runs out, ahead of the leech's own flight, and the way out and the bind two ticks later than after a success. */
 export const SEEDS_FAIL_HIT_TICKS = 1;
-export const SEEDS_FAIL_BIND_TICKS = 6;
+export const SEEDS_FAIL_END_TICKS = { exit: 4, bind: 6 } as const;
 /** CACHE objects: a light and a dark seed in the Shadow Realm, one look for both outside it. */
 export const LIGHT_SEED_LOC_ID = 47573;
 export const DARK_SEED_LOC_ID = 47574;
@@ -238,13 +241,16 @@ export const COLUMN_TILES: readonly Coordinate[] = [
 export const SCREECH_BLASTS = 5;
 export const SCREECH_DAMAGE = 70;
 /**
- * The columns' hitpoints from the west, as the three Screeches of the Awakened recording dealt them. The first two mirror each other; the last, the third's mirror, is UNVERIFIED (question 8), as is whether there are more.
+ * The columns' hitpoints from the west, as recorded in Awakened: three in the attempt, the last three in RSProx's captures. The first two mirror each other; the fourth, the third's mirror, is UNVERIFIED (question 8), as is whether there are more.
  */
 export const COLUMN_LAYOUTS: readonly (readonly number[])[] = [
   [20, 20, 40, 60, 20, 80, 20, 100],
   [100, 20, 80, 20, 60, 40, 20, 20],
   [20, 20, 20, 40, 80, 60, 100, 20],
   [20, 100, 60, 80, 40, 20, 20, 20],
+  [20, 20, 20, 40, 80, 60, 100, 40],
+  [20, 20, 60, 40, 80, 20, 100, 20],
+  [40, 20, 20, 40, 80, 60, 100, 40],
 ];
 export const COLUMN_MAX_HITPOINTS = 100;
 export const COLUMN_BLAST_DAMAGE = 20;
@@ -343,7 +349,7 @@ export const BIND_IMPACT_DELAY_CYCLES = BIND_LAND_TICKS * 30;
 /** Recorded in the regular fight: from the bind's landing to the first tick the player can walk (one hold ran to its end, and in two a click a tick sooner did nothing). Every unfrozen Awakened chase recorded ended sooner, so its length there is UNVERIFIED (question 9). */
 export const BIND_HOLD_TICKS = 7;
 export const BIND_NEXT_VOLLEY_TICKS = 17;
-/** Recorded in Awakened, eight times: from the cast of a freeze on her to her next volley. */
+/** Recorded in Awakened, eight times: from the cast of a freeze that ends her chase to her next volley. */
 export const FREEZE_NEXT_VOLLEY_TICKS = 6;
 /** Recorded in Awakened, eight times: she sets out 3 ticks after the cast, a tile a tick. All eight chases ended in a freeze, the longest after 8 tiles, so their length is the regular fight's. No run was seen, which the Wiki has. */
 export const CHASE_DELAY_TICKS = 3;
@@ -379,6 +385,8 @@ export const WHISPERER_MESSAGES = {
     text: "You manipulated the Whisperer's chant, but she takes advantage of the souls you left behind.",
     color: '#ff3045',
   },
+  /** A click on the fragment while it is dull (recorded, three times in Awakened and twelve in the regular fight). */
+  unresponsive: { text: 'Your blackstone fragment seems unresponsive.' },
   bind: { text: 'The Whisperer binds you in place!', color: '#ff3045' },
   enrage: { text: 'The Whisperer pulls you into the Shadow Realm...', color: '#ff289d' },
   insanity: { text: 'The darkness of the Shadow Realm begins to consume your mind!', color: '#ef1020' },

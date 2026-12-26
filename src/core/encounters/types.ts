@@ -42,12 +42,12 @@ export interface EncounterEngineContext {
 }
 
 /**
- * The context of the per-tick hooks that may lock the player's actions or bind their movement
+ * The context of the per-tick hooks that may lock the player's actions, bind their movement or teleport them
  * ({@link EncounterEngineRules.onTickStart}, {@link EncounterEngineRules.onPlayerDamageTaken}).
  * Rule queries and damage calculations get the plain {@link EncounterEngineContext}.
  */
 export type EncounterPlayerLockContext = EncounterEngineContext &
-  Pick<EncounterContext, 'lockPlayerActionsUntil' | 'bindPlayerMovementUntil'>;
+  Pick<EncounterContext, 'lockPlayerActionsUntil' | 'bindPlayerMovementUntil' | 'teleportPlayer'>;
 
 export interface EncounterPrayerDrainParams {
   totalDrainEffect: number;
@@ -136,6 +136,12 @@ export interface EncounterEngineRules {
     /** Cap every heal at max HP — disables Saradomin brew / anglerfish overheal (Frailty). */
     blockOverheal?: boolean;
   };
+  /**
+   * Whether using `itemId`, an item with no action of its own (`EncounterInputState.usedItemIds`), ends the
+   * player's attack. Asked as the click is processed, in click order: an attack clicked after it on the same
+   * tick stands. Absent, such a click leaves the attack alone. It must be side-effect free.
+   */
+  itemUseEndsAttack?(itemId: number, ctx: EncounterEngineContext): boolean;
   /**
    * Subtract floor(base max Hitpoints * reduction) at encounter start, and again from base whenever
    * the encounter asks for a rules refresh (`EncounterContext.refreshEngineRules`) and it has changed.
@@ -445,9 +451,13 @@ export interface EncounterContext {
    * a fresh click next tick walks again. The renderer snaps rather than slides. Inputs already
    * processed this tick, timers, prayers, the inventory and pending hits are untouched, and it
    * does not lock the player's actions. Call it before the player band (an NPC-band hook) so this
-   * tick's player turn starts from the new tile.
+   * tick's player turn starts from the new tile. From `onTickStart` it comes before the tick's input too.
+   *
+   * With `keepInteraction` the attack target and an NPC interaction stay: the player takes no step this
+   * tick, but an attack that is ready and in range from the new tile fires on it (unlike
+   * {@link forceMovePlayer}, which holds it a tick). A pending item pickup still ends, with the walk.
    */
-  teleportPlayer: (position: Coordinate, facing: number) => void;
+  teleportPlayer: (position: Coordinate, facing: number, options?: { readonly keepInteraction?: true }) => void;
   /**
    * Shove the player onto `position` as a forced move (the game's `exactmove`): the true tile and
    * collision flags change at once, the facing does not, and the renderer glides the player there

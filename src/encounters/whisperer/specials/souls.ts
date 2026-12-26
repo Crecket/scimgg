@@ -86,6 +86,8 @@ export class SoulSiphon implements Special {
   private unseen: string[] = [];
   /** The phrases since the player last crossed over. */
   private phrases = 0;
+  /** A phrase is due as the tick ends (`endTick`). */
+  private phraseDue = false;
   /** The chant's end, in ticks after the pulse. */
   private endedAge: number | null = null;
 
@@ -125,25 +127,8 @@ export class SoulSiphon implements Special {
       }
     }
     // None on the tick the chant ends (recorded).
-    const chanting = this.endedAge === null && shadowRealm && this.souls.length > 0 && age >= 2 && age < CHANT_END_AGE;
-    if (chanting && age % SOUL_CHANT_TICKS === 1) {
-      // They raise their arms on the first phrase after the player crosses over, then on every other one (recorded).
-      if (this.phrases++ % 2 === 0) {
-        emitEncounterVisual(ctx.tickEvents, {
-          animations: this.souls.map(({ id }) => ({ actorId: id, clipId: 'chant', delayCycles: 0 })),
-          projectiles: [],
-          graphics: [],
-        });
-      }
-      for (const { id, set } of this.souls) {
-        ctx.tickEvents.emit({
-          type: 'overhead_text',
-          anchor: { kind: 'actor', actorId: id },
-          overheadText: SOUL_SETS[set].phrase,
-          overheadCycle: SOUL_CHANT_TICKS,
-        });
-      }
-    }
+    const chanting = this.endedAge === null && shadowRealm && age >= 2 && age < CHANT_END_AGE;
+    this.phraseDue = chanting && age % SOUL_CHANT_TICKS === 1;
     if (this.endedAge === null) {
       if (age >= CHANT_END_AGE) this.endChant(age, fight);
       return false;
@@ -160,6 +145,29 @@ export class SoulSiphon implements Special {
     return true;
   }
 
+  /** After the tick's hits: a soul killed on a phrase's tick does not speak it (recorded in Awakened, 15 of 15). */
+  endTick({ tickEvents, world }: Pick<EncounterContext, 'tickEvents' | 'world'>): void {
+    const speaking = this.phraseDue ? this.souls.filter(({ id }) => world.getNpc(id)?.alive) : [];
+    this.phraseDue = false;
+    if (speaking.length === 0) return;
+    // They raise their arms on the first phrase after the player crosses over, then on every other one (recorded).
+    if (this.phrases++ % 2 === 0) {
+      emitEncounterVisual(tickEvents, {
+        animations: speaking.map(({ id }) => ({ actorId: id, clipId: 'chant', delayCycles: 0 })),
+        projectiles: [],
+        graphics: [],
+      });
+    }
+    for (const { id, set } of speaking) {
+      tickEvents.emit({
+        type: 'overhead_text',
+        anchor: { kind: 'actor', actorId: id },
+        overheadText: SOUL_SETS[set].phrase,
+        overheadCycle: SOUL_CHANT_TICKS,
+      });
+    }
+  }
+
   charge(age: number) {
     // Full as the souls appear, a tick after the pulse (recorded).
     return age >= 1 && this.endedAge === null ? { remaining: CHANT_END_AGE - age, total: CHANT_END_AGE - 1 } : null;
@@ -174,6 +182,7 @@ export class SoulSiphon implements Special {
       const actor = ctx.world.getNpc(id);
       if (actor) actor.untargetable = true;
     }
+    if (this.souls.length > 0) emitWhispererAudio(ctx.tickEvents, 'soulsReturn');
     emitWhispererAudio(ctx.tickEvents, 'soulsEnd');
     emitEncounterVisual(ctx.tickEvents, {
       animations: [...this.souls.map(({ id }) => ({ actorId: id, clipId: 'fade', delayCycles: 0 }))],
@@ -192,7 +201,7 @@ export class SoulSiphon implements Special {
     });
   }
 
-  /** Awakened: every set killed takes effect, and every set left works for her the same way (Wiki; the amounts fit four recorded chants). The graphic is on the player if any set was killed, and on her as she heals or after a full clear (recorded, with the player outside). */
+  /** Awakened: every set killed takes effect, and every set left works for her the same way (Wiki; the amounts fit four recorded chants). The graphic is always on the player, and on her only as she heals or after a full clear (recorded, with the player outside). */
   private payOut(fight: SpecialFight): void {
     const { ctx, boss } = fight;
     const player = ctx.world.getPlayer();
@@ -202,7 +211,9 @@ export class SoulSiphon implements Special {
       // A full clear's one hit, a tick later, takes the place of Mors' (recorded, twice).
       if (set !== 'mors' || !cleared) this.reward(set, fight);
     }
-    const struck = [...(player && this.broken.length > 0 ? [player] : []), boss];
+    // The sets left, in the order the Strange Whisper names them (recorded).
+    const left = STRANGE_WHISPER_ORDER.filter((set) => this.souls.some((soul) => soul.set === set));
+    const struck = [...(player ? [player] : []), ...(cleared || left.includes('vita') ? [boss] : [])];
     emitEncounterVisual(ctx.tickEvents, {
       animations: [],
       projectiles: [],
@@ -218,8 +229,6 @@ export class SoulSiphon implements Special {
       fight.say('soulsFull');
       return;
     }
-    // It names the sets left, in this order (recorded).
-    const left = STRANGE_WHISPER_ORDER.filter((set) => this.souls.some((soul) => soul.set === set));
     if (left.includes('sanitas')) {
       fight.damages.push({ source: SOULS_SANITY_SOURCE, attackType: 'typeless', baseDamage: SOULS_FAIL_SANITY });
     }

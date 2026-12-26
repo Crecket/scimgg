@@ -18,6 +18,8 @@ export const WHISPERER_ID = 'whisperer';
 const definition = createNpcDefinition<Record<string, never>, undefined>({
   id: WHISPERER_ID,
   move: false,
+  // Recorded, 16 deaths of 16 (RSProx 3281, 3285, 3299): on the killing tick with another hit still to land, else a tick later.
+  deathPolicy: 'queued',
   attackTimer: ({ actor }) =>
     actor.alive && actor.combat.nextActionTick > 0
       ? { nextAttackTick: actor.combat.nextActionTick, attackSpeed: actor.combat.attackSpeed }
@@ -48,7 +50,9 @@ export function createWhisperer(position: Coordinate, attackSpeed: number, first
       hitpointRegenIntervalTicks: false,
       history: new Map(),
       vitals: { hp: WHISPERER_MAX_HP, maxHp: WHISPERER_MAX_HP },
-      formulaStats,
+      // Awakened: "The black mask and Slayer helmet do not apply their usual on-task damage and accuracy bonuses"
+      // (/w/The_Whisperer/Strategies § Awakened mode, rev 15441663, citing Jagex's news post of 3 August 2023).
+      formulaStats: { ...formulaStats, ineligibleForSlayerTaskBonus: true },
       // Awakened: "immune to stat drains" (Strategies, Awakened mode); the other stats are kept by `blockStatDrains`.
       defenceDrainFloor: formulaStats.levels.defence,
       combat: {

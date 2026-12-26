@@ -659,6 +659,7 @@ export class SimulationEngine {
       ...this.buildEngineContext(),
       lockPlayerActionsUntil: (unlockTick: number): void => this.lockPlayerActionsUntil(unlockTick),
       bindPlayerMovementUntil: (unbindTick: number): void => this.bindPlayerMovementUntil(unbindTick),
+      teleportPlayer: (position, facing, options): void => this.teleportPlayer(position, facing, options),
     };
   }
 
@@ -687,7 +688,7 @@ export class SimulationEngine {
       setProtectionPrayer,
       replaceInventoryItem: (fromId, toId): void => this.replaceInventoryItem(fromId, toId),
       disableProtectionPrayersUntil: (untilTick: number): void => this.disableProtectionPrayersUntil(untilTick),
-      teleportPlayer: (position: Coordinate, facing: number): void => this.teleportPlayer(position, facing),
+      teleportPlayer: (position, facing, options): void => this.teleportPlayer(position, facing, options),
       forceMovePlayer: (position, options): void => this.forceMovePlayer(position, options),
       walkPlayerTo: (position: Coordinate): void => this.walkPlayerTo(position),
       drainPlayerPrayer: (points: number): void => this.applyPrayerPointsDelta(-points),
@@ -752,9 +753,16 @@ export class SimulationEngine {
   }
 
   /** See {@link EncounterContext.teleportPlayer}. */
-  private teleportPlayer(position: Coordinate, facing: number): void {
+  private teleportPlayer(
+    position: Coordinate,
+    facing: number,
+    { keepInteraction }: { readonly keepInteraction?: true } = {},
+  ): void {
     const player = this.player();
-    this.endPlayerInteraction();
+    if (keepInteraction) {
+      player.pendingItemPickup = null;
+      this.walkTargetDiscarded = true;
+    } else this.endPlayerInteraction();
     player.position = [...position] as Coordinate;
     player.previousPosition = player.position;
     player.movementPath = [];
@@ -3990,7 +3998,12 @@ export class SimulationEngine {
 
     const def = getItemAction(item.id, action.option);
     if (!def) {
-      if (action.option === 'default') this.usedItemIds.push(item.id);
+      if (action.option === 'default') {
+        this.usedItemIds.push(item.id);
+        if (this.getEncounterRules()?.itemUseEndsAttack?.(item.id, this.buildEngineContext())) {
+          clearPlayerAttackIntent(player);
+        }
+      }
       return tracklessItemUsed;
     }
     if (isItemForbidden(def, this.itemUseRules())) return tracklessItemUsed;

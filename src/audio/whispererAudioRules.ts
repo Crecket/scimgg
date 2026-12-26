@@ -26,12 +26,15 @@ const CUE_SOUNDS: Record<WhispererAudioCue, readonly TimedSound[]> = {
   tentacleHit: [{ id: 7473 }],
   // DT2_WHISPERER_HIT_01, on her centre.
   bossHit: [{ id: 7487, range: 10 }],
+  // Unnamed here: both on each of her melee swings, the second as its second hit lands.
+  melee: [{ id: 7359 }, { id: 7444, delayCycles: 30 }],
   // MTA_DEPOSIT_ORB as the fragment pulses, TOB_SOTETSEG_TELEPORT_SHADOWREALM on each crossing.
   pulse: [{ id: 1664 }],
   crossing: [{ id: 3963 }],
-  // DT2_WHISPERER_EGG_HATCH_04 on each light seed, _ALL_EGGS_HATCH_LAVRAE_RETURN_06 at the end.
+  // DT2_WHISPERER_EGG_HATCH_04 on each seed stepped on. At the end _ALL_EGGS_HATCH_LAVRAE_RETURN_06 outside the Shadow Realm, and an unnamed one inside it.
   seedStomp: [{ id: 7263 }],
   seedsEnd: [{ id: 7480 }],
+  seedsEndShadow: [{ id: 7311 }],
   // DT2_WHISPERER_SCREECH_SHORTER_BASS_02, _ATT_SCREECH_RISE_WOOSH_05 and _RISE_STUTTER_01, before the first blast only.
   screechRise: [{ id: 7365 }, { id: 7308, delayCycles: 2 }, { id: 7275, delayCycles: 3 }],
   // DT2_WHISPERER_AREA_WATER_RIPPLE_04, _SCREECH_BASS_01, _ATTACK_SCREECH_04, _SCREECH_CIRCLE_PROJECTION_04, _ATTACK_TENTACLES_RELAX_01.
@@ -46,8 +49,9 @@ const CUE_SOUNDS: Record<WhispererAudioCue, readonly TimedSound[]> = {
   soulsCast: [{ id: 7412 }],
   soulsLand: [{ id: 7406 }],
   soulDeath: [{ id: 439 }],
-  // DT2_WHISPERER_SOUL_PROJECTILE_TO_WHISPERER_05, _ATTACK_SCREECH_04, _SUMMON_SOULS_END_RELAX_01, then _NIGHTMARE_01 on her centre.
-  soulsEnd: [{ id: 7297 }, { id: 7415 }, { id: 7312, delayCycles: 76 }],
+  // DT2_WHISPERER_SOUL_PROJECTILE_TO_WHISPERER_05 for the souls left, _ATTACK_SCREECH_04 and _SUMMON_SOULS_END_RELAX_01 at every chant's end, then _NIGHTMARE_01 on her centre.
+  soulsReturn: [{ id: 7297 }],
+  soulsEnd: [{ id: 7415 }, { id: 7312, delayCycles: 76 }],
   soulsReward: [{ id: 7310, range: 15 }],
   // ENTANGLE_CAST_AND_FIRE as she casts the bind, and as it lands DT2_WHISPERER_GREEN_BIND_04.
   bindCast: [{ id: 151 }],
