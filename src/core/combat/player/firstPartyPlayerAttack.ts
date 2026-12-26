@@ -239,6 +239,7 @@ export function planFirstPartyPlayerAttack(
     playerMissingPrayerPoints: input.player.stats.prayer.max - input.player.stats.prayer.current,
     markOfDarknessActive: input.player.combatTimers.markOfDarknessActiveTicks > 0,
     demonbaneVulnerability: input.target.formulaStats?.demonbaneVulnerability,
+    targetIneligibleForSlayerTaskBonus: input.target.formulaStats?.ineligibleForSlayerTaskBonus,
     soulreaperStacks: soulreaperStackCount(input.player.soulreaper),
     combatStyle: selectedCombatStyle(input.player),
     targetDistance: input.targetDistance,
