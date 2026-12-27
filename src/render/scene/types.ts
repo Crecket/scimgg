@@ -65,6 +65,8 @@ export interface SceneOptions {
   entityHider?: EntityHiderOptions | null;
   /** The TzHaar HP Tracker plugin's options; absent or `null` while it is off. */
   tzhaarHpTracker?: TzhaarHpTrackerOptions | null;
+  /** XP drops are shown on their target, so the queue carries `xpDropAnchors`. */
+  showXpDropsOnTarget?: boolean;
   overheadTextPlugins?: readonly EncounterPluginKey[];
   /** The Inferno and Colosseum Additions plugins' options, each `null` while it is off. */
   pillarAdditions?: PillarAdditionsPlugins | null;

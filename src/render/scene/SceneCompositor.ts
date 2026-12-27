@@ -2874,6 +2874,15 @@ export class SceneCompositor {
         this.npcInterpFraction,
       );
     }
+    if (options.showXpDropsOnTarget) {
+      this.uiOverlayRenderer.buildXpDropAnchors(
+        queue,
+        projection,
+        presentedNpcs,
+        this.npcInterpFraction,
+        simulationState.currentTick,
+      );
+    }
     const tzhaarHpTracker = hidingPlugins.tzhaarHpTracker;
     if (tzhaarHpTracker && tzhaarHpTracker.showHp !== 'off') {
       this.uiOverlayRenderer.buildNpcHpTexts(

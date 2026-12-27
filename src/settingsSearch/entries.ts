@@ -1485,6 +1485,15 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   pluginOption('xpDrops', 'XP Drops', 'Show skill icons', {
     keywords: ['icons', 'skill icon'],
   }),
+  pluginOption('xpDrops', 'XP Drops', 'Show on target', {
+    description: 'Shows each XP drop on the NPC you attacked.',
+    keywords: ['attach to target', 'attach', 'on boss', 'on npc', 'hit on target'],
+  }),
+  pluginOption('xpDrops', 'XP Drops', 'Offset', {
+    resultTitle: 'XP drop offset on target',
+    description: 'Moves XP drops shown on the target right (x) or up (y).',
+    keywords: ['attach to x offset', 'attach to y offset', 'x offset', 'y offset', 'position'],
+  }),
 ];
 
 export const SETTINGS_SEARCH_ENTRIES: readonly SearchEntry[] = [...SETTINGS_ENTRIES, ...PLUGIN_ENTRIES];

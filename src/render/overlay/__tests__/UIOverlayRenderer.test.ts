@@ -172,6 +172,73 @@ function createNpcState(overrides: Partial<NpcSnapshot> = {}): NpcState {
   };
 }
 
+describe('buildXpDropAnchors', () => {
+  it('stands drops at the logical height, capped at 140 units, over the gliding center', () => {
+    const renderer = new UIOverlayRenderer();
+    const levels: (number | undefined)[] = [];
+    const projection = createMockProjection();
+    const tileToScreen = projection.tileToScreen;
+    projection.tileToScreen = (tile) => {
+      levels.push(tile.level);
+      return tile.x > 50 ? null : tileToScreen(tile);
+    };
+    renderer.setNpcOverlayHeights(
+      new Map([
+        ['short', { hitsplatHeight: 0.4, healthBarHeight: 1, baseHeight: 2 }],
+        ['tall', { hitsplatHeight: 3, healthBarHeight: 6, baseHeight: 2 }],
+      ]),
+    );
+    const queue = createQueue();
+    renderer.buildXpDropAnchors(
+      queue,
+      projection,
+      [
+        createNpcSnapshot({ id: 'short', position: [11, 20], previousPosition: [10, 20], size: 1 }),
+        createNpcSnapshot({ id: 'tall', position: [20, 20], previousPosition: [20, 20], size: 5 }),
+        createNpcSnapshot({ id: 'behind', position: [60, 20], previousPosition: [60, 20], size: 1 }),
+      ],
+      0.5,
+      11,
+    );
+
+    // Each NPC's drop point, then its health bar's.
+    expect(levels[0]).toBeCloseTo(2.8);
+    expect(levels[2]).toBeCloseTo(2 + 140 / 128);
+    expect(queue.xpDropAnchors?.get('short')?.x).toBe(11 * 32);
+    expect(queue.xpDropAnchors?.get('tall')?.x).toBe(22.5 * 32);
+    expect(queue.xpDropAnchors?.has('behind')).toBe(false);
+  });
+});
+
+describe('buildXpDropAnchors beside the health bar', () => {
+  const bottomFor = (barHeight: number) => {
+    const renderer = new UIOverlayRenderer();
+    // 32 pixels to a level, up the screen.
+    const projection = createMockProjection();
+    projection.tileToScreen = (tile) => ({ x: tile.x * 32, y: 500 - (tile.level ?? 0) * 32 });
+    renderer.setNpcOverlayHeights(
+      new Map([['npc', { hitsplatHeight: 0.5, healthBarHeight: barHeight, baseHeight: 0 }]]),
+    );
+    const queue = createQueue();
+    renderer.buildXpDropAnchors(queue, projection, [createNpcSnapshot({ id: 'npc' })]);
+    return queue.xpDropAnchors?.get('npc')?.y;
+  };
+
+  it('moves a drop above a bar that would cover it', () => {
+    expect(bottomFor(1.25)).toBe(500 - 1.25 * 32);
+  });
+
+  it('moves a drop that only the top edge of the bar would reach', () => {
+    // The drop's bottom edge is at 471. The 7px bar's top edge is at 471.5, then a pixel up at 470.5.
+    expect(bottomFor(1)).toBe(471);
+    expect(bottomFor(33 / 32)).toBe(467);
+  });
+
+  it('leaves a drop at its own height when the bar is clear of it', () => {
+    expect(bottomFor(4)).toBe(500 - 32 + 3);
+  });
+});
+
 describe('crawl overlay sampling', () => {
   it.each([0, 0.5])('uses the snapshot clock for every NPC anchor at second-tick fraction %s', (fraction) => {
     const renderer = new UIOverlayRenderer();

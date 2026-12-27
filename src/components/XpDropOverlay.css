@@ -16,6 +16,14 @@
   pointer-events: none;
 }
 
+/* Fills the scene's box: the drops' positions are the scene's own pixels. */
+.xp-drop-target-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .xp-drop {
   position: absolute;
   left: 0;
