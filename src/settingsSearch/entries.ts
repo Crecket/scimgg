@@ -1185,7 +1185,7 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('lineMarkers', 'Line Markers', {
-    keywords: ['lines', 'line', 'tile edge', 'tile border', 'presets', 'safespot'],
+    keywords: ['lines', 'line', 'tile edge', 'tile border', 'presets', 'import', 'safespot'],
   }),
   pluginOption('lineMarkers', 'Line Markers', 'Presets', {
     resultTitle: 'Line marker presets',
@@ -1196,8 +1196,8 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
   pluginOption('lineMarkers', 'Line Markers', 'Your Lines', {
     resultTitle: 'Your line markers',
-    description: 'The lines you have marked, to remove one by one or clear all.',
-    keywords: ['my lines', 'remove line', 'clear lines', 'delete lines', 'marked lines'],
+    description: "The lines you have marked, to remove, clear, or import from RuneLite's Line Markers plugin.",
+    keywords: ['my lines', 'remove line', 'clear lines', 'delete lines', 'marked lines', 'import', 'runelite import'],
   }),
   pluginOption('lineMarkers', 'Line Markers', 'Show Labels', {
     resultTitle: 'Show line marker labels',

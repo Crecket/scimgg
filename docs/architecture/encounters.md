@@ -355,8 +355,10 @@ square as mapSquare") and the registry test checks every descriptor.
     writes every marker, in region `floor(sim / 64)` from the origin on each axis, and local
     `sim - 64 * floor(sim / 64)` (0-63, even for a marker south or west of the arena); a marker
     outside the arena is exported but does not import back. For a 1x2 arena at 35_47, sim (28, 64)
-    is region 9008, local (28, 0). Native marker packs and replay markers
-    already hold simulation coordinates and are not rewritten.
+    is region 9008, local (28, 0). Line markers import (never export)
+    from RuneLite's Line Markers plugin through the same arena squares
+    ([`linePackIO.ts`](../../src/util/linePackIO.ts)), from world tiles. Native marker packs and
+    replay markers already hold simulation coordinates and are not rewritten.
 
 Movement does not read the footprint: the baked walkable region and collision (`ArenaConfig`)
 decide where actors stand. The player's move gate (`isValidArenaCoordinate`) follows the arena

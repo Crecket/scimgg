@@ -101,6 +101,7 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   onDeactivateAllLinePresets: noop,
   onRemoveLineMarker: noop,
   onClearAllLineMarkers: noop,
+  onImportLineMarkers: noop,
   npcHighlights: [],
   showNpcHighlights: true,
   onToggleShowNpcHighlights: noop,
@@ -1381,6 +1382,29 @@ describe('PluginsPanel tile marker width', () => {
     const { container } = render(<PluginsPanel {...baseProps} markersReadOnly />);
 
     expect(borderWidthInput(expandTileMarkers(container)).disabled).toBe(true);
+  });
+});
+
+describe('PluginsPanel Line Markers import', () => {
+  it('imports from its own button, except while a replay owns the markers', () => {
+    const onImportLineMarkers = vi.fn();
+    const panel = (markersReadOnly: boolean) => (
+      <PluginsPanel
+        {...baseProps}
+        onImportLineMarkers={onImportLineMarkers}
+        lineImportStatus="Imported 2 lines"
+        markersReadOnly={markersReadOnly}
+      />
+    );
+    const { rerender } = render(panel(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Line Markers' }));
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Import' });
+    fireEvent.click(button);
+    expect(onImportLineMarkers).toHaveBeenCalledOnce();
+    expect(screen.getByText('Imported 2 lines')).not.toBeNull();
+
+    rerender(panel(true));
+    expect(button.disabled).toBe(true);
   });
 });
 

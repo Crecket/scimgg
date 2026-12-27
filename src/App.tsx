@@ -117,6 +117,7 @@ import { useIsMobile } from './hooks/useIsMobile';
 import { useIsMobileDevice } from './hooks/useIsMobileDevice';
 import { useIsTouchOnly } from './hooks/useIsTouchOnly';
 import { useLeaveSiteGuard } from './hooks/useLeaveSiteGuard';
+import { useLineMarkerClipboard } from './hooks/useLineMarkerClipboard';
 import { useLineMarkers } from './hooks/useLineMarkers';
 import { useLiveSetting } from './hooks/useLiveSetting';
 import { useMobileEntry } from './hooks/useMobileEntry';
@@ -710,6 +711,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     toggleShowLines: toggleShowLineMarkers,
     toggleShowLabels: toggleShowLineMarkerLabels,
     clearAllLines: clearAllLineMarkers,
+    importLines: importLineMarkers,
     lineWidth: lineMarkerWidth,
     setLineWidth: setLineMarkerWidth,
     activePresetIds: activeLinePresetIds,
@@ -1089,6 +1091,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
 
   // Derived below, once the replay workspace fit it depends on exists.
 
+  const { lineImportStatus, handleImportLines } = useLineMarkerClipboard({
+    activeEncounterKind,
+    importLines: importLineMarkers,
+  });
   const { importExportStatus, handleExportMarkers, handleExportPreset, handleImportMarkers } = useTileMarkerClipboard({
     activeEncounterKind,
     markers,
@@ -2091,6 +2097,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       setLineMarkerWidth: editable ? setLineMarkerWidth : ignoreMarkerEdit,
       removeLineMarker: editable ? removeLineMarker : ignoreMarkerEdit,
       clearAllLineMarkers: editable ? clearAllLineMarkers : ignoreMarkerEdit,
+      importLineMarkers: editable ? handleImportLines : ignoreMarkerEdit,
       toggleLinePreset: editable ? toggleLinePreset : ignoreMarkerEdit,
       deactivateAllLinePresets: editable ? deactivateAllLinePresets : ignoreMarkerEdit,
     };
@@ -2115,6 +2122,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     setLineMarkerWidth,
     removeLineMarker,
     clearAllLineMarkers,
+    handleImportLines,
     toggleLinePreset,
     deactivateAllLinePresets,
   ]);
@@ -3922,6 +3930,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onDeactivateAllLinePresets={markerEdits.deactivateAllLinePresets}
             onRemoveLineMarker={markerEdits.removeLineMarker}
             onClearAllLineMarkers={markerEdits.clearAllLineMarkers}
+            onImportLineMarkers={markerEdits.importLineMarkers}
+            lineImportStatus={lineImportStatus ?? undefined}
             markersReadOnly={markersReadOnly}
             replaying={replay.replayMode}
             pluginsReadOnly={pluginsReadOnly}
