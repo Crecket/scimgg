@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { getProjectileTiming } from '../../../core/combat/weaponCombatData';
+import type { GameEvent } from '../../../core/events/types';
 import type { ReplayEffectSourceFrame } from '../../core/replayEffectContext';
+import { partnerState } from '../../partner/__tests__/partnerFixtures';
 import { describePlayerEffects, projectileEndCycle } from '../playerEffectDescriptors';
 
 function shot(weaponId: number, usingSpecialAttack: boolean): ReplayEffectSourceFrame {
@@ -519,6 +521,26 @@ describe('magic splash', () => {
     });
   });
 
+  // Three landed player casts (Scim recorder, 2026-12-26): impact height 100, at cycle 76 from 3 tiles.
+  it("lands Entangle's impact at its recorded height, timed from where the cast was launched", () => {
+    const projectile = projectileOf(
+      swing(0, [10, 18], [10, 10], 1, {
+        style: 'magic',
+        attackKind: 'magic_fire',
+        spellId: 'Entangle',
+        // The player was moved after launching, so the frame's position is not the cast's.
+        spellCast: { sourcePosition: [10, 13], targetPosition: [10, 10], targetSize: 1, accurate: true },
+      }),
+    );
+    expect(projectile).toMatchObject({
+      source: [10, 13],
+      visuals: { projectileId: 178, hitSpotanim: 179, hitSpotanimHeight: 100 },
+      presentation: { impactHeightMode: 'actor' },
+    });
+    if (projectile?.kind !== 'projectile') throw new Error('expected the Entangle projectile');
+    expect(projectileEndCycle(projectile)).toBe(10 * 30 + 76);
+  });
+
   it('replaces the impact of a spell without a projectile with the splash', () => {
     expect(describePlayerEffects(cast(0, false, 'Shadow Barrage'))).toContainEqual(
       expect.objectContaining({ kind: 'impact', spotAnimId: 85, height: 124, heightMode: 'actor' }),
@@ -568,5 +590,47 @@ describe('magic splash', () => {
     expect(describePlayerEffects(cast(30634, true, 'Fire Surge')).filter((e) => e.kind === 'projectile')).toHaveLength(
       1,
     );
+  });
+});
+
+describe('simulated partners', () => {
+  const partner = partnerState({ position: [0, 6] });
+
+  /** The user's `shot` and the same one from the partner, in one tick. */
+  function bothShoot(weaponId: number): ReplayEffectSourceFrame {
+    const frame = shot(weaponId, true);
+    return {
+      state: { ...frame.state, partners: [partner] },
+      events: [...frame.events, { ...frame.events[0], eventId: 2, sourceId: partner.id } as GameEvent],
+    };
+  }
+
+  it('launch from the partner’s own tile, leaving the user’s effects exactly as they are alone', () => {
+    const effects = describePlayerEffects(bothShoot(861));
+    const theirs = effects.filter((effect) => effect.key.startsWith('event-2'));
+    expect(effects.filter((effect) => !theirs.includes(effect))).toEqual(describePlayerEffects(shot(861, true)));
+    expect(theirs.filter((effect) => effect.kind === 'projectile')).toEqual([
+      expect.objectContaining({ source: [0, 6], sourceActorId: partner.id }),
+      expect.objectContaining({ source: [0, 6], sourceActorId: partner.id }),
+    ]);
+    // One graphic each: the partner's does not replace the user's.
+    expect(effects.filter((effect) => effect.kind === 'graphic').map(({ actorId }) => actorId)).toEqual([
+      undefined,
+      partner.id,
+    ]);
+  });
+
+  it('wear the graphic of an event that names them', () => {
+    const frame = shot(861, true);
+    const event = (eventId: number, actorId?: string) =>
+      ({ type: 'player_graphic_applied', eventId, tick: 10, spotAnimId: 700 + eventId, actorId }) as GameEvent;
+    const effects = describePlayerEffects({
+      state: { ...frame.state, partners: [partner] },
+      events: [event(1), event(2, partner.id)],
+    });
+    expect(effects).toEqual([
+      { kind: 'graphic', key: 'event-1', tick: 10, spotAnimId: 701, height: 0 },
+      { kind: 'graphic', key: 'event-2', tick: 10, spotAnimId: 702, height: 0, actorId: partner.id },
+    ]);
   });
 });

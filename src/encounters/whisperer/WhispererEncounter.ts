@@ -321,7 +321,7 @@ export class WhispererEncounter implements Encounter {
     hp: number,
     ctx: Pick<
       EncounterContext,
-      'tick' | 'world' | 'spawnNpc' | 'despawnNpc' | 'releasePlayerMovementBind' | 'replaceInventoryItem'
+      'tick' | 'world' | 'spawnNpc' | 'despawnNpc' | 'releasePlayerMovementBind' | 'replacePlayerInventoryItem'
     > &
       Pick<EncounterCommandContext, 'resetPlayerHostileTargets'>,
     phase?: string,
@@ -440,7 +440,7 @@ export class WhispererEncounter implements Encounter {
       },
       // Recorded in Awakened, five of five: a click that crosses ends the attack, where a crossing she forces does not.
       itemUseEndsAttack: (itemId) => this.fragmentReady && isFragment(itemId),
-      // Recorded in Awakened: all eight Ice Barrages cast on her as she chased landed, and none splashed.
+      // Recorded in Awakened: all eight Ice Barrages cast on her as she chased landed, and none splashed. The Wiki has it for the standard binding spells too.
       playerAttackAlwaysAccurate: ({ targetId, spellId }) =>
         targetId === WHISPERER_ID &&
         this.bindCastTick !== null &&
@@ -1152,11 +1152,15 @@ export class WhispererEncounter implements Encounter {
   }
 
   /** Her charge bar, and the fragment glowing while it can be used. After everything in the tick that opens or closes either, her defeat included. */
-  private showSpecial(boss: NpcActor | null, ctx: Pick<EncounterContext, 'tick' | 'replaceInventoryItem'>): void {
+  private showSpecial(
+    boss: NpcActor | null,
+    ctx: Pick<EncounterContext, 'tick' | 'world' | 'replacePlayerInventoryItem'>,
+  ): void {
     if (boss) boss.chargeBar = this.charge(ctx.tick);
-    if (this.fragmentReady) {
-      ctx.replaceInventoryItem?.(BLACKSTONE_FRAGMENT_ITEM_ID, GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID);
-    } else ctx.replaceInventoryItem?.(GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID, BLACKSTONE_FRAGMENT_ITEM_ID);
+    const shown = this.fragmentReady ? GLOWING_BLACKSTONE_FRAGMENT_ITEM_ID : BLACKSTONE_FRAGMENT_ITEM_ID;
+    ctx.world.getPlayer()?.inventory.forEach((item, slot) => {
+      if (item && isFragment(item.id) && item.id !== shown) ctx.replacePlayerInventoryItem(slot, shown);
+    });
   }
 
   onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {

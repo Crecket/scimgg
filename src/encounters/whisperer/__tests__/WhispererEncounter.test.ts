@@ -1440,6 +1440,7 @@ describe('WhispererEncounter', () => {
     while (!lands('Ice Barrage') && ticks++ < 10) advance(1);
     expect(lands('Ice Barrage')).toBe(true);
     expect(lands('Ice Rush')).toBe(true);
+    expect(lands('Entangle')).toBe(true);
     expect([lands('Blood Barrage'), lands()]).toEqual([false, false]);
   });
 
