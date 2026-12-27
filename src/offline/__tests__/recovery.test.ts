@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OFFLINE_CACHE, RECOVERY_PAGE } from '../offlineFiles';
 
 /** The two pages that have to work when the game's own script does not, so theirs is inline. */
-const inlineScript = (file: string) => /<script>([\s\S]*?)<\/script>/.exec(readFileSync(file, 'utf-8'))![1];
+const parsePage = (file: string) => new DOMParser().parseFromString(readFileSync(file, 'utf-8'), 'text/html');
+const inlineScript = (file: string) => parsePage(file).querySelector('script:not([src])')!.textContent!;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -70,7 +71,7 @@ describe('the recovery page', () => {
   const getRegistration = vi.fn(async () => ({ unregister }));
   const deleteCache = vi.fn(async () => true);
   beforeEach(() => {
-    const page = new DOMParser().parseFromString(readFileSync(file, 'utf-8'), 'text/html');
+    const page = parsePage(file);
     page.querySelector('script')!.remove();
     document.body.innerHTML = page.body.innerHTML;
     vi.stubGlobal('navigator', { serviceWorker: { getRegistration } });
