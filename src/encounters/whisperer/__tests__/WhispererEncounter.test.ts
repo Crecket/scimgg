@@ -39,6 +39,7 @@ import {
   DEATH_TICKS,
   ENRAGE_FIRST_SHOT_TICKS,
   ENRAGE_HP,
+  ENRAGE_PULL_TICKS,
   FIRST_VOLLEY_DELAY_TICKS,
   LEECH_DAMAGE,
   SCREECH_DAMAGE,
@@ -507,8 +508,6 @@ describe('WhispererEncounter', () => {
     advance(12);
     engine.setBossHp(0);
     const boss = () => engine.getState().npcs.find(({ id }) => id === WHISPERER_ID);
-    advance(1);
-    expect(boss()).toMatchObject({ alive: false, hp: 0 });
     advance(1);
     expect(boss()).toMatchObject({ alive: true, hp: ENRAGE_HP });
     expect(engine.getLastTickEvents()).toContainEqual(expect.objectContaining({ cue: 'enrageHeal' }));
@@ -1633,12 +1632,12 @@ describe('WhispererEncounter', () => {
       cues.length = 0;
       advance(5);
       const pull = cues.find(({ cue }) => cue.animations.some(({ clipId }) => clipId === 'appear'));
-      expect(pull?.tick).toBe(defeat + 5);
+      expect(pull?.tick).toBe(defeat + ENRAGE_PULL_TICKS);
       advance(8);
       const fired = shots(cues).filter(
         ({ spotAnimId }) => spotAnimId === WHISPERER_SPOTANIMS.magic || spotAnimId === WHISPERER_SPOTANIMS.ranged,
       );
-      expect(fired.map(({ tick }) => tick - defeat)).toEqual([8, 10, 12]);
+      expect(fired.map(({ tick }) => tick - defeat)).toEqual([7, 9, 11, 13]);
     }
     // The bind went with her.
     bound.advance(1, [40, 45]);
@@ -1679,7 +1678,7 @@ describe('WhispererEncounter', () => {
     expect(bossOf(engine)?.chargeBar).toBeDefined();
     engine.setBossHp(0);
     advance(1);
-    expect(bossOf(engine)?.alive).toBe(false);
+    expect(whisperer(engine).enraged).toBe(true);
     expect(fragment(engine)).toBe(BLACKSTONE_FRAGMENT_ITEM_ID);
     expect(bossOf(engine)?.chargeBar).toBeUndefined();
   });
@@ -2064,20 +2063,28 @@ describe('WhispererEncounter', () => {
         const act = () => {
           if (triggered) trigger(engine, command.attack);
         };
-        // Taken, but she falls on that tick, ahead of her turn: it does not wait for her heal.
+        // Taken, but she falls on that tick, ahead of her turn: it does not come after her heal.
         const hazards = encounter.resolveHazards.bind(encounter);
         encounter.resolveHazards = (ctx, mechanics) => {
           const damages = hazards(ctx, mechanics);
-          markNpcDead(worldBoss(engine), ctx.tick);
+          const boss = worldBoss(engine);
+          boss.vitals.hp = 0;
+          markNpcDead(boss, ctx.tick);
+          return damages;
+        };
+        // The engine tells the defeat as the tick ends.
+        const post = encounter.processPostTick.bind(encounter);
+        encounter.processPostTick = (ctx) => {
+          const damages = post(ctx);
           encounter.onNpcDefeated({ npcId: WHISPERER_ID, tick: ctx.tick }, ctx, 'encounter-owned');
           return damages;
         };
         act();
         advance(1);
         encounter.resolveHazards = hazards;
-        // Refused: she is down as the tick of her heal starts.
-        expect(bossOf(engine)?.alive, label).toBe(false);
-        act();
+        encounter.processPostTick = post;
+        // Healed on that very tick.
+        expect(bossOf(engine), label).toMatchObject({ alive: true, hp: ENRAGE_HP });
         advance(12);
         expect(whisperer(engine), label).toMatchObject({ enraged: true, shadowRealm: true, special: null });
         // And from the health tool's 0 on, through her death.
@@ -2587,6 +2594,54 @@ describe('WhispererEncounter', () => {
       expect(now(run) - cast).toBe(9);
     });
 
+    it('gives up the chase on the tick she falls below 100 hitpoints after her last special', () => {
+      const fallTo = (hp: number, at: number, specialsUsed = SPECIAL_HP.length) =>
+        chase([32, 47], (tick, run, cast) => {
+          if (tick === 1) {
+            Object.assign(run.encounter, { specialsUsed });
+            worldBoss(run.engine).vitals.hp = 200;
+          }
+          if (tick === at - 1) queueHit(run, cast + at, 200 - hp);
+          return undefined;
+        });
+      // On her way, and before she set out: no step on the tick itself, and a volley 2 later.
+      expect(fallTo(99, 6)).toEqual({ steps: [3, 4, 5], melee: [], volley: 8 });
+      expect(fallTo(99, 2)).toEqual({ steps: [], melee: [], volley: 4 });
+      // Not at 100.
+      expect(fallTo(100, 6).steps).toHaveLength(10);
+    });
+
+    it('lets go of the player as she gives up, and still lands a bind on its way', () => {
+      const walked = (at: number) => {
+        const { run, cast } = bindCast([32, 47]);
+        Object.assign(run.encounter, { specialsUsed: SPECIAL_HP.length });
+        run.advance(at - 1);
+        worldBoss(run.engine).vitals.hp = 99;
+        const free: number[] = [];
+        for (let tick = at; tick <= 10; tick++) {
+          const from = String(run.engine.getState().playerPosition);
+          run.advance(1, [40, 47]);
+          if (String(run.engine.getState().playerPosition) !== from) free.push(now(run) - cast);
+        }
+        return free;
+      };
+      expect(walked(7)[0]).toBe(8);
+      expect(walked(2)).not.toContain(BIND_LAND_TICKS);
+      expect(walked(2)).toContain(BIND_LAND_TICKS + 1);
+    });
+
+    it('loses the player’s hits in flight as she heals into the enrage', () => {
+      const run = start('opening', [32, 45]);
+      run.advance(5);
+      queueHit(run, 6, 5000);
+      queueHit(run, 7, 50);
+      run.advance(1);
+      expect(bossOf(run.engine)).toMatchObject({ alive: true, hp: ENRAGE_HP });
+      expect(cued(run)).toContain('enrageHeal');
+      run.advance(2);
+      expect(bossOf(run.engine)?.hp).toBe(ENRAGE_HP);
+    });
+
     it.each([
       { seed: 7, light: 12, ticks: 23 },
       { seed: 1, light: 14, ticks: 27 },
@@ -2684,7 +2739,9 @@ describe('WhispererEncounter', () => {
         risen ||= tentaclesOf(run.engine).length > 0;
       }
       expect(whisperer(run.engine).enraged).toBe(true);
-      expect(herShots(run.cues).map(({ tick }) => tick)).toEqual([8, 9, 10]);
+      // Up to the enrage's own first.
+      const fired = herShots(run.cues).map(({ tick }) => tick);
+      expect(fired.filter((tick) => tick < 10 + ENRAGE_FIRST_SHOT_TICKS)).toEqual([8, 9, 10]);
       const hers = run.hits.filter(({ source }) => source !== 'PlayerAttack');
       expect(hers.map(({ tick, source }) => [tick, source])).toEqual(
         [11, 12, 13].map((tick) => [tick, 'The Whisperer']),
@@ -2721,7 +2778,7 @@ describe('WhispererEncounter', () => {
         run.advance(fall - 1);
         fell(run, by);
         run.advance(1);
-        expect(bossOf(run.engine)?.alive, `${fall}`).toBe(false);
+        expect(whisperer(run.engine).enraged, `${fall}`).toBe(true);
         run.advance(18 - fall);
         const lashes = run.hits.filter(({ source }) => source === 'Shadow tentacle');
         expect(

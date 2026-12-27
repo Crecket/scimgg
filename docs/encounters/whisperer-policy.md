@@ -37,11 +37,12 @@ Rules the simulator adopts where the [facts spec](./whisperer-facts-spec.md) set
 - A special that is due comes 4 ticks after a freeze that ends the chase, where the next volley comes after 6. Regular: three of three (9).
 - A freeze cast on her before she sets out, or left from before the bind, goes as she does, with its immunity. Fitted: two Awakened binds.
 - The bind holds the player from the tick it lands and lets go on the 7th after it, or as she swings at them. Regular (9).
-- A bind that lands with her chase already over, by a freeze or a melee, holds for that tick alone. That it lands is recorded in Awakened; how long it holds is fitted to two regular binds, where she had fallen below 100 hitpoints and never set out (9).
+- A bind that lands with her chase already over, by a freeze, a melee or her low health, holds for that tick alone. That it lands is recorded in Awakened; how long it holds is fitted to two regular binds, where she had fallen below 100 hitpoints and never set out (9).
+- Once her last special is behind her she gives up the chase on the tick she falls below 100 hitpoints, lets go of the player and starts a volley 2 ticks later. A bind still on its way lands. Regular: nine of nine, and the Wiki (9).
 - With no sanity left, the hits run 10, 20, 30 and on, 10 more every 2 ticks, from 3 ticks after the tick it ran out, whatever took it. Recorded to 40 in Awakened and 60 in the regular fight; that nothing caps them is Policy (7).
 - At her first 0 hitpoints the shots in flight land and a finished volley's tentacles rise and hit. Hers still to come of any other kind, a second melee hit, a leech or the souls' hits, are dropped. Policy for the latter.
 - Her death drops everything she has sent: the Wiki's "any attacks launched in transition will not cause damage".
-- Her heal at the first 0 comes a tick later whatever is still in flight, and the player's own hits in flight are lost to it (10).
+- Her heal comes on the tick she reaches her first 0, whatever is still in flight, and the player's own hits in flight are lost to it. From a player's account and 12 of 16 recorded kills; the pull and her first shot follow it by 4 and 7 ticks (10).
 - Each of the enrage's waves draws three of the eight directions, and may draw one twice. Fitted: 2 or 3 tentacles in all 13 recorded waves.
 
 ## Simulator only

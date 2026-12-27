@@ -52,7 +52,7 @@ export const CAPTURE_CROSSINGS: readonly (readonly [click: number, crossed: numb
 ];
 
 /** From her 0 hitpoints. */
-export const CAPTURE_ENRAGE = { pull: 5, firstShot: 8, shotEvery: 2 } as const;
+export const CAPTURE_ENRAGE = { heal: 1, pull: 5, firstShot: 8, shotEvery: 2 } as const;
 
 /** The charge bar of each regular special: its whole length in ticks, the ticks left when first seen, and its fill in 80ths on that tick and those after it. The client rounds, so each is within one. */
 export const CAPTURE_CHARGE = {

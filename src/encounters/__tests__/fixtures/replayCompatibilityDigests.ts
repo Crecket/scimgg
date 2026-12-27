@@ -861,6 +861,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,whisperer=19': 'fbf35ea3',
     // The bind's hold, which this scenario does not reach, and the rules read from three more recordings, of which it reaches the direction an "X" leaves out.
     'engine=39,whisperer=20': '30a6c3e3',
+    // Her heal into the enrage at once, and the chase given up at low health, neither of which this scenario reaches.
+    'engine=39,whisperer=21': '30a6c3e3',
   },
   'whisperer/first-special-and-enrage-preset': {
     'engine=34,whisperer=15': '5396f646',
@@ -871,6 +873,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,whisperer=18': '5396f646',
     'engine=38,whisperer=19': '5396f646',
     'engine=39,whisperer=20': '1b2d8d8a',
+    // The enrage's pull and first shot come a tick sooner.
+    'engine=39,whisperer=21': 'b3f1af57',
   },
   'verzik/phase-two-urn-impact': {
     'engine=32,verzik=1': '206216aa',

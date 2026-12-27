@@ -271,7 +271,8 @@ describe('recorded facts of the regular fight', () => {
 
   it('crosses a tick after the click, and enrages on the recorded ticks', () => {
     for (const [click, crossed] of CAPTURE_CROSSINGS) expect(crossed - click).toBe(C.CROSSING_TICKS);
-    expect([C.ENRAGE_PULL_TICKS, C.ENRAGE_FIRST_SHOT_TICKS]).toEqual([CAPTURE_ENRAGE.pull, CAPTURE_ENRAGE.firstShot]);
+    const { heal, pull, firstShot } = CAPTURE_ENRAGE;
+    expect([C.ENRAGE_PULL_TICKS, C.ENRAGE_FIRST_SHOT_TICKS]).toEqual([pull - heal, firstShot - heal]);
     const shots = cuesOf('enrage', 16).filter(({ cue }) => cue.projectiles.length > 0);
     expect(shots[1].tick - shots[0].tick).toBe(CAPTURE_ENRAGE.shotEvery);
   });
@@ -559,7 +560,7 @@ describe('recorded facts of the Awakened fight', () => {
 
   it('closes the fragment, heals and drains prayer as recorded', () => {
     expect(AWAKENED_SCREECH_CLOSES.every((ticks) => ticks === C.SCREECH_FRAGMENT_CLOSES_TICKS)).toBe(true);
-    expect([C.ENRAGE_HEAL_TICKS, C.ENRAGE_PULL_TICKS]).toEqual([AWAKENED_ENRAGE.heal, AWAKENED_ENRAGE.pull]);
+    expect(C.ENRAGE_PULL_TICKS).toBe(AWAKENED_ENRAGE.pull - AWAKENED_ENRAGE.heal);
     for (const points of AWAKENED_SOULS_PRAYER) expect(points - C.SOULS_FAIL_PRAYER).toBeLessThanOrEqual(1);
   });
 

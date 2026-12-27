@@ -178,8 +178,6 @@ export class WhispererEncounter implements Encounter {
   private enrage: { readonly startTick: number; shots: number } | null = null;
   /** The Practice actions for her next turn: the last attack chosen, and tentacles. */
   private triggered = NOTHING_TRIGGERED;
-  /** When she rises again, healed, from her first 0 hitpoints. */
-  private healTick: number | null = null;
   /** The first tick of her death clip, once she has fallen for good. */
   private deathTick: number | null = null;
 
@@ -249,7 +247,6 @@ export class WhispererEncounter implements Encounter {
     this.turnsFromTick = SIMULATION_START_TICK + C.FACING_HOLD_TICKS.opening;
     this.realmClock = 0;
     this.lastHitSoundTick = null;
-    this.healTick = null;
     this.deathTick = null;
     this.enrage = this.startPhase.value === ENRAGE_PHASE ? { startTick: SIMULATION_START_TICK, shots: 0 } : null;
     this.riseTick = this.opensUndisturbed() ? null : SIMULATION_START_TICK;
@@ -408,7 +405,8 @@ export class WhispererEncounter implements Encounter {
 
   createNpcs(): NpcActor[] {
     this.riseTick = this.opensUndisturbed() ? null : SIMULATION_START_TICK;
-    const firstActionTick = this.riseTick === null ? null : this.riseTick + C.FIRST_VOLLEY_DELAY_TICKS;
+    const firstDelay = this.startPhase.value === ENRAGE_PHASE ? C.ENRAGE_FIRST_SHOT_TICKS : C.FIRST_VOLLEY_DELAY_TICKS;
+    const firstActionTick = this.riseTick === null ? null : this.riseTick + firstDelay;
     const boss = createWhisperer(C.WHISPERER_TILE, C.VOLLEY_INTERVAL_TICKS, firstActionTick);
     boss.vitals.hp = this.startPhase.hp;
     return [boss];
@@ -520,7 +518,6 @@ export class WhispererEncounter implements Encounter {
     if (ctx.tick === this.deathTick) this.changeSanity(C.MAX_SANITY, ctx.tick);
     // Recorded: her death stops the sanity's drain, and leaves the prayer's until the player is out.
     if (this.realmDrains() && this.deathTick === null) this.changeSanity(-C.SHADOW_REALM_DRAIN, ctx.tick);
-    this.healIntoEnrage(ctx);
     // The health tool takes her to 0 between ticks, and her defeat is told only as the next one ends: until then
     // things go as they do after it (`onNpcDefeated`).
     const fallen = ctx.world.getNpc(WHISPERER_ID)?.alive === false;
@@ -567,12 +564,8 @@ export class WhispererEncounter implements Encounter {
     return damages;
   }
 
-  /** "Upon reaching 0 health, the Whisperer will heal" (Wiki, Enrage phase), a tick later (recorded). */
-  private healIntoEnrage(ctx: EncounterContext): void {
-    if (this.healTick === null || ctx.tick < this.healTick) return;
-    this.healTick = null;
-    const boss = ctx.world.getNpc(WHISPERER_ID);
-    if (!boss) return;
+  /** "Upon reaching 0 health, the Whisperer will heal" (Wiki, Enrage phase), at once. A new life: the player's hits still in flight are lost. */
+  private healIntoEnrage(boss: NpcActor, ctx: EncounterContext): void {
     reviveNpc(boss);
     applyNpcHealing(boss, C.ENRAGE_HP, ctx.tickEvents);
     emitWhispererAudio(ctx.tickEvents, 'enrageHeal');
@@ -592,7 +585,7 @@ export class WhispererEncounter implements Encounter {
     const player = ctx.world.getPlayer();
     if (actor.id !== WHISPERER_ID || !actor.alive || !player?.alive || this.bindCastTick === null) return [];
     const chased = ctx.tick - this.bindCastTick - C.CHASE_DELAY_TICKS;
-    if (chased < 0 || chased >= C.CHASE_TICKS) return [];
+    if (chased < 0 || chased >= C.CHASE_TICKS || this.givesUpChase(actor)) return [];
     // Recorded in Awakened, twice: a freeze from before she sets out does not hold her, nor keep the player from freezing
     // her on her way.
     if (chased === 0 && actor.debuffs) {
@@ -644,7 +637,12 @@ export class WhispererEncounter implements Encounter {
       return { environmentalDamages: [] };
     }
     const castTick = this.bindCastTick;
-    if (castTick !== null && this.chaseReaches(actor, ctx, castTick)) {
+    if (castTick !== null && this.givesUpChase(actor)) {
+      // A bind still on its way lands all the same (recorded).
+      this.bindCastTick = null;
+      ctx.releasePlayerMovementBind();
+      this.schedule(actor, ctx.tick, C.CHASE_GIVE_UP_VOLLEY_TICKS);
+    } else if (castTick !== null && this.chaseReaches(actor, ctx, castTick)) {
       return this.melee(actor, ctx, ctx.tick < castTick + C.BIND_LAND_TICKS + C.BIND_HOLD_TICKS);
     }
     const due = actor.combat.nextActionTick;
@@ -913,6 +911,11 @@ export class WhispererEncounter implements Encounter {
     });
   }
 
+  /** "The Whisperer will simply cancel the melee attempt if she falls below 100 health" (Wiki, Post Special Attack Bind), once her last special is behind her. Recorded, nine of nine, on the very tick. */
+  private givesUpChase(actor: NpcActor): boolean {
+    return this.specialsUsed >= C.SPECIAL_HP.length && actor.vitals.hp < C.CHASE_MIN_HP;
+  }
+
   /** Her chase: a freeze ends it and the player's bind (Wiki), and so does reaching the player (recorded), which is when it is true: on the turn after the step that brings her there, if the player is still in reach. */
   private chaseReaches(actor: NpcActor, ctx: EncounterContext, castTick: number): boolean {
     const chased = ctx.tick - castTick - C.CHASE_DELAY_TICKS;
@@ -1173,7 +1176,7 @@ export class WhispererEncounter implements Encounter {
     }
     // Defeats come by id. One is not hers if a changed setup has put a new boss in her place since, and a second one
     // told in the same tick, of that new boss, adds nothing to the first.
-    if (!boss || boss.alive || this.healTick !== null) return;
+    if (!boss || boss.alive) return;
     const { shadowRealm } = this;
     this.clearSpecial(ctx);
     this.showSpecial(boss, ctx);
@@ -1186,9 +1189,7 @@ export class WhispererEncounter implements Encounter {
       this.volley = null;
       this.wake(boss, defeat.tick);
       this.startEnrage(boss, defeat.tick);
-      this.healTick = defeat.tick + C.ENRAGE_HEAL_TICKS;
-      // She heals before the clip can start.
-      boss.deathAnimationTick = this.healTick;
+      this.healIntoEnrage(boss, ctx);
       return;
     }
     this.clearAttacks();

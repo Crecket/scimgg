@@ -354,17 +354,18 @@ export const FREEZE_NEXT_VOLLEY_TICKS = 6;
 /** Recorded in Awakened, eight times: she sets out 3 ticks after the cast, a tile a tick. All eight chases ended in a freeze, the longest after 8 tiles, so their length is the regular fight's. No run was seen, which the Wiki has. */
 export const CHASE_DELAY_TICKS = 3;
 export const CHASE_TICKS = 10;
+/** Wiki and recorded (regular fight, nine of nine): after her last special she gives up the chase below this many hitpoints, and her next volley comes this long after. */
+export const CHASE_MIN_HP = 100;
+export const CHASE_GIVE_UP_VOLLEY_TICKS = 2;
 
 /** Wiki, Enrage phase, and recorded in Awakened: a heal of 250, an attack every 2 ticks, magic first, tentacles with every second one. */
 export const ENRAGE_HP = 250;
 export const ENRAGE_ATTACK_TICKS = 2;
 /** Recorded in Awakened: each wave draws three of the eight directions, and the same one can come twice. */
 export const ENRAGE_TENTACLE_DRAWS = 3;
-/** Recorded: from 0 hitpoints to the heal. */
-export const ENRAGE_HEAL_TICKS = 1;
-/** Recorded: from 0 hitpoints to the pull into the Shadow Realm, and to her first shot. */
-export const ENRAGE_PULL_TICKS = 5;
-export const ENRAGE_FIRST_SHOT_TICKS = 8;
+/** Recorded: from her heal, which comes as she reaches 0 hitpoints, to the pull into the Shadow Realm and to her first shot. */
+export const ENRAGE_PULL_TICKS = 4;
+export const ENRAGE_FIRST_SHOT_TICKS = 7;
 
 /** Game messages, with OpenScim's text and colors; the recorded kill showed the same text for seven of them. */
 export const WHISPERER_MESSAGES = {
