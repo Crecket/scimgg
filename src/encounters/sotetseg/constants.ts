@@ -74,8 +74,8 @@ export const SOTETSEG_ORBS_BEFORE_BALL = 10;
 export const SOTETSEG_BALL_FLIGHT = 16;
 /** From the ball to his next attack. */
 export const SOTETSEG_BALL_RECOVERY = 10;
-/** Policy: the ball's whole damage by players alive, from one. Everyone within a tile of its target shares it. */
-export const SOTETSEG_BALL_DAMAGE: readonly number[] = [80, 121, 141, 165, 188];
+/** What each player within a tile of the ball's target takes. Everyone sharing makes it 70 in all, and it grows with those who do not. */
+export const sotetsegBallShare = (alive: number, sharing: number): number => Math.floor((70 * alive) / sharing ** 2);
 
 /** From the hit that starts a maze to the teleport. */
 export const SOTETSEG_MAZE_TELEPORT = 3;
@@ -107,6 +107,10 @@ export const SOTETSEG_RUNNER_RETURN: Coordinate = [11, 39];
 export const SOTETSEG_TEAM_START: Coordinate = [10, 19];
 /** The room's clock: only on the last tick of each cycle does it look for the tornado, or for a runner who is out. */
 export const SOTETSEG_ROOM_CYCLE = 4;
+/** What a wrong tile does to whoever steps on it, and to everyone within its reach of them. */
+export const sotetsegWrongTileDamage = (hp: number): number => 15 + Math.floor(hp / 15);
+export const sotetsegWrongTileSplash = (hp: number): number => 10 + Math.floor(hp / 20);
+export const SOTETSEG_WRONG_TILE_REACH = 2;
 export const SOTETSEG_RUNNER_CHIP_INTERVAL = 7;
 export const SOTETSEG_RUNNER_CHIP_DAMAGE: readonly [number, number] = [1, 3];
 /** Policy: what the tornado does to whoever it catches, and to anyone beside them. */

@@ -1157,5 +1157,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=41,sotetseg=7': '93c9114e',
     'engine=41,sotetseg=8': '93c9114e',
     'engine=41,sotetseg=9': '93c9114e',
+    // The ball does its recorded damage: 70 alone, rather than 80.
+    'engine=41,sotetseg=10': '3faf0fb8',
   },
 };

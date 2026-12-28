@@ -19,13 +19,13 @@ import { createEmptyCombatSupplies, type EncounterLoadout } from '../../../types
 import { type Coordinate, PrayerType } from '../../../types/simulation';
 import {
   SOTETSEG_ATTACK_SPEED,
-  SOTETSEG_BALL_DAMAGE,
   SOTETSEG_BOUNDS,
   SOTETSEG_ID,
   SOTETSEG_MELEE_MAX_HIT,
   SOTETSEG_PORTAL_KEY,
   SOTETSEG_SIZE,
   SOTETSEG_TILE,
+  sotetsegBallShare,
 } from '../constants';
 import { readSotetsegStart, SOTETSEG_START_KEY } from '../controls';
 import { isInShadowRealm, MAZE_LAST_Y, toArenaTile, toShadowTile } from '../maze';
@@ -158,8 +158,7 @@ function ballFood({ self, party, tick, shots, tickEats }: SotetsegPartnerView): 
   const target = living.find(({ id }) => id === ball.targetId);
   if (target === undefined || distance(self.tile, target.tile) > 1) return null;
   const sharing = living.filter(({ tile }) => distance(tile, target.tile) <= 1).length;
-  const total = SOTETSEG_BALL_DAMAGE[Math.min(living.length, SOTETSEG_BALL_DAMAGE.length) - 1];
-  return self.hp <= Math.ceil(total / sharing) ? supplySlot(self, 'heal', tick + 1) : null;
+  return self.hp <= sotetsegBallShare(living.length, sharing) ? supplySlot(self, 'heal', tick + 1) : null;
 }
 
 /** Hard food in the maze, which it can eat on the run. */

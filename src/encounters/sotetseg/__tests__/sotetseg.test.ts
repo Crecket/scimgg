@@ -24,6 +24,7 @@ import {
   SOTETSEG_SPOTS,
   SOTETSEG_TELEPORT_SEQ,
   SOTETSEG_TORNADO_ID,
+  sotetsegBallShare,
 } from '../constants';
 import { SOTETSEG_CONTROLS, SOTETSEG_MAZE_ROLE_KEY, SOTETSEG_START_KEY, SOTETSEG_TICK_EAT_KEY } from '../controls';
 import { MazeFlash, mazeFlashOpacity } from '../MazeFlash';
@@ -161,6 +162,38 @@ describe('the maze', () => {
         expect(Math.abs(x - path[index][0]) + Math.abs(y - path[index][1])).toBe(1);
       });
     }
+  });
+
+  it('hurts whoever steps on a wrong tile two ticks later, and those within two tiles for less', () => {
+    const { engine, play, hitsOn } = fight(
+      1,
+      (current) => {
+        const maze = mazeOf(current);
+        if (!maze) return current.playerPosition;
+        // Beside the path's first tile.
+        const first = maze.path[0][0];
+        return [first + (first > MAZE.minX + 6 ? -1 : 1), MAZE.minY];
+      },
+      2,
+      null,
+      { infiniteHealth: true, [SOTETSEG_MAZE_ROLE_KEY]: 'follow' },
+    );
+    engine.setBossHp(1980);
+    let stepped: number | null = null;
+    play(() => {
+      const maze = mazeOf(engine);
+      const [x, y] = engine.playerPosition;
+      if (maze && y === MAZE.minY && x !== maze.path[0][0]) stepped ??= engine.getState().currentTick;
+      return stepped !== null && engine.getState().currentTick >= stepped + 6;
+    }, 120);
+    const hits = hitsOn('Sotetseg maze');
+    const mine = hits.filter(({ targetId }) => targetId === PLAYER_ACTOR_ID);
+    expect(mine[0].tick).toBe(stepped! + 2);
+    // 99 hitpoints: 15 and a fifteenth of them, or 10 and a twentieth beside someone else's tile.
+    expect(new Set(mine.map(({ baseDamage }) => baseDamage))).toEqual(new Set([21]));
+    const others = hits.filter(({ targetId }) => targetId !== PLAYER_ACTOR_ID);
+    expect(others.length).toBeGreaterThan(0);
+    for (const { baseDamage } of others) expect(baseDamage).toBeLessThanOrEqual(15);
   });
 
   it('is run by the default team without a wrong tile, whoever is chosen', () => {
@@ -353,7 +386,19 @@ describe('the death ball', () => {
     const { play, hitsOn } = fight(5, () => [15, 37]);
     play(() => hitsOn('Sotetseg death ball').length > 0, 300);
     const hits = hitsOn('Sotetseg death ball');
-    expect(hits.map(({ baseDamage }) => baseDamage)).toEqual([47, 47, 47]);
+    expect(hits.map(({ baseDamage }) => baseDamage)).toEqual([23, 23, 23]);
+  });
+
+  // Players alive, players sharing, and what each lost (docs/encounters/sotetseg-facts-spec.md, B2).
+  it.each([
+    [1, 1, 70],
+    [2, 2, 35],
+    [3, 3, 23],
+    [4, 4, 17],
+    [3, 2, 52],
+    [4, 3, 31],
+  ])('with %i alive and %i sharing does %i to each, as recorded', (alive, sharing, each) => {
+    expect(sotetsegBallShare(alive, sharing)).toBe(each);
   });
 });
 
@@ -370,8 +415,8 @@ describe('his attacks', () => {
 
   it('are softened by the Elysian spirit shield, orbs and the ball alike', () => {
     const balls = withElysian('Sotetseg death ball', 5);
-    for (const { effectiveDamage } of balls) expect([35, 47]).toContain(effectiveDamage);
-    expect(balls.some(({ effectiveDamage }) => effectiveDamage === 35)).toBe(true);
+    for (const { effectiveDamage } of balls) expect([17, 23]).toContain(effectiveDamage);
+    expect(balls.some(({ effectiveDamage }) => effectiveDamage === 17)).toBe(true);
 
     const orbs = withElysian('Sotetseg magic orb', 6);
     for (const { baseDamage, effectiveDamage } of orbs)

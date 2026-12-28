@@ -35,7 +35,6 @@ import { effectiveRaidScale, RAID_SCALE_KEY } from '../raidScale';
 import { sotetsegPlaceholderArena } from './arena';
 import {
   SOTETSEG_ATTACK_SPEED,
-  SOTETSEG_BALL_DAMAGE,
   SOTETSEG_BALL_FLIGHT,
   SOTETSEG_BALL_RECOVERY,
   SOTETSEG_BOUNDS,
@@ -74,7 +73,11 @@ import {
   SOTETSEG_TORNADO_DAMAGE,
   SOTETSEG_TORNADO_ID,
   SOTETSEG_TORNADO_NPC_ID,
+  SOTETSEG_WRONG_TILE_REACH,
   type SotetsegSound,
+  sotetsegBallShare,
+  sotetsegWrongTileDamage,
+  sotetsegWrongTileSplash,
 } from './constants';
 import {
   readSotetsegMazeRole,
@@ -118,7 +121,10 @@ type Maze = SotetsegMaze & {
   readonly leavesOn: number | null;
   /** The runner is back in the arena, and the maze ends with the room's cycle. */
   readonly isRunnerOut: boolean;
+  /** Who the last tick's wrong tiles still hurt, and by which rule. */
+  readonly pending: readonly WrongTileHit[];
 };
+type WrongTileHit = { readonly targetId: ActorId; readonly damage: (hp: number) => number };
 
 /** He keeps his own clock, so the attack timer asks the fight for it. */
 const definition = createNpcDefinition<Record<string, never>, { attackTimer(): NpcAttackTimer | null }>({
@@ -665,8 +671,7 @@ export class SotetsegEncounter implements Encounter {
     const target = living.find(({ id }) => id === ball.targetId);
     if (!target) return;
     const sharing = living.filter(({ position }) => chebyshevDistance(position, target.position) <= 1);
-    const total = SOTETSEG_BALL_DAMAGE[Math.min(living.length, SOTETSEG_BALL_DAMAGE.length) - 1];
-    const share = Math.ceil(total / sharing.length);
+    const share = sotetsegBallShare(living.length, sharing.length);
     for (const { id } of sharing) {
       this.hit(ctx, 'Sotetseg death ball', {
         targetId: id,
@@ -700,6 +705,7 @@ export class SotetsegEncounter implements Encounter {
       isAlone: living.length === 1,
       leavesOn: null,
       isRunnerOut: false,
+      pending: [],
     };
     this.tornadoAt = 0;
     const boss = ctx.world.getNpc(SOTETSEG_ID);
@@ -739,16 +745,6 @@ export class SotetsegEncounter implements Encounter {
       return [];
     }
     const damages: EnvironmentalDamage[] = [];
-    const hurtAround = (
-      tile: Coordinate,
-      source: string,
-      damage: (hp: number) => EnvironmentalDamage['baseDamage'],
-    ) => {
-      for (const { id, actor, position } of living) {
-        if (chebyshevDistance(position, tile) > 1) continue;
-        damages.push({ targetId: id, source, attackType: 'typeless', baseDamage: damage(actor.vitals.hp) });
-      }
-    };
     if (runner && !isRunnerOut && elapsed % SOTETSEG_RUNNER_CHIP_INTERVAL === 0) {
       damages.push({
         targetId: runner.id,
@@ -757,8 +753,16 @@ export class SotetsegEncounter implements Encounter {
         baseDamage: [...SOTETSEG_RUNNER_CHIP_DAMAGE],
       });
     }
-    for (const member of living) {
-      const { actor, position } = member;
+    const hurtByMaze = ({ targetId, damage }: WrongTileHit) => {
+      const member = living.find(({ id }) => id === targetId);
+      if (!member) return;
+      const baseDamage = damage(member.actor.vitals.hp);
+      damages.push({ targetId, source: 'Sotetseg maze', attackType: 'typeless', baseDamage });
+    };
+    for (const hit of maze.pending) hurtByMaze(hit);
+    const pending: WrongTileHit[] = [];
+    for (const [turn, member] of living.entries()) {
+      const { actor, id, position } = member;
       // The way back from the portal is no walk through the maze.
       if (member === runner && isRunnerOut) continue;
       const wrong = [...actor.movementPath, position].find((tile) => {
@@ -768,12 +772,24 @@ export class SotetsegEncounter implements Encounter {
       if (wrong === undefined) continue;
       this.emitGraphic(ctx, SOTETSEG_SPOTS.wrongTile, wrong);
       this.emitSound(ctx, 'wrongTile', wrong);
-      hurtAround(position, 'Sotetseg maze', (hp) => Math.floor(hp / 15) + 15);
+      // Recorded two ticks after the step on whoever took it, and one or two after on those near, as if by turn order.
+      pending.push({ targetId: id, damage: sotetsegWrongTileDamage });
+      for (const [otherTurn, other] of living.entries()) {
+        if (other === member || chebyshevDistance(other.position, position) > SOTETSEG_WRONG_TILE_REACH) continue;
+        const splash = { targetId: other.id, damage: sotetsegWrongTileSplash };
+        if (otherTurn > turn) hurtByMaze(splash);
+        else pending.push(splash);
+      }
     }
+    if (this.maze) this.maze = { ...this.maze, pending };
     const tornado = ctx.world.getNpc(SOTETSEG_TORNADO_ID);
     for (const { position } of tornado ? living : []) {
       if (key(position) !== key(tornado!.position)) continue;
-      hurtAround(position, 'Sotetseg tornado', () => [...SOTETSEG_TORNADO_DAMAGE]);
+      for (const other of living) {
+        if (chebyshevDistance(other.position, position) > 1) continue;
+        const baseDamage: [number, number] = [...SOTETSEG_TORNADO_DAMAGE];
+        damages.push({ targetId: other.id, source: 'Sotetseg tornado', attackType: 'typeless', baseDamage });
+      }
     }
     if (!isCycleEnd) return damages;
     // It comes if anyone but the runner is past the third row then, and goes if they have all stepped back.
