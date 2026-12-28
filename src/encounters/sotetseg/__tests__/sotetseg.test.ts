@@ -17,6 +17,7 @@ import { loadCacheLoaders, skipWithoutRealCache } from '../../../test/helpers/re
 import type { MechanicsConfig } from '../../../types/simulation';
 import { createPartnerEngine } from '../../partnerFight';
 import { requestedPartners } from '../../partnerRoster';
+import { RAID_SCALE_KEY } from '../../raidScale';
 import {
   SOTETSEG_KIND,
   SOTETSEG_PORTAL_KEY,
@@ -303,6 +304,16 @@ describe('the default team', () => {
   });
 });
 
+describe('the raid scale', () => {
+  const { defaultMechanicsConfig, routeQuery } = SOTETSEG_CONTROLS;
+
+  it('is 3 until another is chosen, and only another is in the link', () => {
+    expect(defaultMechanicsConfig[RAID_SCALE_KEY]).toBe('3');
+    expect(routeQuery!.write(defaultMechanicsConfig)).toBe('');
+    expect(routeQuery!.write({ ...defaultMechanicsConfig, [RAID_SCALE_KEY]: '5' })).toBe('scale=5');
+  });
+});
+
 describe('the death ball', () => {
   it('is shared by everyone beside its target', () => {
     const { play, hitsOn } = fight(5, () => [15, 37]);
@@ -420,7 +431,33 @@ describe('a maze start', () => {
   });
 });
 
+describe('a link', () => {
+  const { defaultMechanicsConfig, routeQuery } = SOTETSEG_CONTROLS;
+
+  it.each(['runner', 'follower'])('to the maze says who runs it: %s', (role) => {
+    const query = `phase=maze&maze-role=${role}`;
+    const read = routeQuery!.read(new URLSearchParams(query));
+    expect(read).toMatchObject({ [SOTETSEG_MAZE_ROLE_KEY]: role === 'runner' ? 'run' : 'follow' });
+    expect(routeQuery!.write({ ...defaultMechanicsConfig, ...read })).toBe(query);
+  });
+});
+
 describe('a practice jump', () => {
+  it.each([PLAYER_ACTOR_ID, 'partner'])('breaks off a maze and brings its runner back (%s)', (runs) => {
+    const { engine, play } = fight(4, undefined, 2, null, {
+      [SOTETSEG_MAZE_ROLE_KEY]: runs === PLAYER_ACTOR_ID ? 'run' : 'follow',
+    });
+    engine.setBossHp(1980);
+    play(() => mazeOf(engine) !== undefined);
+    const opening = SOTETSEG_CONTROLS.bossHpPresets!.find(({ phase }) => phase === 'opening')!;
+    expect(engine.applyBossHpPreset(opening.hp, opening.phase)).toBe(true);
+    engine.advanceTick([...engine.playerPosition]);
+    expect(mazeOf(engine)).toBeUndefined();
+    const { playerPosition, partners = [] } = engine.getState();
+    expect([playerPosition, ...partners.map(({ position }) => position)].some(isInShadowRealm)).toBe(false);
+    expect(engine['worldState'].getNpc('sotetseg')).not.toHaveProperty('untargetable');
+  });
+
   it('starts each maze from its own chip, in any order', () => {
     const { engine, play } = fight(4, sprint);
     const jump = (phase: string) => {

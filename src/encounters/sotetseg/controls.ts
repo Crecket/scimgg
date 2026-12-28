@@ -1,6 +1,6 @@
 import type { EncounterControls } from '../../core/encounters/types';
 import type { MechanicsConfig } from '../../types/simulation';
-import { raidScaleRouteQuery } from '../raidScale';
+import { RAID_SCALE_KEY, raidScaleRouteQuery } from '../raidScale';
 import { SOTETSEG_HP_BY_SCALE, SOTETSEG_MAX_RAID_SCALE, SOTETSEG_MAZE_SHARES } from './constants';
 
 export const SOTETSEG_TICK_EAT_KEY = 'sotetsegTickEat';
@@ -23,9 +23,9 @@ export function readSotetsegStart(value: unknown): SotetsegStart {
 
 export const SOTETSEG_MAZE_ROLE_KEY = 'sotetsegMazeRole';
 const MAZE_ROLES = [
-  { value: 'random', label: 'Random' },
-  { value: 'run', label: 'Runner' },
-  { value: 'follow', label: 'Follower' },
+  { value: 'random', label: 'Random', query: 'random' },
+  { value: 'run', label: 'Runner', query: 'runner' },
+  { value: 'follow', label: 'Follower', query: 'follower' },
 ] as const;
 /** Whether the user is the one sent to the Shadow Realm. */
 export type SotetsegMazeRole = (typeof MAZE_ROLES)[number]['value'];
@@ -35,6 +35,9 @@ export function readSotetsegMazeRole(value: unknown): SotetsegMazeRole {
   return MAZE_ROLES.find((role) => role.value === value)?.value ?? DEFAULT_MAZE_ROLE;
 }
 
+/** The usual team, chosen from the start. His hitpoints are the same for fewer. */
+const DEFAULT_SCALE = '3';
+const MAZE_ROLE_PARAM = 'maze-role';
 const SCALE_QUERY = raidScaleRouteQuery(SOTETSEG_MAX_RAID_SCALE);
 
 /** The openings Practice jumps to: his share of hitpoints there, and the mazes already behind him. */
@@ -61,6 +64,7 @@ export const SOTETSEG_CONTROLS: EncounterControls = {
     [SOTETSEG_START_KEY]: DEFAULT_START,
     [SOTETSEG_MAZE_ROLE_KEY]: DEFAULT_MAZE_ROLE,
     [SOTETSEG_TICK_EAT_KEY]: false,
+    [RAID_SCALE_KEY]: DEFAULT_SCALE,
   },
   mechanicsToggles: [
     {
@@ -75,13 +79,13 @@ export const SOTETSEG_CONTROLS: EncounterControls = {
       key: SOTETSEG_MAZE_ROLE_KEY,
       label: 'Maze role',
       info: 'The runner sees the path from the Shadow Realm. Followers stay above, behind the red tiles.',
-      choices: MAZE_ROLES,
+      choices: MAZE_ROLES.map(({ value, label }) => ({ value, label })),
       setup: true,
     },
     {
       key: SOTETSEG_TICK_EAT_KEY,
       label: 'Tick eat death balls',
-      info: 'Partners no longer share the ball. Eat as his head bobs, the tick before it lands.',
+      info: 'Partners no longer share the ball.',
       group: 'party',
       setup: true,
     },
@@ -95,11 +99,30 @@ export const SOTETSEG_CONTROLS: EncounterControls = {
   maxRaidScale: SOTETSEG_MAX_RAID_SCALE,
   raidScaleHint: 'Boss HP is the same at scales 1–3.',
   routeQuery: {
-    params: ['phase', ...SCALE_QUERY.params],
-    read: (search) => ({ [SOTETSEG_START_KEY]: readSotetsegStart(search.get('phase')), ...SCALE_QUERY.read(search) }),
+    params: ['phase', MAZE_ROLE_PARAM, ...SCALE_QUERY.params],
+    read: (search) => {
+      const asked = search.get(MAZE_ROLE_PARAM);
+      return {
+        [SOTETSEG_START_KEY]: readSotetsegStart(search.get('phase')),
+        // Without it, the role the user last chose stays.
+        ...(asked === null
+          ? {}
+          : { [SOTETSEG_MAZE_ROLE_KEY]: readSotetsegMazeRole(MAZE_ROLES.find(({ query }) => query === asked)?.value) }),
+        ...SCALE_QUERY.read(search),
+      };
+    },
     write: (mechanics) => {
       const start = readSotetsegStart(mechanics[SOTETSEG_START_KEY]);
-      return [start === DEFAULT_START ? '' : `phase=${start}`, SCALE_QUERY.write(mechanics)].filter(Boolean).join('&');
+      const scale = mechanics[RAID_SCALE_KEY] === DEFAULT_SCALE ? '' : SCALE_QUERY.write(mechanics);
+      const role = readSotetsegMazeRole(mechanics[SOTETSEG_MAZE_ROLE_KEY]);
+      const asked = MAZE_ROLES.find(({ value }) => value === role)?.query;
+      return [
+        start === DEFAULT_START ? '' : `phase=${start}`,
+        role === DEFAULT_MAZE_ROLE ? '' : `${MAZE_ROLE_PARAM}=${asked}`,
+        scale,
+      ]
+        .filter(Boolean)
+        .join('&');
     },
   },
 };
