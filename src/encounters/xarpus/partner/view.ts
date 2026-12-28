@@ -20,9 +20,9 @@ import { XARPUS_BOUNCES_KEY } from '../controls';
 import { isAimTick, playersInTurn, spitFlight, splatterFlight, turnAfter, XARPUS_MOST_SPLATTERS } from '../rules';
 import type { XarpusQuadrant } from '../snapshot';
 import { chooseDrop, isDropLeft } from './drops';
-import { CLOSE_TILES, distance, isOneOf } from './floor';
+import { CLOSE_TILES, distance, isOneOf, ring } from './floor';
 import { openingOf, RALOS, SPECIAL_ENERGY, WEAPONS, type Weapon } from './openings';
-import { dealPosts, nextInLine, type Post, sideOf, tradePosts } from './sides';
+import { dealPosts, followLine, nextInLine, type Post, sideOf, tradePosts } from './sides';
 
 /** What one tick of the fight shows, or a practiced player knows of every one. */
 export interface XarpusFacts {
@@ -197,6 +197,8 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
   const shooting = new Set<ActorId>();
   const drops = new Map<number, Tile>();
   let posts: ReadonlyMap<ActorId, Post> | null = null;
+  /** The tile of its own line it last stood on as he aimed. */
+  let last: Tile | null = null;
   let firstAim: number | null = null;
   /** Attacks of its own since he was there. */
   let made = 0;
@@ -204,7 +206,7 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
   const newFight = () => {
     [feeding, roseOn, screechedOn, acid, turn, before, owed] = [false, null, null, [], 0, [], []];
     drops.clear();
-    [posts, firstAim, made] = [null, null, 0];
+    [posts, firstAim, made, last] = [null, null, 0, null];
   };
 
   return ({ facts, attacks, ...view }) => {
@@ -245,6 +247,8 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
         }
       }
     }
+    const held = before.find(({ id }) => id === self.id)?.tile;
+    if (facts.stage === 2 && aims(tick) && held !== undefined && ring(held) > 3) last = held;
     owed = owed.filter(({ until }) => until > tick);
     before = players;
 
@@ -261,7 +265,8 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
       );
       if (firstAim === null || tick <= firstAim + SETTLED_AFTER) posts = tradePosts(posts, sideOf(userTile));
     }
-    const post = shoots ? null : (posts?.get(self.id) ?? null);
+    const dealt = shoots ? null : (posts?.get(self.id) ?? null);
+    const post = dealt && followLine(dealt, last);
     // Only as he gets up: by the time he stares a team has long spent its special attacks.
     const opens = post !== null && (feeding || roseOn !== null) && self.special.energy >= SPECIAL_ENERGY;
     const partners = order.filter((id) => id !== PLAYER_ACTOR_ID && !shooting.has(id));
@@ -269,6 +274,7 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
     const spits: SpitToCome[] = [];
     const coming: ComingPool[] = [...acid, ...owed];
     let next = turn;
+    let stood = last;
     for (let on = tick + 1; facts.stage === 2 && on <= tick + LOOK_AHEAD_TICKS; on++) {
       if (!aims(on)) continue;
       const line = playersInTurn(order, next, canAimAt(players));
@@ -282,11 +288,12 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
         const onSwing = swingsBefore(on, self, opening, tick);
         const clear = CLOSE_TILES.filter((tile) => !isOneOf(tile, taken) && !sameTile(tile, post.middle));
         const drop = nextInLine({
-          ...{ self: self.tile, post, taken, due, user: user?.tile ?? null },
+          ...{ self: self.tile, post, last: stood, taken, due, user: user?.tile ?? null },
           swingsNext: swingsBefore(on + 1, self, opening, tick),
           swingsFrom: clear.length > 0 ? clear : CLOSE_TILES,
           others: party.filter(({ id, alive }) => alive && id !== PLAYER_ACTOR_ID).map(({ tile }) => tile),
         });
+        if (!onSwing && drop !== null) stood = drop;
         const takenOn = onSwing ? post.middle : drop;
         if (takenOn !== null && at.includes(self.id)) coming.push({ tile: takenOn, from: landsOn(on, takenOn) });
         spits.push({ aimsOn: on, at, drop, onSwing });

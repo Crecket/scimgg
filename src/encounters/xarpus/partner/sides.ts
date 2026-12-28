@@ -93,13 +93,27 @@ function downTheLine(tile: Tile, { side, way }: Post): number {
   return ahead > LINE_LENGTH / 2 ? ahead - LINE_LENGTH : ahead;
 }
 
+/** Past his corner. */
+const NEXT_SIDE = LINE_RING + 1;
+
+/**
+ * Where `post` has come to by the last tile of its line: once that is round his corner it swings from the next side,
+ * whoever is there. A tile of a side it has since given up says nothing.
+ */
+export function followLine(post: Post, last: Tile | null): Post {
+  let now = post;
+  while (last !== null && downTheLine(last, now) >= NEXT_SIDE)
+    now = postOn(turned(now.side, now.way === 1 ? 1 : 3), now.way);
+  return now;
+}
+
 const ONE_RUN = 2;
 /** A pool in front of the row is in its own way, and one behind it takes a tick more to come back from. */
 const OFF_THE_ROW = 6;
-/** Behind its start is where the next one's line will come to. */
+/** Back over its own line. */
 const BEHIND = 3;
-/** Attacking from there would drag it onto a pool, or onto its middle tile: worst with a swing to make at once. */
-const DRAGS_ONTO_ACID = 4;
+/** Attacking from there would drag it onto a pool, or onto its middle tile. Only with a swing to make at once is it worth leaving a gap for. */
+const DRAGS_ONTO_ACID = 0.5;
 const DRAGS_A_SWING = 12;
 /** Someone else is in the way of its acid there. */
 const CROWDED = 3;
@@ -120,6 +134,8 @@ function draggedTo([x, y]: Tile): Tile {
 export interface LineFloor {
   readonly self: Tile;
   readonly post: Post;
+  /** The last tile of its line it stood on, or null before the first. */
+  readonly last: Tile | null;
   /** The tiles beside him it can swing from. */
   readonly swingsFrom: readonly Tile[];
   /** Pools, and tiles that will be one by then. */
@@ -133,17 +149,33 @@ export interface LineFloor {
   readonly others: readonly Tile[];
 }
 
-/** The next tile of its line: the first that is clear, that it can reach in time and swing on the tick after. */
-export function nextInLine({ self, post, swingsFrom, taken, due, user, others, swingsNext }: LineFloor): Tile | null {
+/**
+ * The next tile of its line: the one it last stood on while that is clear, and then the nearest one farther along that
+ * it can reach in time and swing on the tick after.
+ */
+export function nextInLine({
+  self,
+  post,
+  last,
+  swingsFrom,
+  taken,
+  due,
+  user,
+  others,
+  swingsNext,
+}: LineFloor): Tile | null {
   const back = new Walk(swingsFrom, taken);
   const out = new Walk([self], taken);
+  const reached = last === null ? 0 : downTheLine(last, post);
+  // On a side it has given up, or the last corner behind it.
+  const from = Math.abs(reached) < NEXT_SIDE ? reached : 0;
   let best: Tile | null = null;
   let least = Number.POSITIVE_INFINITY;
   for (const [x, y] of XARPUS_OPEN_TILES) {
     const tile: Tile = [x, y];
     if (ring(tile) <= BESIDE || isOneOf(tile, taken)) continue;
     if (user !== null && distance(user, tile) < SPACE) continue;
-    const down = downTheLine(tile, post);
+    const down = downTheLine(tile, post) - from;
     let cost = Math.abs(down) + (down < 0 ? BEHIND : 0) + OFF_THE_ROW * Math.abs(ring(tile) - LINE_RING);
     cost += 6 * Math.max(0, back.from(tile) - ONE_RUN) + Math.max(0, out.from(tile) - ONE_RUN);
     const onto = draggedTo(tile);

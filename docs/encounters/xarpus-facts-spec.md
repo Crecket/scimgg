@@ -215,6 +215,15 @@ From the same 136 rooms and one of the user's own.
 - **Melee once he stares.** 120 of 137 such players changed to melee weapons for the stare, and 105 of those wore no Void by then.
 - **All five beside him.** In 17 of the 43 rooms of five every player made at least 80% of their attacks from beside him while he spat.
 
+### Five beside him
+
+The 17 of those rooms of five in which all fight beside him, while he spits.
+
+- **Sides.** By the side each swings from most, the five split 2-1-1-1 in 10 rooms, 2-2-1 in 5 and 3-1-1 in 2. 89% of swings come from the player's main side.
+- **A row of pools.** They step back two tiles behind where they swing from, 5 from his centre, on 89% of reads they do not swing on. The next step back is to the same tile on 68%, and the one beside it on 23%, 19% farther the way the row goes and 4% back. So a tile is used about four times, until it is a pool.
+- **Round the corner.** 44% swing at least twice from a second side. All 53 changes were to the side next to it, and 34 came 60 ticks or more after he got up, by which time a row is 4 or 5 tiles from where it began.
+- **In and out.** They are beside him the tick before the read (86%) and the tick after it (92%), and come back to the tile they left on 85%.
+
 ### How a team plays the stare
 
 291 players of those rooms made six or more scythe swings in it. 90 of them never lost a tick.

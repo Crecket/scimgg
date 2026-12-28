@@ -231,13 +231,14 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 3: each Melee opens with special attacks, and takes a splash as it waits rather than swing late.
   // 4: the Ranged use a blowpipe from the outer ring, and change to the Scythe once he stares.
   // Everyone crosses over before he turns, and may cut under him.
+  // 5: a Melee's pools go on one by one along their row, and it follows them round his corner to the next side.
   {
     kind: 'xarpus',
     variantKinds: [],
     slug: 'xarpus',
     registered: true,
     replayVersion: 2,
-    partnerReplayVersion: 4,
+    partnerReplayVersion: 5,
   },
 ];
 
