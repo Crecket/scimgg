@@ -7,6 +7,7 @@ import { partnerStrategy } from '../../../core/partners/partner';
 import { supplySlot } from '../../../core/partners/supplies';
 import type { PartnerSelf, Tile } from '../../../core/partners/view';
 import type { PlayableAction } from '../../../core/playerInput';
+import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import { EQUIPMENT_PRESETS } from '../../../data/playerPresets';
 import { createEmptyCombatSupplies, type EncounterLoadout } from '../../../types/encounterLoadout';
 import { PrayerType } from '../../../types/simulation';
@@ -49,11 +50,12 @@ function protect({ self, tick, shots, maze }: SotetsegPartnerView): PrayerType |
   return orb.kind === 'magic' ? PrayerType.ProtectMagic : PrayerType.ProtectRange;
 }
 
-/** Its own side of him, or beside the ball's target until that lands. */
+/** Its own corner of him, or beside the ball's target until that lands. */
 function ground({ self, party, shots }: SotetsegPartnerView): MovementPlan {
   const ball = shots.find(({ kind }) => kind === 'ball');
   if (ball === undefined) {
-    const stand = sotetsegPartnerStand(self.id);
+    const user = party.find(({ id, alive }) => id === PLAYER_ACTOR_ID && alive)?.tile ?? null;
+    const stand = sotetsegPartnerStand(self.id, party.length + 1, user);
     return { outcome: () => null, distaste: (tile) => distance(tile, stand) };
   }
   const target = [self, ...party].find(({ id }) => id === ball.targetId);

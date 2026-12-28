@@ -17,4 +17,5 @@ What the simulator chooses where the [facts](./sotetseg-facts-spec.md) have no a
 | 11 | Teammates run the maze from what they can see. A runner knows the path. The others know only the tiles that have glowed, and fill in the ones between from the maze's rule | A teammate should not know more than a player would |
 | 12 | A runner waits on the third row for at least 2 ticks, and up to 10 for anyone not yet in the maze. The others leave the third row once the runner is four rows ahead | It is how teams run it, and it keeps them ahead of the tornado |
 | 13 | He is not offered in the lobby yet. `/sotetseg` opens the fight | He is not calibrated |
-| 14 | Teammates do not use special attacks, so there are no 12, 13 and 23 roles | Left out of the first version |
+| 14 | Teammates stand on his corners: 12, 38, then 13, 43, then 18, 42, and a fourth on 15, 37 in front of his head. 17, 37 is left for the user, or 18, 38 in a team of five. A teammate whose tile the user stands on or beside takes that one instead | The user's own positions. With five it leaves more room between players, so the bounces are easier to read |
+| 15 | Teammates do not use special attacks, so there are no 12, 13 and 23 roles | Left out of the first version |

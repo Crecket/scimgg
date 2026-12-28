@@ -224,6 +224,7 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     partnerReplayVersion: 1,
   },
   // Unlisted until his fight is calibrated and he has a lobby statue: /sotetseg opens him.
+  // Partners 2: they stand on the corner tiles.
   {
     kind: 'sotetseg',
     variantKinds: [],
@@ -231,7 +232,7 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     registered: true,
     unlisted: true,
     replayVersion: 1,
-    partnerReplayVersion: 1,
+    partnerReplayVersion: 2,
   },
 ];
 

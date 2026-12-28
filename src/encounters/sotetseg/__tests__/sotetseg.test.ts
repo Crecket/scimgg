@@ -33,14 +33,17 @@ const mazeOf = (engine: SimulationEngine): SotetsegMaze | undefined => {
 };
 
 /** The default team in fight `seed`, the user walking where `walk` says and otherwise standing still. */
-function fight(seed: number, walk: (engine: SimulationEngine) => Tile | null = () => null) {
+function fight(seed: number, walk: (engine: SimulationEngine) => Tile | null = () => null, partners = 2) {
   const engine = createPartnerEngine({
     certification: sotetsegCertification,
     roleId: sotetsegMelee.id,
     seed,
     itemStats: null,
     mechanics: { infiniteHealth: true },
-    partners: requestedPartners(SOTETSEG_KIND, offeredPartners(SOTETSEG_KIND)),
+    partners: requestedPartners(
+      SOTETSEG_KIND,
+      Array.from({ length: partners }, (_, index) => ({ slot: index + 1, roleId: sotetsegMelee.id })),
+    ),
   });
   let target: Tile = engine.playerPosition;
   const seen = { tornado: false };
@@ -117,6 +120,33 @@ describe('the maze', () => {
     playMaze(0.66);
     expect(hitsOn('Sotetseg maze').some(({ targetId }) => targetId === PLAYER_ACTOR_ID)).toBe(true);
     expect(engine.getState().npcs.find(({ id }) => id === SOTETSEG_ID)?.untargetable).toBeFalsy();
+  });
+});
+
+describe('where partners stand', () => {
+  /** Where `count` partners are once the user has stood on `tile` for a while. */
+  const stands = (count: number, tile: Tile) => {
+    const { engine } = fight(2, () => tile, count);
+    for (let n = 0; n < 40; n++) engine.advanceTick([tile[0], tile[1]]);
+    return engine.getState().partners?.map(({ position }) => position);
+  };
+
+  it('is on the corners, with one in front of his head in a team of five', () => {
+    expect(stands(2, [17, 37])).toEqual([
+      [12, 38],
+      [13, 43],
+    ]);
+    expect(stands(4, [18, 38])).toEqual([
+      [12, 38],
+      [13, 43],
+      [18, 42],
+      [15, 37],
+    ]);
+  });
+
+  it('is on the tile left for the user once the user takes theirs', () => {
+    expect(stands(2, [12, 38])?.[0]).toEqual([17, 37]);
+    expect(stands(4, [15, 37])?.[3]).toEqual([18, 38]);
   });
 });
 
