@@ -309,7 +309,7 @@ recorded players stay. That spares the runners hits as well. In P3 it uses the r
 (`partFor`): its own hand low, then the Mage Hand, then both finished. Each reads only the health bars, so it works the same
 with a user on either hand.
 
-## Two roles that share what the boss throws
+## A side each, and two roles on one floor
 
 Xarpus's Melee and Ranged (`src/encounters/xarpus/partner/`) attack one target with nothing to pray against. What they
 have to get right is the floor, which fills up with the acid he spits at them, and it is everyone's.
@@ -318,7 +318,8 @@ have to get right is the floor, which fills up with the acid he spits at them, a
 |---|---|
 | `view.ts` | What can be seen, and what a player counts: whose turn the next spits are, which acid is in the air, when he turns |
 | `floor.ts` | Tiles, and the way between two of them around the pools |
-| `drops.ts` | The one tile the partners take a spit on |
+| `sides.ts` | Who has which side of him, and where a Melee takes his spits there |
+| `drops.ts` | The one tile the Ranged take a spit on |
 | `ground.ts` | What each tile does on each tick, where an attack may leave from, and where each role stands |
 | `tactics.ts` | Supplies and loadouts |
 | `melee.ts`, `ranged.ts` | The roles: weapon, prayer, potion, and beside him or in the back rows |
@@ -326,13 +327,22 @@ have to get right is the floor, which fills up with the acid he spits at them, a
 The rules both the fight and the partners go by are in `xarpus/rules.ts`: when he aims, whose turn it is, how long acid
 flies and what it does.
 
-- **One pool instead of three.** A splatter for someone on the tile the spit has just hit is wasted, so every partner the
-  next spit can reach stands on one tile as he aims. Nobody has to say which: each works out the same one from what all of
-  them can see. It is kept off the user, off the tiles beside him, and one run from them when a Melee is among those
-  meeting. The best tile is one already due to be a pool, as long as the acid for it only lands once they have left:
-  two spits then leave one.
-- **The user is never counted on.** They are in the turn like anyone else, but the partners meet at least three tiles
-  from them, and do not stand on their tile. What the user's own spits do to the floor is up to them.
+- **A side each.** [Recorded teams](../encounters/xarpus-facts-spec.md#where-a-team-stands) spread out round him. The user
+  has the side they are on, the first Melee the one across, and the next two those either side of the user. A fourth shares
+  the one across and goes the other way along it. Nobody has to say so: each works out the same from the party's order. If
+  the user is on another side by his fourth spit, whoever had it takes the one they left, and after that nobody moves: a
+  user who goes round later has only followed their own pools.
+- **A line of pools.** A Melee takes his spits two tiles behind where it swings from, starting at the middle of its side and
+  going one way along it. It uses a tile again while the acid for it has not landed, and then takes the next.
+- **Swinging every five ticks.** He aims every four, so every twentieth tick a swing goes just as he reads the tiles, and
+  stepping back would make it late. For those a Melee stays on the middle tile of its side, which it uses for nothing else.
+  A pool there costs one hit each time, which it takes while its hitpoints allow (`hpAfterWading`). Otherwise it steps back
+  and swings a tick late.
+- **The Ranged meet.** A splatter for someone on the tile the spit has just hit is wasted, so the Ranged the next spit can
+  reach stand on one tile in the back rows as he aims, and leave one pool instead of three. The best tile is one already
+  due to be a pool, as long as the acid for it only lands once they have left: two spits then leave one.
+- **The user is never counted on.** They are in the turn like anyone else, but partners take his spits at least three
+  tiles from them, and do not stand on their tile. What the user's own spits do to the floor is up to them.
 - **Late acid.** Some of it lands a tick late, and nobody can tell which, so both ticks count until it has landed.
 - **His stare.** He strikes back at any attack from the quadrant he looks at (`mayAttack`). From the tick he turns on, only
   the quadrant he is leaving is sure to be safe, since he never looks at one twice in a row. So a partner attacks from

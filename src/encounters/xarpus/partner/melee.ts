@@ -10,7 +10,7 @@ const COMBAT_POTION: readonly number[] = [23694, 23691, 23688, 23685];
 export const xarpusMelee = partnerStrategy<XarpusPartnerView, typeof XARPUS_PARAMS, Record<never, never>>({
   id: 'xarpus-melee',
   label: 'Melee',
-  about: 'Attacks up close and steps back when he spits.',
+  about: 'Fights on a side of its own and swings every five ticks.',
   loadout: xarpusLoadout(EQUIPMENT_PRESETS.xarpus.max_scythe),
   params: XARPUS_PARAMS,
   create: (params) =>

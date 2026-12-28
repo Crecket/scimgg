@@ -18,15 +18,17 @@ import type { MechanicsConfig, SimulationState } from '../../../../types/simulat
 import { createPartnerEngine } from '../../../partnerFight';
 import { requestedPartners } from '../../../partnerRoster';
 import { isInQuadrant, isUnderXarpus, XARPUS_OPEN_TILES } from '../../arena';
-import { XARPUS_KIND, XARPUS_LEAD_IN_TICKS, XARPUS_SPOTS, XARPUS_STARE_INTERVAL } from '../../constants';
+import { XARPUS_CENTER, XARPUS_KIND, XARPUS_LEAD_IN_TICKS, XARPUS_SPOTS, XARPUS_STARE_INTERVAL } from '../../constants';
 import { XARPUS_BOUNCES_KEY, XARPUS_START_KEY } from '../../controls';
+import { spitFlight } from '../../rules';
 import type { XarpusEncounter } from '../../XarpusEncounter';
 import { xarpusCertification } from '../certification';
 import { chooseDrop, isDropLeft } from '../drops';
 import { CLOSE_TILES, distance, ring, Walk } from '../floor';
-import { xarpusGround } from '../ground';
+import { standsClose, xarpusGround } from '../ground';
 import { xarpusMelee } from '../melee';
 import { xarpusRanged } from '../ranged';
+import { dealPosts, nextInLine, type Post, sideOf, tradePosts } from '../sides';
 import { createXarpusObserver, type XarpusFacts, type XarpusPartnerView, xarpusFacts } from '../view';
 
 const arena = getArenaConfig();
@@ -41,6 +43,7 @@ afterEach(() => {
 const WHOLE_FIGHT_MS = 60_000;
 const ROLES = { m: xarpusMelee, r: xarpusRanged } as const;
 type Letter = keyof typeof ROLES;
+const SCYTHE_SPEED = 5;
 
 interface Mind {
   readonly views: XarpusPartnerView[];
@@ -164,9 +167,14 @@ describe('what a partner counts', () => {
         expect(String(spit.at), `spit on ${tick}`).toBe(tileOf(tick - 2, next.at[0]));
         targets.add(next.at[0]);
         aims += 1;
+        // The spit before it or after it can be for the same tile.
+        const flight = spitFlight(distance(spit.at, XARPUS_CENTER));
         // Every splatter off its landing goes to one of the next, or, with none left, anywhere.
         const lands = [...thrown].find(
-          ([left, off]) => left > tick && off.some(({ fromHim, from }) => !fromHim && sameTile(from, spit.at)),
+          ([left, off]) =>
+            left >= tick + flight &&
+            left <= tick + flight + 1 &&
+            off.some(({ fromHim, from }) => !fromHim && sameTile(from, spit.at)),
         );
         const wanted = next.at.slice(1).map((id) => tileOf(tick - 2, id));
         if (lands === undefined || wanted.length < 2 || wanted.every((tile) => tile === String(spit.at))) continue;
@@ -330,7 +338,7 @@ describe('what it expects of a tile', () => {
     'is what the fight then does there',
     () => {
       const seen = { pool: 0, crossed: 0, splash: 0, under: 0 };
-      for (const seed of [1, 2, 3]) {
+      for (const seed of [1, 2, 3, 4, 5]) {
         // Somebody who runs about without a thought, over pools and under him, in the first partner's place.
         const wanderer: Tile[] = Array.from({ length: 60 }, (_, n) => {
           const [x, y] = XARPUS_OPEN_TILES[(n * 67 + seed * 31) % XARPUS_OPEN_TILES.length];
@@ -413,26 +421,20 @@ describe('what it expects of a tile', () => {
   });
 });
 
-describe('where the partners take his spits', () => {
+describe('where the Ranged take his spits', () => {
   const standing = (id: string, tile: Tile) => ({ id, tile });
   const floor = {
     taken: [],
     due: [],
-    members: [standing('partner:1', [34, 38]), standing('partner:2', [38, 41])],
+    members: [standing('partner:1', [34, 41]), standing('partner:2', [38, 41])],
     others: [],
     user: standing(PLAYER_ACTOR_ID, [34, 32]),
-    shooting: ['partner:2'],
   } as const;
 
-  it('is one tile, off the user, off the tiles beside him and one run from them', () => {
+  it('is one tile in the back rows, off the user', () => {
     const drop = chooseDrop(floor)!;
     expect(distance(drop, floor.user.tile)).toBeGreaterThanOrEqual(3);
-    expect(ring(drop)).toBeGreaterThan(4);
-    expect(new Walk(CLOSE_TILES, []).from(drop)).toBe(2);
-  });
-
-  it('is in the back rows when only bows are among them', () => {
-    expect(ring(chooseDrop({ ...floor, members: [floor.members[1]] })!)).toBeGreaterThanOrEqual(6);
+    expect(ring(drop)).toBeGreaterThanOrEqual(6);
   });
 
   it('is twice the same where the first acid only lands once they have left', () => {
@@ -454,11 +456,11 @@ describe('where the partners take his spits', () => {
   });
 
   it(
-    'is where they all are as he aims, so that they leave one pool between them',
+    'is where they nearly always all are as he aims, so that they leave one pool between them',
     () => {
-      const { minds, thrown, states, play } = staged('mrmr', 2);
+      const { minds, thrown, states, play } = staged('rrr', 2);
       play(130);
-      let shared = 0;
+      let [shared, apart] = [0, 0];
       for (const view of minds[0].views.slice(0, 128)) {
         const [spit] = view.spits;
         if (spit === undefined || spit.aimsOn !== view.tick + 1) continue;
@@ -469,10 +471,12 @@ describe('where the partners take his spits', () => {
         // Acid at random on the tile they had agreed on can leave too little time for another.
         const agreed = minds[0].views[view.tick - 3].spits.find(({ aimsOn }) => aimsOn === spit.aimsOn)?.drop;
         if (String(agreed) !== String(spit.drop)) continue;
-        expect([...tiles], `aimed on ${spit.aimsOn}`).toEqual([String(spit.drop)]);
-        shared += 1;
+        if (tiles.size === 1 && tiles.has(String(spit.drop))) shared += 1;
+        else apart += 1;
       }
-      expect(shared).toBeGreaterThan(25);
+      expect(shared).toBeGreaterThan(20);
+      // Two spits a run apart can leave one of them a tick short.
+      expect(apart).toBeLessThan(shared / 4);
       // Nothing splashed off a spit at them but what was for the user.
       expect(thrown.size).toBeGreaterThan(25);
       for (const { views } of minds) {
@@ -485,6 +489,127 @@ describe('where the partners take his spits', () => {
     },
     WHOLE_FIGHT_MS,
   );
+});
+
+describe('where each Melee fights', () => {
+  const ids = ['partner:1', 'partner:2', 'partner:3', 'partner:4'];
+
+  it('is a side of its own, and a fourth goes the other way along one of them', () => {
+    for (const user of ['n', 'e', 's', 'w'] as const) {
+      const posts = dealPosts(user, ids);
+      const three = ids.slice(0, 3).map((id) => posts.get(id)!);
+      expect(new Set([user, ...three.map(({ side }) => side)]).size).toBe(4);
+      const fourth = posts.get('partner:4')!;
+      const shared = three.find(({ side }) => side === fourth.side)!;
+      expect(fourth.way).toBe(-shared.way);
+      expect(distance(fourth.middle, shared.middle)).toBe(1);
+      for (const { middle, side } of posts.values()) {
+        expect(sideOf(middle)).toBe(side);
+        expect(CLOSE_TILES.some((tile) => sameTile(tile, middle))).toBe(true);
+      }
+    }
+  });
+
+  it('changes only with whoever had the side the user goes to', () => {
+    const posts = dealPosts('s', ids.slice(0, 3));
+    const after = tradePosts(posts, 'w');
+    const moved = ids.slice(0, 3).filter((id) => after.get(id)!.side !== posts.get(id)!.side);
+    expect(moved.map((id) => [posts.get(id)!.side, after.get(id)!.side])).toEqual([['w', 's']]);
+    expect(tradePosts(after, 'w')).toBe(after);
+  });
+
+  it('is a line of pools, each beside the last, that it can swing on either side of', () => {
+    for (const post of [...dealPosts('s', ids).values()]) {
+      const taken: Tile[] = [];
+      for (let count = 0; count < 4; count++) {
+        const swingsFrom = CLOSE_TILES.filter((tile) => !sameTile(tile, post.middle));
+        const [self] = [...swingsFrom].sort(
+          (a, b) => distance(a, taken.at(-1) ?? post.middle) - distance(b, taken.at(-1) ?? post.middle),
+        );
+        const drop = nextInLine({ self, post, swingsFrom, taken, due: [], user: null, others: [] })!;
+        expect(ring(drop)).toBe(5);
+        expect(new Walk(swingsFrom, taken).from(drop)).toBe(2);
+        if (count > 0) expect(distance(drop, taken[count - 1])).toBe(1);
+        taken.push(drop);
+      }
+      expect(
+        nextInLine({
+          self: post.middle,
+          post,
+          swingsFrom: CLOSE_TILES,
+          taken: [],
+          due: [],
+          user: taken[0],
+          others: [],
+        }),
+      ).not.toEqual(taken[0]);
+    }
+  });
+
+  it.each(['mmm', 'mmmm', 'mmr'])(
+    '%s swing every five ticks from sides of their own, on their middle tile when he aims on the swing',
+    (team) => {
+      const { minds, engine, play } = staged(team, 5);
+      play(1);
+      const melees = [...team].flatMap((letter, index) => (letter === 'm' ? [index] : []));
+      const swings = melees.map((): number[] => []);
+      let [together, onMiddle, elsewhere] = [0, 0, 0];
+      play(100, () => {
+        const { partners = [] } = engine.getState();
+        for (const [at, index] of melees.entries()) {
+          const id = `partner:${index + 1}`;
+          // No item stats here, so nothing says how fast a scythe is.
+          const actor = engine['worldState'].getPlayerById(id)!;
+          actor.equipmentStats = { ...actor.equipmentStats, attackSpeed: SCYTHE_SPEED };
+          if (!engine.getLastTickEvents().some((event) => event.type === 'attack_started' && event.sourceId === id)) {
+            continue;
+          }
+          swings[at].push(engine.currentTick);
+          const { spits, post } = minds[index].views.at(-2)!;
+          const spit = spits.find(({ aimsOn }) => aimsOn === engine.currentTick + 1);
+          if (!spit?.at.includes(id)) continue;
+          if (sameTile(partners[index].position, (post as Post).middle)) onMiddle += 1;
+          else elsewhere += 1;
+        }
+        const tiles = melees.map((index) => String(partners[index].position));
+        if (engine.currentTick > XARPUS_LEAD_IN_TICKS && new Set(tiles).size < tiles.length) together += 1;
+      });
+      expect(new Set(melees.slice(0, 3).map((index) => minds[index].views.at(-1)!.post!.side)).size).toBe(
+        melees.length > 3 ? 3 : melees.length,
+      );
+      expect(together).toBeLessThan(5);
+      expect(onMiddle).toBeGreaterThanOrEqual(2 * melees.length);
+      expect(elsewhere).toBeLessThanOrEqual(1);
+      const gaps = swings.flatMap((ticks) => ticks.slice(1).map((tick, index) => tick - ticks[index]));
+      expect(gaps.filter((gap) => gap === SCYTHE_SPEED).length / gaps.length).toBeGreaterThan(0.85);
+      // Nothing hit them but the pools they chose to swing from.
+      const hits = engine.getState().damageHistory.filter(({ source }) => source === 'Xarpus acid splash');
+      expect(hits.filter(({ targetId }) => targetId !== PLAYER_ACTOR_ID)).toEqual([]);
+    },
+    WHOLE_FIGHT_MS,
+  );
+
+  it('is back out of his spit in time rather than on a pool it cannot afford', () => {
+    const { minds, play } = staged('m', 1);
+    play(30);
+    const view = minds[0].views.at(-1)!;
+    const { middle } = view.post!;
+    const drop: Tile = [34, 40];
+    const aimed = {
+      ...view,
+      pools: [middle],
+      acid: [],
+      spits: [{ aimsOn: view.tick + 1, at: [view.self.id], drop, onSwing: true }],
+    };
+    const on = (hp: number, tile: Tile) => {
+      const now = { ...aimed, self: { ...aimed.self, hp } };
+      return xarpusGround(now, standsClose(now, 15)).outcome(view.tick + 1, tile, still(tile));
+    };
+    expect(on(90, middle)).toBeNull();
+    expect(on(90, drop)).toMatchObject({ hits: 0, missed: expect.any(Number) });
+    expect(on(20, middle)).toMatchObject({ hits: 1 });
+    expect(on(20, drop)).toBeNull();
+  });
 });
 
 describe('what no partner is told', () => {

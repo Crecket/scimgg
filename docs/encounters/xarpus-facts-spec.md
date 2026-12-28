@@ -194,6 +194,14 @@ A landing throws one or two at every scale. **The first goes to the next player 
 
 **An attack on him by anyone brings a spit on time**, not only the target's. In P24 it was on time all 291 times that only teammates attacked as he aimed and all 232 times the target did, and all 115 with no attack but an earlier spit throwing splatters. With nothing at all, 61 of 61 were late. So late spits get rarer with the team: 52% alone in B81, 42% in duos, 15% in trios, 14% with four and 8% with five.
 
+### Where a team stands
+
+From 15 Normal Blert rooms of December 2026 (7 trios, 6 of four and 2 of five), 43 players with six or more scythe swings in phase 2. A side is the direction from his centre, and the middle tile the one beside him in his own row or column.
+
+- **Apart.** Two players of a trio or a room of four hold one tile on under 1% of ticks. Most keep to a side, and take his spits two tiles behind it on tiles next to each other, so that their pools make a line.
+- **Every five ticks.** 32 of the 43 made at least 85% of their swings exactly 5 ticks apart. The other 11 swung a tick late instead of on the tick he reads the tiles after.
+- **The middle tile.** For a swing on that tick, one in four of theirs, the 32 stood on the middle tile of a side 106 times of 135, and nearly always elsewhere for the rest. The next such swing came from the same tile 73 times of 103, often with their own pool on it.
+
 ### Hits
 
 - **Acid, pools and droppings** hit every player they reach, each by the tile they ended the last tick on, whether or not the spit was theirs. No player in reach was spared in P24: 230 of 230 at a landing and 298 of 298 on a pool.

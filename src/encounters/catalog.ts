@@ -215,13 +215,14 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 2: he drops guano from the seventh tick after he gets up, not the fourth, and screeches a hitpoint sooner. Acid on
   // an old pool hits harder, splatters can come a tick late, and only what is put on him after he aims brings a spit on
   // time. Version 1 plays back only.
+  // Partners 2: each Melee has a side of its own and swings every five ticks, and the Ranged no longer meet with them.
   {
     kind: 'xarpus',
     variantKinds: [],
     slug: 'xarpus',
     registered: true,
     replayVersion: 2,
-    partnerReplayVersion: 1,
+    partnerReplayVersion: 2,
   },
 ];
 

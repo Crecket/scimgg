@@ -50,3 +50,4 @@ The cause is a guess that fits: [no source shows it](./xarpus-open-questions.md)
 | 20 | A spit nobody can be aimed at is lost, and the same player's turn comes next | [Not recorded](./xarpus-open-questions.md); they had no turn |
 | 21 | A dead partner is passed over at once, also on the tick its body goes | A partner's body is not a target here. In the game it matters for one tick |
 | 22 | The raid scale sets his hitpoints alone. It can be set above the number of players, and is fixed when a run starts | Whom he spits at and where splatters go are rules about who is there |
+| 23 | Melee partners take the side across from the user first, then those either side of them, and a fourth shares the one across | Recorded teams spread out, in no one order |
