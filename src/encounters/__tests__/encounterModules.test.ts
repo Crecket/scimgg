@@ -89,6 +89,7 @@ const BASE_KINDS = [
   'wardens',
   'doom',
   'xarpus',
+  'ocellus',
 ] as const;
 const BETA_ENCOUNTERS = [
   { kind: 'great_olm', displayName: 'Great Olm', actorId: 'lobby-npc-8' },
@@ -144,7 +145,17 @@ describe('encounter registration invariants', () => {
     const beta = ENCOUNTER_CORE_MODULES.flatMap((module) =>
       module.descriptor.isWorkInProgress ? [module.kind] : [],
     ).sort();
-    expect(beta).toEqual(['doom', 'great_olm', 'leviathan', 'verzik', 'wardens', 'whisperer', 'xarpus', 'zulrah']);
+    expect(beta).toEqual([
+      'doom',
+      'great_olm',
+      'leviathan',
+      'ocellus',
+      'verzik',
+      'wardens',
+      'whisperer',
+      'xarpus',
+      'zulrah',
+    ]);
     for (const variant of encounterRegistry.getDescriptor(YAMA_BASE_KIND)?.variants ?? []) {
       expect(variant.isWorkInProgress, variant.encounterKind).toBeUndefined();
     }
@@ -1118,6 +1129,7 @@ describe('encounter catalog invariants', () => {
         ['wardens', 'wardens'],
         ['doom', 'doom'],
         ['xarpus', 'xarpus'],
+        ['ocellus', 'ocellus'],
       ]),
     );
   });
@@ -1272,6 +1284,7 @@ describe('encounter catalog invariants', () => {
       'great_olm',
       'inferno',
       'leviathan',
+      'ocellus',
       'sol_heredit',
       'vardorvis',
       'verzik',

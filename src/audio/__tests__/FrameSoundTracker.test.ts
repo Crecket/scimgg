@@ -4,6 +4,7 @@ import type { Coordinate } from '../../types/simulation';
 import type { AudioEngine } from '../AudioEngine';
 import type { ActorFrameState } from '../FrameSoundTracker';
 import { FrameSoundTracker } from '../FrameSoundTracker';
+import { ABSENT_FRAME_SOUND_IDS } from '../frameSoundManifest';
 
 const LISTENER: Coordinate = [30, 30];
 /** Yama's attack clips: audible out to 10 tiles, full volume inside 4 (`retain & 31` minus one). */
@@ -207,6 +208,12 @@ describe('FrameSoundTracker', () => {
     expect(mockAudioEngine.play).toHaveBeenCalledWith(999, { channel: 'area', volume: 1 }, 'frame:seq=10,f=0');
     const options = mockAudioEngine.play.mock.calls[0][1];
     expect(options).not.toHaveProperty('loop');
+  });
+
+  it('does not ask for a sound the pinned cache has no data for', () => {
+    const [absent] = ABSENT_FRAME_SOUND_IDS;
+    update([makeMultiFrameActorState(3, [[3, absent]], 8)]);
+    expect(mockAudioEngine.play).not.toHaveBeenCalled();
   });
 
   it('plays initial frame sounds when actor first appears', () => {

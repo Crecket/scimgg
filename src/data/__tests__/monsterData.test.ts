@@ -94,6 +94,13 @@ const AWAITING_MONSTER_DATA_SYNC: Readonly<Record<number, string>> = {
   8383: 'Nylocas Hagios (VERZIK_NYLOCAS_STATS in npcs/verzik/actors.ts)',
   8384: 'Nylocas Athanatos (ATHANATOS_STATS in encounters/verzik/PhaseTwoCombat.ts)',
   8385: 'Nylocas Matomenos (MATOMENOS_STATS in encounters/verzik/PhaseTwoCombat.ts)',
+  16674: 'Ocellus, phase 1 (OCELLUS_P1_STATS in encounters/ocellus/constants.ts)',
+  16675: 'Ocellus, phase 2, untargetable',
+  16676: 'Blade of Ocellus (OCELLUS_BLADE_STATS in encounters/ocellus/constants.ts)',
+  16677: 'Ocellus, phases 3 and 4 (OCELLUS_P3_STATS in encounters/ocellus/constants.ts)',
+  16678: 'Void Rift (createBomb in encounters/ocellus/phaseThree.ts)',
+  16679: 'Void Siphon (createBomb in encounters/ocellus/phaseThree.ts)',
+  16680: 'Void Augmenter (createBomb in encounters/ocellus/phaseThree.ts)',
   11762: "Tumeken's Warden (WARDEN_BASE_STATS in npcs/wardens/constants.ts)",
 };
 

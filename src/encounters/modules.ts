@@ -66,6 +66,11 @@ import { LEVIATHAN_MAP_SQUARE } from './leviathan/constants';
 import { LEVIATHAN_CONTROLS } from './leviathan/controls';
 import { LeviathanEncounter } from './leviathan/LeviathanEncounter';
 import { LOBBY_ARRIVAL_TILE, LobbyEncounter } from './lobby/LobbyEncounter';
+import { OCELLUS_KIND, OCELLUS_MAP_LEVEL, OCELLUS_MAP_SQUARE, OCELLUS_PLAYER_START } from './ocellus/constants';
+import { OCELLUS_CONTROLS } from './ocellus/controls';
+import { OcellusEncounter } from './ocellus/OcellusEncounter';
+import { ocellusPartners } from './ocellus/partner';
+import { ocellusPartnerStart } from './ocellus/players';
 import { effectiveRaidScale } from './raidScale';
 import { LEGACY_SLUG_TO_KIND } from './slugs';
 import { SOL_MAP_SQUARE, SOL_PLAYER_START } from './solHeredit/constants';
@@ -689,6 +694,26 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       if (!('command' in opening)) return xarpusPhaseInfo(readXarpusStart(opening.mechanics[XARPUS_START_KEY])).opening;
       return opening.command.encounter === 'xarpus' ? xarpusPhaseInfo(opening.command.phase).opening : null;
     },
+  },
+  {
+    kind: OCELLUS_KIND,
+    factory: () => new OcellusEncounter(),
+    descriptor: {
+      kind: OCELLUS_KIND,
+      displayName: 'Ocellus',
+      description: 'Fight Ocellus, the last boss of the Fractured Archive, from any of his four phases.',
+      mapSquare: OCELLUS_MAP_SQUARE,
+      mapLevel: OCELLUS_MAP_LEVEL,
+      playerStart: [...OCELLUS_PLAYER_START],
+      loadsMapLocs: true,
+      collision: { mode: 'custom' },
+      isWorkInProgress: true,
+      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
+      victory: { eyebrow: 'Triumphant', title: 'VICTORY', narrative: 'OCELLUS DEFEATED', accent: 'gold' },
+    },
+    controls: OCELLUS_CONTROLS,
+    practiceJumpCountdown: (command) => command.encounter === 'ocellus',
+    partners: { support: ocellusPartners, startTile: ocellusPartnerStart },
   },
 ];
 

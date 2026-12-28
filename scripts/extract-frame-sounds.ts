@@ -50,6 +50,7 @@ import { FULL_CACHE_ZIP, PINNED_CACHE } from './pinnedCache';
 const SCRIPT_DIR = import.meta.dirname;
 
 const CONFIG_INDEX = 2;
+const SOUND_EFFECT_INDEX = 4;
 const NPC_ARCHIVE = 9;
 const SEQ_ARCHIVE = 12;
 const SPOTANIM_ARCHIVE = 13;
@@ -258,8 +259,12 @@ async function main(): Promise<void> {
     throw new Error(`No pinned cache at ${FULL_CACHE_ZIP}: run \`npm run setup\` first.`);
   await Bzip2.initWasm();
   const files = await readCacheZipFiles(FULL_CACHE_ZIP);
-  const cacheSystem = CacheSystem.fromMap('dat2', files, [CONFIG_INDEX]);
+  const cacheSystem = CacheSystem.fromMap('dat2', files, [CONFIG_INDEX, SOUND_EFFECT_INDEX]);
   const configIndex = cacheSystem.getIndex(CONFIG_INDEX);
+  const soundIndex = cacheSystem.getIndex(SOUND_EFFECT_INDEX);
+  // A clip can name a sound the pinned cache has no data for (Ocellus's death, 12826): nothing could play it.
+  const inCache = (id: number) => soundIndex.archiveExists(id) && soundIndex.getFile(id, 0) !== undefined;
+  const absent = new Set<number>();
   const seqArchive = configIndex.getArchive(SEQ_ARCHIVE);
   const loader = new ArchiveSeqTypeLoader(CACHE_INFO, seqArchive);
   const spotLoader = new ArchiveSpotAnimTypeLoader(CACHE_INFO, configIndex.getArchive(SPOTANIM_ARCHIVE));
@@ -297,7 +302,8 @@ async function main(): Promise<void> {
         withSounds++;
         for (const fs of frameSounds) {
           for (const s of fs.sounds) {
-            allSoundIds.add(s.id);
+            if (inCache(s.id)) allSoundIds.add(s.id);
+            else absent.add(s.id);
           }
         }
       } else {
@@ -314,6 +320,7 @@ async function main(): Promise<void> {
   console.log(`With frameSounds: ${withSounds}`);
   console.log(`Without frameSounds: ${withoutSounds}`);
   console.log(`Unique sound IDs found: ${allSoundIds.size}`);
+  console.log(`Named by a clip but not in the cache: ${[...absent].join(', ') || 'none'}`);
   console.log('');
 
   const withSoundEntries = results.filter((r) => r.frameSounds.length > 0);
@@ -362,7 +369,9 @@ async function main(): Promise<void> {
   const encounterSoundIds = Object.fromEntries(
     [...collectEncounterSeqIds(npcLoader, spotLoader)].map(([kind, kindSeqIds]) => [
       kind,
-      [...new Set([...kindSeqIds].flatMap((seqId) => soundIdsBySeq.get(seqId) ?? []))].sort((a, b) => a - b),
+      [...new Set([...kindSeqIds].flatMap((seqId) => soundIdsBySeq.get(seqId) ?? []))]
+        .filter((id) => allSoundIds.has(id))
+        .sort((a, b) => a - b),
     ]),
   );
 
@@ -371,6 +380,8 @@ async function main(): Promise<void> {
   const jsonOutput = {
     cache: PINNED_CACHE.id,
     uniqueSoundIds: [...allSoundIds].sort((a, b) => a - b),
+    // Named by a clip, but without data in the pinned cache, so the app never asks for them.
+    absentSoundIds: [...absent].sort((a, b) => a - b),
     // Every seq id that loaded and was inspected, sounds or not, so tests can tell "checked and
     // silent" from "never checked" (declared after the last extraction run).
     checkedSeqIds: results.map((r) => r.seqId).sort((a, b) => a - b),

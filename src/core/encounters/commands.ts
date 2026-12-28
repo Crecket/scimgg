@@ -1,5 +1,6 @@
 import type { GreatOlmEncounterCommand } from '../../encounters/greatOlm/commands';
 import type { InfernoCommand } from '../../encounters/inferno/commands';
+import type { OcellusEncounterCommand } from '../../encounters/ocellus/commands';
 import type { SolHereditEncounterCommand } from '../../encounters/solHeredit/commands';
 import type { VerzikEncounterCommand } from '../../encounters/verzik/commands';
 import type { WhispererEncounterCommand } from '../../encounters/whisperer/commands';
@@ -15,4 +16,5 @@ export type EncounterCommand =
   | GreatOlmEncounterCommand
   | VerzikEncounterCommand
   | WhispererEncounterCommand
-  | XarpusEncounterCommand;
+  | XarpusEncounterCommand
+  | OcellusEncounterCommand;

@@ -1102,4 +1102,13 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=39,xarpus=2': '22a3480d',
     'engine=40,xarpus=2': '22a3480d',
   },
+  'ocellus/shield': {
+    'engine=40,ocellus=1': '43c181ff',
+  },
+  'ocellus/portals-and-quadrants': {
+    'engine=40,ocellus=1': 'd2f665bb',
+  },
+  'ocellus/enrage': {
+    'engine=40,ocellus=1': 'ce20dd1d',
+  },
 };

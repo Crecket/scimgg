@@ -68,6 +68,7 @@ import { PATHFINDER_ID } from '../src/encounters/leviathan/pathfinder';
 import { TORNADO_ID } from '../src/encounters/leviathan/tornado';
 import { LOBBY_BOSS_NPCS } from '../src/encounters/lobby/metadata';
 import { encounterControlsForKind, encounterEnablesIntro, resolveEncounterEntry } from '../src/encounters/modules';
+import { OCELLUS_KIND, OCELLUS_NPC_IDS } from '../src/encounters/ocellus/constants';
 import { encounterDefaultCamera, encounterPresentationModuleForKind } from '../src/encounters/presentationModules';
 import { ALL_ENCOUNTER_KINDS, encounterRegistry } from '../src/encounters/registry';
 import { createSimulationEngineForNewRun } from '../src/encounters/simulationEngineFactory';
@@ -205,6 +206,8 @@ const ENCOUNTER_DYNAMIC_COVERAGE: Readonly<Record<string, readonly string[]>> = 
   [DOOM_KIND]: [...fightAndDeath(DOOM_KIND), 'doom delve 8 phases'],
   // Every form, the acid pools as cache LOCs, the droppings, the stare's answer and the death.
   [XARPUS_KIND]: ['xarpus acid, stare and death'],
+  // Every form, the floor whole and in pieces as cache LOCs, and the death.
+  [OCELLUS_KIND]: ['ocellus phases and death'],
 };
 
 const recorder = new ArchiveReadRecorder();
@@ -523,6 +526,7 @@ it('serves every archive, config entry and texture the production runtime asks t
     await runEncounterStartups();
     await runDuke();
     await runXarpus();
+    await runOcellus();
     await runOlmDouse();
     await runDoomDeepDelve();
     await runLeviathanEnrage();
@@ -1996,6 +2000,41 @@ async function runXarpus(): Promise<void> {
       for (const id of [XARPUS_FEEDING_NPC_ID, XARPUS_NPC_ID, XARPUS_DEATH_FORM_NPC_ID])
         scenario.require(forms.has(id), `form ${id} appeared`);
       scenario.require(engine.getState().encounterOutcome.phase === 'victory', 'the fight ended after his death form');
+    } finally {
+      scene.dispose?.();
+    }
+  });
+}
+
+/** Ocellus through each of his phases and his death. */
+async function runOcellus(): Promise<void> {
+  await runner.run('encounter dynamics', 'ocellus phases and death', async (scenario) => {
+    const session = await openArmed(OCELLUS_KIND);
+    const { engine, scene } = session;
+    try {
+      const forms = new Set<number>();
+      const locs = new Set<string>();
+      const watch = (ticks: number) => {
+        for (let tick = 0; tick < ticks; tick++) {
+          play(session, 1);
+          for (const npc of engine.getState().npcs) forms.add(npc.npcTypeId);
+          for (const command of session.lastQueue?.commands ?? [])
+            if (command.kind === 'mesh3d' && command.meshId.startsWith('scene-object-loc:')) locs.add(command.meshId);
+        }
+      };
+      watch(40);
+      const whole = locs.size;
+      scenario.require(whole > 0, 'the floor rendered from cache LOCs');
+      for (const phase of ['p2', 'p3', 'p4'] as const) {
+        engine.queueEncounterCommand({ encounter: 'ocellus', type: 'jump-to-phase', phase });
+        watch(phase === 'p3' ? 90 : 40);
+      }
+      scenario.require(locs.size > whole, 'the broken floor rendered from cache LOCs');
+      for (const [name, id] of Object.entries(OCELLUS_NPC_IDS))
+        scenario.require(forms.has(id), `form ${name} (${id}) appeared`);
+      engine.setBossHp(0);
+      watch(18);
+      scenario.require(engine.getState().encounterOutcome.phase === 'victory', 'the fight ended after his death');
     } finally {
       scene.dispose?.();
     }

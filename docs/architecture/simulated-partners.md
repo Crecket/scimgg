@@ -2,7 +2,7 @@
 
 A simulated partner is a character the computer plays in an encounter, through the player's own controls. Yama's
 base fight has two, a mage and a melee, one at a time beside the user. The Great Olm has a Head Runner and a Melee Hand
-player, up to three in any mix. Xarpus has a Melee and a Ranged, up to four in any mix. Verzik has a Melee, up to four of it. This page covers the partner itself:
+player, up to three in any mix. Xarpus has a Melee and a Ranged, up to four in any mix. Verzik has a Melee, up to four of it. Ocellus has a Duo, who tanks from his corners ([policy](../encounters/ocellus-facts-spec.md#policy)). This page covers the partner itself:
 what it knows, how it decides, how to give an encounter its own, and how a role is proven without a screen.
 
 Choose partners in the [encounter configurer](encounter-configurer.md#simulated-partners), through **Loadout**

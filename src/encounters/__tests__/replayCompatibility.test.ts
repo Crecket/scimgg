@@ -49,6 +49,8 @@ import { LEVIATHAN_START_PHASE_KEY } from '../leviathan/controls';
 import { PATHFINDER_NPC_ID } from '../leviathan/pathfinder';
 import { SPECIAL_MESSAGES } from '../leviathan/specials';
 import { TORNADO_DAMAGE_SOURCE, TORNADO_NPC_ID, TORNADO_SPAWN_HP, tornadoSpawnTile } from '../leviathan/tornado';
+import { OCELLUS_BLADE_ID, OCELLUS_ID } from '../ocellus/constants';
+import { OCELLUS_START_KEY } from '../ocellus/controls';
 import {
   createSimulationEngineForNewRun,
   createSimulationEngineFromRunConfig,
@@ -1439,6 +1441,57 @@ const SCENARIOS: readonly Scenario[] = [
     verify: ({ hits }) => {
       expect(hits.some(({ source }) => source === 'Xarpus retaliation')).toBe(true);
       expect(hits.some(({ targetId }) => targetId === XARPUS_ID)).toBe(true);
+    },
+  },
+  {
+    // The shield: his prayer attacks, the cracks and an attack on him.
+    id: 'ocellus/shield',
+    kind: 'ocellus',
+    mechanics: { [OCELLUS_START_KEY]: 'p1', infiniteHealth: true },
+    seeds: { encounterSeed: 0x6c0e0001 },
+    combatSeed: 0x6d0e0001,
+    startPosition: [31, 33],
+    equipment: {},
+    ticks: 80,
+    script: { 5: { actions: [attack(OCELLUS_ID)] }, 14: { walk: [29, 31] } },
+    verify: ({ hits }) => {
+      const sources = new Set(hits.map(({ source }) => source));
+      for (const source of ['Ocellus', 'Ocellus crack', 'PlayerAttack']) expect(sources).toContain(source);
+    },
+  },
+  {
+    // The portals and the Blade, then into the quadrants.
+    id: 'ocellus/portals-and-quadrants',
+    kind: 'ocellus',
+    mechanics: { [OCELLUS_START_KEY]: 'p2', infiniteHealth: true },
+    seeds: { encounterSeed: 0x6c0e0002 },
+    combatSeed: 0x6d0e0002,
+    startPosition: [31, 33],
+    equipment: {},
+    ticks: 190,
+    script: { 12: { actions: [attack(OCELLUS_BLADE_ID)] }, 150: { actions: [attack(OCELLUS_ID)] } },
+    verify: ({ states, hits }) => {
+      const stages = states.map(({ encounter }) => (encounter.kind === 'ocellus' ? encounter.state.stage : null));
+      expect(new Set(stages)).toEqual(new Set([2, 3]));
+      const sources = new Set(hits.map(({ source }) => source));
+      for (const source of ['Portal lane', 'Ocellus sweep', 'Void Spin']) expect(sources).toContain(source);
+    },
+  },
+  {
+    // The enrage: Soul Siphon, the void chains and the blasts, with attacks into his prayer.
+    id: 'ocellus/enrage',
+    kind: 'ocellus',
+    mechanics: { [OCELLUS_START_KEY]: 'p4', infiniteHealth: true },
+    seeds: { encounterSeed: 0x6c0e0003 },
+    combatSeed: 0x6d0e0003,
+    startPosition: [31, 33],
+    equipment: {},
+    ticks: 90,
+    script: { 5: { actions: [attack(OCELLUS_ID)] } },
+    verify: ({ hits }) => {
+      const sources = new Set(hits.map(({ source }) => source));
+      for (const source of ['Soul Siphon', 'Void chain', 'Void Blast', 'PlayerAttack'])
+        expect(sources).toContain(source);
     },
   },
   {

@@ -1,4 +1,4 @@
-import { encounterSoundIds, uniqueSoundIds } from './extracted-frame-sounds.json';
+import { absentSoundIds, encounterSoundIds, uniqueSoundIds } from './extracted-frame-sounds.json';
 
 /**
  * Every sound id reachable through a cache animation's frame sounds — npc clips, the player's
@@ -11,6 +11,9 @@ import { encounterSoundIds, uniqueSoundIds } from './extracted-frame-sounds.json
  * {@link SHARED_FRAME_SOUND_IDS}).
  */
 export const FRAME_SOUND_IDS: readonly number[] = uniqueSoundIds;
+
+/** Frame sounds the pinned cache has no data for: a clip names them, and nothing can play them. */
+export const ABSENT_FRAME_SOUND_IDS: ReadonlySet<number> = new Set(absentSoundIds);
 
 /**
  * Each base encounter's own frame sounds, keyed by base kind (a variant reads its parent's): those

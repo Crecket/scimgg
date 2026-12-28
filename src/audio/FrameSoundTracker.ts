@@ -5,6 +5,7 @@ import { log } from '../util/Logger';
 import type { AudioEngine } from './AudioEngine';
 import { osrsSoundVolume } from './attenuation';
 import { MAX_ATTENUATION_RANGE } from './constants';
+import { ABSENT_FRAME_SOUND_IDS } from './frameSoundManifest';
 
 export interface ActorFrameState {
   actorId: ActorId;
@@ -120,6 +121,7 @@ export class FrameSoundTracker {
     const sounds = actor.seqType?.frameSounds?.get(frame);
     if (!sounds) return;
     for (const sound of sounds) {
+      if (ABSENT_FRAME_SOUND_IDS.has(sound.id)) continue;
       log.debug(
         'FrameSoundTracker',
         `[${actor.actorId}] seq=${actor.seqId} frame=${frame} → soundId=${sound.id} loops=${sound.loops} location=${sound.location} retain=${sound.retain}`,

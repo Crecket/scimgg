@@ -2984,6 +2984,57 @@ EQUIPMENT_PRESETS.doom = {
   naked: NO_EQUIPMENT_FALLBACK,
 };
 
+EQUIPMENT_PRESETS.ocellus = {
+  // The Fractured Archive Strategies, "High End (Arceuus)" and the Ocellus tables, where the Twisted bow leads phases 1 and 2:
+  // https://oldschool.runescape.wiki/w/The_Fractured_Archive/Strategies?oldid=15443270
+  // The bow is worn in place of the pictured crossbow. What the setup carries for the other rooms (the Venator bow and the
+  // magic gear) is left out for food and the Book of the Dead.
+  max_tbow: {
+    name: 'Max (Twisted bow)',
+    equipment: {
+      head: 27235, // Masori mask (f)
+      cape: 28951, // Dizana's quiver
+      amulet: 33639, // Necklace of rupture
+      weapon: 20997, // Twisted bow
+      body: 27238, // Masori body (f)
+      legs: 27241, // Masori chaps (f)
+      hands: 26235, // Zaryte vambraces
+      boots: 31097, // Avernic treads (max)
+      ring: 28307, // Ultor ring
+    },
+    // The melee switch zig-zags through slots 1, 5, 2, 6, 3, 7 and 4, with the blowpipe as the off-weapon in slot 8.
+    // Row 3 holds the melee specials and both boosts; the utilities are bottom-right.
+    inventory: parseInventoryFromSetup([
+      { id: 22325 }, // Scythe of Vitur
+      { id: 24421 }, // Inquisitor's plateskirt
+      { id: 24419 }, // Inquisitor's great helm
+      { id: 21295 }, // Infernal cape
+      { id: 24420 }, // Inquisitor's hauberk
+      { id: 29801 }, // Amulet of rancour
+      { id: 22981 }, // Ferocious gloves
+      { id: 12926 }, // Toxic blowpipe
+      { id: 21003 }, // Elder maul
+      { id: 33631 }, // Crimson kisten
+      { id: 23685 }, // Divine super combat potion(4)
+      { id: 23733 }, // Divine ranging potion(4)
+      ...Array.from({ length: 2 }, () => [{ id: 6685 }, { id: 6685 }, { id: 3024 }, { id: 3024 }]).flat(),
+      ...Array.from({ length: 5 }, () => ({ id: 13441 })), // Anglerfish
+      { id: 30875 }, // Surge potion(4)
+      { id: 25818 }, // Book of the Dead
+      { id: 27281 }, // Divine rune pouch
+    ]),
+    supplies: {
+      equippedAmmo: { id: 33595 }, // Seeking dragon arrow
+      quiverAmmo: null,
+      runePouch: ARCEUUS_DIVINE_RUNE_POUCH,
+      blowpipe: { id: 11230 }, // Dragon dart
+      selectedSpell: null,
+      spellbook: 'arceuus',
+    },
+  },
+  naked: NO_EQUIPMENT_FALLBACK,
+};
+
 EQUIPMENT_PRESETS.xarpus = {
   // Theatre of Blood Strategies, "Recommended equipment for Melee" and "Xarpus":
   // https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605

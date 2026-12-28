@@ -4,6 +4,7 @@ import type { DukeState, DukeVisuals } from '../../encounters/duke/snapshot';
 import type { GreatOlmPublicState, GreatOlmVisuals } from '../../encounters/greatOlm/snapshot';
 import type { InfernoPublicState, InfernoVisuals } from '../../encounters/inferno/snapshot';
 import type { LeviathanState, LeviathanVisuals } from '../../encounters/leviathan/snapshot';
+import type { OcellusPublicState, OcellusVisuals } from '../../encounters/ocellus/snapshot';
 import type { SolHereditPublicState, SolHereditVisuals } from '../../encounters/solHeredit/snapshot';
 import type { VardorvisState, VardorvisVisuals } from '../../encounters/vardorvis/snapshot';
 import type { VerzikPublicState, VerzikVisuals } from '../../encounters/verzik/snapshot';
@@ -70,7 +71,8 @@ export type EncounterSnapshot =
   | { readonly kind: 'verzik'; readonly state: VerzikPublicState; readonly visuals: VerzikVisuals }
   | { readonly kind: 'wardens'; readonly state: WardensPublicState; readonly visuals: WardensVisuals }
   | { readonly kind: 'doom'; readonly state: DoomPublicState; readonly visuals: DoomVisuals }
-  | { readonly kind: 'xarpus'; readonly state: XarpusPublicState; readonly visuals: XarpusVisuals };
+  | { readonly kind: 'xarpus'; readonly state: XarpusPublicState; readonly visuals: XarpusVisuals }
+  | { readonly kind: 'ocellus'; readonly state: OcellusPublicState; readonly visuals: OcellusVisuals };
 
 /** The lobby is a walkable scene with no fight state. */
 export type LobbyPublicState = Record<string, never>;

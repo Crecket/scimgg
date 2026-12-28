@@ -82,6 +82,7 @@ import { LEVIATHAN_START_PHASE_KEY } from './leviathan/controls';
 import { PATHFINDER_CORNERS } from './leviathan/pathfinder';
 import { WARDEN_STANDING_NPC_ID } from './lobby/metadata';
 import { ENCOUNTER_CORE_MODULES, encounterKindsOf } from './modules';
+import { OCELLUS_NPC_IDS, OCELLUS_SPOT_ANIM_IDS } from './ocellus/constants';
 import { COLOSSEUM_START_WAVE_KEY } from './solHeredit/controls';
 import { vardorvisNpcHighlights } from './vardorvis/axeTrueTiles';
 import { VARDORVIS_FIGHT_SPOT_ANIM_IDS } from './vardorvis/renderConfig';
@@ -696,6 +697,28 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
         npcTypeId: XARPUS_FEEDING_NPC_ID,
         idleSeqId: XARPUS_SEQS.feeding,
         framing: { yaw: -32, pitch: -33, focusHeight: 0.71, span: 0.78, minHorizontalSpan: 0.54 },
+      },
+    },
+  },
+  {
+    kind: 'ocellus',
+    sceneBuilder: createCueCutSceneBuilder({
+      spotAnimIds: OCELLUS_SPOT_ANIM_IDS,
+      cutBeforeTick: ({ encounter }) => (encounter.kind === 'ocellus' ? encounter.state.cueCutBeforeTick : undefined),
+    }),
+    // Facing north from the entrance. Simulator policy.
+    defaultCamera: { yaw: 0, pitch: -58, zoom: 260 },
+    presentation: {
+      title: 'Ocellus',
+      section: 'Raids',
+      tagline: 'The Fractured Archive',
+      setupContext: 'Ocellus',
+      entryName: 'Ocellus',
+      blurb: 'Start at any of his four phases, alone or with a partner.',
+      wikiUrl: 'https://oldschool.runescape.wiki/w/The_Fractured_Archive/Strategies',
+      portrait: {
+        npcTypeId: OCELLUS_NPC_IDS.p3,
+        framing: { yaw: -22, pitch: -8, focusHeight: 0.8, span: 0.45 },
       },
     },
   },
