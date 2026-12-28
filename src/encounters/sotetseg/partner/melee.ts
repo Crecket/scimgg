@@ -1,3 +1,4 @@
+import { chebyshevDistanceToRect } from '../../../core/combat/distance';
 import { canUseAction } from '../../../core/itemActions';
 import {
   COMBAT_PARAMS,
@@ -6,17 +7,25 @@ import {
   type PartnerController,
 } from '../../../core/partners/controller';
 import { walkTo } from '../../../core/partners/inputs';
-import type { MovementPlan } from '../../../core/partners/movement';
-import type { OptionSpecs, OptionsOf, ParamsOf } from '../../../core/partners/params';
+import type { MovementPlan, TileOutcome } from '../../../core/partners/movement';
+import type { OptionSpecs, OptionsOf, ParamSpecs, ParamsOf } from '../../../core/partners/params';
 import { partnerStrategy } from '../../../core/partners/partner';
 import { supplySlot } from '../../../core/partners/supplies';
 import type { PartnerSelf, Tile } from '../../../core/partners/view';
 import type { PlayableAction, PlayerInput } from '../../../core/playerInput';
-import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import { EQUIPMENT_PRESETS } from '../../../data/playerPresets';
 import { createEmptyCombatSupplies, type EncounterLoadout } from '../../../types/encounterLoadout';
-import { PrayerType } from '../../../types/simulation';
-import { SOTETSEG_BOUNDS, SOTETSEG_ID, SOTETSEG_SHADOW_EXIT } from '../constants';
+import { type Coordinate, PrayerType } from '../../../types/simulation';
+import {
+  SOTETSEG_ATTACK_SPEED,
+  SOTETSEG_BALL_DAMAGE,
+  SOTETSEG_BOUNDS,
+  SOTETSEG_ID,
+  SOTETSEG_MELEE_MAX_HIT,
+  SOTETSEG_SHADOW_EXIT,
+  SOTETSEG_SIZE,
+  SOTETSEG_TILE,
+} from '../constants';
 import { isInShadowRealm, MAZE_LAST_Y, toArenaTile, toShadowTile } from '../maze';
 import { sotetsegPartnerStand } from '../players';
 import { isAtGatherRow, isRunnerAhead, mazeStep } from './mazeWalk';
@@ -57,6 +66,8 @@ const SPEC_OPTIONS = {
   specAfterFirstMaze: { label: 'Spec 2', about: 'Elder maul special after the first maze.', default: true },
   specAfterSecondMaze: { label: 'Spec 3', about: 'Elder maul special after the second maze.', default: false },
 } as const satisfies OptionSpecs;
+/** How many ticks someone stays within a tile before the others take it as their place, rather than passing by. */
+const SETTLED_AFTER = 4;
 /** How long a runner stands on the third row. It cannot see from the Shadow Realm whether the others are ready. */
 const GATHER_TICKS = 4;
 
@@ -69,8 +80,17 @@ const LOADOUT: EncounterLoadout = {
 
 const isAttack = (input: PlayerInput): boolean => input.kind === 'action' && input.action.type === 'attackTarget';
 
-/** Half of a trio's ball: with more than this left, sharing it with one other is survived. */
-const BALL_HP = 75;
+/**
+ * It eats up in the maze and nowhere else: he cannot melee someone who steps back for his attack, and orbs are prayed
+ * against. These are for when something went wrong.
+ */
+const PARAMS = {
+  ...COMBAT_PARAMS,
+  eatAtHp: { ...COMBAT_PARAMS.eatAtHp, default: 25 },
+  eatNowHp: { ...COMBAT_PARAMS.eatNowHp, default: 25 },
+} as const satisfies ParamSpecs;
+/** What an Anglerfish heals at 99 Hitpoints. */
+const FOOD_HEALS = 22;
 
 const distance = ([x, y]: Tile, [toX, toY]: Tile): number => Math.max(Math.abs(x - toX), Math.abs(y - toY));
 const distanceToHim = ([, y]: Tile): number => SOTETSEG_BOUNDS.minY - y;
@@ -87,13 +107,21 @@ function protect({ self, tick, shots, maze }: SotetsegPartnerView): PrayerType |
   return orb.kind === 'magic' ? PrayerType.ProtectMagic : PrayerType.ProtectRange;
 }
 
+/** His attack finds whoever is beside him as its tick begins in reach of his melee: a step back leaves him only orbs. */
+function meleeOutcome(hisNextAttack: number | null, tick: number, held: Tile): TileOutcome | null {
+  if (hisNextAttack === null || tick < hisNextAttack || (tick - hisNextAttack) % SOTETSEG_ATTACK_SPEED !== 0)
+    return null;
+  return chebyshevDistanceToRect(...held, ...SOTETSEG_TILE, SOTETSEG_SIZE) <= 1
+    ? { hits: 1, maxDamage: Math.ceil(SOTETSEG_MELEE_MAX_HIT / 2) }
+    : null;
+}
+
 /** Its own corner of him, or beside the ball's target until that lands. */
-function ground({ self, party, shots, tickEats }: SotetsegPartnerView): MovementPlan {
+function ground({ self, party, shots, tickEats, hisNextAttack }: SotetsegPartnerView, stand: Coordinate): MovementPlan {
+  const melee = (tick: number, held: Tile) => meleeOutcome(hisNextAttack, tick, held);
   const ball = tickEats ? undefined : shots.find(({ kind }) => kind === 'ball');
   if (ball === undefined) {
-    const user = party.find(({ id, alive }) => id === PLAYER_ACTOR_ID && alive)?.tile ?? null;
-    const stand = sotetsegPartnerStand(self.id, party.length + 1, user);
-    return { outcome: () => null, distaste: (tile) => distance(tile, stand), obstacleAt: () => SOTETSEG_BOUNDS };
+    return { outcome: melee, distaste: (tile) => distance(tile, stand), obstacleAt: () => SOTETSEG_BOUNDS };
   }
   const target = [self, ...party].find(({ id }) => id === ball.targetId);
   // A partner it is for comes to the front; anyone else is met where they stand.
@@ -101,23 +129,31 @@ function ground({ self, party, shots, tickEats }: SotetsegPartnerView): Movement
   const tile = meets ? BALL_TILE : target.tile;
   return {
     outcome: (tick, held) =>
-      tick === ball.lands && distance(held, tile) > 1 ? { hits: 0, maxDamage: 0, missed: distance(held, tile) } : null,
+      tick === ball.lands && distance(held, tile) > 1
+        ? { hits: 0, maxDamage: 0, missed: distance(held, tile) }
+        : melee(tick, held),
     distaste: (held) => distance(held, tile),
     obstacleAt: () => SOTETSEG_BOUNDS,
   };
 }
 
-/**
- * Food for the ball: early enough to eat again, and then as it lands, when the hit is already worked out from the
- * hitpoints before. Only where the controller's own eating leaves the tick free.
- */
-function ballFood(view: SotetsegPartnerView, params: ParamsOf<typeof COMBAT_PARAMS>): number | null {
-  const { self, tick, shots } = view;
+/** Food as a shared ball lands, and only where its share would kill: the hit is worked out from the hitpoints before. */
+function ballFood({ self, party, tick, shots, tickEats }: SotetsegPartnerView): number | null {
   const ball = shots.find(({ kind }) => kind === 'ball');
-  if (ball === undefined || view.tickEats || self.hp > BALL_HP) return null;
-  const isEating = self.hp <= params.eatNowHp || (self.hp <= params.eatAtHp && self.nextAttackTick <= tick + 1);
-  const away = ball.lands - tick;
-  return isEating || (away > 1 && away <= 4) ? null : supplySlot(self, 'heal', tick + 1);
+  if (ball === undefined || tickEats || ball.lands !== tick + 1) return null;
+  const living = [self, ...party.filter(({ alive }) => alive)];
+  const target = living.find(({ id }) => id === ball.targetId);
+  if (target === undefined || distance(self.tile, target.tile) > 1) return null;
+  const sharing = living.filter(({ tile }) => distance(tile, target.tile) <= 1).length;
+  const total = SOTETSEG_BALL_DAMAGE[Math.min(living.length, SOTETSEG_BALL_DAMAGE.length) - 1];
+  return self.hp <= Math.ceil(total / sharing) ? supplySlot(self, 'heal', tick + 1) : null;
+}
+
+/** Hard food in the maze, which it can eat on the run. */
+function mazeFood({ self, tick, maze }: SotetsegPartnerView, params: ParamsOf<typeof PARAMS>): number | null {
+  if (!maze || self.hp <= params.eatNowHp || self.maxHp - self.hp < FOOD_HEALS) return null;
+  const slot = canUseAction(self.itemCooldowns, 'food', tick + 1) ? doseSlot(self, [ANGLERFISH]) : -1;
+  return slot === -1 ? null : slot;
 }
 
 /** Ticks until a ball it has to tick eat lands, or null without one. */
@@ -136,7 +172,7 @@ function tickEat({ self, tick }: SotetsegPartnerView): PlayableAction[] {
 }
 
 /** Its legs and its boost: one dose at a time, and none on a tick a restore is drunk on. */
-function prepare(view: SotetsegPartnerView, params: ParamsOf<typeof COMBAT_PARAMS>): PlayableAction[] {
+function prepare(view: SotetsegPartnerView, params: ParamsOf<typeof PARAMS>): PlayableAction[] {
   const { self, tick, maze } = view;
   const run: PlayableAction[] = !self.running && self.runEnergy > 0 ? [{ type: 'runToggle' }] : [];
   // Nothing that would leave it unable to eat as the ball lands.
@@ -144,7 +180,7 @@ function prepare(view: SotetsegPartnerView, params: ParamsOf<typeof COMBAT_PARAM
   if (eatsIn !== null && eatsIn <= EATING_KEPT_FREE) return run;
   const restores = self.prayerPoints <= params.restoreAtPrayer && supplySlot(self, 'prayer', tick + 1) !== null;
   if (restores) return run;
-  const food = ballFood(view, params);
+  const food = ballFood(view) ?? mazeFood(view, params);
   if (food !== null) return [...run, { type: 'itemAction', inventoryIndex: food }];
   if (!canUseAction(self.itemCooldowns, 'potion', tick + 1)) return run;
   const { strength } = self.stats;
@@ -166,7 +202,7 @@ function mazeTarget(tile: Tile, known: readonly Tile[], go: boolean): Tile {
 }
 
 function sotetsegFighter(
-  params: ParamsOf<typeof COMBAT_PARAMS>,
+  params: ParamsOf<typeof PARAMS>,
   options: OptionsOf<typeof SPEC_OPTIONS>,
 ): PartnerController<SotetsegPartnerView> {
   const specsIn = [options.specOnEntry, options.specAfterFirstMaze, options.specAfterSecondMaze];
@@ -175,6 +211,10 @@ function sotetsegFighter(
   let energy = 100;
   const owesSpec = ({ self, phase }: SotetsegPartnerView): boolean =>
     specsIn[phase - 1] && !specced.has(phase) && self.specialEnergy >= MAUL_ENERGY;
+  /** The corner it fights from, kept until the user takes it. */
+  let stand: Coordinate | null = null;
+  /** Where the others were on the last few ticks, oldest first. */
+  let seenAt: readonly ReadonlyMap<string, Tile>[] = [];
   /** The tick its opening shot left on; without one, long enough ago that melee is on. */
   let shotOn: number | null = null;
   const gear = (view: SotetsegPartnerView): GearSet => {
@@ -200,7 +240,21 @@ function sotetsegFighter(
       boost: ({ self }) => (self.equipment.weapon === TWISTED_BOW ? PrayerType.Rigour : PrayerType.Piety),
       gear,
       prepare: (view) => [...prepare(view, params), ...special(view)],
-      movement: ground,
+      movement: (view) => {
+        const others = view.party
+          .filter(({ alive }) => alive)
+          .map(({ id, tile }) => ({
+            id,
+            tile,
+            settled:
+              seenAt.length === SETTLED_AFTER && seenAt.every((seen) => distance(tile, seen.get(id) ?? tile) <= 1),
+          }));
+        seenAt = [...seenAt, new Map(others.map(({ id, tile }) => [id, tile]))].slice(-SETTLED_AFTER);
+        // Around a ball nobody is on their corner.
+        if (stand === null || !view.shots.some(({ kind }) => kind === 'ball'))
+          stand = sotetsegPartnerStand(view.self, others, stand);
+        return ground(view, stand);
+      },
     },
     params,
   );
@@ -250,12 +304,12 @@ function sotetsegFighter(
   };
 }
 
-export const sotetsegMelee = partnerStrategy<SotetsegPartnerView, typeof COMBAT_PARAMS, typeof SPEC_OPTIONS>({
+export const sotetsegMelee = partnerStrategy<SotetsegPartnerView, typeof PARAMS, typeof SPEC_OPTIONS>({
   id: 'sotetseg-melee',
   label: 'Melee',
-  about: 'Opens as the Start setting says, attacks up close, shares the ball and runs the maze.',
+  about: 'Opens as the Start setting says, steps back from his melee, shares the ball and runs the maze.',
   loadout: LOADOUT,
-  params: COMBAT_PARAMS,
+  params: PARAMS,
   options: SPEC_OPTIONS,
   switchesTo: () => [MELEE, { worn: { weapon: ELDER_MAUL }, attack: MAUL_ATTACK }],
   create: sotetsegFighter,

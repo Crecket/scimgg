@@ -9,6 +9,7 @@ import { ACTIVE_ENCOUNTER_OUTCOME, type EncounterOutcome } from '../../core/enco
 import type { EncounterSnapshot } from '../../core/encounters/snapshot';
 import type {
   Encounter,
+  EncounterCommandContext,
   EncounterCompletionOwnership,
   EncounterContext,
   EncounterEngineRules,
@@ -72,6 +73,7 @@ import {
   readSotetsegStart,
   SOTETSEG_CONTROLS,
   SOTETSEG_MAZE_ROLE_KEY,
+  SOTETSEG_PRACTICE_PHASES,
   SOTETSEG_START_KEY,
   type SotetsegMazeRole,
   type SotetsegStart,
@@ -104,6 +106,8 @@ type Maze = SotetsegMaze & {
   /** The partners out of the user's sight: the runner, or everyone else when the user runs. */
   readonly hidden: readonly ActorId[];
   readonly isAlone: boolean;
+  /** The runner is back in the arena, and the maze ends with the room's cycle. */
+  readonly isRunnerOut: boolean;
 };
 
 /** He keeps his own clock, so the attack timer asks the fight for it. */
@@ -168,6 +172,8 @@ export class SotetsegEncounter implements Encounter {
   private mazesBegun = 0;
   private teleportOn: number | null = null;
   private maze: Maze | null = null;
+  /** From a maze's teleport to his first attack after it he stays turned to the entrance. */
+  private looksAway = false;
   /** The tornado's place on the path. */
   private tornadoAt = 0;
   private readonly definitions = new NpcDefinitionCollection([
@@ -249,6 +255,7 @@ export class SotetsegEncounter implements Encounter {
     this.mazesBegun = 0;
     this.teleportOn = null;
     this.maze = null;
+    this.looksAway = false;
     this.tornadoAt = 0;
   }
 
@@ -285,6 +292,26 @@ export class SotetsegEncounter implements Encounter {
   /** His hitpoints decide when a maze starts, so they are left alone during one. */
   acceptsBossHpChange(): boolean {
     return this.teleportOn === null && this.maze === null;
+  }
+
+  /** Dragged back up past a maze, he owes it again. */
+  syncBossHp(_hp: number, ctx: Pick<EncounterContext, 'world'>): void {
+    const boss = ctx.world.getNpc(SOTETSEG_ID);
+    if (boss) this.mazesBegun = Math.min(this.mazesBegun, this.mazesDue(boss));
+  }
+
+  /** A practice jump: his attacks start over at that phase, with nothing left in the air. */
+  enterBossHpPhase(_hp: number, ctx: Omit<EncounterCommandContext, 'playerPos'>, phase?: string): void {
+    const boss = ctx.world.getNpc(SOTETSEG_ID);
+    const entered = SOTETSEG_PRACTICE_PHASES.find((candidate) => candidate.phase === phase);
+    if (!boss?.alive || entered === undefined) return;
+    boss.vitals.hp = Math.floor(boss.vitals.maxHp * entered.share);
+    boss.formulaStats = structuredClone(SOTETSEG_STATS);
+    this.mazesBegun = entered.mazesBegun;
+    this.orbsShot = 0;
+    this.orbs = [];
+    this.ball = null;
+    this.nextAttack = ctx.tick + SOTETSEG_FIRST_ATTACK;
   }
 
   getSnapshot(): EncounterSnapshot {
@@ -328,6 +355,7 @@ export class SotetsegEncounter implements Encounter {
       this.teleportOn = ctx.tick + SOTETSEG_MAZE_TELEPORT;
       this.mazeRole = readSotetsegMazeRole(mechanics[SOTETSEG_MAZE_ROLE_KEY]);
       actor.untargetable = true;
+      this.looksAway = true;
       // Nothing already in the air hurts anyone in the maze.
       this.orbs = [];
       this.ball = null;
@@ -341,6 +369,7 @@ export class SotetsegEncounter implements Encounter {
     actor.facing = exactBearing(x + 0.5 - centerX, y + 0.5 - centerY);
     actor.combat.targetId = target.id;
     actor.combat.lastAttackTick = ctx.tick;
+    this.looksAway = false;
     this.nextAttack = ctx.tick + SOTETSEG_ATTACK_SPEED;
     if (this.orbsShot >= SOTETSEG_ORBS_BEFORE_BALL) {
       this.throwBall(actor, target, ctx);
@@ -373,13 +402,13 @@ export class SotetsegEncounter implements Encounter {
   }
 
   /**
-   * He looks at a player: whoever he last attacked, or the nearest one once they are gone from the arena. From the
-   * teleport until he can be attacked again he stays turned to the entrance.
+   * He looks at a player: whoever he last attacked, or the nearest one once they are gone from the arena. From a
+   * maze's teleport until he next attacks he stays turned to the entrance.
    */
   private watchSomeone(ctx: EncounterContext): void {
     const boss = ctx.world.getNpc(SOTETSEG_ID);
     if (!boss?.alive) return;
-    if (boss.untargetable) {
+    if (this.looksAway) {
       boss.combat.targetId = null;
       boss.facing = FACING_SOUTH;
       return;
@@ -419,11 +448,15 @@ export class SotetsegEncounter implements Encounter {
   }
 
   /** Whether his hitpoints have reached the next maze. Set straight below the second, they skip the first. */
-  private startsMaze({ vitals: { hp, maxHp } }: NpcActor): boolean {
-    const due = SOTETSEG_MAZE_SHARES.filter((share) => hp <= maxHp * share).length;
+  private startsMaze(boss: NpcActor): boolean {
+    const due = this.mazesDue(boss);
     if (due <= this.mazesBegun) return false;
     this.mazesBegun = due;
     return true;
+  }
+
+  private mazesDue({ vitals: { hp, maxHp } }: NpcActor): number {
+    return SOTETSEG_MAZE_SHARES.filter((share) => hp <= maxHp * share).length;
   }
 
   private melee(boss: NpcActor, target: EncounterPartyMember, ctx: EncounterContext): EncounterTickResult {
@@ -612,6 +645,7 @@ export class SotetsegEncounter implements Encounter {
       lit: null,
       hidden,
       isAlone: living.length === 1,
+      isRunnerOut: false,
     };
     this.tornadoAt = 0;
     const boss = ctx.world.getNpc(SOTETSEG_ID);
@@ -638,8 +672,15 @@ export class SotetsegEncounter implements Encounter {
     const runner = living.find(({ id }) => id === maze.runnerId);
     const elapsed = ctx.tick - maze.startedOn;
     if (elapsed <= 1) return [];
-    if (runner === undefined || isInPortal(runner.position)) {
-      runner?.teleport([...SOTETSEG_RUNNER_RETURN], FACING_EAST);
+    if (runner && isInPortal(runner.position)) {
+      runner.teleport([...SOTETSEG_RUNNER_RETURN], FACING_EAST);
+      // Everyone is in the arena again.
+      this.maze = { ...maze, isRunnerOut: true, hidden: [] };
+    }
+    const isRunnerOut = this.maze?.isRunnerOut || runner === undefined;
+    const isCycleEnd = sotetsegRoomTick(ctx.tick, this.roomOffset) === SOTETSEG_ROOM_CYCLE;
+    // Wherever the others are by then.
+    if (isRunnerOut && isCycleEnd) {
       this.endMaze(ctx);
       return [];
     }
@@ -654,7 +695,7 @@ export class SotetsegEncounter implements Encounter {
         damages.push({ targetId: id, source, attackType: 'typeless', baseDamage: damage(actor.vitals.hp) });
       }
     };
-    if (elapsed % SOTETSEG_RUNNER_CHIP_INTERVAL === 0) {
+    if (runner && !isRunnerOut && elapsed % SOTETSEG_RUNNER_CHIP_INTERVAL === 0) {
       damages.push({
         targetId: runner.id,
         source: 'Shadow Realm',
@@ -662,7 +703,10 @@ export class SotetsegEncounter implements Encounter {
         baseDamage: [...SOTETSEG_RUNNER_CHIP_DAMAGE],
       });
     }
-    for (const { actor, position } of living) {
+    for (const member of living) {
+      const { actor, position } = member;
+      // The way back from the portal is no walk through the maze.
+      if (member === runner && isRunnerOut) continue;
       const wrong = [...actor.movementPath, position].find((tile) => {
         const over = toArenaTile(tile);
         return isOnMaze(over) && !maze.safe.has(key(over));
@@ -677,7 +721,7 @@ export class SotetsegEncounter implements Encounter {
       if (key(position) !== key(tornado!.position)) continue;
       hurtAround(position, 'Sotetseg tornado', () => [...SOTETSEG_TORNADO_DAMAGE]);
     }
-    if (sotetsegRoomTick(ctx.tick, this.roomOffset) !== SOTETSEG_ROOM_CYCLE) return damages;
+    if (!isCycleEnd) return damages;
     // It comes if anyone but the runner is past the third row then, and goes if they have all stepped back.
     const followers = living.length === 1 ? living : living.filter((member) => member !== runner);
     const isPastThirdRow = followers.some(({ position }) => mazeRow(toArenaTile(position)[1]) >= 3);

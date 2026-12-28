@@ -18,7 +18,7 @@ import type { MechanicsConfig } from '../../../types/simulation';
 import { createPartnerEngine } from '../../partnerFight';
 import { requestedPartners } from '../../partnerRoster';
 import { SOTETSEG_KIND, SOTETSEG_SHADOW_EXIT, SOTETSEG_SPOTS, SOTETSEG_TORNADO_ID } from '../constants';
-import { SOTETSEG_MAZE_ROLE_KEY, SOTETSEG_START_KEY, SOTETSEG_TICK_EAT_KEY } from '../controls';
+import { SOTETSEG_CONTROLS, SOTETSEG_MAZE_ROLE_KEY, SOTETSEG_START_KEY, SOTETSEG_TICK_EAT_KEY } from '../controls';
 import { MazeFlash, mazeFlashOpacity } from '../MazeFlash';
 import {
   drawMazePath,
@@ -33,6 +33,9 @@ import {
 import { sotetsegCertification } from '../partner/certification';
 import { mazeStep } from '../partner/mazeWalk';
 import { sotetsegMelee } from '../partner/melee';
+import { sotetsegPartnerStand } from '../players';
+import { sotetsegInstanceTimer } from '../renderConfig';
+import { SotetsegSceneObjectController } from '../sceneObjects';
 import { type SotetsegMaze, sotetsegRoomTick } from '../snapshot';
 
 const arena = getArenaConfig();
@@ -198,8 +201,18 @@ describe('where partners stand', () => {
   /** Where `count` partners are once the user has stood on `tile` for a while. */
   const stands = (count: number, tile: Tile) => {
     const { engine } = fight(2, () => tile, count);
-    for (let n = 0; n < 40; n++) engine.advanceTick([tile[0], tile[1]]);
-    return engine.getState().partners?.map(({ position }) => position);
+    const held = new Map<string, number>();
+    for (let n = 0; n < 60; n++) {
+      engine.advanceTick([tile[0], tile[1]]);
+      if (n < 25) continue;
+      for (const { id, position } of engine.getState().partners ?? []) {
+        const at = JSON.stringify([id, position]);
+        held.set(at, (held.get(at) ?? 0) + 1);
+      }
+    }
+    const most = [...held].sort((a, b) => b[1] - a[1]).map(([at]) => JSON.parse(at) as [string, Tile]);
+    // Between his attacks, which they step back for.
+    return Array.from({ length: count }, (_, i) => most.find(([id]) => id === `partner:${i + 1}`)?.[1]);
   };
 
   it('is on the corners, with one in front of his head in a team of five', () => {
@@ -218,6 +231,19 @@ describe('where partners stand', () => {
   it('is on the tile left for the user once the user takes theirs', () => {
     expect(stands(2, [12, 38])?.[0]).toEqual([17, 37]);
     expect(stands(4, [15, 37])?.[3]).toEqual([18, 38]);
+  });
+
+  it('is kept until the user is on it, and not gone back to', () => {
+    const user = (tile: Tile) => ({ id: PLAYER_ACTOR_ID, tile, settled: true });
+    const other = { id: 'partner:2', tile: [13, 43] as Tile, settled: true };
+    const stand = (self: Tile, tile: Tile, held: [number, number] | null) =>
+      sotetsegPartnerStand({ id: 'partner:1', tile: self }, [user(tile), other], held);
+    // Beside it is not enough once it stands there, but is while it is still on its way.
+    expect(stand([12, 38], [12, 37], [12, 38])).toEqual([12, 38]);
+    expect(stand([14, 30], [12, 37], null)).toEqual([17, 37]);
+    expect(stand([12, 38], [12, 38], [12, 38])).toEqual([17, 37]);
+    expect(stand([17, 37], [14, 30], [17, 37])).toEqual([17, 37]);
+    expect(stand([17, 37], [17, 37], [17, 37])).toEqual([12, 38]);
   });
 });
 
@@ -381,6 +407,147 @@ describe('a maze start', () => {
   });
 });
 
+describe('a practice jump', () => {
+  it('starts each maze from its own chip, in any order', () => {
+    const { engine, play } = fight(4, sprint);
+    const jump = (phase: string) => {
+      const chip = SOTETSEG_CONTROLS.bossHpPresets!.find((preset) => preset.phase === phase)!;
+      expect(engine.applyBossHpPreset(chip.hp, chip.phase)).toBe(true);
+    };
+    const phaseNow = () => {
+      const { encounter } = engine.getState();
+      return encounter.kind === SOTETSEG_KIND ? encounter.state.phase : null;
+    };
+    for (const [phase, during] of [
+      ['second-maze', 3],
+      ['first-maze', 2],
+      ['second-maze', 3],
+    ] as const) {
+      jump(phase);
+      play(() => mazeOf(engine) !== undefined, 8);
+      expect(phaseNow(), phase).toBe(during);
+      play(() => mazeOf(engine) === undefined);
+    }
+    jump('opening');
+    engine.advanceTick([15, 20]);
+    expect([phaseNow(), engine['worldState'].getNpc('sotetseg')!.vitals.hp > 2700]).toEqual([1, true]);
+  });
+});
+
+describe('the end of a maze', () => {
+  it('comes with the room clock once the runner is out, wherever the others are', () => {
+    const waits = new Set<number>();
+    for (let seed = 1; seed <= 40 && waits.size < 4; seed++) {
+      const { engine, play } = fight(seed, sprint, 2, null, { infiniteHealth: true, [SOTETSEG_MAZE_ROLE_KEY]: 'run' });
+      engine.setBossHp(1980);
+      play(() => mazeOf(engine) !== undefined);
+      play(() => !isInShadowRealm(engine.playerPosition));
+      const back = engine.getState().currentTick;
+      expect(engine.playerPosition).toEqual([11, 39]);
+      play(() => mazeOf(engine) === undefined, 4);
+      const { currentTick, encounter } = engine.getState();
+      if (encounter.kind !== SOTETSEG_KIND) throw new Error('not Sotetseg');
+      expect(sotetsegRoomTick(currentTick, encounter.state.roomOffset)).toBe(4);
+      waits.add(currentTick - back);
+      const boss = engine['worldState'].getNpc('sotetseg')!;
+      play(
+        () =>
+          boss.combat.lastAttackTick! > back || engine['worldState'].getNpc('sotetseg')!.combat.lastAttackTick! > back,
+        3,
+      );
+      expect(engine['worldState'].getNpc('sotetseg')!.combat.lastAttackTick).toBe(currentTick + 1);
+    }
+    expect([...waits].sort()).toEqual([0, 1, 2, 3]);
+  });
+});
+
+describe('the instance timer', () => {
+  it('counts 1 to 4 once the fight has started, green on 3', () => {
+    const { engine } = fight(4);
+    expect(sotetsegInstanceTimer(engine.getState())).toBeNull();
+    const shown = Array.from({ length: 8 }, () => {
+      engine.advanceTick([15, 20]);
+      return sotetsegInstanceTimer(engine.getState())!;
+    });
+    const first = Number(shown[0].text);
+    expect(shown.map(({ text }) => Number(text))).toEqual(shown.map((_, n) => ((first - 1 + n) % 4) + 1));
+    for (const { text, color } of shown) expect(color).toBe(text === '3' ? '#00ff00' : '#ff0000');
+  });
+});
+
+describe('the maze floor', () => {
+  it('is light without a maze and dark during one, with red where the runner stands', () => {
+    const { engine, play } = fight(4, () => null, 2, null, {
+      infiniteHealth: true,
+      [SOTETSEG_MAZE_ROLE_KEY]: 'follow',
+    });
+    const controller = new SotetsegSceneObjectController();
+    const floor = () => {
+      const count: Record<number, number> = {};
+      const context = { state: engine.getState() } as Parameters<typeof controller.update>[0];
+      for (const { data } of controller.update(context)) count[data!.locId] = (count[data!.locId] ?? 0) + 1;
+      return count;
+    };
+    expect(floor()).toEqual({ 33033: 210 });
+    engine.setBossHp(1980);
+    play(() => mazeOf(engine) !== undefined);
+    expect(floor()).toEqual({ 33034: 210 });
+    play(() => mazeOf(engine)?.lit != null);
+    expect(floor()).toEqual({ 33034: 209, 33035: 1 });
+    play(() => mazeOf(engine) === undefined);
+    expect(floor()).toEqual({ 33033: 210 });
+  });
+});
+
+describe('a teammate up close', () => {
+  it.skipIf(skipWithoutRealCache('pinned'))(
+    'steps back from his melee without losing an attack, and eats up in the maze only',
+    async () => {
+      const { objTypeLoader } = await loadCacheLoaders('pinned');
+      const { engine } = fight(5, sprint, 2, objTypeLoader, { [SOTETSEG_START_KEY]: 'melee' });
+      const players = engine['worldState'].getPlayers();
+      const food = ({ inventory }: (typeof players)[number]) => inventory.filter((item) => item?.id === 13441).length;
+      const mates = () => engine['worldState'].getPlayers().filter(({ id }) => id !== PLAYER_ACTOR_ID);
+      const attacks = new Map<string, number[]>(mates().map(({ id }) => [id, []]));
+      const eatenInMaze = new Set<string>();
+      for (let n = 0; n < 130; n++) {
+        if (n === 80) engine.setBossHp(1980);
+        const inMaze = mazeOf(engine) !== undefined;
+        const before = new Map(mates().map((mate) => [mate.id, { hp: mate.vitals.hp, food: food(mate) }]));
+        engine['worldState'].getPlayerById(PLAYER_ACTOR_ID)!.vitals.hp = 99;
+        const [x, y] = sprint(engine);
+        engine.advanceTick([x, y]);
+        const { currentTick } = engine.getState();
+        for (const mate of mates()) {
+          const was = before.get(mate.id)!;
+          if (food(mate) === was.food) continue;
+          if (inMaze) eatenInMaze.add(mate.id);
+          else expect(was.hp, `tick ${currentTick}`).toBeLessThanOrEqual(25);
+        }
+        const events = engine.getLastTickEvents();
+        const swung = events
+          .filter(isEncounterVisualEvent)
+          .some(({ animations }) => animations.some(({ clipId }) => clipId === 'melee'));
+        if (swung)
+          expect(engine['worldState'].getNpc('sotetseg')!.combat.targetId, `tick ${currentTick}`).toBe(PLAYER_ACTOR_ID);
+        for (const event of events)
+          if (event.type === 'attack_started' && 'sourceId' in event)
+            attacks.get(String(event.sourceId))?.push(currentTick);
+      }
+      for (const [id, ticks] of attacks) {
+        // From the Scythe's first swing to the ball.
+        const swings = ticks.filter((tick) => tick >= 16 && tick <= 55);
+        expect(swings.length, id).toBeGreaterThanOrEqual(8);
+        expect(
+          swings.slice(1).every((tick, index) => tick - swings[index] === 5),
+          `${id}: ${swings}`,
+        ).toBe(true);
+      }
+      expect(eatenInMaze.size).toBe(2);
+    },
+  );
+});
+
 describe('a melee start', () => {
   it('has the teammates run in with melee on and never shoot', () => {
     const { engine, play } = fight(7, undefined, 2, null, { [SOTETSEG_START_KEY]: 'melee', infiniteHealth: true });
@@ -397,16 +564,19 @@ describe('a melee start', () => {
 });
 
 describe('his eyes', () => {
-  it('are on a living player in the arena, and on the entrance until he can be attacked after a maze', () => {
+  it('are on a living player in the arena, and on the entrance from a maze until his first attack after it', () => {
     const { engine } = fight(3, sprint);
     let turnedAway = 0;
+    let looksAway = false;
     for (let n = 0; n < 160; n++) {
       if (n === 40) engine.setBossHp(1980);
       const [x, y] = sprint(engine);
       engine.advanceTick([x, y]);
       const boss = engine['worldState'].getNpc('sotetseg')!;
       const target = engine['worldState'].getPlayers().find(({ id }) => id === boss.combat.targetId);
-      if (boss.untargetable) {
+      if (boss.untargetable) looksAway = true;
+      else if (boss.combat.lastAttackTick === engine.getState().currentTick) looksAway = false;
+      if (looksAway) {
         turnedAway += 1;
         expect([boss.combat.targetId, boss.facing], `tick ${n}`).toEqual([null, 0]);
       } else expect(target?.alive && !isInShadowRealm(target.position), `tick ${n}`).toBe(true);

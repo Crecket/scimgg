@@ -2875,6 +2875,8 @@ export class SceneCompositor {
         interpolatedTick ?? currentTick,
       );
     }
+    const counter = hideLocalPlayer2D ? null : this.encounterRenderConfig?.playerCounter?.(simulationState);
+    if (counter) this.uiOverlayRenderer.buildPlayerCounter(queue, projection, visualPosition, counter);
     if (options.showAttackTimerMetronome) {
       this.uiOverlayRenderer.buildPlayerAttackTimerBar(
         queue,

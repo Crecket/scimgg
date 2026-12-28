@@ -53,4 +53,5 @@ Players come in on row 20 (`y`), most on 14 or 17. Most open with a Twisted bow 
 - Standing on or running across a wrong tile hurts everyone near it each tick, for 6.67% of their hitpoints plus 15 (W).
 - The runner takes 1 to 3 damage every 7 ticks (W).
 - A tornado follows the path from its first tile, one tile a tick, once anyone but the runner is on the fourth row. It leaves if they step back to the third row (W). The room looks only on the last tick of its 4-tick cycle, so stepping back by the third is in time, and passing the third row right after a look gives the most time.
-- He attacks again about 3 ticks after the runner is back (B1).
+- The maze ends for everyone on the last tick of the room's 4-tick cycle once the runner is out, wherever the others are by then (maintainer). In 9 of 10 rooms his first attacks after the two mazes are a multiple of 4 ticks apart, though the runners' returns are not (B2, `mazeend.py`).
+- The arena's maze floor is not on the map: its tiles are object 33033, light grey, while no maze runs and 33034, dark grey, during one. The runner's tile is 33035, red (P, C, maintainer). The Shadow Realm's 33034 are on the map (C).

@@ -37,6 +37,9 @@ export const SOTETSEG_SEQS = {
   activeTile: 8143,
   tornado: 8100,
 } as const;
+/** The maze's floor, which the map leaves out of the arena: light while no maze runs, dark during one, red where it is lit. */
+export const SOTETSEG_IDLE_TILE_LOC_ID = 33033;
+export const SOTETSEG_MAZE_TILE_LOC_ID = 33034;
 export const SOTETSEG_ACTIVE_TILE_LOC_ID = 33035;
 export const SOTETSEG_SPOTS = {
   wrongTile: 505,
@@ -74,12 +77,12 @@ export const SOTETSEG_BALL_DAMAGE: readonly number[] = [80, 121, 141, 165, 188];
 /** From the hit that starts a maze to the teleport. */
 export const SOTETSEG_MAZE_TELEPORT = 3;
 /** From the maze's end to his next attack. */
-export const SOTETSEG_MAZE_RECOVERY = 3;
+export const SOTETSEG_MAZE_RECOVERY = 1;
 /** From a tile of the arena's maze to the same one of the Shadow Realm's. */
 export const SOTETSEG_SHADOW_OFFSET: Coordinate = [81, 1];
 export const SOTETSEG_SHADOW_ROOM = { minX: 89, maxX: 103, minY: 21, maxY: 42 } as const;
 export const SOTETSEG_RUNNER_START: Coordinate = [96, 21];
-/** The portal out of the Shadow Realm. Stepping into it ends the maze, so it does not block. */
+/** The portal out of the Shadow Realm. Stepping into it brings the runner back, so it does not block. */
 export const SOTETSEG_PORTAL_LOC_ID = 33037;
 export const SOTETSEG_PORTAL = { minX: 93, maxX: 100, y: 42 } as const;
 /** A tile inside it, straight ahead of where the runner starts. */
@@ -87,7 +90,7 @@ export const SOTETSEG_SHADOW_EXIT: Coordinate = [96, 42];
 /** Where the runner comes back to the arena. */
 export const SOTETSEG_RUNNER_RETURN: Coordinate = [11, 39];
 export const SOTETSEG_TEAM_START: Coordinate = [10, 19];
-/** The room's clock: it looks for the tornado on the last tick of each cycle only. */
+/** The room's clock: only on the last tick of each cycle does it look for the tornado, or for a runner who is out. */
 export const SOTETSEG_ROOM_CYCLE = 4;
 export const SOTETSEG_RUNNER_CHIP_INTERVAL = 7;
 export const SOTETSEG_RUNNER_CHIP_DAMAGE: readonly [number, number] = [1, 3];

@@ -1,6 +1,7 @@
 import type { EncounterControls } from '../../core/encounters/types';
+import type { MechanicsConfig } from '../../types/simulation';
 import { raidScaleRouteQuery } from '../raidScale';
-import { SOTETSEG_MAX_RAID_SCALE } from './constants';
+import { SOTETSEG_HP_BY_SCALE, SOTETSEG_MAX_RAID_SCALE, SOTETSEG_MAZE_SHARES } from './constants';
 
 export const SOTETSEG_TICK_EAT_KEY = 'sotetsegTickEat';
 
@@ -8,9 +9,9 @@ export const SOTETSEG_START_KEY = 'sotetsegStart';
 
 /** How the team opens, in the order offered. Each has its own preset (`SOTETSEG_START_PRESETS`). */
 const STARTS = [
-  { value: 'range', label: 'Range Start' },
-  { value: 'melee', label: 'Melee Start' },
-  { value: 'maze', label: 'Maze Start' },
+  { value: 'range', label: 'Range', opening: 'Range start' },
+  { value: 'melee', label: 'Melee', opening: 'Melee start' },
+  { value: 'maze', label: 'Maze', opening: 'First maze' },
 ] as const;
 export type SotetsegStart = (typeof STARTS)[number]['value'];
 const DEFAULT_START = 'range' satisfies SotetsegStart;
@@ -23,8 +24,8 @@ export function readSotetsegStart(value: unknown): SotetsegStart {
 export const SOTETSEG_MAZE_ROLE_KEY = 'sotetsegMazeRole';
 const MAZE_ROLES = [
   { value: 'random', label: 'Random' },
-  { value: 'run', label: 'Always Run' },
-  { value: 'follow', label: 'Always Follow' },
+  { value: 'run', label: 'Runner' },
+  { value: 'follow', label: 'Follower' },
 ] as const;
 /** Whether the user is the one sent to the Shadow Realm. */
 export type SotetsegMazeRole = (typeof MAZE_ROLES)[number]['value'];
@@ -36,6 +37,25 @@ export function readSotetsegMazeRole(value: unknown): SotetsegMazeRole {
 
 const SCALE_QUERY = raidScaleRouteQuery(SOTETSEG_MAX_RAID_SCALE);
 
+/** The openings Practice jumps to: his share of hitpoints there, and the mazes already behind him. */
+export const SOTETSEG_PRACTICE_PHASES = [
+  { phase: 'opening', label: 'Opening', share: 1, mazesBegun: 0 },
+  { phase: 'first-maze', label: 'First maze', share: SOTETSEG_MAZE_SHARES[0], mazesBegun: 0 },
+  { phase: 'second-maze', label: 'Second maze', share: SOTETSEG_MAZE_SHARES[1], mazesBegun: 1 },
+] as const;
+
+/** A start as the setup names it. */
+export function sotetsegStartLabel(mechanics: Readonly<Partial<MechanicsConfig>>): string {
+  const start = readSotetsegStart(mechanics[SOTETSEG_START_KEY]);
+  return STARTS.find(({ value }) => value === start)?.label ?? STARTS[0].label;
+}
+
+/** What the arrival card calls a run's start. */
+export function sotetsegOpeningLabel(mechanics: Readonly<Partial<MechanicsConfig>>): string {
+  const start = readSotetsegStart(mechanics[SOTETSEG_START_KEY]);
+  return STARTS.find(({ value }) => value === start)?.opening ?? STARTS[0].opening;
+}
+
 export const SOTETSEG_CONTROLS: EncounterControls = {
   defaultMechanicsConfig: {
     [SOTETSEG_START_KEY]: DEFAULT_START,
@@ -45,35 +65,41 @@ export const SOTETSEG_CONTROLS: EncounterControls = {
   mechanicsToggles: [
     {
       key: SOTETSEG_START_KEY,
-      label: 'Start',
-      info: 'Range opens with a Twisted bow from the entrance, then switches to melee. Melee runs straight in. Maze opens beside him as the first maze begins.',
-      choices: STARTS,
+      label: 'Start at',
+      info: 'Range opens with a Twisted bow. Maze opens as the first maze begins.',
+      choices: STARTS.map(({ value, label }) => ({ value, label })),
       setup: true,
+      visibleInPractice: () => false,
     },
     {
       key: SOTETSEG_MAZE_ROLE_KEY,
-      label: 'Your Maze',
-      info: 'Always Run sends you to the Shadow Realm, where you see the path. Always Follow keeps you above, behind the red tiles. Alone, you always run.',
+      label: 'Maze role',
+      info: 'The runner sees the path from the Shadow Realm. Followers stay above, behind the red tiles.',
       choices: MAZE_ROLES,
       setup: true,
     },
     {
       key: SOTETSEG_TICK_EAT_KEY,
-      label: 'Tick Eat Death Balls',
-      info: 'Teammates stay on their corners and do not share the ball. Eat as his head bobs, the tick before it lands. A Guthix rest is enough, and a Phoenix necklace then heals you.',
+      label: 'Tick eat death balls',
+      info: 'Partners no longer share the ball. Eat as his head bobs, the tick before it lands.',
       group: 'party',
       setup: true,
     },
   ],
+  bossHpPresets: SOTETSEG_PRACTICE_PHASES.map(({ label, phase, share }) => ({
+    label,
+    phase,
+    hp: Math.floor(SOTETSEG_HP_BY_SCALE[0] * share),
+  })),
   debugActions: [],
   maxRaidScale: SOTETSEG_MAX_RAID_SCALE,
   raidScaleHint: 'Boss HP is the same at scales 1–3.',
   routeQuery: {
-    params: ['start', ...SCALE_QUERY.params],
-    read: (search) => ({ [SOTETSEG_START_KEY]: readSotetsegStart(search.get('start')), ...SCALE_QUERY.read(search) }),
+    params: ['phase', ...SCALE_QUERY.params],
+    read: (search) => ({ [SOTETSEG_START_KEY]: readSotetsegStart(search.get('phase')), ...SCALE_QUERY.read(search) }),
     write: (mechanics) => {
       const start = readSotetsegStart(mechanics[SOTETSEG_START_KEY]);
-      return [start === DEFAULT_START ? '' : `start=${start}`, SCALE_QUERY.write(mechanics)].filter(Boolean).join('&');
+      return [start === DEFAULT_START ? '' : `phase=${start}`, SCALE_QUERY.write(mechanics)].filter(Boolean).join('&');
     },
   },
 };

@@ -74,7 +74,9 @@ import { ALL_ENCOUNTER_KINDS, encounterRegistry } from '../src/encounters/regist
 import { createSimulationEngineForNewRun } from '../src/encounters/simulationEngineFactory';
 import {
   SOTETSEG_ACTIVE_TILE_LOC_ID,
+  SOTETSEG_IDLE_TILE_LOC_ID,
   SOTETSEG_KIND,
+  SOTETSEG_MAZE_TILE_LOC_ID,
   SOTETSEG_ROOM_CYCLE,
   SOTETSEG_RUNNER_START,
   SOTETSEG_SHADOW_EXIT,
@@ -2031,6 +2033,12 @@ async function runSotetseg(): Promise<void> {
         const { encounter } = engine.getState();
         return encounter.kind === 'sotetseg' ? encounter.state.maze : undefined;
       };
+      const drewTile = (locId: number) =>
+        !!session.lastQueue?.commands.some(
+          (command) => command.kind === 'mesh3d' && command.meshId.startsWith(`scene-object-loc:${locId}:`),
+        );
+      play(session, 1);
+      scenario.require(drewTile(SOTETSEG_IDLE_TILE_LOC_ID), 'the light floor before a maze');
       // Near enough to hear him; a run starts at the entrance.
       playerOf(engine).position = [15, 34];
       for (let tick = 0; tick < 100 && !played('ballHit'); tick++) play(session, 1);
@@ -2051,18 +2059,15 @@ async function runSotetseg(): Promise<void> {
       // A whole cycle of the room's clock, whichever tick it is on.
       play(session, SOTETSEG_ROOM_CYCLE + 1);
       scenario.require(
-        !!session.lastQueue?.commands.some(
-          (command) =>
-            command.kind === 'mesh3d' && command.meshId.startsWith(`scene-object-loc:${SOTETSEG_ACTIVE_TILE_LOC_ID}:`),
-        ),
-        'the red tiles rendered from a cache LOC',
+        drewTile(SOTETSEG_ACTIVE_TILE_LOC_ID) && drewTile(SOTETSEG_MAZE_TILE_LOC_ID),
+        'the red tiles and the dark floor rendered from cache LOCs',
       );
       scenario.require(
         engine.getState().npcs.some(({ npcTypeId }) => npcTypeId === SOTETSEG_TORNADO_NPC_ID),
         'the tornado came',
       );
       playerOf(engine).position = [...SOTETSEG_SHADOW_EXIT];
-      play(session, 2);
+      play(session, SOTETSEG_ROOM_CYCLE + 1);
       scenario.require(!mazeNow(), 'the maze ended');
 
       engine.setBossHp(0);

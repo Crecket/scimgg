@@ -125,6 +125,11 @@ export interface EncounterNpcTypeRenderConfig {
   headBarType?: HeadBarType;
 }
 
+export interface PlayerCounter {
+  readonly text: string;
+  readonly color: string;
+}
+
 export type EncounterSceneObjectControllerFactory = () => SceneObjectController<SimulationState, SceneObjectLocData>;
 
 export interface EncounterRenderConfig {
@@ -132,6 +137,8 @@ export interface EncounterRenderConfig {
   preloadNpcTypes?: EncounterNpcTypeRenderConfig[];
   /** NPC speech visible on the loaded opening frame before the fight advances. */
   openingNpcDialogue?: { readonly actorId: string; readonly text: string };
+  /** A number kept beside the user's head, such as a raid room's own clock; null for none. */
+  playerCounter?: (state: SimulationState) => PlayerCounter | null;
   /**
    * Declare the projectile and graphic spot animations here. The base scene preloads them and waits
    * for them to settle before presenting a 3D replay frame.

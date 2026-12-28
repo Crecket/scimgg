@@ -244,8 +244,8 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     variantKinds: [],
     slug: 'sotetseg',
     registered: true,
-    replayVersion: 6,
-    partnerReplayVersion: 7,
+    replayVersion: 7,
+    partnerReplayVersion: 8,
   },
 ];
 

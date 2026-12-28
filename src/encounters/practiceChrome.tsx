@@ -50,7 +50,8 @@ import {
   infernoWaveInfobox,
 } from './inferno/practiceChrome';
 import { infernoWaveChapters } from './inferno/replayChapters';
-import { sotetsegRoomInfobox } from './sotetseg/roomInfobox';
+import { SOTETSEG_MAZE_ROLE_KEY, SOTETSEG_START_KEY } from './sotetseg/controls';
+import { SotetsegSetup, sotetsegSetupSummary } from './sotetseg/SotetsegSetup';
 import { VERZIK_START_KEY, VERZIK_WEBS_HP_KEY } from './verzik/VerzikEncounter';
 import { VerzikSetup, verzikSetupSummary } from './verzik/VerzikSetup';
 import { XARPUS_START_KEY } from './xarpus/controls';
@@ -231,6 +232,13 @@ const SETUP_CONTROLS: Readonly<Record<string, EncounterSetupControls>> = {
     summary: xarpusSetupSummary,
     render: (props) => <XarpusSetup {...props} />,
   },
+  sotetseg: {
+    keys: [SOTETSEG_START_KEY, SOTETSEG_MAZE_ROLE_KEY],
+    railSection: 'Fight setup',
+    practiceSection: 'Maze role',
+    summary: sotetsegSetupSummary,
+    render: (props) => <SotetsegSetup {...props} />,
+  },
 };
 
 /** The setup control `kind` draws in place of plain toggle rows, where it has one. */
@@ -316,8 +324,8 @@ export function encounterPracticeSession(
 }
 
 /** The run-state tile an encounter publishes to the infobox strip, or null for most of them. */
-export function encounterInfobox(snapshot: EncounterSnapshot, currentTick: number): InfoBoxData | null {
-  return infernoWaveInfobox(snapshot) ?? colosseumWaveInfobox(snapshot) ?? sotetsegRoomInfobox(snapshot, currentTick);
+export function encounterInfobox(snapshot: EncounterSnapshot): InfoBoxData | null {
+  return infernoWaveInfobox(snapshot) ?? colosseumWaveInfobox(snapshot);
 }
 
 /**

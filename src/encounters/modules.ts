@@ -86,7 +86,7 @@ import {
   SOTETSEG_PORTAL_LOC_ID,
   SOTETSEG_RUNNER_START,
 } from './sotetseg/constants';
-import { readSotetsegStart, SOTETSEG_CONTROLS, SOTETSEG_START_KEY } from './sotetseg/controls';
+import { readSotetsegStart, SOTETSEG_CONTROLS, SOTETSEG_START_KEY, sotetsegOpeningLabel } from './sotetseg/controls';
 import { sotetsegPartners } from './sotetseg/partner';
 import { sotetsegMelee } from './sotetseg/partner/melee';
 import { sotetsegPartnerStart } from './sotetseg/players';
@@ -737,6 +737,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       },
     },
     controls: SOTETSEG_CONTROLS,
+    openingLabel: (opening) => ('command' in opening ? null : sotetsegOpeningLabel(opening.mechanics)),
     partners: {
       support: sotetsegPartners,
       startTile: sotetsegPartnerStart,

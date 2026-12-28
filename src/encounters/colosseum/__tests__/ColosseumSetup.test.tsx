@@ -410,7 +410,7 @@ describe('Colosseum run chrome', () => {
   });
 
   it('shows a wave tile for runs started before Sol, listing the tiers in force', () => {
-    expect(encounterInfobox(snapshot({ modifiers: { blasphemy: 3 } }), 0)).toBeNull();
+    expect(encounterInfobox(snapshot({ modifiers: { blasphemy: 3 } }))).toBeNull();
     const picks = [
       { origin: 'set', wave: null, id: 'doom', tier: 1, tick: null },
       { origin: 'live', wave: 5, id: 'quartet', tier: 1, tick: 300 },
@@ -418,7 +418,6 @@ describe('Colosseum run chrome', () => {
     ] as const;
     const tile = encounterInfobox(
       snapshot({ modifiers: { doom: 1, quartet: 1 }, run: run({ picks }), runSetup: setupState({}) }),
-      0,
     );
     expect(tile).toMatchObject({ id: 'colosseum-wave', text: '6', tooltipTitle: 'Fortis Colosseum' });
     // Doom II was chosen but only takes effect at its wave's start.
