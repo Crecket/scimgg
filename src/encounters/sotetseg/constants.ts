@@ -8,7 +8,7 @@ import type { Coordinate } from '../../types/simulation';
 export const SOTETSEG_KIND = 'sotetseg';
 export const SOTETSEG_MAP_SQUARE = { x: 51, y: 67 } as const;
 export const SOTETSEG_ROOM = { minX: 9, maxX: 22, minY: 18, maxY: 44 } as const;
-export const SOTETSEG_PLAYER_START: Coordinate = [15, 34];
+export const SOTETSEG_PLAYER_START: Coordinate = [15, 20];
 
 export const SOTETSEG_ID = 'sotetseg';
 export const SOTETSEG_TORNADO_ID = 'sotetseg-tornado';
@@ -47,6 +47,10 @@ export const SOTETSEG_MELEE_CHANCE = 0.5;
 export const SOTETSEG_MELEE_MAX_HIT = 45;
 export const SOTETSEG_ORB_MAX_HIT = 50;
 export const SOTETSEG_PRAYER_LOCKOUT = 5;
+/** From his shot to its landing, however far away its target is. */
+export const SOTETSEG_ORB_FLIGHT = 7;
+/** From that to the landing of what it splits into. */
+export const SOTETSEG_RICOCHET_FLIGHT = 6;
 export const SOTETSEG_ORBS_BEFORE_BALL = 10;
 export const SOTETSEG_BALL_FLIGHT = 15;
 /** From the ball to his next attack. */

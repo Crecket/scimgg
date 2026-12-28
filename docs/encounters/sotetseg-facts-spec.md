@@ -13,6 +13,7 @@ Normal Mode, for one to five players. The simulator's own choices are in the [po
 | R | RuneLite (BSD-2-Clause) at `5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4`, `runelite-api/src/main/java/net/runelite/api/gameval` |
 | C | The pinned game cache, 2772 |
 | B1 | One recorded trio room, Blert raid `319d70ed` |
+| B2 | 61 recorded rooms of one to five players, from Blert |
 
 B1 is one room, so what rests on it alone may not hold in general.
 
@@ -32,8 +33,13 @@ His levels and bonuses are the Wiki's (W). He has 3,000 hitpoints for up to thre
 - Each is at a random player. Beside him it was a melee hit 11 times and an orb 11 times. From two tiles away or more it was always an orb (B1).
 - The melee hit is at most 45, and Protect from Melee halves it (W).
 - His orb is magic. As it lands it splits into a magic and a ranged orb at other players. The right prayer blocks an orb, and an orb that is not blocked hits up to 50 and turns protection prayers off for 3 seconds (W).
+- His orb lands 7 ticks after the shot, beside him and from 8 tiles away alike: Protect from Magic is up most on tick 6, and hitpoints go on tick 7. What it splits into lands 13 or 14 ticks after the shot, by Protect from Missiles, which is up most on tick 13, and by hitpoints lost by players he did not shoot at. Few of these hits are on record (B2).
 - After ten orbs the next attack is the death ball. The count goes on through a maze. The attack after the ball comes 10 ticks later (B1), and the ball lands 15 ticks after it is thrown (P).
 - The ball's damage is shared by everyone within a tile of its target. It is at least 121 for a team and at most 188 (W).
+
+## The start
+
+Players come in on row 20 (`y`), most on 14 or 17. Most open with a Twisted bow from 10 tiles away on tick 5, a tick before his first attack (B2).
 
 ## The maze
 

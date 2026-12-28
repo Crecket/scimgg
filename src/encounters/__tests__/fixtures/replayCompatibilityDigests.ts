@@ -991,5 +991,6 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
   },
   'sotetseg/opening': {
     'engine=39,sotetseg=1': '4cf61bc2',
+    'engine=39,sotetseg=2': '7e493ecc',
   },
 };

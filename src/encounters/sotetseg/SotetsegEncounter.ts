@@ -42,10 +42,12 @@ import {
   SOTETSEG_MELEE_CHANCE,
   SOTETSEG_MELEE_MAX_HIT,
   SOTETSEG_NPC_ID,
+  SOTETSEG_ORB_FLIGHT,
   SOTETSEG_ORB_MAX_HIT,
   SOTETSEG_ORBS_BEFORE_BALL,
   SOTETSEG_PLAYER_START,
   SOTETSEG_PRAYER_LOCKOUT,
+  SOTETSEG_RICOCHET_FLIGHT,
   SOTETSEG_RUNNER_CHIP_DAMAGE,
   SOTETSEG_RUNNER_CHIP_INTERVAL,
   SOTETSEG_RUNNER_START,
@@ -81,7 +83,11 @@ type Orb = {
   readonly splits: boolean;
 };
 type Ball = { readonly targetId: ActorId; readonly lands: number; readonly hpBefore: Map<ActorId, number> };
-type Maze = Omit<SotetsegMaze, 'path'> & { readonly path: readonly Coordinate[]; readonly safe: ReadonlySet<string> };
+type Maze = SotetsegMaze & {
+  readonly safe: ReadonlySet<string>;
+  /** The partners out of the user's sight: the runner, or everyone else when the user runs. */
+  readonly hidden: readonly ActorId[];
+};
 
 function createNpc(form: {
   id: string;
@@ -235,6 +241,7 @@ export class SotetsegEncounter implements Encounter {
                 path: maze.path.map((tile): Coordinate => [...tile]),
                 lit: maze.lit === null ? null : [...maze.lit],
               },
+              partners: maze.hidden.map((id) => ({ id, hidden: true as const })),
             }),
       },
       visuals: {},
@@ -277,9 +284,8 @@ export class SotetsegEncounter implements Encounter {
     this.orbsShot += 1;
     this.emitClip(ctx, 'magic');
     this.emitSound(ctx, 'orb', actor.position);
-    // Policy: a flight by distance until it is measured.
     this.shootOrb(ctx, 'magic', npcProjectileSource(actor), target, {
-      ticks: 3 + Math.floor(chebyshevDistanceToRect(x, y, ...actor.position, actor.size) / 5),
+      ticks: SOTETSEG_ORB_FLIGHT,
       height: 300,
       splits: true,
     });
@@ -423,7 +429,7 @@ export class SotetsegEncounter implements Encounter {
       others.splice(others.indexOf(target), 1);
       const [x, y] = from.position;
       this.shootOrb(ctx, style, [x + 0.5, y + 0.5], target, {
-        ticks: 2 + Math.floor(chebyshevDistance(from.position, target.position) / 5),
+        ticks: SOTETSEG_RICOCHET_FLIGHT,
         height: 120,
         splits: false,
       });
@@ -487,7 +493,10 @@ export class SotetsegEncounter implements Encounter {
     const runner = this.pick(ctx.party.filter(({ actor }) => actor.alive));
     if (runner === undefined) return;
     const path = drawMazePath(this.random);
-    this.maze = { runnerId: runner.id, startedOn: ctx.tick, path, safe: new Set(path.map(key)), lit: null };
+    const hidden = ctx.party
+      .map(({ id }) => id)
+      .filter((id) => id !== PLAYER_ACTOR_ID && (runner.id === PLAYER_ACTOR_ID || id === runner.id));
+    this.maze = { runnerId: runner.id, startedOn: ctx.tick, path, safe: new Set(path.map(key)), lit: null, hidden };
     this.tornadoAt = 0;
     const boss = ctx.world.getNpc(SOTETSEG_ID);
     // Every maze gives him his Defence back.

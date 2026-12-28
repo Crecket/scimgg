@@ -13,7 +13,7 @@ import { createEmptyCombatSupplies, type EncounterLoadout } from '../../../types
 import { PrayerType } from '../../../types/simulation';
 import { SOTETSEG_ID } from '../constants';
 import { sotetsegPartnerStand } from '../players';
-import { hasEnteredMaze, isAtGatherRow, isRunnerAhead, mazeStep } from './mazeWalk';
+import { isAtGatherRow, isRunnerAhead, mazeStep } from './mazeWalk';
 import type { SotetsegPartnerView } from './view';
 
 const ANGLERFISH = 13441;
@@ -21,12 +21,11 @@ const ANGLERFISH = 13441;
 const STAMINA: readonly number[] = [12631, 12629, 12627, 12625];
 const COMBAT_POTION: readonly number[] = [23694, 23691, 23688, 23685];
 /** Special attack weapons, brews, and what a thrall takes: it uses none of them, so food goes in their place. */
-const LEFT_OUT: ReadonlySet<number> = new Set([21003, 13652, 11804, 12926, 6685, 25818, 27281]);
+const LEFT_OUT: ReadonlySet<number> = new Set([21003, 13652, 11804, 20997, 6685, 25818, 27281]);
 /** In front of his head, where a team shares the ball. */
 const BALL_TILE: Tile = [15, 37];
-/** How long a runner stands on the third row: at least the first, and up to the second for whoever is still behind. */
-const GATHER_TICKS = 2;
-const LONGEST_GATHER_TICKS = 10;
+/** How long a runner stands on the third row. It cannot see from the Shadow Realm whether the others are ready. */
+const GATHER_TICKS = 4;
 
 const { equipment, inventory, supplies } = EQUIPMENT_PRESETS.sotetseg.max_scythe;
 const LOADOUT: EncounterLoadout = {
@@ -115,14 +114,12 @@ function sotetsegFighter(params: ParamsOf<typeof COMBAT_PARAMS>): PartnerControl
   /** The tick it reached the third row of the maze that began on `maze`. */
   let gathered: { readonly maze: number; readonly on: number } | null = null;
 
-  const maySetOff = ({ self, party, tick, maze }: SotetsegPartnerView): boolean => {
+  const maySetOff = ({ self, tick, maze }: SotetsegPartnerView): boolean => {
     if (!maze) return false;
     if (maze.runnerId !== self.id) return isRunnerAhead(maze.known);
     if (!isAtGatherRow(self.tile)) return false;
     if (gathered?.maze !== maze.startedOn) gathered = { maze: maze.startedOn, on: tick };
-    const waited = tick - gathered.on;
-    const isTeamIn = party.every(({ alive, tile }) => !alive || hasEnteredMaze(tile));
-    return waited >= LONGEST_GATHER_TICKS || (waited >= GATHER_TICKS && isTeamIn);
+    return tick - gathered.on >= GATHER_TICKS;
   };
 
   return {

@@ -6,10 +6,10 @@ import type { Coordinate } from '../../types/simulation';
 export const SOTETSEG_MAX_PARTNERS = 4;
 
 const PARTNER_STARTS: readonly Coordinate[] = [
-  [14, 34],
-  [16, 34],
-  [14, 33],
-  [16, 33],
+  [14, 20],
+  [17, 20],
+  [16, 20],
+  [13, 20],
 ];
 /** Where the partner in `slot` stands when a run opens. */
 export function sotetsegPartnerStart(slot: number): Coordinate {

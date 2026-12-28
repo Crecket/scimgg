@@ -3020,9 +3020,20 @@ EQUIPMENT_PRESETS.xarpus = {
   naked: NO_EQUIPMENT_FALLBACK,
 };
 
+/** `preset` with a Twisted bow and its arrows for the blowpipe and its darts. */
+function withTwistedBow(preset: EncounterPreset): EncounterPreset {
+  const { inventory, supplies, ...rest } = structuredClone(preset);
+  return {
+    ...rest,
+    inventory: inventory.map((item) => (item?.id === 12926 ? { id: 20997 } : item)),
+    supplies: supplies && { ...supplies, equippedAmmo: { id: 11212 }, blowpipe: null }, // Dragon arrow
+  };
+}
+
 EQUIPMENT_PRESETS.sotetseg = {
-  // The same page's melee gear and inventory, as at Xarpus: the hammer specials lower his Defence to 100.
-  max_scythe: structuredClone(EQUIPMENT_PRESETS.xarpus.max_scythe),
+  // The same page's melee gear and inventory, as at Xarpus: the hammer specials lower his Defence to 100. A Twisted bow
+  // takes the blowpipe's place, for the shot recorded teams open with from 10 tiles away.
+  max_scythe: withTwistedBow(EQUIPMENT_PRESETS.xarpus.max_scythe),
   naked: NO_EQUIPMENT_FALLBACK,
 };
 

@@ -12,10 +12,17 @@ export interface SotetsegMaze {
   readonly lit: Coordinate | null;
 }
 
+export interface SotetsegHiddenPartner {
+  readonly id: ActorId;
+  readonly hidden: true;
+}
+
 export interface SotetsegPublicState {
   /** 1 to 3: one more than the mazes begun. */
   readonly phase: 1 | 2 | 3;
   readonly maze?: SotetsegMaze;
+  /** The partners the user cannot see during a maze: the runner is in the Shadow Realm, apart from everyone else. */
+  readonly partners?: readonly SotetsegHiddenPartner[];
 }
 
 export type SotetsegVisuals = Record<string, never>;

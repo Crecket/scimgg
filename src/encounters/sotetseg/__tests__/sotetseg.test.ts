@@ -10,6 +10,7 @@ import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import { mulberry32 } from '../../../core/rng';
 import type { SimulationEngine } from '../../../core/SimulationEngine';
 import { offeredPartners } from '../../../hooks/partnerChoices';
+import { isPartnerPresentAt } from '../../../render/core/partnerTimeline';
 import { createPartnerEngine } from '../../partnerFight';
 import { requestedPartners } from '../../partnerRoster';
 import { SOTETSEG_ID, SOTETSEG_KIND, SOTETSEG_TORNADO_ID } from '../constants';
@@ -147,6 +148,41 @@ describe('where partners stand', () => {
   it('is on the tile left for the user once the user takes theirs', () => {
     expect(stands(2, [12, 38])?.[0]).toEqual([17, 37]);
     expect(stands(4, [15, 37])?.[3]).toEqual([18, 38]);
+  });
+});
+
+describe('his orbs', () => {
+  it('land 7 ticks after the shot, and what they split into 6 ticks later', () => {
+    const { engine, play, hitsOn } = fight(4);
+    const orbs = () => [...hitsOn('Sotetseg magic orb'), ...hitsOn('Sotetseg ranged orb')];
+    play(() => orbs().length >= 3);
+    const ticks = orbs().map(({ tick }) => tick);
+    // His first attack is on tick 6, from too far away to be a melee hit.
+    expect(Math.min(...ticks)).toBe(13);
+    expect(ticks.filter((tick) => tick === 19)).toHaveLength(2);
+    expect(engine.playerPosition).toEqual([15, 20]);
+  });
+});
+
+describe('the runner', () => {
+  it('and the others are out of sight of each other', () => {
+    const seen = new Map<string, readonly string[]>();
+    for (let seed = 1; seed <= 12 && seen.size < 3; seed++) {
+      const { engine, play } = fight(seed);
+      engine.setBossHp(1980);
+      play(() => mazeOf(engine) !== undefined);
+      const { encounter, partners, currentTick } = engine.getState();
+      const hidden = (partners ?? []).filter((partner) => !isPartnerPresentAt(partner, currentTick * 30, encounter));
+      seen.set(
+        mazeOf(engine)!.runnerId,
+        hidden.map(({ id }) => id),
+      );
+    }
+    expect(Object.fromEntries(seen)).toEqual({
+      [PLAYER_ACTOR_ID]: ['partner:1', 'partner:2'],
+      'partner:1': ['partner:1'],
+      'partner:2': ['partner:2'],
+    });
   });
 });
 
