@@ -196,12 +196,16 @@ A landing throws one or two at every scale. **The first goes to the next player 
 
 ### Where a team stands
 
-From 90 Normal Blert rooms of December 2026, 32 trios, 31 of four and 27 of five, with 235 players who made six or more scythe swings in phase 2. A side is the direction from his centre, and the middle tile the one beside him in his own row or column. He reads the tiles players end the tick before his aim on, called his read here.
+From 136 Normal Blert rooms of December 2026, 46 trios, 47 of four and 43 of five, with 348 players who made six or more scythe swings in phase 2. A side is the direction from his centre, and the middle tile the one beside him in his own row or column. He reads the tiles players end the tick before his aim on, called his read here.
 
-- **Apart.** Two players of a trio or a room of four hold one tile on under 1% of ticks. Most keep to a side and lay their pools two tiles behind it.
-- **Every five ticks.** 135 of the 235 made at least 85% of their swings exactly 5 ticks apart. The others mostly step back on every read and swing a tick late when the two meet. The rest of this is about the 135.
-- **Back for every spit.** On reads they did not swing on, they ended the tick away from him 2,294 times of 2,433, and as often when the spit was another player's: 397 of 414 when it was for the one two turns before them.
-- **Dragged onto a pool.** A swing falls on his read one time in four or five. They made it from the middle tile of a side 470 times of 553, and the next one from the same tile 316 of 418. When a pool was under them, 367 times, they had come onto it on that very tick in all but 8, from the tile behind it in 327, and all but 2 were off it on the next. Attacking from behind the pool is what takes them onto it.
+- **Apart.** Two players of a trio or a room of four hold one tile on under 1% of ticks.
+- **Every five ticks.** 208 of the 348 made at least 85% of their swings exactly 5 ticks apart. The others mostly step back on every read and swing a tick late when the two meet. The next two points are about the 208.
+- **Back for every spit.** On reads they did not swing on, they ended the tick away from him 3,592 times of 3,825, and as often when the spit was another player's: 628 of 655 when it was for the one two turns before them.
+- **Dragged onto a pool.** A swing falls on his read one time in four or five. They made it from the middle tile of a side 742 times of 875, and the next one from the same tile 493 of 667. When a pool was under them, 581 times, they had come onto it on that very tick in all but 10, from the tile behind it in 506, and all but 3 were off it on the next. Attacking from behind the pool is what takes them onto it.
+- **The cleanest.** 168 players made twelve or more swings and lost at most one tick. They are out for the read alone on 84% of their step backs, and go back to the tile they came from on 70%. The next step back is to the same tile on 59%, next to it on 19% and farther on 23%. 62% of them step back on two sides at least twice each, and 35% keep to one.
+- **Not in step.** Scythes of one room mostly swing on different ticks: of 158 pairs that keep a steady five, 59 share theirs.
+
+The acid of these rooms keeps the times above. 3,317 of 3,323 spits come 4 ticks apart. All 3,332 that could be matched land on their tick or one later, and the [late rule](#late-spits) is right for 3,228 of them. Of the rest, 102 it calls late came on time, as an unrecorded thrall would explain. 4,928 of 5,026 splatters land `d + 1` ticks after their spit, 92 a tick later and 6 up to a tick earlier.
 
 ### Hits
 
