@@ -83,6 +83,7 @@ const BASE_KINDS = [
   'leviathan',
   'vardorvis',
   'great_olm',
+  'whisperer',
   'bandos',
   'verzik',
   'wardens',
@@ -143,7 +144,7 @@ describe('encounter registration invariants', () => {
     const beta = ENCOUNTER_CORE_MODULES.flatMap((module) =>
       module.descriptor.isWorkInProgress ? [module.kind] : [],
     ).sort();
-    expect(beta).toEqual(['doom', 'great_olm', 'leviathan', 'verzik', 'wardens', 'xarpus', 'zulrah']);
+    expect(beta).toEqual(['doom', 'great_olm', 'leviathan', 'verzik', 'wardens', 'whisperer', 'xarpus', 'zulrah']);
     for (const variant of encounterRegistry.getDescriptor(YAMA_BASE_KIND)?.variants ?? []) {
       expect(variant.isWorkInProgress, variant.encounterKind).toBeUndefined();
     }
@@ -442,6 +443,7 @@ describe('encounter registration invariants', () => {
     { kind: 'wardens', actorId: 'lobby-npc-10' },
     { kind: 'doom', actorId: 'lobby-npc-11' },
     { kind: 'xarpus', actorId: 'lobby-npc-12' },
+    { kind: 'whisperer', actorId: 'lobby-npc-13' },
     { kind: 'sol_heredit', actorId: 'lobby-npc-2' },
     { kind: 'zulrah', actorId: 'lobby-npc-3' },
   ])("names the $kind statue's one card as its encounter's descriptor", ({ kind, actorId }) => {
@@ -1110,6 +1112,7 @@ describe('encounter catalog invariants', () => {
         ['awakened-leviathan', 'leviathan'],
         ['awakened-vardorvis', 'vardorvis'],
         ['olm', 'great_olm'],
+        ['awakened-whisperer', 'whisperer'],
         ['bandos', 'bandos'],
         ['verzik', 'verzik'],
         ['wardens', 'wardens'],
@@ -1273,6 +1276,7 @@ describe('encounter catalog invariants', () => {
       'vardorvis',
       'verzik',
       'wardens',
+      'whisperer',
       'xarpus',
       'yama_p3',
       'zulrah',

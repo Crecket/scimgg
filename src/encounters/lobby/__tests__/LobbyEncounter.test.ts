@@ -7,6 +7,7 @@ import { DUKE_NPC_ID } from '../../../npcs/duke/duke';
 import { LEVIATHAN_NPC_ID } from '../../../npcs/leviathan/leviathan';
 import { OLM_HEAD_ACTIVE_LOC_ID, OLM_HEAD_NPC_ID, OLM_SEQS } from '../../../npcs/olm/constants';
 import { VARDORVIS_NPC_ID } from '../../../npcs/vardorvis/vardorvis';
+import { WHISPERER_NPC_ID } from '../../../npcs/whisperer/whisperer';
 import { createProjection3D } from '../../../render/projections/Projection3D';
 import { createUnusedPlayerControlOps } from '../../../test/helpers/playerControlStubs';
 import type { Coordinate } from '../../../types/simulation';
@@ -99,11 +100,12 @@ function screenFractions(stations: readonly LobbyStageStation[]) {
 describe('lobby gallery', () => {
   const walkable = new LobbyEncounter().getArenaConfig().walkableTiles ?? new Set<string>();
 
-  it('stands all thirteen statues at once, group by group from west to east', () => {
+  it('stands all fourteen statues at once, group by group from west to east', () => {
     expect(LOBBY_BOSS_NPCS.map((boss) => [boss.actorId, boss.npcTypeId])).toEqual([
       ['lobby-npc-6', LEVIATHAN_NPC_ID],
       ['lobby-npc-4', DUKE_NPC_ID],
       ['lobby-npc-5', VARDORVIS_NPC_ID],
+      ['lobby-npc-13', WHISPERER_NPC_ID],
       ['lobby-npc-8', OLM_HEAD_NPC_ID],
       ['lobby-npc-10', WARDEN_STANDING_NPC_ID],
       ['lobby-npc-12', XARPUS_FEEDING_NPC_ID],
@@ -127,7 +129,7 @@ describe('lobby gallery', () => {
       return encounterPresentationModuleForKind(kind)?.presentation?.section ?? 'Bosses';
     });
     expect(groups).toEqual([
-      ...Array(3).fill('Awakened'),
+      ...Array(4).fill('Awakened'),
       ...Array(4).fill('Raids'),
       ...Array(2).fill('Waves'),
       ...Array(4).fill('Bosses'),
@@ -136,11 +138,15 @@ describe('lobby gallery', () => {
 
   it('stands every statue whole on the floor, in one arc around the rim', () => {
     const floor = floorBetween([]);
+    const occupied = new Set<string>();
     const reach = LOBBY_BOSS_NPCS.map((boss) => {
       const [x, y] = boss.position;
       for (let dx = 0; dx < LOBBY_STATUE_SIZE; dx++) {
         for (let dy = 0; dy < LOBBY_STATUE_SIZE; dy++) {
-          expect(floor.has(tileKey(x + dx, y + dy)), boss.actorId).toBe(true);
+          const tile = tileKey(x + dx, y + dy);
+          expect(floor.has(tile), boss.actorId).toBe(true);
+          expect(occupied.has(tile), `${boss.actorId} shares ${tile}`).toBe(false);
+          occupied.add(tile);
         }
       }
       const center = statueCenter(boss);
@@ -149,13 +155,14 @@ describe('lobby gallery', () => {
     expect(Math.max(...reach) - Math.min(...reach)).toBeLessThan(1.5);
   });
 
-  it('leaves the causeway and the way to it clear, dividing Verzik from Zuk', () => {
+  it('leaves a passage between Verzik and Zuk just east of the causeway axis', () => {
+    const passage = LOBBY_CENTER.x + 1;
     for (const boss of LOBBY_BOSS_NPCS) {
       const center = statueCenter(boss);
-      // Clear of the five middle lanes by its blocker, and by half its drawn width.
-      const aside = Math.abs(center.x - LOBBY_CENTER.x);
-      expect(aside - 2.3, boss.actorId).toBeGreaterThan(2);
-      expect(aside - boss.drawnWidth / 2, boss.actorId).toBeGreaterThan(2);
+      // Three walkable columns. The actual reach of the idles is checked against the posed models.
+      const aside = Math.abs(center.x - passage);
+      expect(aside - 2.3, boss.actorId).toBeGreaterThan(1);
+      expect(aside - boss.drawnWidth / 2, boss.actorId).toBeGreaterThan(1);
       // The floor's last row: the causeway lies beyond it.
       expect(center.y, boss.actorId).toBeLessThan(LOBBY_CENTER.y + LOBBY_FLOOR_RADIUS);
     }
@@ -229,13 +236,13 @@ describe('lobby gallery', () => {
     expect(walkable).toEqual(reachableFromStart(floor));
   });
 
-  it('walks straight north from the arrival tile to the rim, with five tiles clear between the blockers', () => {
+  it('walks straight north from arrival to the rim, with two more open lanes on the east', () => {
     const [x, start] = new LobbyEncounter().getDefaultPlayerStart();
     expect(walkable.has(tileKey(x, start))).toBe(true);
     expect(x + 0.5).toBe(LOBBY_CENTER.x);
     const floor = floorBetween([]);
     for (let y = start; y + 0.5 <= LOBBY_CENTER.y + LOBBY_FLOOR_RADIUS; y++) {
-      for (let lane = x - 2; lane <= x + 2; lane++) {
+      for (let lane = x; lane <= x + 2; lane++) {
         // Only the middle tile reaches the very last row of the circular floor.
         if (lane !== x && !floor.has(tileKey(lane, y))) continue;
         expect(walkable.has(tileKey(lane, y)), `aisle tile ${lane},${y}`).toBe(true);

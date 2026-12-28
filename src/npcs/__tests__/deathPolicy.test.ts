@@ -14,6 +14,7 @@ import { createJadHealer } from '../inferno/jadHealer';
 import { createMager, createRanger } from '../inferno/setMonsters';
 import { createZuk } from '../inferno/zuk';
 import { createVerzikNylocas } from '../verzik/nylocas';
+import { createWhisperer } from '../whisperer/whisperer';
 import { createVoidFlareActor } from '../yama/voidFlare';
 import { createYamaActor } from '../yama/yama';
 
@@ -78,6 +79,7 @@ const ACTORS: Readonly<Record<string, () => NpcActor>> = {
       tick: 0,
       raidScale: 1,
     }),
+  Whisperer: () => createWhisperer([10, 10], 10, 8),
 };
 
 describe('production NPC death policies', () => {
@@ -104,6 +106,7 @@ describe('production NPC death policies', () => {
       Bees: 'queued',
       'healing totem': 'immediate',
       'Verzik Nylocas': 'queued',
+      Whisperer: 'queued',
     });
   });
 });

@@ -6,7 +6,7 @@ import { galleryChooser, galleryFrame, galleryLayout, gallerySections } from '..
 import { lobbyStarts } from '../lobbyStarts';
 
 const order = {
-  Awakened: ['leviathan', 'duke', 'vardorvis'],
+  Awakened: ['leviathan', 'duke', 'vardorvis', 'whisperer'],
   Raids: ['great_olm', 'wardens', 'xarpus', 'verzik'],
   Waves: ['inferno', 'sol_heredit'],
   Bosses: ['yama_p3', 'doom', 'bandos', 'zulrah'],
@@ -26,6 +26,41 @@ describe('Explore placement against the settled camera', () => {
       cards: [],
       closeUpOnPick: false,
     });
+  });
+
+  it.each(['Awakened', 'Raids'] as const)('fits the display names and starts for %s at 1440 x 900', (section) => {
+    const anchors = lobbyExploreAnchors({ section, kinds: order[section] }, 1440, 900);
+    const { stations } = galleryLayout(1440, 900, false, anchors, -1);
+    for (const station of stations) {
+      expect(station.large).toBe(true);
+      expect(station.showSummary).toBe(true);
+    }
+    if (section === 'Raids') {
+      // The Warden's full name and chevron take 266px on a single line in the display face.
+      expect(stations[order.Raids.indexOf('wardens')].captionWidth).toBeGreaterThanOrEqual(266);
+    }
+  });
+
+  it.each([
+    [320, 568],
+    [360, 640],
+    [390, 844],
+    [430, 932],
+  ])('keeps each phone caption nearest its own statue with room on both sides at %i x %i', (width, height) => {
+    for (const [section, kinds] of Object.entries(order)) {
+      const anchors = lobbyExploreAnchors({ section, kinds, compact: height < 590 }, width, height);
+      const { stations } = galleryLayout(width, height, true, anchors, -1);
+      const gutter = width < 332 ? 3 : 4;
+      const centers = stations.map(({ captionLeft, captionWidth }) => captionLeft + captionWidth / 2);
+      let end = 0;
+      for (const [i, station] of stations.entries()) {
+        const distances = centers.map((x) => Math.abs(x - anchors[i].x));
+        expect(distances.indexOf(Math.min(...distances)), kinds[i]).toBe(i);
+        expect(station.captionLeft, kinds[i]).toBeGreaterThanOrEqual(end + gutter);
+        end = station.captionLeft + station.captionWidth;
+        expect(end, kinds[i]).toBeLessThanOrEqual(width - gutter);
+      }
+    }
   });
 
   it('divides short, wide scenes at the projected midpoints, not at the caption edges', () => {
