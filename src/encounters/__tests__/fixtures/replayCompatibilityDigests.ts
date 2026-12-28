@@ -989,4 +989,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 2: the start opens at 1,247 hitpoints, not 1,246.
     'engine=39,xarpus=2': '22a3480d',
   },
+  'sotetseg/opening': {
+    'engine=39,sotetseg=1': '4cf61bc2',
+  },
 };

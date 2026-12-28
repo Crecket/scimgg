@@ -1,0 +1,46 @@
+# Sotetseg facts
+
+Normal Mode, for one to five players. The simulator's own choices are in the [policy](./sotetseg-policy.md), and what is still unknown is in the [open questions](./sotetseg-open-questions.md).
+
+## Sources
+
+| Key | Source |
+| --- | --- |
+| W | OSRS Wiki, [Sotetseg](https://oldschool.runescape.wiki/w/Sotetseg?oldid=15366015) and [Theatre of Blood/Strategies](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605) |
+| Q | [devqhp/devqhp.github.io](https://github.com/devqhp/devqhp.github.io/tree/ceb19799276bad3b7a212978984f2b5f2b58e58a) (MIT), `osrs/sotetseg/sotetseg.js` |
+| P | [blert-io/plugin](https://github.com/blert-io/plugin/tree/152fa796ea45d716856f1ee9537bd3099f0bcb6f) (MIT), `SotetsegDataTracker.java` and `Maze.java` |
+| T | [damencs/tob-qol](https://github.com/damencs/tob-qol/tree/1dcf317412e5ecabfc8f2f337539d5db3c153e01) (BSD-2-Clause) |
+| R | RuneLite (BSD-2-Clause) at `5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4`, `runelite-api/src/main/java/net/runelite/api/gameval` |
+| C | The pinned game cache, 2772 |
+| B1 | One recorded trio room, Blert raid `319d70ed` |
+
+B1 is one room, so what rests on it alone may not hold in general.
+
+## The room
+
+- Map square 51, 67, level 0. The floor is `x` 9–22 and `y` 18–44. He stands on 13, 38 and is 5 × 5 (C, B1).
+- The maze is `x` 9–22 and `y` 22–36, 14 tiles wide and 15 deep (C, P).
+- NPCs: 8388 in combat, 8389 the tornado (R). Sequences: 8137 idle, 8138 melee, 8139 orbs, 8140 death, 8143 the glowing tile (R). Graphics: 1604 the ball, 1605 its impact, 1606 the red magic orb, 1607 the black ranged orb (R). A glowing tile is object 33035 (C). Sounds are named in RuneLite's `SoundEffectID` (R).
+
+## Stats
+
+His levels and bonuses are the Wiki's (W). He has 3,000 hitpoints for up to three players, 3,500 for four and 4,000 for five (T, and W for five). His Defence cannot be drained below 100, and each maze gives it back (W).
+
+## Attacks
+
+- The first attack comes on tick 6 and the next every 5 ticks (B1).
+- Each is at a random player. Beside him it was a melee hit 11 times and an orb 11 times. From two tiles away or more it was always an orb (B1).
+- The melee hit is at most 45, and Protect from Melee halves it (W).
+- His orb is magic. As it lands it splits into a magic and a ranged orb at other players. The right prayer blocks an orb, and an orb that is not blocked hits up to 50 and turns protection prayers off for 3 seconds (W).
+- After ten orbs the next attack is the death ball. The count goes on through a maze. The attack after the ball comes 10 ticks later (B1), and the ball lands 15 ticks after it is thrown (P).
+- The ball's damage is shared by everyone within a tile of its target. It is at least 121 for a team and at most 188 (W).
+
+## The maze
+
+- One starts at two thirds of his hitpoints and one at one third. Everyone is moved 3 ticks later: the runner two rows below the maze, the others to 10, 19 (W, B1).
+- The even rows, from 0, have one safe tile. The first is any column from 1 to 13, and each next one is at most five columns from the last. The odd rows are safe between the tiles before and after them (Q, B1).
+- The runner sees the whole path. The others see only the tile the runner stands on (W, P).
+- Standing on or running across a wrong tile hurts everyone near it each tick, for 6.67% of their hitpoints plus 15 (W).
+- The runner takes 1 to 3 damage every 7 ticks (W).
+- Once anyone but the runner reaches the fourth row, a tornado follows the path from its first tile, one tile a tick. It leaves if they step back to the third row (W).
+- He attacks again about 3 ticks after the runner is back (B1).

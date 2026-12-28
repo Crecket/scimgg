@@ -1,0 +1,606 @@
+import { z } from 'zod';
+import type { NpcActor } from '../../core/actors/NpcActor';
+import type { ActorId } from '../../core/actors/types';
+import { chebyshevDistanceToRect } from '../../core/combat/chebyshevDistance';
+import { didPrayCorrectly } from '../../core/combat/damageCalculation';
+import { resolveAttackRequest } from '../../core/combat/npcAttackRequest';
+import { chebyshevDistance, exactBearing } from '../../core/coordinates';
+import { ACTIVE_ENCOUNTER_OUTCOME, type EncounterOutcome } from '../../core/encounters/outcome';
+import type { EncounterSnapshot } from '../../core/encounters/snapshot';
+import type {
+  Encounter,
+  EncounterCompletionOwnership,
+  EncounterContext,
+  EncounterNpcDefeat,
+  EncounterPartyMember,
+  EncounterRunStartContext,
+  EncounterTickResult,
+  EnvironmentalDamage,
+  NpcMovementRequest,
+} from '../../core/encounters/types';
+import { emitEncounterVisual } from '../../core/events/encounterVisual';
+import { PLAYER_ACTOR_ID } from '../../core/players/playerIds';
+import { mulberry32 } from '../../core/rng';
+import { actorVisualTarget, npcProjectileSource } from '../../npcs/projectileCue';
+import type { Coordinate, MechanicsConfig } from '../../types/simulation';
+import { effectiveRaidScale, RAID_SCALE_KEY } from '../raidScale';
+import { sotetsegPlaceholderArena } from './arena';
+import {
+  SOTETSEG_ATTACK_SPEED,
+  SOTETSEG_BALL_DAMAGE,
+  SOTETSEG_BALL_FLIGHT,
+  SOTETSEG_BALL_RECOVERY,
+  SOTETSEG_DEFENCE_FLOOR,
+  SOTETSEG_FIRST_ATTACK,
+  SOTETSEG_HP_BY_SCALE,
+  SOTETSEG_ID,
+  SOTETSEG_KIND,
+  SOTETSEG_MAX_RAID_SCALE,
+  SOTETSEG_MAZE_RECOVERY,
+  SOTETSEG_MAZE_SHARES,
+  SOTETSEG_MAZE_TELEPORT,
+  SOTETSEG_MELEE_CHANCE,
+  SOTETSEG_MELEE_MAX_HIT,
+  SOTETSEG_NPC_ID,
+  SOTETSEG_ORB_MAX_HIT,
+  SOTETSEG_ORBS_BEFORE_BALL,
+  SOTETSEG_PLAYER_START,
+  SOTETSEG_PRAYER_LOCKOUT,
+  SOTETSEG_RUNNER_CHIP_DAMAGE,
+  SOTETSEG_RUNNER_CHIP_INTERVAL,
+  SOTETSEG_RUNNER_START,
+  SOTETSEG_SIZE,
+  SOTETSEG_SOUND_EVENT,
+  SOTETSEG_SPOTS,
+  SOTETSEG_STATS,
+  SOTETSEG_TEAM_START,
+  SOTETSEG_TILE,
+  SOTETSEG_TORNADO_DAMAGE,
+  SOTETSEG_TORNADO_ID,
+  SOTETSEG_TORNADO_NPC_ID,
+  type SotetsegSound,
+} from './constants';
+import { SOTETSEG_CONTROLS } from './controls';
+import { drawMazePath, isOnMaze, MAZE_LAST_Y, mazeRow } from './maze';
+import { SOTETSEG_MAX_PARTNERS } from './players';
+import type { SotetsegMaze } from './snapshot';
+
+const NO_ACTION: EncounterTickResult = { environmentalDamages: [] };
+const FACING_NORTH = 1024;
+const DEATH_TICKS = 4;
+const seedsSchema = z.object({ encounterSeed: z.number().int().min(0).max(0xffffffff) }).strict();
+const drawSeed = (): number => Math.floor(Math.random() * 0x100000000);
+const key = ([x, y]: Coordinate): string => `${x},${y}`;
+
+type OrbStyle = 'magic' | 'range';
+type Orb = {
+  readonly style: OrbStyle;
+  readonly targetId: ActorId;
+  readonly lands: number;
+  /** His own shot splits as it lands; what it splits into does not. */
+  readonly splits: boolean;
+};
+type Ball = { readonly targetId: ActorId; readonly lands: number; readonly hpBefore: Map<ActorId, number> };
+type Maze = Omit<SotetsegMaze, 'path'> & { readonly path: readonly Coordinate[]; readonly safe: ReadonlySet<string> };
+
+function createNpc(form: {
+  id: string;
+  npcTypeId: number;
+  position: Coordinate;
+  size: number;
+  hp: number;
+  role: 'boss' | 'npc';
+  tick: number;
+}): NpcActor {
+  const { hp, tick, ...rest } = form;
+  return {
+    ...rest,
+    archetypeId: 'Sotetseg',
+    kind: 'npc',
+    position: [...form.position],
+    previousPosition: [...form.position],
+    alive: true,
+    facing: 0,
+    history: new Map(),
+    spawnTick: tick,
+    vitals: { hp, maxHp: hp },
+    combat: {
+      attackSpeed: SOTETSEG_ATTACK_SPEED,
+      attackRange: 0,
+      attackStyle: 'typeless',
+      targetId: null,
+      nextActionTick: 0,
+      lastAttackTick: null,
+      animations: { idle: null, walk: null, run: null, attack: null, death: null },
+    },
+  };
+}
+
+/**
+ * Normal Mode Sotetseg (docs/encounters/sotetseg-facts-spec.md). The chosen runner's Shadow Realm is played on the
+ * arena's own maze, beside the others (docs/encounters/sotetseg-policy.md).
+ */
+export class SotetsegEncounter implements Encounter {
+  readonly kind = SOTETSEG_KIND;
+  readonly maxPartners = SOTETSEG_MAX_PARTNERS;
+  readonly runStartMechanicsKeys = [RAID_SCALE_KEY];
+
+  private raidScale = 1;
+  private encounterSeed: number;
+  private random: () => number;
+  private outcome: EncounterOutcome = ACTIVE_ENCOUNTER_OUTCOME;
+  private nextAttack = SOTETSEG_FIRST_ATTACK;
+  private orbsShot = 0;
+  private orbs: Orb[] = [];
+  private ball: Ball | null = null;
+  private mazesBegun = 0;
+  private teleportOn: number | null = null;
+  private maze: Maze | null = null;
+  /** The tornado's place on the path. */
+  private tornadoAt = 0;
+
+  constructor(encounterSeed = drawSeed()) {
+    this.encounterSeed = encounterSeed >>> 0;
+    this.random = mulberry32(this.encounterSeed);
+  }
+
+  getDefaultPlayerStart(): Coordinate {
+    return [...SOTETSEG_PLAYER_START];
+  }
+
+  getIntroConfig(): null {
+    return null;
+  }
+
+  configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>, ctx: EncounterRunStartContext): void {
+    // The run's partners are in the world before it is set up.
+    const raidScale = effectiveRaidScale(mechanics, ctx.world.getPlayers().length, SOTETSEG_MAX_RAID_SCALE);
+    if (raidScale === this.raidScale) return;
+    this.raidScale = raidScale;
+    if (!ctx.world.getNpc(SOTETSEG_ID)) return;
+    ctx.despawnNpc(SOTETSEG_ID);
+    for (const npc of this.createNpcs()) ctx.spawnNpc(npc);
+  }
+
+  createNpcs(): NpcActor[] {
+    return [
+      {
+        ...createNpc({
+          id: SOTETSEG_ID,
+          npcTypeId: SOTETSEG_NPC_ID,
+          position: SOTETSEG_TILE,
+          size: SOTETSEG_SIZE,
+          hp: SOTETSEG_HP_BY_SCALE[this.raidScale - 1],
+          role: 'boss',
+          tick: 0,
+        }),
+        formulaStats: structuredClone(SOTETSEG_STATS),
+        defenceDrainFloor: SOTETSEG_DEFENCE_FLOOR,
+        alwaysShowHealthBar: true,
+      },
+    ];
+  }
+
+  reset(seeds?: Record<string, unknown>): void {
+    this.encounterSeed = seedsSchema.parse(seeds ?? { encounterSeed: drawSeed() }).encounterSeed;
+    this.random = mulberry32(this.encounterSeed);
+    this.outcome = ACTIVE_ENCOUNTER_OUTCOME;
+    this.nextAttack = SOTETSEG_FIRST_ATTACK;
+    this.orbsShot = 0;
+    this.orbs = [];
+    this.ball = null;
+    this.mazesBegun = 0;
+    this.teleportOn = null;
+    this.maze = null;
+    this.tornadoAt = 0;
+  }
+
+  getSeeds(): { encounterSeed: number } {
+    return { encounterSeed: this.encounterSeed };
+  }
+
+  getDefaultMechanicsConfig(): Partial<MechanicsConfig> {
+    return SOTETSEG_CONTROLS.defaultMechanicsConfig;
+  }
+
+  getArenaConfig() {
+    return sotetsegPlaceholderArena();
+  }
+
+  getNpcDamageSourceLabel(): string {
+    return 'Sotetseg';
+  }
+
+  getOutcome(): EncounterOutcome {
+    return this.outcome;
+  }
+
+  /** His hitpoints decide when a maze starts, so they are left alone during one. */
+  acceptsBossHpChange(): boolean {
+    return this.teleportOn === null && this.maze === null;
+  }
+
+  getSnapshot(): EncounterSnapshot {
+    const { maze } = this;
+    return {
+      kind: SOTETSEG_KIND,
+      state: {
+        phase: (this.mazesBegun + 1) as 1 | 2 | 3,
+        ...(maze === null
+          ? {}
+          : {
+              maze: {
+                runnerId: maze.runnerId,
+                startedOn: maze.startedOn,
+                path: maze.path.map((tile): Coordinate => [...tile]),
+                lit: maze.lit === null ? null : [...maze.lit],
+              },
+            }),
+      },
+      visuals: {},
+    };
+  }
+
+  resolveHazards(ctx: EncounterContext): EnvironmentalDamage[] {
+    if (!ctx.world.getNpc(SOTETSEG_ID)?.alive) return [];
+    if (this.maze !== null) return this.resolveMaze(this.maze, ctx);
+    const damages: EnvironmentalDamage[] = [];
+    this.landOrbs(ctx, damages);
+    this.landBall(ctx, damages);
+    return damages;
+  }
+
+  processNpcTick(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
+    if (actor.id !== SOTETSEG_ID || !actor.alive || this.teleportOn !== null || this.maze !== null) return NO_ACTION;
+    if (this.startsMaze(actor)) {
+      this.teleportOn = ctx.tick + SOTETSEG_MAZE_TELEPORT;
+      actor.untargetable = true;
+      // Nothing already in the air hurts anyone in the maze.
+      this.orbs = [];
+      this.ball = null;
+      return NO_ACTION;
+    }
+    if (ctx.tick < this.nextAttack) return NO_ACTION;
+    const target = this.pick(ctx.party.filter((member) => member.actor.alive));
+    if (target === undefined) return NO_ACTION;
+    const [x, y] = target.position;
+    const [centerX, centerY] = npcProjectileSource(actor);
+    actor.facing = exactBearing(x + 0.5 - centerX, y + 0.5 - centerY);
+    actor.combat.lastAttackTick = ctx.tick;
+    this.nextAttack = ctx.tick + SOTETSEG_ATTACK_SPEED;
+    if (this.orbsShot >= SOTETSEG_ORBS_BEFORE_BALL) {
+      this.throwBall(actor, target, ctx);
+      return NO_ACTION;
+    }
+    const isBeside = chebyshevDistanceToRect(x, y, ...actor.position, actor.size) <= 1;
+    if (isBeside && this.random() < SOTETSEG_MELEE_CHANCE) return this.melee(actor, target, ctx);
+    this.orbsShot += 1;
+    this.emitClip(ctx, 'magic');
+    this.emitSound(ctx, 'orb', actor.position);
+    // Policy: a flight by distance until it is measured.
+    this.shootOrb(ctx, 'magic', npcProjectileSource(actor), target, {
+      ticks: 3 + Math.floor(chebyshevDistanceToRect(x, y, ...actor.position, actor.size) / 5),
+      height: 300,
+      splits: true,
+    });
+    return NO_ACTION;
+  }
+
+  moveNpc(npc: NpcActor): NpcMovementRequest[] {
+    if (npc.id !== SOTETSEG_TORNADO_ID || this.maze === null) return [];
+    if (this.tornadoAt >= this.maze.path.length - 1) return [];
+    this.tornadoAt += 1;
+    return [{ npcId: npc.id, path: [[...this.maze.path[this.tornadoAt]]] }];
+  }
+
+  completeNpcBand(ctx: EncounterContext): EnvironmentalDamage[] {
+    if (ctx.tick === this.teleportOn) this.beginMaze(ctx);
+    return [];
+  }
+
+  processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
+    if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick) {
+      this.outcome = { ...this.outcome, phase: 'victory' };
+    }
+    if (this.maze === null) return [];
+    const { safe, runnerId } = this.maze;
+    const tile = ctx.world.getPlayerById(runnerId)?.position;
+    this.maze = { ...this.maze, lit: tile && safe.has(key(tile)) ? [...tile] : null };
+    return [];
+  }
+
+  onNpcDefeated(defeat: EncounterNpcDefeat, ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
+    if (defeat.npcId !== SOTETSEG_ID) return;
+    this.orbs = [];
+    this.ball = null;
+    this.emitSound(ctx, 'death', SOTETSEG_TILE);
+    if (ownership !== 'encounter-owned') return;
+    this.outcome = {
+      phase: 'resolving',
+      decisiveTick: defeat.tick,
+      completionTick: defeat.tick + DEATH_TICKS,
+      primaryActorId: SOTETSEG_ID,
+      completionActorIds: [SOTETSEG_ID],
+    };
+  }
+
+  /** Whether his hitpoints have reached the next maze. Set straight below the second, they skip the first. */
+  private startsMaze({ vitals: { hp, maxHp } }: NpcActor): boolean {
+    const due = SOTETSEG_MAZE_SHARES.filter((share) => hp <= maxHp * share).length;
+    if (due <= this.mazesBegun) return false;
+    this.mazesBegun = due;
+    return true;
+  }
+
+  private melee(boss: NpcActor, target: EncounterPartyMember, ctx: EncounterContext): EncounterTickResult {
+    this.emitClip(ctx, 'melee');
+    this.emitSound(ctx, 'melee', boss.position);
+    const attack = resolveAttackRequest({
+      attacker: boss,
+      target: target.actor,
+      random: target.rollCombat,
+      plan: {
+        formulaStyle: 'melee_crush',
+        damageType: 'melee',
+        attackKind: 'melee_crush',
+        maxHit: SOTETSEG_MELEE_MAX_HIT,
+        impactDelayTicks: 1,
+        sourceDeathPolicy: 'cancel-before-impact',
+      },
+    });
+    if (attack === null) return NO_ACTION;
+    return { npcAttacks: [{ ...attack, prayerReduction: { type: 'reduce', value: 0.5 } }], environmentalDamages: [] };
+  }
+
+  private shootOrb(
+    ctx: EncounterContext,
+    style: OrbStyle,
+    sourcePosition: Coordinate,
+    target: EncounterPartyMember,
+    flight: { readonly ticks: number; readonly height: number; readonly splits: boolean },
+  ): void {
+    this.orbs.push({ style, targetId: target.id, lands: ctx.tick + flight.ticks, splits: flight.splits });
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [],
+      projectiles: [
+        {
+          spotAnimId: style === 'magic' ? SOTETSEG_SPOTS.magicOrb : SOTETSEG_SPOTS.rangedOrb,
+          sourcePosition,
+          target: actorVisualTarget(target.actor),
+          startDelayCycles: flight.splits ? 30 : 0,
+          endDelayCycles: 30 * flight.ticks,
+          startHeight: flight.height,
+          endHeight: 120,
+          slope: 10,
+          startOffset: 0,
+        },
+      ],
+      graphics: [],
+    });
+  }
+
+  private landOrbs(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
+    const landing = this.orbs.filter(({ lands }) => lands <= ctx.tick);
+    if (landing.length === 0) return;
+    this.orbs = this.orbs.filter(({ lands }) => lands > ctx.tick);
+    const boss = ctx.world.getNpc(SOTETSEG_ID);
+    for (const { style, targetId, splits } of landing) {
+      const target = ctx.party.find(({ id }) => id === targetId);
+      if (!boss || !target?.actor.alive) continue;
+      const attack = resolveAttackRequest({
+        attacker: boss,
+        target: target.actor,
+        random: target.rollCombat,
+        plan: {
+          formulaStyle: style === 'magic' ? 'magic' : 'ranged',
+          damageType: style,
+          attackKind: style === 'magic' ? 'magic_shadow' : 'range_shadow',
+          maxHit: SOTETSEG_ORB_MAX_HIT,
+          impactDelayTicks: 0,
+          sourceDeathPolicy: 'persist',
+        },
+      });
+      const blocked = didPrayCorrectly(style, target.actor.activePrayer);
+      damages.push({
+        targetId,
+        source: style === 'magic' ? 'Sotetseg magic orb' : 'Sotetseg ranged orb',
+        attackType: style,
+        baseDamage: attack?.accuracySucceeded ? attack.rolledDamage : 0,
+        ...(blocked ? {} : { disablesProtectionPrayersForTicks: SOTETSEG_PRAYER_LOCKOUT }),
+      });
+      this.emitSound(ctx, splits ? 'orbHit' : 'ricochetHit', target.position);
+      if (splits) this.splitOrb(target, ctx);
+    }
+  }
+
+  /** One magic and one ranged orb, at two other players; with one other, one of the two. */
+  private splitOrb(from: EncounterPartyMember, ctx: EncounterContext): void {
+    const others = ctx.party.filter(({ id, actor }) => id !== from.id && actor.alive);
+    const styles: OrbStyle[] = this.random() < 0.5 ? ['magic', 'range'] : ['range', 'magic'];
+    for (const style of styles) {
+      const target = this.pick(others);
+      if (target === undefined) return;
+      others.splice(others.indexOf(target), 1);
+      const [x, y] = from.position;
+      this.shootOrb(ctx, style, [x + 0.5, y + 0.5], target, {
+        ticks: 2 + Math.floor(chebyshevDistance(from.position, target.position) / 5),
+        height: 120,
+        splits: false,
+      });
+    }
+  }
+
+  private throwBall(boss: NpcActor, target: EncounterPartyMember, ctx: EncounterContext): void {
+    this.orbsShot = 0;
+    this.nextAttack = ctx.tick + SOTETSEG_BALL_RECOVERY;
+    this.ball = { targetId: target.id, lands: ctx.tick + SOTETSEG_BALL_FLIGHT, hpBefore: new Map() };
+    this.emitSound(ctx, 'ball', boss.position);
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [{ actorId: boss.id, clipId: 'magic', delayCycles: 0 }],
+      projectiles: [
+        {
+          spotAnimId: SOTETSEG_SPOTS.ball,
+          sourcePosition: npcProjectileSource(boss),
+          target: actorVisualTarget(target.actor),
+          startDelayCycles: 30,
+          endDelayCycles: 30 * SOTETSEG_BALL_FLIGHT,
+          startHeight: 300,
+          endHeight: 120,
+          slope: 10,
+          startOffset: 0,
+        },
+      ],
+      graphics: [],
+    });
+    if (target.id === PLAYER_ACTOR_ID) {
+      this.say(ctx, 'A large ball of energy is shot your way...');
+    }
+  }
+
+  private landBall(ctx: EncounterContext, damages: EnvironmentalDamage[]): void {
+    const { ball } = this;
+    if (ball === null) return;
+    // Policy: the hit is worked out the tick before it lands, so healing in between is a tick eat.
+    if (ctx.tick === ball.lands - 1) for (const { id, actor } of ctx.party) ball.hpBefore.set(id, actor.vitals.hp);
+    if (ctx.tick < ball.lands) return;
+    this.ball = null;
+    const living = ctx.party.filter(({ actor }) => actor.alive);
+    const target = living.find(({ id }) => id === ball.targetId);
+    if (!target) return;
+    const sharing = living.filter(({ position }) => chebyshevDistance(position, target.position) <= 1);
+    const total = SOTETSEG_BALL_DAMAGE[Math.min(living.length, SOTETSEG_BALL_DAMAGE.length) - 1];
+    for (const { id } of sharing) {
+      damages.push({
+        targetId: id,
+        source: 'Sotetseg death ball',
+        attackType: 'typeless',
+        baseDamage: Math.ceil(total / sharing.length),
+        hpAtCalculation: ball.hpBefore.get(id),
+      });
+    }
+    this.emitGraphic(ctx, SOTETSEG_SPOTS.ballImpact, target.position);
+    this.emitSound(ctx, 'ballHit', target.position);
+  }
+
+  private beginMaze(ctx: EncounterContext): void {
+    this.teleportOn = null;
+    const runner = this.pick(ctx.party.filter(({ actor }) => actor.alive));
+    if (runner === undefined) return;
+    const path = drawMazePath(this.random);
+    this.maze = { runnerId: runner.id, startedOn: ctx.tick, path, safe: new Set(path.map(key)), lit: null };
+    this.tornadoAt = 0;
+    const boss = ctx.world.getNpc(SOTETSEG_ID);
+    // Every maze gives him his Defence back.
+    if (boss) boss.formulaStats = structuredClone(SOTETSEG_STATS);
+    for (const member of ctx.party) {
+      if (!member.actor.alive) continue;
+      member.teleport(member === runner ? [...SOTETSEG_RUNNER_START] : [...SOTETSEG_TEAM_START], FACING_NORTH);
+    }
+    this.emitSound(ctx, 'teleport', SOTETSEG_RUNNER_START);
+    this.say(
+      ctx,
+      runner.id === PLAYER_ACTOR_ID
+        ? 'Sotetseg chooses you. Lead the way through the maze.'
+        : `Sotetseg chooses ${runner.name}. Follow the red tiles.`,
+    );
+  }
+
+  /** The maze reads where the last tick left everyone, and what they ran across on it. */
+  private resolveMaze(maze: Maze, ctx: EncounterContext): EnvironmentalDamage[] {
+    const living = ctx.party.filter(({ actor }) => actor.alive);
+    const runner = living.find(({ id }) => id === maze.runnerId);
+    const elapsed = ctx.tick - maze.startedOn;
+    if (elapsed <= 1) return [];
+    if (runner === undefined || runner.position[1] > MAZE_LAST_Y) {
+      this.endMaze(ctx);
+      return [];
+    }
+    const damages: EnvironmentalDamage[] = [];
+    const hurtAround = (
+      tile: Coordinate,
+      source: string,
+      damage: (hp: number) => EnvironmentalDamage['baseDamage'],
+    ) => {
+      for (const { id, actor, position } of living) {
+        if (chebyshevDistance(position, tile) > 1) continue;
+        damages.push({ targetId: id, source, attackType: 'typeless', baseDamage: damage(actor.vitals.hp) });
+      }
+    };
+    if (elapsed % SOTETSEG_RUNNER_CHIP_INTERVAL === 0) {
+      damages.push({
+        targetId: runner.id,
+        source: 'Shadow Realm',
+        attackType: 'typeless',
+        baseDamage: [...SOTETSEG_RUNNER_CHIP_DAMAGE],
+      });
+    }
+    for (const { actor, position } of living) {
+      const wrong = [...actor.movementPath, position].find((tile) => isOnMaze(tile) && !maze.safe.has(key(tile)));
+      if (wrong === undefined) continue;
+      this.emitGraphic(ctx, SOTETSEG_SPOTS.wrongTile, wrong);
+      this.emitSound(ctx, 'wrongTile', wrong);
+      hurtAround(position, 'Sotetseg maze', (hp) => Math.floor(hp / 15) + 15);
+    }
+    const tornado = ctx.world.getNpc(SOTETSEG_TORNADO_ID);
+    for (const { position } of tornado ? living : []) {
+      if (key(position) !== key(tornado!.position)) continue;
+      hurtAround(position, 'Sotetseg tornado', () => [...SOTETSEG_TORNADO_DAMAGE]);
+    }
+    // It comes once anyone but the runner is past the third row, and goes when they have all stepped back.
+    const followers = living.length === 1 ? living : living.filter((member) => member !== runner);
+    const isPastThirdRow = followers.some(({ position }) => mazeRow(position[1]) >= 3);
+    if (isPastThirdRow && !tornado) {
+      this.tornadoAt = 0;
+      ctx.spawnNpc({
+        ...createNpc({
+          id: SOTETSEG_TORNADO_ID,
+          npcTypeId: SOTETSEG_TORNADO_NPC_ID,
+          position: maze.path[0],
+          size: 1,
+          hp: 1,
+          role: 'npc',
+          tick: ctx.tick,
+        }),
+        untargetable: true,
+        blocksNpcMovement: false,
+      });
+    } else if (!isPastThirdRow && tornado) ctx.despawnNpc(SOTETSEG_TORNADO_ID);
+    return damages;
+  }
+
+  private endMaze(ctx: EncounterContext): void {
+    this.maze = null;
+    if (ctx.world.getNpc(SOTETSEG_TORNADO_ID)) ctx.despawnNpc(SOTETSEG_TORNADO_ID);
+    const boss = ctx.world.getNpc(SOTETSEG_ID);
+    if (boss) delete boss.untargetable;
+    this.nextAttack = ctx.tick + SOTETSEG_MAZE_RECOVERY;
+  }
+
+  private pick<T>(choices: readonly T[]): T | undefined {
+    return choices[Math.floor(this.random() * choices.length)];
+  }
+
+  private emitClip(ctx: EncounterContext, clipId: 'melee' | 'magic'): void {
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [{ actorId: SOTETSEG_ID, clipId, delayCycles: 0 }],
+      projectiles: [],
+      graphics: [],
+    });
+  }
+
+  private emitGraphic(ctx: EncounterContext, spotAnimId: number, [x, y]: Coordinate): void {
+    emitEncounterVisual(ctx.tickEvents, {
+      animations: [],
+      projectiles: [],
+      graphics: [{ spotAnimId, target: { kind: 'tile', position: [x, y] }, delayCycles: 0, height: 0 }],
+    });
+  }
+
+  private emitSound(ctx: EncounterContext, sound: SotetsegSound, [x, y]: Coordinate): void {
+    ctx.tickEvents.emit({ type: SOTETSEG_SOUND_EVENT, sound, position: [x, y] });
+  }
+
+  private say(ctx: EncounterContext, text: string): void {
+    ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: [{ text }] });
+  }
+}

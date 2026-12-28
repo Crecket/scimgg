@@ -77,6 +77,12 @@ import {
 } from './solHeredit/controls';
 import { SOL_HEREDIT_MODIFIERS, SOL_HEREDIT_SETUP_NOTES } from './solHeredit/modifiers';
 import { SolHereditEncounter } from './solHeredit/SolHereditEncounter';
+import { SOTETSEG_KIND, SOTETSEG_MAP_SQUARE, SOTETSEG_PLAYER_START } from './sotetseg/constants';
+import { SOTETSEG_CONTROLS } from './sotetseg/controls';
+import { sotetsegPartners } from './sotetseg/partner';
+import { sotetsegMelee } from './sotetseg/partner/melee';
+import { sotetsegPartnerStart } from './sotetseg/players';
+import { SotetsegEncounter } from './sotetseg/SotetsegEncounter';
 import { BESIDE_BOSS_TILE as VARDORVIS_START } from './vardorvis/arena';
 import { VARDORVIS_MAP_SQUARE } from './vardorvis/constants';
 import { VARDORVIS_CONTROLS } from './vardorvis/controls';
@@ -196,6 +202,8 @@ export interface EncounterPartners {
    * run's setup may move it (`PartnerSetup.startTile`).
    */
   readonly startTile: (slot: number, mechanics: Readonly<Partial<MechanicsConfig>>) => Readonly<Coordinate>;
+  /** Who is in the setup until the player changes it. Absent, nobody. */
+  readonly defaults?: readonly { readonly slot: number; readonly roleId: string }[];
 }
 
 /** The openings an encounter names itself ({@link EncounterCoreModule.openingLabel}). */
@@ -660,6 +668,33 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     openingLabel: (opening) => {
       if (!('command' in opening)) return xarpusPhaseInfo(readXarpusStart(opening.mechanics[XARPUS_START_KEY])).opening;
       return opening.command.encounter === 'xarpus' ? xarpusPhaseInfo(opening.command.phase).opening : null;
+    },
+  },
+  {
+    kind: SOTETSEG_KIND,
+    factory: () => new SotetsegEncounter(),
+    descriptor: {
+      kind: SOTETSEG_KIND,
+      displayName: 'Sotetseg',
+      description: 'Fight Sotetseg in Normal Mode and run his maze with your team.',
+      mapSquare: SOTETSEG_MAP_SQUARE,
+      playerStart: [...SOTETSEG_PLAYER_START],
+      loadsMapLocs: true,
+      collision: { mode: 'auto', seed: [...SOTETSEG_PLAYER_START] },
+      isWorkInProgress: true,
+      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
+      victory: {
+        eyebrow: 'Triumphant',
+        title: 'VICTORY',
+        narrative: 'SOTETSEG DEFEATED',
+        accent: 'gold',
+      },
+    },
+    controls: SOTETSEG_CONTROLS,
+    partners: {
+      support: sotetsegPartners,
+      startTile: sotetsegPartnerStart,
+      defaults: [1, 2].map((slot) => ({ slot, roleId: sotetsegMelee.id })),
     },
   },
 ];

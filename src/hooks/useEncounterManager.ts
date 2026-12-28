@@ -828,7 +828,12 @@ export function useEncounterManager({
   const saveEncounterPartners = useCallback(
     (encounterKind: string, partners: readonly PartnerChoice[]) => {
       updatePartnersPerEncounter(
-        withEntry(partnersPerEncounter, encounterKind, partners.length > 0 ? partners : undefined),
+        // Nobody is kept only where it differs from the default.
+        withEntry(
+          partnersPerEncounter,
+          encounterKind,
+          partners.length > 0 || offeredPartners(encounterKind).length > 0 ? partners : undefined,
+        ),
       );
     },
     [partnersPerEncounter, updatePartnersPerEncounter],

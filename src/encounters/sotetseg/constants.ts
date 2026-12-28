@@ -1,0 +1,90 @@
+import type { NpcFormulaStats } from '../../core/actors/types';
+import type { Coordinate } from '../../types/simulation';
+
+/**
+ * Normal Mode Sotetseg. What is known and where from is in docs/encounters/sotetseg-facts-spec.md; the simulator's
+ * own choices are in sotetseg-policy.md.
+ */
+export const SOTETSEG_KIND = 'sotetseg';
+export const SOTETSEG_MAP_SQUARE = { x: 51, y: 67 } as const;
+export const SOTETSEG_ROOM = { minX: 9, maxX: 22, minY: 18, maxY: 44 } as const;
+export const SOTETSEG_PLAYER_START: Coordinate = [15, 34];
+
+export const SOTETSEG_ID = 'sotetseg';
+export const SOTETSEG_TORNADO_ID = 'sotetseg-tornado';
+export const SOTETSEG_NPC_ID = 8388;
+export const SOTETSEG_TORNADO_NPC_ID = 8389;
+export const SOTETSEG_TILE: Coordinate = [13, 38];
+export const SOTETSEG_SIZE = 5;
+
+export const SOTETSEG_SEQS = {
+  idle: 8137,
+  melee: 8138,
+  magic: 8139,
+  death: 8140,
+  activeTile: 8143,
+  tornado: 8100,
+} as const;
+export const SOTETSEG_ACTIVE_TILE_LOC_ID = 33035;
+export const SOTETSEG_SPOTS = {
+  wrongTile: 505,
+  ball: 1604,
+  ballImpact: 1605,
+  magicOrb: 1606,
+  rangedOrb: 1607,
+} as const;
+
+/** The largest raid the Theatre of Blood takes. */
+export const SOTETSEG_MAX_RAID_SCALE = 5;
+/** By raid scale, from 1. */
+export const SOTETSEG_HP_BY_SCALE: readonly number[] = [3000, 3000, 3000, 3500, 4000];
+/** The shares of his hitpoints each maze starts at. */
+export const SOTETSEG_MAZE_SHARES = [0.666, 0.333] as const;
+
+export const SOTETSEG_FIRST_ATTACK = 6;
+export const SOTETSEG_ATTACK_SPEED = 5;
+export const SOTETSEG_MELEE_CHANCE = 0.5;
+export const SOTETSEG_MELEE_MAX_HIT = 45;
+export const SOTETSEG_ORB_MAX_HIT = 50;
+export const SOTETSEG_PRAYER_LOCKOUT = 5;
+export const SOTETSEG_ORBS_BEFORE_BALL = 10;
+export const SOTETSEG_BALL_FLIGHT = 15;
+/** From the ball to his next attack. */
+export const SOTETSEG_BALL_RECOVERY = 10;
+/** Policy: the ball's whole damage by players alive, from one. Everyone within a tile of its target shares it. */
+export const SOTETSEG_BALL_DAMAGE: readonly number[] = [80, 121, 141, 165, 188];
+
+/** From the hit that starts a maze to the teleport. */
+export const SOTETSEG_MAZE_TELEPORT = 3;
+/** From the maze's end to his next attack. */
+export const SOTETSEG_MAZE_RECOVERY = 3;
+export const SOTETSEG_RUNNER_START: Coordinate = [15, 20];
+export const SOTETSEG_TEAM_START: Coordinate = [10, 19];
+export const SOTETSEG_RUNNER_CHIP_INTERVAL = 7;
+export const SOTETSEG_RUNNER_CHIP_DAMAGE: readonly [number, number] = [1, 3];
+/** Policy: what the tornado does to whoever it catches, and to anyone beside them. */
+export const SOTETSEG_TORNADO_DAMAGE: readonly [number, number] = [40, 60];
+
+export const SOTETSEG_SOUND_EVENT = 'sotetseg_sound';
+export const SOTETSEG_SOUNDS = {
+  melee: { id: 3540, range: 10 },
+  orb: { id: 3539, range: 10 },
+  orbHit: { id: 3996, range: 10 },
+  ricochetHit: { id: 4015, range: 10 },
+  ball: { id: 3994, range: 15 },
+  ballHit: { id: 3947, range: 15 },
+  teleport: { id: 3963, range: 15 },
+  wrongTile: { id: 3985, range: 10 },
+  death: { id: 3286, range: 15 },
+} as const;
+export type SotetsegSound = keyof typeof SOTETSEG_SOUNDS;
+
+// https://oldschool.runescape.wiki/w/Sotetseg?oldid=15366015, Normal Mode
+export const SOTETSEG_STATS: NpcFormulaStats = {
+  levels: { attack: 250, strength: 250, defence: 200, ranged: 250, magic: 250 },
+  offensive: { atk: 0, str: 48, ranged: -10, rangedStr: 60, magic: -10, magicStr: 60 },
+  defensive: { stab: 70, slash: 70, crush: 70, rangedLight: 150, rangedStandard: 150, rangedHeavy: 150, magic: 30 },
+  poisonResistance: 100,
+};
+/** No drain takes his Defence below this. */
+export const SOTETSEG_DEFENCE_FLOOR = 100;

@@ -27,6 +27,7 @@ const WITHOUT_MONSTER_DATA: Readonly<Record<number, string>> = {
   8380: 'Verzik throne, scenery',
   8339: 'Xarpus while he feeds, untargetable',
   8341: 'Xarpus death form, untargetable',
+  8389: 'Sotetseg tornado, an untargetable hazard',
   8386: 'Verzik tornado, an untargetable hazard',
   10878: 'Lesser ghost thrall (the cache leaves ids 10878-10886 unnamed; thralls are not targetable monsters)',
   10879: 'Superior ghost thrall',
@@ -81,6 +82,7 @@ const WITHOUT_MONSTER_DATA: Readonly<Record<number, string>> = {
  */
 const AWAITING_MONSTER_DATA_SYNC: Readonly<Record<number, string>> = {
   8340: 'Xarpus, Normal Mode (XARPUS_STATS in encounters/xarpus/constants.ts)',
+  8388: 'Sotetseg, Normal Mode (SOTETSEG_STATS in encounters/sotetseg/constants.ts)',
   8372: 'Verzik Vitur, Normal Mode Phase 2 (PHASE_TWO_STATS in encounters/verzik/PhaseTwoCombat.ts)',
   8374: 'Verzik Vitur, Normal Mode Phase 3 (PHASE_THREE_STATS in encounters/verzik/phaseThree.ts)',
   8381: 'Nylocas Ischyros (VERZIK_NYLOCAS_STATS in npcs/verzik/actors.ts)',

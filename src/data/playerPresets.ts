@@ -3020,6 +3020,12 @@ EQUIPMENT_PRESETS.xarpus = {
   naked: NO_EQUIPMENT_FALLBACK,
 };
 
+EQUIPMENT_PRESETS.sotetseg = {
+  // The same page's melee gear and inventory, as at Xarpus: the hammer specials lower his Defence to 100.
+  max_scythe: structuredClone(EQUIPMENT_PRESETS.xarpus.max_scythe),
+  naked: NO_EQUIPMENT_FALLBACK,
+};
+
 // Derive every real set's requirements from the items it uses (see itemRequirements.ts),
 // so a set is only selectable when the player can wield/wear all of its gear. The
 // No-Equipment fallback stays requirement-free by design.

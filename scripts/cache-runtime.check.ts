@@ -71,6 +71,13 @@ import { encounterDefaultCamera, encounterPresentationModuleForKind } from '../s
 import { ALL_ENCOUNTER_KINDS, encounterRegistry } from '../src/encounters/registry';
 import { createSimulationEngineForNewRun } from '../src/encounters/simulationEngineFactory';
 import {
+  SOTETSEG_ACTIVE_TILE_LOC_ID,
+  SOTETSEG_KIND,
+  SOTETSEG_SOUNDS,
+  SOTETSEG_TORNADO_NPC_ID,
+  type SotetsegSound,
+} from '../src/encounters/sotetseg/constants';
+import {
   VERZIK_BOUNCE_PLAYER_SEQ_ID,
   VERZIK_MATOMENOS_SPAWNS,
   VERZIK_PHASE_THREE_NPC_ID,
@@ -200,6 +207,8 @@ const ENCOUNTER_DYNAMIC_COVERAGE: Readonly<Record<string, readonly string[]>> = 
   [DOOM_KIND]: [...fightAndDeath(DOOM_KIND), 'doom delve 8 phases'],
   // Every form, the acid pools as cache LOCs, the droppings, the stare's answer and the death.
   [XARPUS_KIND]: ['xarpus acid, stare and death'],
+  // His orbs, the ball, a maze with its red tiles and tornado, and the death.
+  [SOTETSEG_KIND]: ['sotetseg ball, maze and death'],
 };
 
 const recorder = new ArchiveReadRecorder();
@@ -518,6 +527,7 @@ it('serves every archive, config entry and texture the production runtime asks t
     await runEncounterStartups();
     await runDuke();
     await runXarpus();
+    await runSotetseg();
     await runOlmDouse();
     await runDoomDeepDelve();
     await runLeviathanEnrage();
@@ -1954,6 +1964,52 @@ async function runXarpus(): Promise<void> {
       for (const id of [XARPUS_FEEDING_NPC_ID, XARPUS_NPC_ID, XARPUS_DEATH_FORM_NPC_ID])
         scenario.require(forms.has(id), `form ${id} appeared`);
       scenario.require(engine.getState().encounterOutcome.phase === 'victory', 'the fight ended after his death form');
+    } finally {
+      scene.dispose?.();
+    }
+  });
+}
+
+/** Sotetseg up to his first ball, then a maze walked past the third row and out of, and his death. */
+async function runSotetseg(): Promise<void> {
+  await runner.run('encounter dynamics', 'sotetseg ball, maze and death', async (scenario) => {
+    const session = await openArmed(SOTETSEG_KIND);
+    const { engine, scene, compositor } = session;
+    try {
+      const rules = need(encounterPresentationModuleForKind(session.kind)?.audioRules, 'Sotetseg sound rules');
+      compositor.setEventAudioPlayer(new EventAudioPlayer(soundReadingEngine, rules));
+      const played = (sound: SotetsegSound) => playedSounds.has(SOTETSEG_SOUNDS[sound].id);
+      const mazeNow = () => {
+        const { encounter } = engine.getState();
+        return encounter.kind === 'sotetseg' ? encounter.state.maze : undefined;
+      };
+      for (let tick = 0; tick < 100 && !played('ballHit'); tick++) play(session, 1);
+      scenario.require(played('orb') && played('orbHit') && played('ballHit'), 'the orbs and the ball');
+
+      engine.setBossHp(1990);
+      for (let tick = 0; tick < 10 && !mazeNow(); tick++) play(session, 1);
+      const { path: tiles } = need(mazeNow(), 'a maze');
+      playerOf(engine).position = [...need(tiles.at(-1), 'the last tile')];
+      play(session, 3);
+      scenario.require(
+        !!session.lastQueue?.commands.some(
+          (command) =>
+            command.kind === 'mesh3d' && command.meshId.startsWith(`scene-object-loc:${SOTETSEG_ACTIVE_TILE_LOC_ID}:`),
+        ),
+        'the red tiles rendered from a cache LOC',
+      );
+      scenario.require(
+        engine.getState().npcs.some(({ npcTypeId }) => npcTypeId === SOTETSEG_TORNADO_NPC_ID),
+        'the tornado came',
+      );
+      playerOf(engine).position = [15, 37];
+      play(session, 2);
+      scenario.require(!mazeNow(), 'the maze ended');
+
+      engine.setBossHp(0);
+      play(session, 8);
+      scenario.require(played('death'), 'his death sound');
+      scenario.require(engine.getState().encounterOutcome.phase === 'victory', 'the fight ended');
     } finally {
       scene.dispose?.();
     }

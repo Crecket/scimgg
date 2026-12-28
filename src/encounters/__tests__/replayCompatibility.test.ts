@@ -1387,6 +1387,22 @@ const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    // Ten orbs from out of his reach, and the ball after them.
+    id: 'sotetseg/opening',
+    kind: 'sotetseg',
+    mechanics: { infiniteHealth: true },
+    seeds: { encounterSeed: 0x6c0e0001 },
+    combatSeed: 0x6d0e0001,
+    startPosition: [15, 34],
+    equipment: {},
+    ticks: 75,
+    script: {},
+    verify: ({ hits }) => {
+      const sources = new Set(hits.map(({ source }) => source));
+      for (const source of ['Sotetseg magic orb', 'Sotetseg death ball']) expect(sources).toContain(source);
+    },
+  },
+  {
     id: 'verzik/phase-two-urn-impact',
     kind: 'verzik',
     mechanics: { [VERZIK_START_KEY]: 'phase-two-combat', infiniteHealth: true },

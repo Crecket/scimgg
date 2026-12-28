@@ -15,6 +15,7 @@ import { INFERNO_RENDER_CONFIG } from './inferno/renderConfig';
 import { LEVIATHAN_RENDER_CONFIG } from './leviathan/renderConfig';
 import { LOBBY_BOSS_NPCS } from './lobby/metadata';
 import { SOL_HEREDIT_RENDER_CONFIG } from './solHeredit/renderConfig';
+import { SOTETSEG_RENDER_CONFIG } from './sotetseg/renderConfig';
 import { VARDORVIS_RENDER_CONFIG } from './vardorvis/renderConfig';
 import { VERZIK_RENDER_CONFIG } from './verzik/renderConfig';
 import { WARDENS_RENDER_CONFIG } from './wardens/renderConfig';
@@ -42,6 +43,7 @@ export const ENCOUNTER_RENDER_CONFIGS: ReadonlyMap<string, AuthoredEncounterRend
   ['verzik', VERZIK_RENDER_CONFIG],
   [WARDENS_KIND, WARDENS_RENDER_CONFIG],
   ['xarpus', XARPUS_RENDER_CONFIG],
+  ['sotetseg', SOTETSEG_RENDER_CONFIG],
 ]);
 
 /**

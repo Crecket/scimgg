@@ -21,6 +21,7 @@ import type { SoundRules } from '../audio/EventAudioPlayer';
 import { leviathanAudioRules } from '../audio/leviathanAudioRules';
 import { olmAudioRules } from '../audio/olmAudioRules';
 import { solHereditAudioRules } from '../audio/solHereditAudioRules';
+import { sotetsegAudioRules } from '../audio/sotetsegAudioRules';
 import { vardorvisAudioRules } from '../audio/vardorvisAudioRules';
 import { verzikAudioRules } from '../audio/verzikAudioRules';
 import { wardensAudioRules } from '../audio/wardensAudioRules';
@@ -73,6 +74,7 @@ import { PATHFINDER_CORNERS } from './leviathan/pathfinder';
 import { WARDEN_STANDING_NPC_ID } from './lobby/metadata';
 import { ENCOUNTER_CORE_MODULES, encounterKindsOf } from './modules';
 import { COLOSSEUM_START_WAVE_KEY } from './solHeredit/controls';
+import { SOTETSEG_NPC_ID, SOTETSEG_SEQS } from './sotetseg/constants';
 import { vardorvisNpcHighlights } from './vardorvis/axeTrueTiles';
 import { VARDORVIS_FIGHT_SPOT_ANIM_IDS } from './vardorvis/renderConfig';
 import { StrangleOverlay } from './vardorvis/StrangleOverlay';
@@ -662,6 +664,26 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
         npcTypeId: XARPUS_FEEDING_NPC_ID,
         idleSeqId: XARPUS_SEQS.feeding,
         framing: { yaw: -32, pitch: -33, focusHeight: 0.71, span: 0.78, minHorizontalSpan: 0.54 },
+      },
+    },
+  },
+  {
+    kind: 'sotetseg',
+    // Facing north to him from the maze. Simulator policy.
+    defaultCamera: { yaw: 0, pitch: -58, zoom: 220 },
+    audioRules: sotetsegAudioRules,
+    presentation: {
+      title: 'Sotetseg',
+      section: 'Raids',
+      tagline: 'Theatre of Blood · Normal Mode',
+      setupContext: 'Sotetseg',
+      entryName: 'Sotetseg',
+      blurb: 'Two teammates run the maze with you.',
+      wikiUrl: 'https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies',
+      portrait: {
+        npcTypeId: SOTETSEG_NPC_ID,
+        idleSeqId: SOTETSEG_SEQS.idle,
+        framing: { yaw: -32, pitch: -10, focusHeight: 0.6, span: 0.9 },
       },
     },
   },

@@ -223,6 +223,16 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     replayVersion: 2,
     partnerReplayVersion: 1,
   },
+  // Unlisted until his fight is calibrated and he has a lobby statue: /sotetseg opens him.
+  {
+    kind: 'sotetseg',
+    variantKinds: [],
+    slug: 'sotetseg',
+    registered: true,
+    unlisted: true,
+    replayVersion: 1,
+    partnerReplayVersion: 1,
+  },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(
