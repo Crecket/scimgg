@@ -11,8 +11,11 @@ import { mulberry32 } from '../../../core/rng';
 import type { SimulationEngine } from '../../../core/SimulationEngine';
 import { offeredPartners } from '../../../hooks/partnerChoices';
 import { isPartnerPresentAt } from '../../../render/core/partnerTimeline';
+import type { ObjTypeLoader } from '../../../rs/config/objtype/ObjTypeLoader';
+import { itemStatsAvailable, loadItemStats } from '../../../training/__tests__/testEngine';
 import { createPartnerEngine } from '../../partnerFight';
 import { requestedPartners } from '../../partnerRoster';
+import { chosenFlashOpacity } from '../ChosenFlash';
 import { SOTETSEG_KIND, SOTETSEG_SHADOW_EXIT, SOTETSEG_TORNADO_ID } from '../constants';
 import {
   drawMazePath,
@@ -43,12 +46,17 @@ const mazeOf = (engine: SimulationEngine): SotetsegMaze | undefined => {
 };
 
 /** The default team in fight `seed`, the user walking where `walk` says and otherwise standing still. */
-function fight(seed: number, walk: (engine: SimulationEngine) => Tile | null = () => null, partners = 2) {
+function fight(
+  seed: number,
+  walk: (engine: SimulationEngine) => Tile | null = () => null,
+  partners = 2,
+  itemStats: ObjTypeLoader | null = null,
+) {
   const engine = createPartnerEngine({
     certification: sotetsegCertification,
     roleId: sotetsegMelee.id,
     seed,
-    itemStats: null,
+    itemStats,
     mechanics: { infiniteHealth: true },
     partners: requestedPartners(
       SOTETSEG_KIND,
@@ -56,7 +64,7 @@ function fight(seed: number, walk: (engine: SimulationEngine) => Tile | null = (
     ),
   });
   let target: Tile = engine.playerPosition;
-  const seen = { tornado: false };
+  const seen = { tornado: false, behind: 0 };
   let wasOut = false;
   const play = (until: () => boolean, most = 120) => {
     for (let n = 0; n < most && !until(); n++) {
@@ -68,9 +76,26 @@ function fight(seed: number, walk: (engine: SimulationEngine) => Tile | null = (
       if (isOut && !wasOut && encounter.kind === SOTETSEG_KIND)
         expect(sotetsegRoomTick(currentTick, encounter.state.roomOffset)).toBe(4);
       wasOut = isOut;
+      const maze = mazeOf(engine);
+      if (maze) followRows(maze.runnerId, currentTick);
       seen.tornado ||= isOut;
     }
     expect(until()).toBe(true);
+  };
+  /** When each player was first past a maze row, for how far the others trail the runner. */
+  let passed = new Map<string, number>();
+  const followRows = (runnerId: string, tick: number) => {
+    const { playerPosition, partners: others = [] } = engine.getState();
+    for (const { id, position } of [{ id: PLAYER_ACTOR_ID, position: playerPosition }, ...others]) {
+      const reached = Math.min(MAZE.rows - 1, mazeRow(toArenaTile(position)[1]));
+      for (let row = 3; row <= reached; row++) {
+        const key = `${id} ${row}`;
+        if (passed.has(key)) continue;
+        passed.set(key, tick);
+        if (id !== PLAYER_ACTOR_ID && id !== runnerId)
+          seen.behind = Math.max(seen.behind, tick - (passed.get(`${runnerId} ${row}`) ?? tick));
+      }
+    }
   };
   /** Plays the maze that starts at `share` of his hitpoints to its end. */
   const playMaze = (share: number) => {
@@ -82,8 +107,10 @@ function fight(seed: number, walk: (engine: SimulationEngine) => Tile | null = (
     for (const { id, position } of [{ id: PLAYER_ACTOR_ID, position: playerPosition }, ...others])
       expect(isInShadowRealm(position), id).toBe(id === runnerId);
     seen.tornado = false;
+    seen.behind = 0;
+    passed = new Map();
     play(() => mazeOf(engine) === undefined);
-    return { runnerId, tornado: seen.tornado };
+    return { runnerId, tornado: seen.tornado, behind: seen.behind };
   };
   const hitsOn = (source: string) => engine.getState().damageHistory.filter((hit) => hit.source === source);
   return { engine, play, playMaze, hitsOn };
@@ -120,15 +147,28 @@ describe('the maze', () => {
       });
       for (const share of [0.66, 0.33]) {
         waited = 0;
-        const { runnerId, tornado } = playMaze(share);
+        const { runnerId, behind } = playMaze(share);
         runners.add(runnerId);
-        expect(tornado, `seed ${seed}: the others passed the third row`).toBe(true);
+        expect(behind, `seed ${seed}: ticks behind the runner`).toBeLessThanOrEqual(3);
+        expect(behind, `seed ${seed}: the others ran it too`).toBeGreaterThan(0);
       }
       expect(hitsOn('Sotetseg maze'), `seed ${seed}`).toEqual([]);
       expect(hitsOn('Sotetseg tornado'), `seed ${seed}`).toEqual([]);
       expect(engine.getState().partners?.every(({ alive }) => alive)).toBe(true);
     }
     expect(runners.size).toBe(3);
+  });
+
+  it('has the others close behind a runner who never stops', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const { playMaze } = fight(seed, (current) => {
+        const maze = mazeOf(current);
+        if (maze?.runnerId !== PLAYER_ACTOR_ID) return current.playerPosition;
+        const tile = toArenaTile(current.playerPosition);
+        return tile[1] > MAZE_LAST_Y ? SOTETSEG_SHADOW_EXIT : toShadowTile(mazeStep(tile, [...maze.path], true));
+      });
+      for (const share of [0.66, 0.33]) expect(playMaze(share).behind, `seed ${seed}`).toBeLessThanOrEqual(3);
+    }
   });
 
   it('hurts whoever leaves the path', () => {
@@ -173,14 +213,14 @@ describe('where partners stand', () => {
 });
 
 describe('his orbs', () => {
-  it('land 7 ticks after the shot, and what they split into 6 ticks later', () => {
+  it('land 7 ticks after the shot, and what they split into 6 and 7 ticks later', () => {
     const { engine, play, hitsOn } = fight(4);
     const orbs = () => [...hitsOn('Sotetseg magic orb'), ...hitsOn('Sotetseg ranged orb')];
-    play(() => orbs().length >= 3);
+    play(() => orbs().some(({ tick }) => tick >= 20));
     const ticks = orbs().map(({ tick }) => tick);
     // His first attack is on tick 6, from too far away to be a melee hit.
     expect(Math.min(...ticks)).toBe(13);
-    expect(ticks.filter((tick) => tick === 19)).toHaveLength(2);
+    expect(ticks.filter((tick) => tick === 19 || tick === 20)).toEqual([19, 20]);
     expect(engine.playerPosition).toEqual([15, 20]);
   });
 });
@@ -283,5 +323,54 @@ describe('his body', () => {
         if (alive) expect([...movementPath, position].filter(inside), `tick ${n}`).toEqual([]);
     }
     for (const tile of ['15,37', '15,43', '12,40', '18,40']) expect(visited).toContain(tile);
+  });
+});
+
+describe('the opening', () => {
+  // The bow's range is in the item stats.
+  it.skipIf(!itemStatsAvailable())('is a bow shot on the run, then the Scythe', async () => {
+    const { engine } = fight(7, undefined, 2, await loadItemStats());
+    const worn: Record<number, (number | null | undefined)[]> = {};
+    const shots: [number, number][] = [];
+    for (let n = 0; n < 12; n++) {
+      engine.advanceTick([15, 20]);
+      const { currentTick } = engine.getState();
+      const { equipment, position } = engine['worldState'].getPlayers().find(({ id }) => id === 'partner:1')!;
+      worn[currentTick] = [equipment.weapon, equipment.cape, equipment.body, equipment.head];
+      for (const event of engine.getLastTickEvents())
+        if (event.type === 'attack_started' && 'sourceId' in event && event.sourceId === 'partner:1')
+          shots.push([currentTick, position[1]]);
+    }
+    expect(shots[0]).toEqual([5, 28]);
+    // The recorded team's first hits are on ticks 10 and 11.
+    expect([10, 11]).toContain(shots[1]?.[0]);
+    expect(worn[6]).toEqual([20997, 28955, 13072, 11664]);
+    expect(worn[7]).toEqual([22325, 24224, 13072, 11664]);
+    expect(worn[8]).toEqual([22325, 24224, 30779, 11664]);
+    expect(worn[9]).toEqual([22325, 24224, 30779, 28254]);
+  });
+});
+
+describe('his eyes', () => {
+  it('are on a living player in the arena on every tick, in a maze too', () => {
+    const { engine } = fight(3);
+    for (let n = 0; n < 160; n++) {
+      if (n === 40) engine.setBossHp(1980);
+      engine.advanceTick([15, 34]);
+      const { npcs, partners = [], playerPosition } = engine.getState();
+      const target = npcs.find(({ id }) => id === 'sotetseg')?.combatTargetId;
+      const tile =
+        target === PLAYER_ACTOR_ID
+          ? playerPosition
+          : partners.find(({ id, alive }) => alive && id === target)?.position;
+      expect(tile, `tick ${n}`).toBeDefined();
+      expect(isInShadowRealm(tile!), `tick ${n}`).toBe(false);
+    }
+  });
+});
+
+describe('the light on the way to the Shadow Realm', () => {
+  it('is full at first and gone 2 ticks later', () => {
+    expect([-1, 0, 15, 60].map(chosenFlashOpacity)).toEqual([0, 1, 1, 0]);
   });
 });

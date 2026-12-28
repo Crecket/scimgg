@@ -74,6 +74,7 @@ import { PATHFINDER_CORNERS } from './leviathan/pathfinder';
 import { WARDEN_STANDING_NPC_ID } from './lobby/metadata';
 import { ENCOUNTER_CORE_MODULES, encounterKindsOf } from './modules';
 import { COLOSSEUM_START_WAVE_KEY } from './solHeredit/controls';
+import { ChosenFlash } from './sotetseg/ChosenFlash';
 import { SOTETSEG_NPC_ID, SOTETSEG_SEQS } from './sotetseg/constants';
 import { vardorvisNpcHighlights } from './vardorvis/axeTrueTiles';
 import { VARDORVIS_FIGHT_SPOT_ANIM_IDS } from './vardorvis/renderConfig';
@@ -672,6 +673,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     // Facing north to him from the maze. Simulator policy.
     defaultCamera: { yaw: 0, pitch: -58, zoom: 220 },
     audioRules: sotetsegAudioRules,
+    interfaceOverlay: ChosenFlash,
     presentation: {
       title: 'Sotetseg',
       section: 'Raids',

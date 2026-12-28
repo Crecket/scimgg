@@ -61,8 +61,8 @@ export const SOTETSEG_ORB_MAX_HIT = 50;
 export const SOTETSEG_PRAYER_LOCKOUT = 5;
 /** From his shot to its landing, however far away its target is. */
 export const SOTETSEG_ORB_FLIGHT = 7;
-/** From that to the landing of what it splits into. */
-export const SOTETSEG_RICOCHET_FLIGHT = 6;
+/** From that to the landing of what it splits into: the magic one a tick before the ranged one. */
+export const SOTETSEG_RICOCHET_FLIGHT = { magic: 6, range: 7 } as const;
 export const SOTETSEG_ORBS_BEFORE_BALL = 10;
 export const SOTETSEG_BALL_FLIGHT = 15;
 /** From the ball to his next attack. */

@@ -4,8 +4,11 @@ import { isOnMaze, MAZE, MAZE_LAST_Y, mazeRow } from '../maze';
 
 /** The third row, where a team gathers: past it the tornado comes for the others. */
 const GATHER_ROW = 2;
-/** The others set off once the runner is this far, so it need not wait for them in front of the tornado. */
-const LEAD_ROW = 6;
+/** The others set off as soon as the runner is over it, and stay on its heels, as recorded followers do. */
+const LEAD_ROW = GATHER_ROW + 1;
+
+/** In the middle below the maze, until the first tile glows: that can be in any column. */
+const WAITING_TILE: Tile = [15, 20];
 
 const at = (x: number, y: number): Tile => [x, y];
 const steps = (from: Tile, to: Tile) => playerMoveAutopath([from[0], from[1]], [to[0], to[1]]);
@@ -59,7 +62,7 @@ function furthest(tile: Tile, path: readonly Tile[], from: number, to: number): 
 
 /** The next click through the maze on the `known` path; its own tile is to wait there. */
 export function mazeStep(tile: Tile, known: readonly Tile[], go: boolean): Tile {
-  if (known.length === 0) return tile;
+  if (known.length === 0) return WAITING_TILE;
   if (tile[1] > MAZE_LAST_Y) return tile;
   const place = known.findIndex((safe) => sameTile(safe, tile));
   if (place === -1) {
@@ -84,4 +87,3 @@ export const isRunnerAhead = (known: readonly Tile[]): boolean => {
   return last !== undefined && mazeRow(last[1]) >= LEAD_ROW;
 };
 export const isAtGatherRow = ([, y]: Tile): boolean => mazeRow(y) === GATHER_ROW;
-export const hasLeftGatherRow = ([, y]: Tile): boolean => mazeRow(y) > GATHER_ROW;

@@ -69,7 +69,7 @@ import {
   type SotetsegSound,
 } from './constants';
 import { SOTETSEG_CONTROLS } from './controls';
-import { drawMazePath, isInPortal, isOnMaze, mazeRow, toArenaTile, toShadowTile } from './maze';
+import { drawMazePath, isInPortal, isInShadowRealm, isOnMaze, mazeRow, toArenaTile, toShadowTile } from './maze';
 import { SOTETSEG_MAX_PARTNERS } from './players';
 import { type SotetsegMaze, sotetsegRoomTick } from './snapshot';
 
@@ -315,6 +315,7 @@ export class SotetsegEncounter implements Encounter {
     const [x, y] = target.position;
     const [centerX, centerY] = npcProjectileSource(actor);
     actor.facing = exactBearing(x + 0.5 - centerX, y + 0.5 - centerY);
+    actor.combat.targetId = target.id;
     actor.combat.lastAttackTick = ctx.tick;
     this.nextAttack = ctx.tick + SOTETSEG_ATTACK_SPEED;
     if (this.orbsShot >= SOTETSEG_ORBS_BEFORE_BALL) {
@@ -343,7 +344,19 @@ export class SotetsegEncounter implements Encounter {
 
   completeNpcBand(ctx: EncounterContext): EnvironmentalDamage[] {
     if (ctx.tick === this.teleportOn) this.beginMaze(ctx);
+    this.watchSomeone(ctx);
     return [];
+  }
+
+  /** He always looks at a player: whoever he last attacked, or the nearest one once they are gone from the arena. */
+  private watchSomeone(ctx: EncounterContext): void {
+    const boss = ctx.world.getNpc(SOTETSEG_ID);
+    if (!boss?.alive) return;
+    const present = ctx.party.filter(({ actor }) => actor.alive && !isInShadowRealm(actor.position));
+    if (present.some(({ id }) => id === boss.combat.targetId)) return;
+    const away = ({ actor }: EncounterPartyMember) =>
+      chebyshevDistanceToRect(...actor.position, ...boss.position, boss.size);
+    boss.combat.targetId = present.sort((a, b) => away(a) - away(b))[0]?.id ?? null;
   }
 
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
@@ -489,7 +502,7 @@ export class SotetsegEncounter implements Encounter {
       others.splice(others.indexOf(target), 1);
       const [x, y] = from.position;
       this.shootOrb(ctx, style, [x + 0.5, y + 0.5], target, {
-        ticks: SOTETSEG_RICOCHET_FLIGHT,
+        ticks: SOTETSEG_RICOCHET_FLIGHT[style],
         height: 120,
         splits: false,
       });
@@ -577,12 +590,7 @@ export class SotetsegEncounter implements Encounter {
       member.teleport(member === runner ? [...SOTETSEG_RUNNER_START] : [...SOTETSEG_TEAM_START], FACING_NORTH);
     }
     this.emitSound(ctx, 'teleport', SOTETSEG_RUNNER_START);
-    this.say(
-      ctx,
-      runner.id === PLAYER_ACTOR_ID
-        ? 'Sotetseg chooses you. Lead the way through the maze.'
-        : `Sotetseg chooses ${runner.name}. Follow the red tiles.`,
-    );
+    if (runner.id === PLAYER_ACTOR_ID) this.say(ctx, 'Sotetseg chooses you...');
   }
 
   /** The maze reads where the last tick left everyone, and what they ran across on it. */

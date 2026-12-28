@@ -3020,20 +3020,57 @@ EQUIPMENT_PRESETS.xarpus = {
   naked: NO_EQUIPMENT_FALLBACK,
 };
 
-/** `preset` with a Twisted bow and its arrows for the blowpipe and its darts. */
-function withTwistedBow(preset: EncounterPreset): EncounterPreset {
-  const { inventory, supplies, ...rest } = structuredClone(preset);
-  return {
-    ...rest,
-    inventory: inventory.map((item) => (item?.id === 12926 ? { id: 20997 } : item)),
-    supplies: supplies && { ...supplies, equippedAmmo: { id: 11212 }, blowpipe: null }, // Dragon arrow
-  };
-}
-
 EQUIPMENT_PRESETS.sotetseg = {
-  // The same page's melee gear and inventory, as at Xarpus: the hammer specials lower his Defence to 100. A Twisted bow
-  // takes the blowpipe's place, for the shot recorded teams open with from 10 tiles away.
-  max_scythe: withTwistedBow(EQUIPMENT_PRESETS.xarpus.max_scythe),
+  // Worn: what the players of a recorded team shoot him in from the entrance, before they change to the Scythe set of
+  // Theatre of Blood Strategies on the run to him (docs/encounters/sotetseg-facts-spec.md, "The start").
+  max_scythe: {
+    name: 'Max (Scythe)',
+    equipment: {
+      head: 11664, // Void ranger helm
+      cape: 28955, // Blessed Dizana's quiver
+      amulet: 33639, // Necklace of rupture
+      weapon: 20997, // Twisted bow
+      body: 13072, // Elite void top
+      legs: 13073, // Elite void robe
+      hands: 8842, // Void knight gloves
+      boots: 31097, // Avernic treads (max)
+      ring: 28307, // Ultor ring
+    },
+    // The one switch, to melee, zig-zags from slot 1 to 4: Scythe, cape, chest, legs, amulet, gloves, helm. The Defence
+    // specials follow it, then the boosts. Brews in columns 1-2 and restores in 3-4, the utilities bottom-right. The bow
+    // is two-handed, so nothing drops and there is no free slot.
+    inventory: parseInventoryFromSetup([
+      { id: 22325 }, // Scythe of Vitur
+      { id: 30779 }, // Radiant oathplate chest
+      { id: 29801 }, // Amulet of rancour
+      { id: 28254 }, // Sanguine torva full helm
+      { id: 24224 }, // Infernal cape (l)
+      { id: 30781 }, // Radiant oathplate legs
+      { id: 22981 }, // Ferocious gloves
+      { id: 21003 }, // Elder maul
+      { id: 11804 }, // Bandos godsword
+      { id: 13652 }, // Dragon claws
+      { id: 23685 }, // Divine super combat potion(4)
+      { id: 23733 }, // Divine ranging potion(4)
+      ...Array.from({ length: 2 }, () => [{ id: 6685 }, { id: 6685 }, { id: 3024 }, { id: 3024 }]).flat(),
+      { id: 13441 }, // Anglerfish
+      { id: 13441 },
+      { id: 3024 }, // Super restore(4)
+      { id: 12625 }, // Stamina potion(4)
+      { id: 13441 },
+      { id: 13441 },
+      { id: 25818 }, // Book of the Dead
+      { id: 27281 }, // Divine rune pouch
+    ]),
+    supplies: {
+      equippedAmmo: { id: 33595 }, // Seeking dragon arrow
+      quiverAmmo: null,
+      runePouch: ARCEUUS_DIVINE_RUNE_POUCH,
+      blowpipe: null,
+      selectedSpell: null,
+      spellbook: 'arceuus',
+    },
+  },
   naked: NO_EQUIPMENT_FALLBACK,
 };
 

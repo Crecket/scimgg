@@ -34,19 +34,20 @@ His levels and bonuses are the Wiki's (W). He has 3,000 hitpoints for up to thre
 - He is solid: players walk around his 5 by 5 tiles.
 - The melee hit is at most 45, and Protect from Melee halves it (W).
 - His orb is magic. As it lands it splits into a magic and a ranged orb at other players. The right prayer blocks an orb, and an orb that is not blocked hits up to 50 and turns protection prayers off for 3 seconds (W).
-- His orb lands 7 ticks after the shot, beside him and from 8 tiles away alike: Protect from Magic is up most on tick 6, and hitpoints go on tick 7. What it splits into lands 13 or 14 ticks after the shot, by Protect from Missiles, which is up most on tick 13, and by hitpoints lost by players he did not shoot at. Few of these hits are on record (B2).
+- His orb lands 7 ticks after the shot, beside him and from 8 tiles away alike: Protect from Magic is up most on tick 6, and hitpoints go on tick 7. What it splits into lands 13 or 14 ticks after the shot, by Protect from Missiles, which is up most on tick 13, and by hitpoints lost by players he did not shoot at. Few of these hits are on record (B2). On players who stand together the magic one always lands a tick before the ranged one (maintainer).
 - After ten orbs the next attack is the death ball. The count goes on through a maze. The attack after the ball comes 10 ticks later (B1), and the ball lands 15 ticks after it is thrown (P).
 - The ball's damage is shared by everyone within a tile of its target. It is at least 121 for a team and at most 188 (W).
 
 ## The start
 
-Players come in on row 20 (`y`), most on 14 or 17. Most open with a Twisted bow from 10 tiles away on tick 5, a tick before his first attack (B2).
+Players come in on row 20 (`y`), most on 14 or 17. Most open with a Twisted bow from 10 tiles away on tick 5, a tick before his first attack (B2). One team of four, step by step (Blert raid 0a569554): all run straight up from row 20. Three shoot on tick 5 from row 28 without stopping, in Elite Void with Rigour and Protect from Magic up. Scythe or maul and cape go on by tick 7, body, legs, amulet and gloves by 8, the helm by 9 or 10. The first melee hits leave on ticks 10 and 11.
 
 ## The maze
 
 - One starts at two thirds of his hitpoints and one at one third. Everyone is moved 3 ticks later: the runner two rows below the maze, the others to 10, 19 (W, B1).
 - The runner goes through the Shadow Realm: map square 52, 67 on level 3, whose maze is the arena's moved by 81, 1. They arrive on 96, 21, leave by the portal on row 42, `x` 93 to 100, and come back on 11, 39 (P, C, B2).
 - The even rows, from 0, have one safe tile. The first is any column from 1 to 13, and each next one is at most five columns from the last. The odd rows are safe between the tiles before and after them (Q, B1). Going straight on is about twice as likely as any other column: 88 of 418 steps (B2).
+- The runner sees a bright white light and the message "Sotetseg chooses you..." ([Strategies](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605)).
 - The runner sees the whole path. The others see only the tile the runner stands on (W, P).
 - Standing on or running across a wrong tile hurts everyone near it each tick, for 6.67% of their hitpoints plus 15 (W).
 - The runner takes 1 to 3 damage every 7 ticks (W).
