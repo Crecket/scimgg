@@ -35,6 +35,7 @@ import {
 } from '../hooks/usePersistedSettings';
 import { type SafeAreaInsets, useSafeAreaInsets } from '../hooks/useSafeAreaInsets';
 import { committedPrayerPresentation, type LiveInputPresentation } from '../hooks/useSimulationWiring';
+import { useTickCycleOrigin } from '../hooks/useTickCycleOrigin';
 import type { ZukSetTimerControls } from '../hooks/useZukSetTimer';
 import { isLayoutKeyHeld } from '../input/holdKeys';
 import { isCapturingKeybind } from '../input/keybindCapture';
@@ -89,6 +90,7 @@ import type { StepMarksInput } from '../render/ghost/stepMarksInput';
 import { isNpcStandingAt } from '../render/npc/npcStanding';
 import type { PlayerSpeechInput } from '../render/overlay/overheadSpeech';
 import type { OverheadNumberPlacement, PlayerOverheadNumbers } from '../render/overlay/UIOverlayRenderer';
+import { XpDropAnchorStore } from '../render/overlay/xpDropAnchorStore';
 import {
   createProjection3D,
   INNER_ZOOM_LEVEL_MIN,
@@ -229,6 +231,7 @@ import { useLayoutMeasure } from './useLayoutMeasure';
 import { ViewportStatusOverlay } from './ViewportStatusOverlay';
 import { VisualTicksOverlay } from './VisualTicksOverlay';
 import { XP_DROP_PANEL, XpDropOverlay } from './XpDropOverlay';
+import { XpDropTargetLayer } from './XpDropTargetLayer';
 import type { HintToastAnchor } from './ZoomHintToast';
 import { ZUK_SET_TIMER_PANEL_HEIGHT, ZukSetTimerOverlay } from './ZukSetTimerOverlay';
 
@@ -696,6 +699,9 @@ export interface GridProps {
   xpDropsShowPredictedHit?: boolean;
   xpDropsGrouped?: boolean;
   xpDropsShowIcons?: boolean;
+  xpDropsOnTarget?: boolean;
+  xpDropsOffsetX?: number;
+  xpDropsOffsetY?: number;
   xpDropsSpeed?: number;
   xpDropsPosition?: UIPosition | null;
   onXpDropsPositionChange?: (position: UIPosition) => void;
@@ -1547,6 +1553,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     xpDropsShowPredictedHit = true,
     xpDropsGrouped = true,
     xpDropsShowIcons = true,
+    xpDropsOnTarget = false,
+    xpDropsOffsetX = 0,
+    xpDropsOffsetY = 0,
     xpDropsSpeed = 44,
     xpDropsPosition,
     onXpDropsPositionChange,
@@ -1738,6 +1747,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
   const containerRef = useRef<HTMLDivElement>(null);
   /** The scene's box, holding the viewport whose wheel is the camera zoom. */
   const sceneRef = useRef<HTMLDivElement>(null);
+  const [xpDropAnchors] = useState(() => new XpDropAnchorStore());
+  const drawnXpDropAnchors = xpDropsEnabled && xpDropsOnTarget ? xpDropAnchors : null;
   const replayPresentation = useReplayPresentation();
   const effectiveOverlayScale = replayPresentation ? (replayPresentation.overlayScale ?? 1) : overlayScale;
   /**
@@ -3192,11 +3203,17 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
   const introActiveRef = useRef(simulationState.introActive);
   introActiveRef.current = simulationState.introActive;
   const effectiveShowTickCounterOverhead = (showTickCounter ?? true) && (showTickCounterOverhead ?? true);
+  const tickCycleOrigin = useTickCycleOrigin(
+    (showTickCounter ?? true) || visualTicks !== null,
+    simulationState.currentTick,
+    replayTimelineKey,
+  );
   const playerOverheadNumbers = useMemo<PlayerOverheadNumbers>(
     () => ({
       tickCounter: effectiveShowTickCounterOverhead
         ? {
             max: tickCounterMax ?? 4,
+            origin: tickCycleOrigin,
             fontSize: tickCounterFontSize ?? 24,
             abovePrayerIcon: tickCounterAbovePrayerIcon ?? false,
             offsetX: tickCounterOffsetX ?? 0,
@@ -3209,6 +3226,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     [
       effectiveShowTickCounterOverhead,
       tickCounterMax,
+      tickCycleOrigin,
       tickCounterFontSize,
       tickCounterAbovePrayerIcon,
       tickCounterOffsetX,
@@ -3401,6 +3419,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         animationSmoothing={animationSmoothing}
                         entityHider={entityHider}
                         tzhaarHpTracker={tzhaarHpTracker}
+                        xpDropAnchors={drawnXpDropAnchors}
                         overheadTextPlugins={overheadTextPlugins}
                         pillarAdditions={pillarAdditions}
                         displayEdits={displayEdits}
@@ -3481,6 +3500,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         animationSmoothing={animationSmoothing}
                         entityHider={entityHider}
                         tzhaarHpTracker={tzhaarHpTracker}
+                        xpDropAnchors={drawnXpDropAnchors}
                         overheadTextPlugins={overheadTextPlugins}
                         pillarAdditions={pillarAdditions}
                         displayEdits={displayEdits}
@@ -3494,6 +3514,17 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         playerSpeech={playerSpeech}
                         onWorldToClientChange={onWorldToClientChange}
                         onSceneReady={onSceneReady}
+                      />
+                    )}
+                    {drawnXpDropAnchors && (
+                      <XpDropTargetLayer
+                        anchors={drawnXpDropAnchors}
+                        showPredictedHit={xpDropsShowPredictedHit}
+                        grouped={xpDropsGrouped}
+                        showIcons={xpDropsShowIcons}
+                        speed={xpDropsSpeed}
+                        offsetX={xpDropsOffsetX}
+                        offsetY={xpDropsOffsetY}
                       />
                     )}
                   </div>
@@ -3983,6 +4014,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                           infoBoxSettings={{
                             showTickCounterInfobox: effectiveShowTickCounterInfobox,
                             tickCounterMax,
+                            tickCounterOrigin: tickCycleOrigin,
                             tickCounterColors,
                             infoboxTextOutlineColor,
                             infoboxTextOutlineEnabled,
@@ -4035,6 +4067,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         infoBoxSettings={{
                           showTickCounterInfobox: effectiveShowTickCounterInfobox,
                           tickCounterMax,
+                          tickCounterOrigin: tickCycleOrigin,
                           tickCounterColors,
                           infoboxTextOutlineColor,
                           infoboxTextOutlineEnabled,
@@ -4058,6 +4091,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                       grouped={xpDropsGrouped}
                       showIcons={xpDropsShowIcons}
                       speed={xpDropsSpeed}
+                      onTarget={xpDropsOnTarget}
                       position={mobileHud?.xpDrops ?? xpDropsPosition}
                       onPositionChange={mobileHud ? undefined : onXpDropsPositionChange}
                       locked={mobileHud !== null}
@@ -4132,7 +4166,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         enabled={visualTicks !== null}
                         options={visualTicks ?? DEFAULT_VISUAL_TICKS_OPTIONS}
                         currentTick={simulationState.currentTick}
-                        timelineKey={replayTimelineKey}
+                        origin={tickCycleOrigin}
                         position={visualTicksPosition ?? mobileHud?.aid('visualTicks')}
                         onPositionChange={mobileHud && !mobileLayoutEditing ? undefined : onVisualTicksPositionChange}
                         locked={mobileHud !== null && !mobileLayoutEditing}

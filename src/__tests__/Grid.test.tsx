@@ -2074,6 +2074,76 @@ describe('Grid', () => {
     });
   });
 
+  describe('the tick reset key', () => {
+    afterEach(() => localStorage.clear());
+
+    const grid = (currentTick: number, props: Partial<ComponentProps<typeof Grid>> = {}) => (
+      <Grid
+        {...gridProps}
+        rendererType="webgl"
+        simulationState={{ ...mockState, currentTick }}
+        infoboxPinTarget="hud"
+        showTickCounterInfobox
+        tickCounterMax={4}
+        mechanicsConfig={defaultMechanicsConfig}
+        onMechanicsConfigChange={vi.fn()}
+        mechanicsToggles={[]}
+        debugActions={[]}
+        onExecuteEncounterCommand={vi.fn()}
+        {...props}
+      />
+    );
+    const infobox = () => document.querySelector('[data-infobox-id="tick-counter"]')?.textContent;
+    const overheadOrigin = () => viewportProps.current?.playerOverheadNumbers?.tickCounter?.origin;
+
+    const visualTick = () => document.querySelector('.visual-ticks__tick.is-current')?.textContent;
+    const visualTicks = { ...DEFAULT_VISUAL_TICKS_OPTIONS, tickCount: 4 };
+
+    it('restarts the infobox, the overhead number and Visual Ticks together, until a restart', () => {
+      const { rerender } = render(grid(7, { visualTicks }));
+      expect([infobox(), visualTick()]).toEqual(['3', '3']);
+
+      fireEvent.keyDown(document.body, { key: 't' });
+      expect([infobox(), visualTick()]).toEqual(['1', '1']);
+      expect(overheadOrigin()).toBe(7);
+
+      rerender(grid(8, { visualTicks }));
+      expect([infobox(), visualTick()]).toEqual(['2', '2']);
+
+      rerender(grid(3, { visualTicks }));
+      expect([infobox(), visualTick()]).toEqual(['3', '3']);
+      expect(overheadOrigin()).toBe(1);
+    });
+
+    it('works with either plugin on alone', () => {
+      const { rerender } = render(grid(7));
+      fireEvent.keyDown(document.body, { key: 't' });
+      expect([infobox(), visualTick()]).toEqual(['1', undefined]);
+
+      rerender(grid(9, { showTickCounter: false, visualTicks }));
+      fireEvent.keyDown(document.body, { key: 't' });
+      expect([infobox(), visualTick()]).toEqual([undefined, '1']);
+    });
+
+    it('goes back to the normal count when a later timeline replaces this one', () => {
+      const { rerender } = render(grid(10, { replayTimelineKey: 'replay' }));
+      fireEvent.keyDown(document.body, { key: 't' });
+      expect(infobox()).toBe('1');
+      rerender(grid(100, { replayTimelineKey: 'live' }));
+      expect(infobox()).toBe('4');
+    });
+
+    it('leaves the key alone while typing and while both plugins are off', () => {
+      const { rerender } = render(grid(7));
+      const input = document.body.appendChild(document.createElement('input'));
+      fireEvent.keyDown(input, { key: 't' });
+      input.remove();
+      expect(infobox()).toBe('3');
+      rerender(grid(7, { showTickCounter: false }));
+      expect(fireEvent.keyDown(document.body, { key: 't' })).toBe(true);
+    });
+  });
+
   describe('Chatbox infoboxes under the viewer’s Mobile tools', () => {
     const VIEWPORT = { width: 1024, height: 768 };
     const STALE_POSITION = { x: 300, y: 200, anchorX: 'left', anchorY: 'top' } as const;

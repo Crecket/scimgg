@@ -1212,7 +1212,7 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('lineMarkers', 'Line Markers', {
-    keywords: ['lines', 'line', 'tile edge', 'tile border', 'presets', 'safespot'],
+    keywords: ['lines', 'line', 'tile edge', 'tile border', 'presets', 'import', 'safespot'],
   }),
   pluginOption('lineMarkers', 'Line Markers', 'Presets', {
     resultTitle: 'Line marker presets',
@@ -1223,8 +1223,8 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
   pluginOption('lineMarkers', 'Line Markers', 'Your Lines', {
     resultTitle: 'Your line markers',
-    description: 'The lines you have marked, to remove one by one or clear all.',
-    keywords: ['my lines', 'remove line', 'clear lines', 'delete lines', 'marked lines'],
+    description: "The lines you have marked, to remove, clear, or import from RuneLite's Line Markers plugin.",
+    keywords: ['my lines', 'remove line', 'clear lines', 'delete lines', 'marked lines', 'import', 'runelite import'],
   }),
   pluginOption('lineMarkers', 'Line Markers', 'Show Labels', {
     resultTitle: 'Show line marker labels',
@@ -1367,6 +1367,11 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     description: 'A color for each tick of the cycle.',
     keywords: ['tick colours', 'tick colors', 'colour', 'color'],
   }),
+  pluginOption('tickCounter', 'Tick Counter', 'Shortcut', {
+    resultTitle: 'Restart tick counter shortcut',
+    description: 'Makes the current tick the first of the cycle.',
+    keywords: ['hotkey', 'keybind', 'reset', 'sync', 'align'],
+  }),
 
   plugin('tileGrid', 'Tile Grid', {
     keywords: ['grid', 'tile grid', 'tiles', 'tile lines', 'gridlines', 'grid lines', 'checkerboard', 'count tiles'],
@@ -1506,6 +1511,15 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
   pluginOption('xpDrops', 'XP Drops', 'Show skill icons', {
     keywords: ['icons', 'skill icon'],
+  }),
+  pluginOption('xpDrops', 'XP Drops', 'Show on target', {
+    description: 'Shows each XP drop on the NPC you attacked.',
+    keywords: ['attach to target', 'attach', 'on boss', 'on npc', 'hit on target'],
+  }),
+  pluginOption('xpDrops', 'XP Drops', 'Offset', {
+    resultTitle: 'XP drop offset on target',
+    description: 'Moves XP drops shown on the target right (x) or up (y).',
+    keywords: ['attach to x offset', 'attach to y offset', 'x offset', 'y offset', 'position'],
   }),
 ];
 

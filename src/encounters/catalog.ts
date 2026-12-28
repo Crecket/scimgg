@@ -119,9 +119,10 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 11: all ten statues now block at their permanent gallery positions. Versions 1-10 play back only.
   // 12: blockers added for Tumeken's Warden and the Doom of Mokhaiotl, every other statue's but Yama's
   // moved, and the arrival tile moved from (31, 25) to (31, 22). Versions 1-11 play back only.
-  // 13: a blocker added for the Whisperer; Duke, Vardorvis, the Great Olm, Tumeken's Warden and Verzik moved.
-  // Versions 1-12 play back only.
-  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 13 },
+  // 13: adding Xarpus moved every statue's blocker onto one arc around the floor and the arrival tile to
+  // (31, 11). Versions 1-12 play back only.
+  // 14: a blocker added for the Whisperer, and those from Duke to Verzik moved a tile to make room. Versions 1-13 play back only.
+  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 14 },
   // 2: the Fortis Colosseum waves before Sol, the Quartet warbander leaving at its death sequence + 3
   // and exploding with Volatility, molten pools, and a tick-zero start-wave edit rebuilding the opening
   // and its default modifiers; 1 plays back only.
@@ -164,7 +165,8 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   },
   // 3: the recorded settings gained the start phase (`zulrahStartPhase`), which a version 2 recording lacks,
   // so its rebuilt state could never match. A default start is unchanged. Version 2 plays back only.
-  { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 3 },
+  // 4: four more tiles by the pillars are safe from red Zulrah's tail. Version 3 plays back only.
+  { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 4 },
   { kind: LEVIATHAN_KIND, variantKinds: [], slug: 'awakened-leviathan', registered: true, replayVersion: 3 },
   // 3: a phase chip rebuilds the fight at its health rather than only setting it. Version 2 plays back only.
   { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 3 },
@@ -202,8 +204,18 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 2: the Webs start and jump open on the web anchor and spin on her first turn, without the walk.
   // 3: the Webs start and jump open five tiles north of the anchor and walk in before the spin.
   // 4: the Webs start and jump open at a chosen health, 27% by default, instead of full.
-  // Versions 1 to 3 play back only.
-  { kind: 'verzik', variantKinds: [], slug: 'verzik', registered: true, replayVersion: 4 },
+  // 5: before she enrages she melees a player she can reach one time in two, not one in six. Combat Nylocas and webs
+  // have the hitpoints of the raid's scale, 18 and 7 for up to three players, not 25 and 10. The recorded
+  // settings gained whether she always targets the user (`verzikTargetsUser`), which changes nothing alone.
+  // Versions 1 to 4 play back only.
+  {
+    kind: 'verzik',
+    variantKinds: [],
+    slug: 'verzik',
+    registered: true,
+    replayVersion: 5,
+    partnerReplayVersion: 1,
+  },
   // 2: the recorded settings gained four switches (Zebak, Ba-Ba, lightning, falling floor), which a version 1
   // recording lacks, so its rebuilt state could never match. The fight is unchanged. Version 1 plays back only.
   // 3: a falling tile hurts the player and pushes them south-west, and the setup gained both path levels.
@@ -211,7 +223,17 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 2: the recorded settings gained the start phase (`doomStartPhase`), which a version 1 recording lacks, so
   // its rebuilt state could never match. A default start is unchanged. Version 1 plays back only.
   { kind: DOOM_KIND, variantKinds: [], slug: 'doom', registered: true, replayVersion: 2 },
-  { kind: 'xarpus', variantKinds: [], slug: 'xarpus', registered: true, replayVersion: 1 },
+  // 2: he drops guano from the seventh tick after he gets up, not the fourth, and screeches a hitpoint sooner. Acid on
+  // an old pool hits harder, splatters can come a tick late, and only what is put on him after he aims brings a spit on
+  // time. Version 1 plays back only.
+  {
+    kind: 'xarpus',
+    variantKinds: [],
+    slug: 'xarpus',
+    registered: true,
+    replayVersion: 2,
+    partnerReplayVersion: 1,
+  },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(

@@ -237,6 +237,8 @@ interface PluginsPanelProps {
   onDeactivateAllLinePresets: () => void;
   onRemoveLineMarker: (x: number, y: number, orientation: 'horizontal' | 'vertical') => void;
   onClearAllLineMarkers: () => void;
+  onImportLineMarkers: () => void;
+  lineImportStatus?: string;
   /**
    * A replay is drawing its recorder's markers, so both marker sections show the
    * viewer's own saved setup while editing it would change nothing on screen — and
@@ -276,6 +278,11 @@ interface PluginsPanelProps {
   onXpDropsGroupedToggle: () => void;
   xpDropsShowIcons: boolean;
   onXpDropsShowIconsToggle: () => void;
+  xpDropsOnTarget: boolean;
+  onXpDropsOnTargetToggle: () => void;
+  xpDropsOffsetX: number;
+  xpDropsOffsetY: number;
+  onXpDropsOffsetChange: (axis: 'x' | 'y', value: number) => void;
   xpDropsSpeed: number;
   onXpDropsSpeedChange: (v: number) => void;
   bossHealthBarEnabled: boolean;
@@ -610,6 +617,50 @@ function blockNonLeftClick(e: React.MouseEvent) {
   }
 }
 
+/** The x and y number fields of an "Offset" row. */
+function OffsetFields({
+  x,
+  y,
+  disabled,
+  onChange,
+}: {
+  x: number;
+  y: number;
+  disabled: boolean;
+  onChange: (axis: 'x' | 'y', value: number) => void;
+}) {
+  return (
+    <div className={`tick-offset-fields${disabled ? ' is-disabled' : ''}`}>
+      {(
+        [
+          ['x', x],
+          ['y', y],
+        ] as const
+      ).map(([axis, value]) => (
+        <span className="tick-offset-field" key={axis}>
+          <span className="tick-offset-axis" aria-hidden="true">
+            {axis}
+          </span>
+          <OsrsNumberInput
+            min={-TICK_OFFSET_LIMIT}
+            max={TICK_OFFSET_LIMIT}
+            fieldWidth={34}
+            value={value}
+            disabled={disabled}
+            onMouseDown={blockNonLeftClick}
+            onChange={(e) => {
+              const val = parseInt(e.target.value, 10);
+              if (!Number.isNaN(val) && Math.abs(val) <= TICK_OFFSET_LIMIT) {
+                onChange(axis, val);
+              }
+            }}
+          />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** Placement controls shared by every plugin that draws a number over the player's head. */
 function OverheadNumberPlacementRows({
   pluginKey,
@@ -656,34 +707,7 @@ function OverheadNumberPlacementRows({
       >
         <div className="plugin-setting-row">
           <span className="plugin-setting-label">Offset:</span>
-          <div className={`tick-offset-fields${disabled ? ' is-disabled' : ''}`}>
-            {(
-              [
-                ['x', placement.offsetX],
-                ['y', placement.offsetY],
-              ] as const
-            ).map(([axis, value]) => (
-              <span className="tick-offset-field" key={axis}>
-                <span className="tick-offset-axis" aria-hidden="true">
-                  {axis}
-                </span>
-                <OsrsNumberInput
-                  min={-TICK_OFFSET_LIMIT}
-                  max={TICK_OFFSET_LIMIT}
-                  fieldWidth={34}
-                  value={value}
-                  disabled={disabled}
-                  onMouseDown={blockNonLeftClick}
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value, 10);
-                    if (!Number.isNaN(val) && Math.abs(val) <= TICK_OFFSET_LIMIT) {
-                      onOffsetChange(axis, val);
-                    }
-                  }}
-                />
-              </span>
-            ))}
-          </div>
+          <OffsetFields x={placement.offsetX} y={placement.offsetY} disabled={disabled} onChange={onOffsetChange} />
         </div>
       </SettingRow>
 
@@ -1205,6 +1229,8 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onDeactivateAllLinePresets,
   onRemoveLineMarker,
   onClearAllLineMarkers,
+  onImportLineMarkers,
+  lineImportStatus,
   markersReadOnly = false,
   pluginsReadOnly = false,
   layoutReadOnly = false,
@@ -1235,6 +1261,11 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onXpDropsGroupedToggle,
   xpDropsShowIcons,
   onXpDropsShowIconsToggle,
+  xpDropsOnTarget,
+  onXpDropsOnTargetToggle,
+  xpDropsOffsetX,
+  xpDropsOffsetY,
+  onXpDropsOffsetChange,
   xpDropsSpeed,
   onXpDropsSpeedChange,
   bossHealthBarEnabled,
@@ -2521,7 +2552,16 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                       >
                         Clear All
                       </OsrsButton>
+                      <OsrsButton
+                        variant="small"
+                        className="tile-marker-io-btn"
+                        onClick={onImportLineMarkers}
+                        disabled={markersReadOnly}
+                      >
+                        Import
+                      </OsrsButton>
                     </div>
+                    {lineImportStatus && <div className="tile-marker-io-status">{lineImportStatus}</div>}
                   </div>
                 </div>
 
@@ -2980,6 +3020,9 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                   />
                 </div>
               </SettingRow>
+              <div data-search-id={pluginSearchId('tickCounter', 'Shortcut')}>
+                <KeybindingsContent group={PLUGIN_KEYBINDS.visualTicksReset.group} readOnly={replaying} />
+              </div>
             </PluginRow>
 
             <PluginRow
@@ -3421,6 +3464,37 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 />
               </SettingRow>
               <SettingRow
+                isModified={xpDropsOnTarget !== XP_DROP_DEFAULTS.onTarget}
+                onReset={() => {
+                  if (xpDropsOnTarget !== XP_DROP_DEFAULTS.onTarget) onXpDropsOnTargetToggle();
+                }}
+                searchId={pluginSearchId('xpDrops', 'Show on target')}
+              >
+                <OsrsCheckbox
+                  label="Show on target"
+                  checked={xpDropsOnTarget}
+                  onChange={() => onXpDropsOnTargetToggle()}
+                />
+              </SettingRow>
+              <SettingRow
+                isModified={xpDropsOffsetX !== XP_DROP_DEFAULTS.offsetX || xpDropsOffsetY !== XP_DROP_DEFAULTS.offsetY}
+                onReset={() => {
+                  onXpDropsOffsetChange('x', XP_DROP_DEFAULTS.offsetX);
+                  onXpDropsOffsetChange('y', XP_DROP_DEFAULTS.offsetY);
+                }}
+                searchId={pluginSearchId('xpDrops', 'Offset')}
+              >
+                <div className="plugin-setting-row">
+                  <span className="plugin-setting-label">Offset:</span>
+                  <OffsetFields
+                    x={xpDropsOffsetX}
+                    y={xpDropsOffsetY}
+                    disabled={!xpDropsOnTarget}
+                    onChange={onXpDropsOffsetChange}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
                 isModified={xpDropsSpeed !== XP_DROP_DEFAULTS.speed}
                 onReset={() => onXpDropsSpeedChange(XP_DROP_DEFAULTS.speed)}
                 searchId={pluginSearchId('xpDrops', 'Speed')}
@@ -3428,7 +3502,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 <div className="plugin-setting-row">
                   <span className="plugin-setting-label">Speed:</span>
                   <OsrsNumberInput
-                    min={10}
+                    min={0}
                     max={200}
                     value={xpDropsSpeed}
                     fieldWidth={40}

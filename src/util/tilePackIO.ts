@@ -27,7 +27,7 @@ import { DEFAULT_MARKER_COLOR, DEFAULT_MARKER_OPACITY } from '../types/tileMarke
 
 export { copyToClipboard } from './clipboard';
 
-function parseRuneLiteColor(rlColor: string): { color: string; opacity: number } {
+export function parseRuneLiteColor(rlColor: string): { color: string; opacity: number } {
   const hex = rlColor.startsWith('#') ? rlColor.slice(1) : rlColor;
 
   if (hex.length === 8) {
@@ -78,20 +78,32 @@ function isPlaceablePoint(point: unknown): point is RuneLiteGroundMarkerPoint {
   return typeof regionId === 'number' && Number.isFinite(regionId) && isRegionTile(regionX) && isRegionTile(regionY);
 }
 
-export function importRuneLiteMarkers(jsonString: string, encounterKind: string): TileMarker[] | null {
+/**
+ * Each arena square's region id, mapped to where its tile (0, 0) sits in simulation coordinates.
+ * Null for an encounter with no known arena.
+ */
+export function arenaRegionOffsets(
+  encounterKind: string,
+): ReadonlyMap<number, { readonly tileOffsetX: number; readonly tileOffsetY: number }> | null {
   const footprint = getEncounterFootprint(encounterKind);
   if (footprint === null) return null;
   const { origin } = footprint;
-  const regions = markerRegions(getEncounterRenderConfig(encounterKind));
-  // Each arena square's region id, mapped to where its tile (0, 0) sits in simulation coordinates.
-  const arenaRegions = new Map(
+  const offsets = new Map(
     footprint.arenaBlock.map(({ dx, dy, tileOffsetX, tileOffsetY }) => [
       mapSquareRegionId({ x: origin.x + dx, y: origin.y + dy }),
       { tileOffsetX, tileOffsetY },
     ]),
   );
   // An alternate square lies over the origin's own tiles.
-  if (regions) arenaRegions.set(regions[1], { tileOffsetX: 0, tileOffsetY: 0 });
+  const regions = markerRegions(getEncounterRenderConfig(encounterKind));
+  if (regions) offsets.set(regions[1], { tileOffsetX: 0, tileOffsetY: 0 });
+  return offsets;
+}
+
+export function importRuneLiteMarkers(jsonString: string, encounterKind: string): TileMarker[] | null {
+  const arenaRegions = arenaRegionOffsets(encounterKind);
+  if (arenaRegions === null) return null;
+  const regions = markerRegions(getEncounterRenderConfig(encounterKind));
 
   let parsed: unknown;
   try {

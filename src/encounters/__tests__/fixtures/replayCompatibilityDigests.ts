@@ -47,9 +47,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=37,lobby=12': '5cf5d845',
     'engine=38,lobby=12': '5cf5d845',
     'engine=39,lobby=12': '5cf5d845',
-    // Version 13: a thirteenth statue, with five more moved. No blocker is on this run's walk: the same run.
-    'engine=38,lobby=13': '5cf5d845',
+    // Xarpus and the respaced statues still leave this walk clear.
     'engine=39,lobby=13': '5cf5d845',
+    // So do the Whisperer and the statues moved to make room for her in version 14.
+    'engine=39,lobby=14': '5cf5d845',
   },
   'inferno/wave1': {
     'engine=17,inferno=1': '9208b313',
@@ -497,6 +498,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 3: the start phase joined the recorded settings. This run starts at the opening: the same run.
     'engine=38,zulrah=3': '041f4e62',
     'engine=39,zulrah=3': '041f4e62',
+    // Version 4: four more pillar tiles are safe from the tail. This run is hit on none of them: the same run.
+    'engine=39,zulrah=4': '041f4e62',
   },
   'zulrah/rotation1-suffering-and-venom': {
     'engine=17,zulrah=1': '2906dc52',
@@ -525,6 +528,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 3: the start phase joined the recorded settings. This run starts at the opening: the same run.
     'engine=38,zulrah=3': 'aac72882',
     'engine=39,zulrah=3': 'aac72882',
+    // Version 4: four more pillar tiles are safe from the tail. This run is hit on none of them: the same run.
+    'engine=39,zulrah=4': 'aac72882',
   },
   'vardorvis/heads-start': {
     'engine=20,vardorvis=1': '94e557d6',
@@ -893,6 +898,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,verzik=4': '206216aa',
     'engine=39,verzik=3': '206216aa',
     'engine=39,verzik=4': '206216aa',
+    'engine=39,verzik=5': '206216aa',
   },
   'verzik/phase-two-center-stomp': {
     'engine=32,verzik=1': '796d7b84',
@@ -908,6 +914,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,verzik=4': '796d7b84',
     'engine=39,verzik=3': '796d7b84',
     'engine=39,verzik=4': '796d7b84',
+    'engine=39,verzik=5': '796d7b84',
   },
   'verzik/phase-two-entry': {
     'engine=32,verzik=1': '635c074e',
@@ -923,6 +930,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,verzik=4': '635c074e',
     'engine=39,verzik=3': '635c074e',
     'engine=39,verzik=4': '635c074e',
+    'engine=39,verzik=5': '635c074e',
   },
   'verzik/practice-enrage-after-bounce': {
     'engine=32,verzik=1': '59d8f107',
@@ -938,6 +946,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,verzik=4': '59d8f107',
     'engine=39,verzik=3': '59d8f107',
     'engine=39,verzik=4': '59d8f107',
+    'engine=39,verzik=5': '59d8f107',
   },
   'verzik/enrage': {
     'engine=32,verzik=1': '25404d77',
@@ -953,6 +962,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,verzik=4': '25404d77',
     'engine=39,verzik=3': '25404d77',
     'engine=39,verzik=4': '25404d77',
+    // Version 5: more melees before she enrages, and webs and combat Nylocas have the raid's hitpoints (7 and 18).
+    'engine=39,verzik=5': '720e3163',
   },
   'verzik/practice-p3-jump': {
     'engine=32,verzik=1': '9019bfe9',
@@ -968,6 +979,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,verzik=4': '9019bfe9',
     'engine=39,verzik=3': '9019bfe9',
     'engine=39,verzik=4': '9019bfe9',
+    // Version 5: before she enrages she melees more often, which changes nothing in this run.
+    'engine=39,verzik=5': '9019bfe9',
   },
   'verzik/practice-p3-from-full': {
     'engine=32,verzik=1': '5bbaf685',
@@ -983,6 +996,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,verzik=4': '5bbaf685',
     'engine=39,verzik=3': '5bbaf685',
     'engine=39,verzik=4': '5bbaf685',
+    // Version 5: before she enrages she melees more often, which changes nothing in this run.
+    'engine=39,verzik=5': '5bbaf685',
   },
   'verzik/webs': {
     'engine=32,verzik=1': '0e24b55a',
@@ -1001,6 +1016,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=38,verzik=4': '3b850d3f',
     'engine=39,verzik=3': '14e2ad96',
     'engine=39,verzik=4': '3b850d3f',
+    // Version 5: more melees before she enrages, and webs and combat Nylocas have the raid's hitpoints (7 and 18).
+    'engine=39,verzik=5': 'e50a107f',
   },
   'wardens/enrage-first-row': {
     'engine=35,wardens=1': '0375c696',
@@ -1026,9 +1043,13 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
   'xarpus/base-spits': {
     'engine=38,xarpus=1': '2c2790c9',
     'engine=39,xarpus=1': '2c2790c9',
+    // Version 2: guano from tick 7, harder hits for acid on an old pool, and late splatters.
+    'engine=39,xarpus=2': 'd685c4d9',
   },
   'xarpus/enrage-retaliation': {
     'engine=38,xarpus=1': '0dfaadcb',
     'engine=39,xarpus=1': '0dfaadcb',
+    // Version 2: the start opens at 1,247 hitpoints, not 1,246.
+    'engine=39,xarpus=2': '22a3480d',
   },
 };
