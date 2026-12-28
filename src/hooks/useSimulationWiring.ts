@@ -128,6 +128,8 @@ interface UseSimulationWiringParams {
    * useViewportInteraction, world clicks. Released as soon as the view reports it is drawing again.
    */
   readonly graphicsHeld?: boolean;
+  /** The page's loading screen still covers the fight, so its countdown waits to be seen. */
+  readonly loadingScreenShown?: boolean;
   readonly replayPracticeUnavailableReason?: string | null;
   readonly replayPracticeHeld?: { readonly current: boolean };
   /**
@@ -566,6 +568,7 @@ export function useSimulationWiring({
   pauseWhenUnfocused,
   modalPaused,
   graphicsHeld = false,
+  loadingScreenShown = false,
   replayPracticeUnavailableReason = null,
   replayPracticeHeld,
   fightStartCountdownTicks,
@@ -1189,7 +1192,7 @@ export function useSimulationWiring({
     // A manually stepped fight has no real-time start to count down to, and its step would not wait.
     countdownTicks: !autoAdvance ? null : fightStartCountdownTicks,
     speedMultiplier,
-    covered: modalPaused || focusPaused || graphicsHeld,
+    covered: modalPaused || focusPaused || graphicsHeld || loadingScreenShown,
     introActive: simulationState.introActive,
     waitForIntro: countdownMovementAllowed,
     getIntroRemainingMs: (expectedSpeedMultiplier) => getIntroAnimationRemainingMs?.(expectedSpeedMultiplier),
@@ -1734,7 +1737,7 @@ export function useSimulationWiring({
   const preparationStartsAtMs = timedCountdown?.startsAtMs ?? 0;
   const preparationTickMs = timedCountdown?.tickMs ?? 0;
   const preparationTickCount = timedCountdown?.tickCount ?? 0;
-  const preparationCovered = modalPaused || focusPaused || graphicsHeld;
+  const preparationCovered = modalPaused || focusPaused || graphicsHeld || loadingScreenShown;
   useEffect(() => {
     const session = startPreparationRef.current;
     if (session && countdownMovementAllowed) session.offered = true;

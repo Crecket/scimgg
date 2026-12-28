@@ -460,6 +460,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // A fight or replay the player cannot see does not carry on: held, as under a modal, from the
   // moment the view stops drawing (the overlay's delay is display-only) until it reports `ok`.
   const graphicsHeld = effectiveRendererType === 'webgl' && renderStatus.kind !== 'ok';
+  const [loadingScreenShown, setLoadingScreenShown] = useState(!harnessMode);
   const activeRenderScale =
     gpuStatus.status === 'hardware' ? settings.renderScaleHardware : settings.renderScaleSoftware;
   const [tutorialPickerOpen, setTutorialPickerOpen] = useState(false);
@@ -1322,6 +1323,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     // The lobby has no fight to hold, so it keeps ticking (and the player walking) under a modal.
     modalPaused: (modalCoversFight || openEncounterTools > 0) && sceneState.kind !== 'lobby',
     graphicsHeld,
+    loadingScreenShown,
     replayPracticeHeld: replayPracticeTutorialRef,
     replayPracticeUnavailableReason: tutorialMode ? 'Replay practice is unavailable during lesson setup.' : null,
     // Tutorial Mode's runs have their own hold.
@@ -2965,7 +2967,12 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
         {/* Nothing to load in the harness, and the screen holds a full-viewport
           "Welcome to Gielinor" beat for ~3s that would block every interaction. */}
         {!harnessMode && (
-          <LoadingScreen cacheState={cacheDownloadState} isFullyLoaded={isFullyLoaded} onRetry={handleCacheRetry} />
+          <LoadingScreen
+            cacheState={cacheDownloadState}
+            isFullyLoaded={isFullyLoaded}
+            onRetry={handleCacheRetry}
+            onShownChange={setLoadingScreenShown}
+          />
         )}
         <MobileEntry entry={mobileEntry} frame={mobileMenuFrame} />
         {gpuStatus.status !== 'hardware' && (

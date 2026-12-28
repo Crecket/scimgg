@@ -235,7 +235,6 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     replayVersion: 2,
     partnerReplayVersion: 1,
   },
-  // Unlisted until his fight is calibrated and he has a lobby statue: /sotetseg opens him.
   // 2: his orbs and what they split into fly for as long as recorded, and a run starts at the entrance.
   // 3: the runner goes through the Shadow Realm, and the tornado comes only on the room's fourth tick.
   // Partners 2: they stand on the corner tiles. 3: a runner no longer waits for others it cannot see.
@@ -245,9 +244,8 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     variantKinds: [],
     slug: 'sotetseg',
     registered: true,
-    unlisted: true,
-    replayVersion: 5,
-    partnerReplayVersion: 6,
+    replayVersion: 6,
+    partnerReplayVersion: 7,
   },
 ];
 

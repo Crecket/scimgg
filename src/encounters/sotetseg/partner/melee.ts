@@ -36,8 +36,6 @@ const ELDER_MAUL = 21003;
 const MAUL_ENERGY = 50;
 const MAUL_ATTACK: GearSet['attack'] = { attackRange: 1, attackSpeed: 6, meleeReach: 'cardinal' };
 const SCYTHE_ATTACK: GearSet['attack'] = { attackRange: 1, attackSpeed: 5, meleeReach: 'cardinal' };
-/** The tick it sets off from the entrance, as recorded: it is in range and shoots on tick 5. */
-const SETS_OFF = 1;
 /**
  * The change from the bow to the Scythe set, by ticks after the shot, as in the recorded opening: what is on 2, 3 and 4
  * ticks after it.
@@ -47,6 +45,7 @@ const SWAPS: readonly (readonly [after: number, worn: GearSet['worn']])[] = [
   [3, { amulet: 29801, body: 30779, legs: 30781, hands: 22981 }],
   [4, { head: 28254 }],
 ];
+const SWAPPED_AFTER = 4;
 const MELEE: GearSet = { worn: Object.assign({}, ...SWAPS.map(([, worn]) => worn)), attack: SCYTHE_ATTACK };
 /** In front of his head, where a team shares the ball. */
 const BALL_TILE: Tile = [15, 37];
@@ -176,7 +175,7 @@ function sotetsegFighter(
   let energy = 100;
   const owesSpec = ({ self, phase }: SotetsegPartnerView): boolean =>
     specsIn[phase - 1] && !specced.has(phase) && self.specialEnergy >= MAUL_ENERGY;
-  /** The tick its opening shot left on. */
+  /** The tick its opening shot left on; without one, long enough ago that melee is on. */
   let shotOn: number | null = null;
   const gear = (view: SotetsegPartnerView): GearSet => {
     const { tick } = view;
@@ -219,6 +218,7 @@ function sotetsegFighter(
   return {
     decide(view) {
       const { self, maze, tick } = view;
+      if (shotOn === null && view.startsMelee) shotOn = tick - SWAPPED_AFTER;
       if (shotOn === null && self.nextAttackTick > tick) shotOn = tick;
       if (energy - self.specialEnergy >= MAUL_ENERGY) specced.add(view.phase);
       energy = self.specialEnergy;
@@ -239,7 +239,7 @@ function sotetsegFighter(
         if (shotOn !== null || !self.alive || !self.next.inputs) return inputs;
         const ready = inputs.filter((input) => input.kind !== 'walk' && !isAttack(input));
         const isClickable = view.npcs.some(({ id, clickable }) => id === SOTETSEG_ID && clickable);
-        if (tick < SETS_OFF || !isClickable || self.attackTarget === SOTETSEG_ID) return ready;
+        if (!isClickable || self.attackTarget === SOTETSEG_ID) return ready;
         return [...ready, { kind: 'action', action: { type: 'attackTarget', targetId: SOTETSEG_ID } }];
       }
       if (!self.alive || !self.next.inputs) return [];
@@ -253,7 +253,7 @@ function sotetsegFighter(
 export const sotetsegMelee = partnerStrategy<SotetsegPartnerView, typeof COMBAT_PARAMS, typeof SPEC_OPTIONS>({
   id: 'sotetseg-melee',
   label: 'Melee',
-  about: 'Opens with a Twisted bow, then attacks up close, shares the ball and runs the maze.',
+  about: 'Opens as the Start setting says, attacks up close, shares the ball and runs the maze.',
   loadout: LOADOUT,
   params: COMBAT_PARAMS,
   options: SPEC_OPTIONS,

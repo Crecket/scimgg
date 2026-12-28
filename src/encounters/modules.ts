@@ -21,7 +21,7 @@ import type { EncounterCommand } from '../core/encounters/commands';
 import type { EncounterDescriptor } from '../core/encounters/encounterFactory';
 import type { BossHpPreset, Encounter, EncounterControls, MechanicsToggleInfo } from '../core/encounters/types';
 import type { OptionChoices, PartnerSupport } from '../core/partners/partner';
-import { COLOSSEUM_DEFAULT_PRESETS } from '../data/playerPresets';
+import { COLOSSEUM_DEFAULT_PRESETS, SOTETSEG_START_PRESETS } from '../data/playerPresets';
 import type { Coordinate, MechanicsConfig } from '../types/simulation';
 import { BandosEncounter, parseBandosOptions } from './bandos/BandosEncounter';
 import {
@@ -86,7 +86,7 @@ import {
   SOTETSEG_PORTAL_LOC_ID,
   SOTETSEG_RUNNER_START,
 } from './sotetseg/constants';
-import { SOTETSEG_CONTROLS } from './sotetseg/controls';
+import { readSotetsegStart, SOTETSEG_CONTROLS, SOTETSEG_START_KEY } from './sotetseg/controls';
 import { sotetsegPartners } from './sotetseg/partner';
 import { sotetsegMelee } from './sotetseg/partner/melee';
 import { sotetsegPartnerStart } from './sotetseg/players';
@@ -716,6 +716,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       kind: SOTETSEG_KIND,
       displayName: 'Sotetseg',
       description: 'Fight Sotetseg in Normal Mode and run his maze with your team.',
+      defaultPreset: (mechanics) => SOTETSEG_START_PRESETS[readSotetsegStart(mechanics[SOTETSEG_START_KEY])],
       mapSquare: SOTETSEG_MAP_SQUARE,
       mapSquareOffsets: SOTETSEG_MAP_SQUARE_OFFSETS,
       playerStart: [...SOTETSEG_PLAYER_START],

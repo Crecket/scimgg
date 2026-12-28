@@ -1153,5 +1153,6 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=39,sotetseg=3': '324a6330',
     'engine=39,sotetseg=4': '324a6330',
     'engine=41,sotetseg=5': '93c9114e',
+    'engine=41,sotetseg=6': '93c9114e',
   },
 };

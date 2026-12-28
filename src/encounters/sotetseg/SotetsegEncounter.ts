@@ -49,7 +49,6 @@ import {
   SOTETSEG_ORB_FLIGHT,
   SOTETSEG_ORB_MAX_HIT,
   SOTETSEG_ORBS_BEFORE_BALL,
-  SOTETSEG_PLAYER_START,
   SOTETSEG_PRAYER_LOCKOUT,
   SOTETSEG_RICOCHET_FLIGHT,
   SOTETSEG_ROOM_CYCLE,
@@ -68,12 +67,22 @@ import {
   SOTETSEG_TORNADO_NPC_ID,
   type SotetsegSound,
 } from './constants';
-import { SOTETSEG_CONTROLS } from './controls';
+import {
+  readSotetsegMazeRole,
+  readSotetsegStart,
+  SOTETSEG_CONTROLS,
+  SOTETSEG_MAZE_ROLE_KEY,
+  SOTETSEG_START_KEY,
+  type SotetsegMazeRole,
+  type SotetsegStart,
+} from './controls';
 import { drawMazePath, isInPortal, isInShadowRealm, isOnMaze, mazeRow, toArenaTile, toShadowTile } from './maze';
-import { SOTETSEG_MAX_PARTNERS } from './players';
+import { SOTETSEG_MAX_PARTNERS, sotetsegPlayerStart } from './players';
 import { type SotetsegMaze, sotetsegRoomTick } from './snapshot';
 
 const NO_ACTION: EncounterTickResult = { environmentalDamages: [] };
+/** Towards the entrance. */
+const FACING_SOUTH = 0;
 const FACING_NORTH = 1024;
 const FACING_EAST = 1536;
 const DEATH_TICKS = 4;
@@ -144,9 +153,11 @@ function createNpc(form: {
 export class SotetsegEncounter implements Encounter {
   readonly kind = SOTETSEG_KIND;
   readonly maxPartners = SOTETSEG_MAX_PARTNERS;
-  readonly runStartMechanicsKeys = [RAID_SCALE_KEY];
+  readonly runStartMechanicsKeys = [SOTETSEG_START_KEY, RAID_SCALE_KEY];
 
   private raidScale = 1;
+  private start: SotetsegStart = 'range';
+  private mazeRole: SotetsegMazeRole = 'random';
   private encounterSeed: number;
   private random: () => number;
   private outcome: EncounterOutcome = ACTIVE_ENCOUNTER_OUTCOME;
@@ -178,8 +189,8 @@ export class SotetsegEncounter implements Encounter {
     this.roomOffset = this.drawRoomOffset();
   }
 
-  getDefaultPlayerStart(): Coordinate {
-    return [...SOTETSEG_PLAYER_START];
+  getDefaultPlayerStart(mechanics: Readonly<Partial<MechanicsConfig>>): Coordinate {
+    return sotetsegPlayerStart(mechanics);
   }
 
   getIntroConfig(): null {
@@ -189,14 +200,21 @@ export class SotetsegEncounter implements Encounter {
   configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>, ctx: EncounterRunStartContext): void {
     // The run's partners are in the world before it is set up.
     const raidScale = effectiveRaidScale(mechanics, ctx.world.getPlayers().length, SOTETSEG_MAX_RAID_SCALE);
-    if (raidScale === this.raidScale) return;
+    const start = readSotetsegStart(mechanics[SOTETSEG_START_KEY]);
+    if (raidScale === this.raidScale && start === this.start) return;
+    const movesPlayer = (start === 'maze') !== (this.start === 'maze');
     this.raidScale = raidScale;
+    this.start = start;
     if (!ctx.world.getNpc(SOTETSEG_ID)) return;
     ctx.despawnNpc(SOTETSEG_ID);
+    if (movesPlayer) ctx.placePlayer(this.getDefaultPlayerStart(mechanics));
     for (const npc of this.createNpcs()) ctx.spawnNpc(npc);
   }
 
   createNpcs(): NpcActor[] {
+    const maxHp = SOTETSEG_HP_BY_SCALE[this.raidScale - 1];
+    // A maze start opens at the hitpoints that set the first one off.
+    const hp = this.start === 'maze' ? Math.floor(maxHp * SOTETSEG_MAZE_SHARES[0]) : maxHp;
     return [
       definition.createActor(
         {
@@ -205,10 +223,11 @@ export class SotetsegEncounter implements Encounter {
             npcTypeId: SOTETSEG_NPC_ID,
             position: SOTETSEG_TILE,
             size: SOTETSEG_SIZE,
-            hp: SOTETSEG_HP_BY_SCALE[this.raidScale - 1],
+            hp: maxHp,
             role: 'boss',
             tick: 0,
           }),
+          vitals: { hp, maxHp },
           formulaStats: structuredClone(SOTETSEG_STATS),
           defenceDrainFloor: SOTETSEG_DEFENCE_FLOOR,
           alwaysShowHealthBar: true,
@@ -299,10 +318,15 @@ export class SotetsegEncounter implements Encounter {
     return [];
   }
 
-  processNpcTick(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
+  processNpcTick(
+    actor: NpcActor,
+    ctx: EncounterContext,
+    mechanics: Readonly<Partial<MechanicsConfig>>,
+  ): EncounterTickResult {
     if (actor.id !== SOTETSEG_ID || !actor.alive || this.teleportOn !== null || this.maze !== null) return NO_ACTION;
     if (this.startsMaze(actor)) {
       this.teleportOn = ctx.tick + SOTETSEG_MAZE_TELEPORT;
+      this.mazeRole = readSotetsegMazeRole(mechanics[SOTETSEG_MAZE_ROLE_KEY]);
       actor.untargetable = true;
       // Nothing already in the air hurts anyone in the maze.
       this.orbs = [];
@@ -348,10 +372,18 @@ export class SotetsegEncounter implements Encounter {
     return [];
   }
 
-  /** He always looks at a player: whoever he last attacked, or the nearest one once they are gone from the arena. */
+  /**
+   * He looks at a player: whoever he last attacked, or the nearest one once they are gone from the arena. From the
+   * teleport until he can be attacked again he stays turned to the entrance.
+   */
   private watchSomeone(ctx: EncounterContext): void {
     const boss = ctx.world.getNpc(SOTETSEG_ID);
     if (!boss?.alive) return;
+    if (boss.untargetable) {
+      boss.combat.targetId = null;
+      boss.facing = FACING_SOUTH;
+      return;
+    }
     const present = ctx.party.filter(({ actor }) => actor.alive && !isInShadowRealm(actor.position));
     if (present.some(({ id }) => id === boss.combat.targetId)) return;
     const away = ({ actor }: EncounterPartyMember) =>
@@ -566,7 +598,7 @@ export class SotetsegEncounter implements Encounter {
   private beginMaze(ctx: EncounterContext): void {
     this.teleportOn = null;
     const living = ctx.party.filter(({ actor }) => actor.alive);
-    const runner = this.pick(living);
+    const runner = this.pick(this.mazeRunners(living));
     if (runner === undefined) return;
     const path = drawMazePath(this.random);
     const hidden = ctx.party
@@ -591,6 +623,13 @@ export class SotetsegEncounter implements Encounter {
     }
     this.emitSound(ctx, 'teleport', SOTETSEG_RUNNER_START);
     if (runner.id === PLAYER_ACTOR_ID) this.say(ctx, 'Sotetseg chooses you...');
+  }
+
+  /** Who may be sent below. A follower the user wants to be needs someone else to run. */
+  private mazeRunners(living: readonly EncounterPartyMember[]): readonly EncounterPartyMember[] {
+    if (this.mazeRole === 'random') return living;
+    const chosen = living.filter(({ id }) => (id === PLAYER_ACTOR_ID) === (this.mazeRole === 'run'));
+    return chosen.length > 0 ? chosen : living;
   }
 
   /** The maze reads where the last tick left everyone, and what they ran across on it. */

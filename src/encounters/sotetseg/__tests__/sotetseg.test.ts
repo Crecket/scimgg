@@ -19,7 +19,7 @@ import { createPartnerEngine } from '../../partnerFight';
 import { requestedPartners } from '../../partnerRoster';
 import { chosenFlashOpacity } from '../ChosenFlash';
 import { SOTETSEG_KIND, SOTETSEG_SHADOW_EXIT, SOTETSEG_SPOTS, SOTETSEG_TORNADO_ID } from '../constants';
-import { SOTETSEG_TICK_EAT_KEY } from '../controls';
+import { SOTETSEG_MAZE_ROLE_KEY, SOTETSEG_START_KEY, SOTETSEG_TICK_EAT_KEY } from '../controls';
 import {
   drawMazePath,
   isInShadowRealm,
@@ -350,31 +350,68 @@ describe('the opening', () => {
         if (event.type === 'attack_started' && 'sourceId' in event && event.sourceId === 'partner:1')
           shots.push([currentTick, position[1]]);
     }
-    expect(shots[0]).toEqual([5, 28]);
-    // The recorded team's first hits are on ticks 10 and 11.
-    expect([10, 11]).toContain(shots[1]?.[0]);
-    expect(worn[6]).toEqual([20997, 28955, 13072, 11664]);
-    expect(worn[7]).toEqual([21003, 24224, 13072, 11664]);
-    expect(worn[8]).toEqual([21003, 24224, 30779, 11664]);
-    expect(worn[9]).toEqual([21003, 24224, 30779, 28254]);
+    expect(shots[0]).toEqual([4, 28]);
+    // The recorded team, a tick later off the mark, first hits on ticks 10 and 11.
+    expect([9, 10]).toContain(shots[1]?.[0]);
+    expect(worn[5]).toEqual([20997, 28955, 13072, 11664]);
+    expect(worn[6]).toEqual([21003, 24224, 13072, 11664]);
+    expect(worn[7]).toEqual([21003, 24224, 30779, 11664]);
+    expect(worn[8]).toEqual([21003, 24224, 30779, 28254]);
+  });
+});
+
+describe('a maze start', () => {
+  it.each([
+    ['run', true],
+    ['follow', false],
+  ])('sends the team in at once, the user always to "%s"', (role, isRunner) => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const { engine, play } = fight(seed, sprint, 2, null, {
+        [SOTETSEG_START_KEY]: 'maze',
+        [SOTETSEG_MAZE_ROLE_KEY]: role,
+        infiniteHealth: true,
+      });
+      expect(engine.playerPosition).toEqual([17, 37]);
+      play(() => mazeOf(engine) !== undefined, 6);
+      expect(mazeOf(engine)!.runnerId === PLAYER_ACTOR_ID, `seed ${seed}`).toBe(isRunner);
+      expect(isInShadowRealm(engine.playerPosition)).toBe(isRunner);
+      play(() => mazeOf(engine) === undefined);
+      expect(engine.getState().npcs.some(({ id }) => id === 'sotetseg')).toBe(true);
+    }
+  });
+});
+
+describe('a melee start', () => {
+  it('has the teammates run in with melee on and never shoot', () => {
+    const { engine, play } = fight(7, undefined, 2, null, { [SOTETSEG_START_KEY]: 'melee', infiniteHealth: true });
+    let hits = 0;
+    play(() => {
+      const partner = engine['worldState'].getPlayers().find(({ id }) => id === 'partner:2')!;
+      if (engine.getState().currentTick >= 2) expect(partner.equipment.weapon).toBe(22325);
+      hits += engine
+        .getLastTickEvents()
+        .filter((event) => event.type === 'attack_started' && event.sourceId === 'partner:2').length;
+      return hits > 1;
+    }, 40);
   });
 });
 
 describe('his eyes', () => {
-  it('are on a living player in the arena on every tick, in a maze too', () => {
-    const { engine } = fight(3);
+  it('are on a living player in the arena, and on the entrance until he can be attacked after a maze', () => {
+    const { engine } = fight(3, sprint);
+    let turnedAway = 0;
     for (let n = 0; n < 160; n++) {
       if (n === 40) engine.setBossHp(1980);
-      engine.advanceTick([15, 34]);
-      const { npcs, partners = [], playerPosition } = engine.getState();
-      const target = npcs.find(({ id }) => id === 'sotetseg')?.combatTargetId;
-      const tile =
-        target === PLAYER_ACTOR_ID
-          ? playerPosition
-          : partners.find(({ id, alive }) => alive && id === target)?.position;
-      expect(tile, `tick ${n}`).toBeDefined();
-      expect(isInShadowRealm(tile!), `tick ${n}`).toBe(false);
+      const [x, y] = sprint(engine);
+      engine.advanceTick([x, y]);
+      const boss = engine['worldState'].getNpc('sotetseg')!;
+      const target = engine['worldState'].getPlayers().find(({ id }) => id === boss.combat.targetId);
+      if (boss.untargetable) {
+        turnedAway += 1;
+        expect([boss.combat.targetId, boss.facing], `tick ${n}`).toEqual([null, 0]);
+      } else expect(target?.alive && !isInShadowRealm(target.position), `tick ${n}`).toBe(true);
     }
+    expect(turnedAway).toBeGreaterThan(10);
   });
 });
 

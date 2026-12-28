@@ -9,8 +9,9 @@ export function sotetsegRoomInfobox(snapshot: EncounterSnapshot, currentTick: nu
   const roomTick = sotetsegRoomTick(currentTick, snapshot.state.roomOffset);
   return {
     id: 'sotetseg-room',
-    spriteUrl: '',
-    text: String(roomTick),
+    // An icon and the cycle's length tell it apart from the tick counter.
+    spriteUrl: '/assets/ui/lobby-teleport.png',
+    text: `${roomTick}/${SOTETSEG_ROOM_CYCLE}`,
     ...(roomTick === SOTETSEG_ROOM_CYCLE ? { tone: 'drain' } : {}),
     tooltipTitle: 'Instance timer',
     tooltipDetail: `Tick ${roomTick} of ${SOTETSEG_ROOM_CYCLE}. The tornado can only come on ${SOTETSEG_ROOM_CYCLE}.`,

@@ -1,6 +1,8 @@
 import type { ActorId } from '../../core/actors/types';
 import { partnerActorId } from '../../core/players/playerIds';
-import type { Coordinate } from '../../types/simulation';
+import type { Coordinate, MechanicsConfig } from '../../types/simulation';
+import { SOTETSEG_PLAYER_START } from './constants';
+import { readSotetsegStart, SOTETSEG_START_KEY } from './controls';
 
 /** The most simulated partners the fight holds beside the user: a full raid party. */
 export const SOTETSEG_MAX_PARTNERS = 4;
@@ -11,9 +13,17 @@ const PARTNER_STARTS: readonly Coordinate[] = [
   [16, 20],
   [13, 20],
 ];
-/** Where the partner in `slot` stands when a run opens. */
-export function sotetsegPartnerStart(slot: number): Coordinate {
-  return [...PARTNER_STARTS[slot - 1]];
+const opensOnMaze = (mechanics: Readonly<Partial<MechanicsConfig>>): boolean =>
+  readSotetsegStart(mechanics[SOTETSEG_START_KEY]) === 'maze';
+
+/** Where the partner in `slot` stands when a run opens: at the entrance, or around him for a maze start. */
+export function sotetsegPartnerStart(slot: number, mechanics: Readonly<Partial<MechanicsConfig>>): Coordinate {
+  return [...(opensOnMaze(mechanics) ? PARTNER_STANDS : PARTNER_STARTS)[slot - 1]];
+}
+
+/** Where the user stands when a run opens. */
+export function sotetsegPlayerStart(mechanics: Readonly<Partial<MechanicsConfig>>): Coordinate {
+  return [...(opensOnMaze(mechanics) ? SOUTH_EAST : SOTETSEG_PLAYER_START)];
 }
 
 /** The corner left for the user, and where it moves to with five: around the corner, further from the red tile. */
