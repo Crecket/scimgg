@@ -37,6 +37,8 @@ import {
   COLUMN_LAYOUTS,
   COLUMN_TILES,
   DEATH_TICKS,
+  EMERGE_TICKS,
+  ENRAGE_ATTACKABLE_TICKS,
   ENRAGE_FIRST_SHOT_TICKS,
   ENRAGE_HP,
   ENRAGE_PULL_TICKS,
@@ -1795,7 +1797,7 @@ describe('WhispererEncounter', () => {
         spellbook: 'ancient',
         runePouch: { kind: 'divine', slots: [{ id: RUNE.water }, { id: RUNE.blood }, { id: RUNE.death }, null] },
       });
-      advance(2);
+      advance(EMERGE_TICKS);
       engine.applyAction(action);
       if (taken) {
         advance(1);
@@ -2527,6 +2529,7 @@ describe('WhispererEncounter', () => {
 
     it('only answers a click on the dull fragment with a message', () => {
       const run = start('opening', [32, 35]);
+      run.advance(EMERGE_TICKS);
       run.engine.applyAction({ type: 'attackTarget', targetId: WHISPERER_ID });
       run.advance(1);
       clickFragment(run.engine);
@@ -2628,6 +2631,33 @@ describe('WhispererEncounter', () => {
       expect(walked(7)[0]).toBe(8);
       expect(walked(2)).not.toContain(BIND_LAND_TICKS);
       expect(walked(2)).toContain(BIND_LAND_TICKS + 1);
+    });
+
+    it('cannot be attacked as she rises, nor from her heal into the enrage until 2 ticks after the pull', () => {
+      const fired = (run: Run, from: number, ticks: number) =>
+        Array.from({ length: ticks }, () => {
+          run.engine.applyAction({ type: 'attackTarget', targetId: WHISPERER_ID });
+          run.advance(1);
+          return attacked(run) ? [now(run) - from] : [];
+        }).flat();
+      const run = start('opening', [32, 35]);
+      expect(fired(run, 0, 6)).toEqual([EMERGE_TICKS + 1]);
+      run.advance(6);
+      queueHit(run, now(run) + 1, 5000);
+      run.advance(1);
+      const heal = now(run);
+      expect(bossOf(run.engine)).toMatchObject({ hp: ENRAGE_HP });
+      expect(fired(run, heal, 8)).toEqual([ENRAGE_ATTACKABLE_TICKS]);
+      // An attack under way as she heals is dropped, not kept for later.
+      const held = start('opening', [32, 35]);
+      held.advance(5);
+      held.engine.applyAction({ type: 'attackTarget', targetId: WHISPERER_ID });
+      held.advance(1);
+      queueHit(held, now(held) + 1, 5000);
+      held.advance(2);
+      expect(held.engine.getState().attackTarget).toBeNull();
+      const jumped = start('enrage', [32, 35]);
+      expect(fired(jumped, 0, 8)).toEqual([ENRAGE_ATTACKABLE_TICKS]);
     });
 
     it('loses the player’s hits in flight as she heals into the enrage', () => {

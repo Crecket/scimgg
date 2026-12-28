@@ -366,6 +366,8 @@ export const ENRAGE_TENTACLE_DRAWS = 3;
 /** Recorded: from her heal, which comes as she reaches 0 hitpoints, to the pull into the Shadow Realm and to her first shot. */
 export const ENRAGE_PULL_TICKS = 4;
 export const ENRAGE_FIRST_SHOT_TICKS = 7;
+/** Recorded, five of five: her heal drops the player's attack, and the next one starts this long after it at the soonest, 2 ticks after the pull. Attack clicks a tick earlier did nothing (regular fight, twice). */
+export const ENRAGE_ATTACKABLE_TICKS = 6;
 
 /** Game messages, with OpenScim's text and colors; the recorded kill showed the same text for seven of them. */
 export const WHISPERER_MESSAGES = {

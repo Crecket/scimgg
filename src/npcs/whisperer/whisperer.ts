@@ -44,6 +44,8 @@ export function createWhisperer(position: Coordinate, attackSpeed: number, first
       // North, to the player knocked back there. The encounter sets whom she turns with.
       facing: 1024,
       alive: true,
+      // Until she takes her own form (`WhispererEncounter`).
+      attackBlockedUntilTick: Number.POSITIVE_INFINITY,
       ...(firstActionTick === null ? {} : { spawnTick: SIMULATION_START_TICK }),
       // She never regenerates. Recorded: over the 435 ticks of the Awakened kill in RSProx archive capture 3299, each HP
       // update (varbit 6099) continues from the last, and none rises but the enrage's heal.

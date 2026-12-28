@@ -347,13 +347,20 @@ export class WhispererEncounter implements Encounter {
   /** She is up in her own form by `tick`, without the Odd Figure's rise. */
   private wake(boss: NpcActor, tick: number): void {
     this.riseTick = Math.min(this.riseTick ?? tick, tick);
+    this.takeOwnForm(boss);
+  }
+
+  /** The Odd Figure has no Attack option (recorded); in her own form she can be attacked but for the start of the enrage. */
+  private takeOwnForm(boss: NpcActor): void {
     boss.npcTypeId = WHISPERER_NPC_ID;
+    boss.attackBlockedUntilTick = this.enrage ? this.enrage.startTick + C.ENRAGE_ATTACKABLE_TICKS : undefined;
   }
 
   /** The enrage's own clock from `tick`, in place of whatever her last attack left on hers. */
   private startEnrage(boss: NpcActor, tick: number): void {
     this.specialsUsed = C.SPECIAL_HP.length;
     this.enrage = { startTick: tick, shots: 0 };
+    this.takeOwnForm(boss);
     this.schedule(boss, tick, C.ENRAGE_FIRST_SHOT_TICKS);
   }
 
@@ -622,7 +629,7 @@ export class WhispererEncounter implements Encounter {
       this.clip(ctx, 'emerge');
       this.knockBack(player.position, actor, ctx);
     }
-    if (ctx.tick >= this.riseTick + C.EMERGE_TICKS) actor.npcTypeId = WHISPERER_NPC_ID;
+    if (ctx.tick >= this.riseTick + C.EMERGE_TICKS) this.takeOwnForm(actor);
 
     // After the player's own hits of the tick, which land as her turn starts (recorded).
     for (const { tick, damage } of this.laterBossHits) {

@@ -1996,7 +1996,7 @@ describe('useReplay core playback', () => {
       {
         kind: 'whisperer',
         start: { whispererStartPhase: 'enrage' },
-        version: 21,
+        version: 22,
         encounterVersion: 15,
         before: 'her practice switches',
         missing: ['whispererTentacles', 'whispererVolleys', 'whispererBind'],
