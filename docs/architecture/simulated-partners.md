@@ -15,6 +15,11 @@ A character being played is a `PartnerControllerInstance` (`src/core/partners/pa
 committed tick, the opening one included, its owner calls `observe(tick)` and then `decide()`, and
 applies the inputs that come back before the next tick.
 
+Deciding takes far longer than the rest of a tick, so the live loop has one partner a frame decide between ticks
+(`SimulationEngine.decideAhead`), and the tick asks whoever is left. When a partner decides changes nothing: it has only
+its copy of the last tick, and what it chose is applied as the next one begins. So `decide()` reads the view alone, never
+anything that can change between ticks.
+
 1. The owner hands over a `PartnerTick`: the engine's state and events, and the character's own data.
 2. `observeTick` (`observation.ts`) copies out what that character's player can see, and the encounter's
    `facts` do the same for its mechanics. Everything after this step has only that copy.
@@ -125,6 +130,12 @@ sooner.
 The role's own job is an outcome's `missed`: how much worse it is to be on that tile then than on the best one, for
 a role that is there to stand somewhere at the right moment. It is worth an attack's delay and never a hit. `distaste`,
 the preferred tile, is given the tick too, for a preference that changes.
+
+An outcome that takes ticks off the attack delay (`attackSpeedup`, Yama's perfect dodge) belongs to a plan that gives one
+on every tile, 0 for none. Without it, the search takes there to be none anywhere and stops looking sooner.
+
+The search asks `distaste` and `crossing` once for each tile and tick, and `outcome`, each time it looks, once for each
+tile, or for each path while something follows it. So a plan only remembers what it works out again for many paths.
 
 A hazard that follows the character (`aimedAfter`: acid that drips off, crystals dropped on them) reads where a path has
 been from the `Trail` that `outcome` is given: the tile held after each tick, and the one a run only passed through. It
