@@ -1091,6 +1091,11 @@ export class CombatSystem {
     return next;
   }
 
+  /** Drops every hit still queued for `targetId`. */
+  discardHitsOn(world: WorldState, targetId: ActorId): void {
+    world.pendingHits = world.pendingHits.filter((pendingHit) => pendingHit.targetId !== targetId);
+  }
+
   private removeQueuedHit(world: WorldState, pendingHit: PendingHit): void {
     const index = world.pendingHits.indexOf(pendingHit);
     if (index !== -1) world.pendingHits.splice(index, 1);

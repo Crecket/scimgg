@@ -3,6 +3,7 @@ import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
 import type { PartnerObservation, PartnerTick } from '../../../core/partners/observation';
 import type { PartnerView, Tile } from '../../../core/partners/view';
 import { SOTETSEG_KIND, SOTETSEG_SPOTS } from '../constants';
+import { SOTETSEG_TICK_EAT_KEY } from '../controls';
 import { extendKnownPath } from './mazeWalk';
 
 export interface IncomingShot {
@@ -21,6 +22,8 @@ const SHOTS: Readonly<Record<number, IncomingShot['kind']>> = {
 export interface SotetsegFacts {
   /** What left on this tick: each projectile shows whom it is for and when it gets there. */
   readonly shot: readonly IncomingShot[];
+  /** The team's plan for a ball: whoever it is for tick eats it alone, instead of everyone sharing it. */
+  readonly tickEats: boolean;
   readonly maze: {
     readonly runnerId: ActorId;
     readonly startedOn: number;
@@ -32,7 +35,7 @@ export interface SotetsegFacts {
 
 /** Reads the fight for a partner. Unless it is the runner, it is not told the path, only the tile that glows. */
 export function sotetsegFacts({ state, events, self }: PartnerTick): SotetsegFacts {
-  const { encounter, currentTick } = state;
+  const { encounter, currentTick, mechanicsConfig } = state;
   if (encounter.kind !== SOTETSEG_KIND) throw new Error(`a Sotetseg partner cannot read '${encounter.kind}'`);
   const { maze } = encounter.state;
   return {
@@ -43,6 +46,7 @@ export function sotetsegFacts({ state, events, self }: PartnerTick): SotetsegFac
         return [{ kind, targetId: target.actorId, lands: currentTick + endDelayCycles / 30 }];
       }),
     ),
+    tickEats: mechanicsConfig[SOTETSEG_TICK_EAT_KEY] === true,
     maze: maze
       ? {
           runnerId: maze.runnerId,
@@ -57,6 +61,9 @@ export function sotetsegFacts({ state, events, self }: PartnerTick): SotetsegFac
 export interface SotetsegPartnerView extends PartnerView {
   /** Orbs and the ball in the air, soonest first. */
   readonly shots: readonly IncomingShot[];
+  readonly tickEats: boolean;
+  /** 1 until the first maze, 2 until the second, 3 from then on. */
+  readonly phase: number;
   readonly maze: {
     readonly runnerId: ActorId;
     readonly startedOn: number;
@@ -69,19 +76,25 @@ export function createSotetsegObserver(): (seen: PartnerObservation<SotetsegFact
   let shots: readonly IncomingShot[] = [];
   let known: readonly Tile[] = [];
   let startedOn: number | null = null;
+  let phase = 1;
   return ({ facts, attacks: _attacks, ...view }) => {
     const { maze } = facts;
     // A maze ends whatever was in the air.
     shots = maze
       ? []
       : [...shots, ...facts.shot].filter(({ lands }) => lands > view.tick).sort((a, b) => a.lands - b.lands);
-    if ((maze?.startedOn ?? null) !== startedOn) known = [];
+    if ((maze?.startedOn ?? null) !== startedOn) {
+      known = [];
+      if (maze) phase += 1;
+    }
     startedOn = maze?.startedOn ?? null;
     if (maze?.path) known = maze.path;
     else if (maze?.lit) known = extendKnownPath(known, maze.lit);
     return {
       ...view,
       shots,
+      phase,
+      tickEats: facts.tickEats,
       maze: maze && { runnerId: maze.runnerId, startedOn: maze.startedOn, known },
     };
   };

@@ -20,7 +20,7 @@ import { z } from 'zod';
 import type { EncounterCommand } from '../core/encounters/commands';
 import type { EncounterDescriptor } from '../core/encounters/encounterFactory';
 import type { BossHpPreset, Encounter, EncounterControls, MechanicsToggleInfo } from '../core/encounters/types';
-import type { PartnerSupport } from '../core/partners/partner';
+import type { OptionChoices, PartnerSupport } from '../core/partners/partner';
 import { COLOSSEUM_DEFAULT_PRESETS } from '../data/playerPresets';
 import type { Coordinate, MechanicsConfig } from '../types/simulation';
 import { BandosEncounter, parseBandosOptions } from './bandos/BandosEncounter';
@@ -215,7 +215,11 @@ export interface EncounterPartners {
    */
   readonly startTile: (slot: number, mechanics: Readonly<Partial<MechanicsConfig>>) => Readonly<Coordinate>;
   /** Who is in the setup until the player changes it. Absent, nobody. */
-  readonly defaults?: readonly { readonly slot: number; readonly roleId: string }[];
+  readonly defaults?: readonly {
+    readonly slot: number;
+    readonly roleId: string;
+    readonly options?: OptionChoices;
+  }[];
 }
 
 /** The openings an encounter names itself ({@link EncounterCoreModule.openingLabel}). */
@@ -735,7 +739,11 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     partners: {
       support: sotetsegPartners,
       startTile: sotetsegPartnerStart,
-      defaults: [1, 2].map((slot) => ({ slot, roleId: sotetsegMelee.id })),
+      // Spec orders 1/2 and 2/3, which leaves 1/3 for the user.
+      defaults: [
+        { slot: 1, roleId: sotetsegMelee.id },
+        { slot: 2, roleId: sotetsegMelee.id, options: { specOnEntry: false, specAfterSecondMaze: true } },
+      ],
     },
   },
 ];

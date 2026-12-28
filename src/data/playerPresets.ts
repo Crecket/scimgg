@@ -3076,9 +3076,10 @@ EQUIPMENT_PRESETS.sotetseg = {
       boots: 31097, // Avernic treads (max)
       ring: 28307, // Ultor ring
     },
-    // The one switch, to melee, zig-zags from slot 1 to 4: Scythe, cape, chest, legs, amulet, gloves, helm. The Defence
-    // specials follow it, then the boosts. Brews in columns 1-2 and restores in 3-4, the utilities bottom-right. The bow
-    // is two-handed, so nothing drops and there is no free slot.
+    // The one switch, to melee, zig-zags from slot 1 to 4: Scythe, cape, chest, legs, amulet, gloves, helm. The specials
+    // follow it, then the boost and two Phoenix necklaces: a ball tick eaten with a Guthix rest leaves few enough
+    // hitpoints to set one off. Brews in columns 1-2 and restores in 3-4, the utilities bottom-right. The bow is
+    // two-handed, so nothing drops and there is no free slot.
     inventory: parseInventoryFromSetup([
       { id: 22325 }, // Scythe of Vitur
       { id: 30779 }, // Radiant oathplate chest
@@ -3088,16 +3089,16 @@ EQUIPMENT_PRESETS.sotetseg = {
       { id: 30781 }, // Radiant oathplate legs
       { id: 22981 }, // Ferocious gloves
       { id: 21003 }, // Elder maul
-      { id: 11804 }, // Bandos godsword
       { id: 13652 }, // Dragon claws
       { id: 23685 }, // Divine super combat potion(4)
-      { id: 23733 }, // Divine ranging potion(4)
+      { id: 11090 }, // Phoenix necklace
+      { id: 11090 },
       ...Array.from({ length: 2 }, () => [{ id: 6685 }, { id: 6685 }, { id: 3024 }, { id: 3024 }]).flat(),
-      { id: 13441 }, // Anglerfish
-      { id: 13441 },
+      { id: 4417 }, // Guthix rest(4)
+      { id: 4417 },
       { id: 3024 }, // Super restore(4)
       { id: 12625 }, // Stamina potion(4)
-      { id: 13441 },
+      { id: 13441 }, // Anglerfish
       { id: 13441 },
       { id: 25818 }, // Book of the Dead
       { id: 27281 }, // Divine rune pouch

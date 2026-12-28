@@ -61,6 +61,9 @@ export interface PartnerSelf {
   readonly running: boolean;
   /** What the run orb shows, 0 to 100. */
   readonly runEnergy: number;
+  /** What the special attack orb shows, 0 to 100, and whether the special attack is switched on. */
+  readonly specialEnergy: number;
+  readonly specialOn: boolean;
   readonly next: NextTick;
   /** The ground click still in force, or null. */
   readonly walkTarget: Tile | null;

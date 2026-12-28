@@ -64,7 +64,8 @@ export const SOTETSEG_ORB_FLIGHT = 7;
 /** From that to the landing of what it splits into: the magic one a tick before the ranged one. */
 export const SOTETSEG_RICOCHET_FLIGHT = { magic: 6, range: 7 } as const;
 export const SOTETSEG_ORBS_BEFORE_BALL = 10;
-export const SOTETSEG_BALL_FLIGHT = 15;
+/** It lands the tick after his second attack since, so his head bobbing is the cue to eat. */
+export const SOTETSEG_BALL_FLIGHT = 16;
 /** From the ball to his next attack. */
 export const SOTETSEG_BALL_RECOVERY = 10;
 /** Policy: the ball's whole damage by players alive, from one. Everyone within a tile of its target shares it. */

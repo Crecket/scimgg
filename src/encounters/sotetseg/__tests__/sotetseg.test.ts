@@ -5,6 +5,7 @@ import {
   getArenaConfig,
   setArenaConfig,
 } from '../../../core/constants';
+import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
 import type { Tile } from '../../../core/partners/view';
 import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import { mulberry32 } from '../../../core/rng';
@@ -12,11 +13,13 @@ import type { SimulationEngine } from '../../../core/SimulationEngine';
 import { offeredPartners } from '../../../hooks/partnerChoices';
 import { isPartnerPresentAt } from '../../../render/core/partnerTimeline';
 import type { ObjTypeLoader } from '../../../rs/config/objtype/ObjTypeLoader';
-import { itemStatsAvailable, loadItemStats } from '../../../training/__tests__/testEngine';
+import { loadCacheLoaders, skipWithoutRealCache } from '../../../test/helpers/real-cache';
+import type { MechanicsConfig } from '../../../types/simulation';
 import { createPartnerEngine } from '../../partnerFight';
 import { requestedPartners } from '../../partnerRoster';
 import { chosenFlashOpacity } from '../ChosenFlash';
-import { SOTETSEG_KIND, SOTETSEG_SHADOW_EXIT, SOTETSEG_TORNADO_ID } from '../constants';
+import { SOTETSEG_KIND, SOTETSEG_SHADOW_EXIT, SOTETSEG_SPOTS, SOTETSEG_TORNADO_ID } from '../constants';
+import { SOTETSEG_TICK_EAT_KEY } from '../controls';
 import {
   drawMazePath,
   isInShadowRealm,
@@ -51,16 +54,19 @@ function fight(
   walk: (engine: SimulationEngine) => Tile | null = () => null,
   partners = 2,
   itemStats: ObjTypeLoader | null = null,
+  mechanics: Partial<MechanicsConfig> = { infiniteHealth: true },
 ) {
   const engine = createPartnerEngine({
     certification: sotetsegCertification,
     roleId: sotetsegMelee.id,
     seed,
     itemStats,
-    mechanics: { infiniteHealth: true },
+    mechanics,
     partners: requestedPartners(
       SOTETSEG_KIND,
-      Array.from({ length: partners }, (_, index) => ({ slot: index + 1, roleId: sotetsegMelee.id })),
+      partners === 2
+        ? offeredPartners(SOTETSEG_KIND)
+        : Array.from({ length: partners }, (_, index) => ({ slot: index + 1, roleId: sotetsegMelee.id })),
     ),
   });
   let target: Tile = engine.playerPosition;
@@ -116,6 +122,14 @@ function fight(
   return { engine, play, playMaze, hitsOn };
 }
 
+/** The user as a runner who never stops, and otherwise standing still. */
+const sprint = (engine: SimulationEngine): Tile => {
+  const maze = mazeOf(engine);
+  if (maze?.runnerId !== PLAYER_ACTOR_ID) return engine.playerPosition;
+  const tile = toArenaTile(engine.playerPosition);
+  return tile[1] > MAZE_LAST_Y ? SOTETSEG_SHADOW_EXIT : toShadowTile(mazeStep(tile, [...maze.path], true));
+};
+
 describe('the maze', () => {
   it('has one tile on every even row and a run between them on every odd one', () => {
     const random = mulberry32(1);
@@ -161,12 +175,7 @@ describe('the maze', () => {
 
   it('has the others close behind a runner who never stops', () => {
     for (let seed = 1; seed <= 6; seed++) {
-      const { playMaze } = fight(seed, (current) => {
-        const maze = mazeOf(current);
-        if (maze?.runnerId !== PLAYER_ACTOR_ID) return current.playerPosition;
-        const tile = toArenaTile(current.playerPosition);
-        return tile[1] > MAZE_LAST_Y ? SOTETSEG_SHADOW_EXIT : toShadowTile(mazeStep(tile, [...maze.path], true));
-      });
+      const { playMaze } = fight(seed, sprint);
       for (const share of [0.66, 0.33]) expect(playMaze(share).behind, `seed ${seed}`).toBeLessThanOrEqual(3);
     }
   });
@@ -328,8 +337,8 @@ describe('his body', () => {
 
 describe('the opening', () => {
   // The bow's range is in the item stats.
-  it.skipIf(!itemStatsAvailable())('is a bow shot on the run, then the Scythe', async () => {
-    const { engine } = fight(7, undefined, 2, await loadItemStats());
+  it.skipIf(skipWithoutRealCache('pinned'))('is a bow shot on the run, then the Elder maul', async () => {
+    const { engine } = fight(7, undefined, 2, (await loadCacheLoaders('pinned')).objTypeLoader);
     const worn: Record<number, (number | null | undefined)[]> = {};
     const shots: [number, number][] = [];
     for (let n = 0; n < 12; n++) {
@@ -345,9 +354,9 @@ describe('the opening', () => {
     // The recorded team's first hits are on ticks 10 and 11.
     expect([10, 11]).toContain(shots[1]?.[0]);
     expect(worn[6]).toEqual([20997, 28955, 13072, 11664]);
-    expect(worn[7]).toEqual([22325, 24224, 13072, 11664]);
-    expect(worn[8]).toEqual([22325, 24224, 30779, 11664]);
-    expect(worn[9]).toEqual([22325, 24224, 30779, 28254]);
+    expect(worn[7]).toEqual([21003, 24224, 13072, 11664]);
+    expect(worn[8]).toEqual([21003, 24224, 30779, 11664]);
+    expect(worn[9]).toEqual([21003, 24224, 30779, 28254]);
   });
 });
 
@@ -372,5 +381,70 @@ describe('his eyes', () => {
 describe('the light on the way to the Shadow Realm', () => {
   it('is full at first and gone 2 ticks later', () => {
     expect([-1, 0, 15, 60].map(chosenFlashOpacity)).toEqual([0, 1, 1, 0]);
+  });
+});
+
+describe('the spec orders', () => {
+  it('are 1/2 and 2/3 for the two teammates, which leaves 1/3 for the user', () => {
+    const { engine, play, playMaze } = fight(5, sprint);
+    const specs: string[] = [];
+    let phase = 1;
+    const isDone = (ticks: number) => {
+      const until = engine.getState().currentTick + ticks;
+      return () => {
+        for (const event of engine.getLastTickEvents())
+          if (event.type === 'attack_started' && event.usingSpecialAttack === true)
+            specs.push(`${event.sourceId} ${phase}`);
+        return engine.getState().currentTick >= until;
+      };
+    };
+    play(isDone(40));
+    for (const share of [0.66, 0.33]) {
+      playMaze(share);
+      phase += 1;
+      play(isDone(40));
+    }
+    expect([...specs].sort()).toEqual(['partner:1 1', 'partner:1 2', 'partner:2 2', 'partner:2 3']);
+  });
+});
+
+describe('a ball that is tick eaten', () => {
+  it('leaves the team on their corners and whoever it is for alive', () => {
+    const targets = new Set<string>();
+    for (let seed = 1; seed <= 10; seed++) {
+      const { engine, play, hitsOn } = fight(seed, undefined, 2, null, { [SOTETSEG_TICK_EAT_KEY]: true });
+      const player = engine['worldState'].getPlayer()!;
+      const balls = () => hitsOn('Sotetseg death ball');
+      const ballAttack = () =>
+        engine
+          .getLastTickEvents()
+          .filter(isEncounterVisualEvent)
+          .some(({ projectiles }) => projectiles.some(({ spotAnimId }) => spotAnimId === SOTETSEG_SPOTS.ball));
+      let thrown: number | null = null;
+      play(() => {
+        // Only the ball matters here: everyone is kept topped up until it is about to land.
+        if (thrown === null || engine.getState().currentTick < thrown + 15)
+          for (const actor of engine['worldState'].getPlayers()) if (actor.alive) actor.vitals.hp = 99;
+        if (ballAttack()) thrown = engine.getState().currentTick;
+        if (thrown !== null && engine.getState().currentTick === thrown + 15) {
+          player.equipment = { ...player.equipment, amulet: 11090 };
+          // His head bobs: the cue.
+          const rest = player.inventory.findIndex((item) => item?.id === 4417);
+          engine.applyAction({ type: 'itemAction', inventoryIndex: rest });
+        }
+        return balls().length > 0;
+      }, 200);
+      expect(balls()).toHaveLength(1);
+      const [{ tick, targetId, hpAfter }] = balls();
+      expect(tick).toBe(thrown! + 16);
+      targets.add(targetId === PLAYER_ACTOR_ID ? 'user' : 'teammate');
+      expect(hpAfter, `seed ${seed}`).toBeGreaterThan(0);
+      if (targetId === PLAYER_ACTOR_ID) {
+        // The rest's 5, then the necklace's 29.
+        expect(hpAfter).toBe(5);
+        expect([player.vitals.hp, player.equipment.amulet]).toEqual([34, undefined]);
+      }
+    }
+    expect(targets.size).toBe(2);
   });
 });

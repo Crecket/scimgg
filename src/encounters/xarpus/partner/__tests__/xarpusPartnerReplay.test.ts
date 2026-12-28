@@ -96,18 +96,22 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'one of each, while he spits': {
     'engine=39,xarpus=2,partners=1': '9a7b7be8',
     'engine=40,xarpus=2,partners=1': '9a7b7be8',
+    'engine=41,xarpus=2,partners=1': '9a7b7be8',
   },
   'four, while he spits': {
     'engine=39,xarpus=2,partners=1': 'f77ab7f9',
     'engine=40,xarpus=2,partners=1': 'f77ab7f9',
+    'engine=41,xarpus=2,partners=1': 'f77ab7f9',
   },
   'one of each, while he stares': {
     'engine=39,xarpus=2,partners=1': '8ad1ba57',
     'engine=40,xarpus=2,partners=1': '8ad1ba57',
+    'engine=41,xarpus=2,partners=1': '8ad1ba57',
   },
   'one who dies': {
     'engine=39,xarpus=2,partners=1': '3573605a',
     'engine=40,xarpus=2,partners=1': '3573605a',
+    'engine=41,xarpus=2,partners=1': '3573605a',
   },
 };
 

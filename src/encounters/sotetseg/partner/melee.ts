@@ -7,7 +7,7 @@ import {
 } from '../../../core/partners/controller';
 import { walkTo } from '../../../core/partners/inputs';
 import type { MovementPlan } from '../../../core/partners/movement';
-import type { ParamsOf } from '../../../core/partners/params';
+import type { OptionSpecs, OptionsOf, ParamsOf } from '../../../core/partners/params';
 import { partnerStrategy } from '../../../core/partners/partner';
 import { supplySlot } from '../../../core/partners/supplies';
 import type { PartnerSelf, Tile } from '../../../core/partners/view';
@@ -26,10 +26,15 @@ const ANGLERFISH = 13441;
 /** 1 dose up to 4. */
 const STAMINA: readonly number[] = [12631, 12629, 12627, 12625];
 const COMBAT_POTION: readonly number[] = [23694, 23691, 23688, 23685];
-/** Special attack weapons, brews, a ranging potion and what a thrall takes: it uses none, so food goes in their place. */
-const LEFT_OUT: ReadonlySet<number> = new Set([21003, 13652, 11804, 23733, 6685, 25818, 27281]);
+const GUTHIX_REST: readonly number[] = [4423, 4421, 4419, 4417];
+/** Claws, Phoenix necklaces, brews and what a thrall takes: it uses none, so food goes in their place. */
+const LEFT_OUT: ReadonlySet<number> = new Set([13652, 11090, 6685, 25818, 27281]);
 const TWISTED_BOW = 20997;
 const BOW_ATTACK: GearSet['attack'] = { attackRange: 10, attackSpeed: 5, meleeReach: 'cardinal' };
+const SCYTHE = 22325;
+const ELDER_MAUL = 21003;
+const MAUL_ENERGY = 50;
+const MAUL_ATTACK: GearSet['attack'] = { attackRange: 1, attackSpeed: 6, meleeReach: 'cardinal' };
 const SCYTHE_ATTACK: GearSet['attack'] = { attackRange: 1, attackSpeed: 5, meleeReach: 'cardinal' };
 /** The tick it sets off from the entrance, as recorded: it is in range and shoots on tick 5. */
 const SETS_OFF = 1;
@@ -38,13 +43,21 @@ const SETS_OFF = 1;
  * ticks after it.
  */
 const SWAPS: readonly (readonly [after: number, worn: GearSet['worn']])[] = [
-  [2, { weapon: 22325, cape: 24224 }],
+  [2, { weapon: SCYTHE, cape: 24224 }],
   [3, { amulet: 29801, body: 30779, legs: 30781, hands: 22981 }],
   [4, { head: 28254 }],
 ];
 const MELEE: GearSet = { worn: Object.assign({}, ...SWAPS.map(([, worn]) => worn)), attack: SCYTHE_ATTACK };
 /** In front of his head, where a team shares the ball. */
 const BALL_TILE: Tile = [15, 37];
+/** Food and potions each take 3 ticks to be ready again. */
+const EATING_KEPT_FREE = 3;
+/** Which of a team's spec orders it takes: 1 on the way in, 2 after the first maze, 3 after the second. */
+const SPEC_OPTIONS = {
+  specOnEntry: { label: 'Spec 1', about: 'Elder maul special on the way in.', default: true },
+  specAfterFirstMaze: { label: 'Spec 2', about: 'Elder maul special after the first maze.', default: true },
+  specAfterSecondMaze: { label: 'Spec 3', about: 'Elder maul special after the second maze.', default: false },
+} as const satisfies OptionSpecs;
 /** How long a runner stands on the third row. It cannot see from the Shadow Realm whether the others are ready. */
 const GATHER_TICKS = 4;
 
@@ -76,8 +89,8 @@ function protect({ self, tick, shots, maze }: SotetsegPartnerView): PrayerType |
 }
 
 /** Its own corner of him, or beside the ball's target until that lands. */
-function ground({ self, party, shots }: SotetsegPartnerView): MovementPlan {
-  const ball = shots.find(({ kind }) => kind === 'ball');
+function ground({ self, party, shots, tickEats }: SotetsegPartnerView): MovementPlan {
+  const ball = tickEats ? undefined : shots.find(({ kind }) => kind === 'ball');
   if (ball === undefined) {
     const user = party.find(({ id, alive }) => id === PLAYER_ACTOR_ID && alive)?.tile ?? null;
     const stand = sotetsegPartnerStand(self.id, party.length + 1, user);
@@ -99,18 +112,37 @@ function ground({ self, party, shots }: SotetsegPartnerView): MovementPlan {
  * Food for the ball: early enough to eat again, and then as it lands, when the hit is already worked out from the
  * hitpoints before. Only where the controller's own eating leaves the tick free.
  */
-function ballFood({ self, tick, shots }: SotetsegPartnerView, params: ParamsOf<typeof COMBAT_PARAMS>): number | null {
+function ballFood(view: SotetsegPartnerView, params: ParamsOf<typeof COMBAT_PARAMS>): number | null {
+  const { self, tick, shots } = view;
   const ball = shots.find(({ kind }) => kind === 'ball');
-  if (ball === undefined || self.hp > BALL_HP) return null;
+  if (ball === undefined || view.tickEats || self.hp > BALL_HP) return null;
   const isEating = self.hp <= params.eatNowHp || (self.hp <= params.eatAtHp && self.nextAttackTick <= tick + 1);
   const away = ball.lands - tick;
   return isEating || (away > 1 && away <= 4) ? null : supplySlot(self, 'heal', tick + 1);
+}
+
+/** Ticks until a ball it has to tick eat lands, or null without one. */
+function tickEatIn({ self, tick, shots, tickEats }: SotetsegPartnerView): number | null {
+  const ball = shots.find(({ kind, targetId }) => kind === 'ball' && targetId === self.id);
+  return tickEats && ball !== undefined ? ball.lands - tick : null;
+}
+
+/** The ball leaves it on what it eats as it lands: food, and a Guthix rest on top. */
+function tickEat({ self, tick }: SotetsegPartnerView): PlayableAction[] {
+  const food = supplySlot(self, 'heal', tick + 1);
+  const rest = canUseAction(self.itemCooldowns, 'potion', tick + 1) ? doseSlot(self, GUTHIX_REST) : -1;
+  return [...new Set([food ?? -1, rest])]
+    .filter((slot) => slot !== -1)
+    .map((inventoryIndex) => ({ type: 'itemAction', inventoryIndex }));
 }
 
 /** Its legs and its boost: one dose at a time, and none on a tick a restore is drunk on. */
 function prepare(view: SotetsegPartnerView, params: ParamsOf<typeof COMBAT_PARAMS>): PlayableAction[] {
   const { self, tick, maze } = view;
   const run: PlayableAction[] = !self.running && self.runEnergy > 0 ? [{ type: 'runToggle' }] : [];
+  // Nothing that would leave it unable to eat as the ball lands.
+  const eatsIn = tickEatIn(view);
+  if (eatsIn !== null && eatsIn <= EATING_KEPT_FREE) return run;
   const restores = self.prayerPoints <= params.restoreAtPrayer && supplySlot(self, 'prayer', tick + 1) !== null;
   if (restores) return run;
   const food = ballFood(view, params);
@@ -134,15 +166,33 @@ function mazeTarget(tile: Tile, known: readonly Tile[], go: boolean): Tile {
   return over[1] > MAZE_LAST_Y ? SOTETSEG_SHADOW_EXIT : toShadowTile(mazeStep(over, known, go));
 }
 
-function sotetsegFighter(params: ParamsOf<typeof COMBAT_PARAMS>): PartnerController<SotetsegPartnerView> {
+function sotetsegFighter(
+  params: ParamsOf<typeof COMBAT_PARAMS>,
+  options: OptionsOf<typeof SPEC_OPTIONS>,
+): PartnerController<SotetsegPartnerView> {
+  const specsIn = [options.specOnEntry, options.specAfterFirstMaze, options.specAfterSecondMaze];
+  /** The phases it has used its special attack in, and the energy it had when last asked. */
+  const specced = new Set<number>();
+  let energy = 100;
+  const owesSpec = ({ self, phase }: SotetsegPartnerView): boolean =>
+    specsIn[phase - 1] && !specced.has(phase) && self.specialEnergy >= MAUL_ENERGY;
   /** The tick its opening shot left on. */
   let shotOn: number | null = null;
-  const gear = ({ tick }: SotetsegPartnerView): GearSet => {
+  const gear = (view: SotetsegPartnerView): GearSet => {
+    const { tick } = view;
     if (shotOn === null) return { worn: {}, attack: BOW_ATTACK };
     // What is clicked now is on by the next tick.
     const after = tick + 1 - shotOn;
     const worn = SWAPS.filter(([from]) => after >= from).map(([, pieces]) => pieces);
-    return { worn: Object.assign({}, ...worn), attack: SCYTHE_ATTACK };
+    const set: GearSet['worn'] = Object.assign({}, ...worn);
+    return owesSpec(view) && set.weapon !== undefined
+      ? { worn: { ...set, weapon: ELDER_MAUL }, attack: MAUL_ATTACK }
+      : { worn: set, attack: SCYTHE_ATTACK };
+  };
+  const special = (view: SotetsegPartnerView): PlayableAction[] => {
+    const { self, maze } = view;
+    const wanted = maze === null && self.equipment.weapon === ELDER_MAUL && owesSpec(view);
+    return wanted && !self.specialOn ? [{ type: 'specialAttackToggle' }] : [];
   };
   const fighter = combatController<SotetsegPartnerView>(
     {
@@ -150,7 +200,7 @@ function sotetsegFighter(params: ParamsOf<typeof COMBAT_PARAMS>): PartnerControl
       protect,
       boost: ({ self }) => (self.equipment.weapon === TWISTED_BOW ? PrayerType.Rigour : PrayerType.Piety),
       gear,
-      prepare: (view) => prepare(view, params),
+      prepare: (view) => [...prepare(view, params), ...special(view)],
       movement: ground,
     },
     params,
@@ -170,8 +220,18 @@ function sotetsegFighter(params: ParamsOf<typeof COMBAT_PARAMS>): PartnerControl
     decide(view) {
       const { self, maze, tick } = view;
       if (shotOn === null && self.nextAttackTick > tick) shotOn = tick;
+      if (energy - self.specialEnergy >= MAUL_ENERGY) specced.add(view.phase);
+      energy = self.specialEnergy;
       if (!maze) {
-        const inputs = fighter.decide(view);
+        const eatsIn = tickEatIn(view);
+        const planned = fighter.decide(view);
+        const inputs: readonly PlayerInput[] =
+          eatsIn === null || eatsIn > EATING_KEPT_FREE
+            ? planned
+            : [
+                ...(eatsIn === 1 ? tickEat(view).map((action): PlayerInput => ({ kind: 'action', action })) : []),
+                ...planned.filter((input) => input.kind !== 'action' || input.action.type !== 'itemAction'),
+              ];
         // It shoots on the run, as recorded: straight on, until its corner is worth turning for.
         if (shotOn === tick && self.next.move && distanceToHim(self.tile) > 2)
           return [...inputs.filter(({ kind }) => kind !== 'walk'), ...walkTo([self.tile[0], self.tile[1] + 2], self)];
@@ -190,12 +250,13 @@ function sotetsegFighter(params: ParamsOf<typeof COMBAT_PARAMS>): PartnerControl
   };
 }
 
-export const sotetsegMelee = partnerStrategy<SotetsegPartnerView, typeof COMBAT_PARAMS, Record<never, never>>({
+export const sotetsegMelee = partnerStrategy<SotetsegPartnerView, typeof COMBAT_PARAMS, typeof SPEC_OPTIONS>({
   id: 'sotetseg-melee',
   label: 'Melee',
   about: 'Opens with a Twisted bow, then attacks up close, shares the ball and runs the maze.',
   loadout: LOADOUT,
   params: COMBAT_PARAMS,
-  switchesTo: () => [MELEE],
+  options: SPEC_OPTIONS,
+  switchesTo: () => [MELEE, { worn: { weapon: ELDER_MAUL }, attack: MAUL_ATTACK }],
   create: sotetsegFighter,
 });

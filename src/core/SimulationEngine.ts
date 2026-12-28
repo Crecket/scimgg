@@ -107,6 +107,7 @@ import {
 } from './combat/damageCalculation';
 import { chebyshevDistanceToRect, isInAttackRange, isUnderNpc } from './combat/distance';
 import { advanceNpcHitpointRegen } from './combat/npcRegeneration';
+import { phoenixNecklaceHeal } from './combat/phoenixNecklace';
 import { isConflictionAttackEligible } from './combat/player/confliction';
 import {
   type FirstPartyPlayerAttackProjectionSummary,
@@ -1094,7 +1095,7 @@ export class SimulationEngine {
       resolveCreditedTargetHits: rules?.resolveCreditedTargetHits === true,
       npcHitProtectionOverride: this.npcHitProtectionRule(victim),
       onDamageApplied: (info) => this.onCombatDamageApplied(info),
-      onSourceSelfDamageApplied: () => this.tryRedemption(this.worldState.tick, dealer),
+      onSourceSelfDamageApplied: () => this.reactToHit(this.worldState.tick, dealer),
       ...overrides,
     };
   }
@@ -2018,7 +2019,7 @@ export class SimulationEngine {
     if (who.selfDamageHitPending !== null) {
       const { hpBeforeStall } = who.selfDamageHitPending;
       who.selfDamageHitPending = null;
-      this.tryRedemption(tick, who, hpBeforeStall);
+      this.reactToHit(tick, who, hpBeforeStall);
     }
 
     who.encounterInputs = who.pendingEncounterInputs;
@@ -2942,7 +2943,7 @@ export class SimulationEngine {
         this.endPartner(victim, partner, info.tick);
       // Redemption resolves here, after the death check above: it cannot save a lethal hit, and it
       // must see the hit that was just applied. Every combat hit is eligible, including 0-damage.
-      this.tryRedemption(info.tick, victim);
+      this.reactToHit(info.tick, victim);
       if (typeof info.applyPoison === 'number' && this.isActing(victim)) {
         this.applyPoisonToPlayer(victim, info.applyPoison);
       }
@@ -4685,7 +4686,7 @@ export class SimulationEngine {
             hitsplatType: dealt > 0 ? 'damage' : 'block',
           });
           this.killPlayerIfDepleted(who, currentTick, 'Overload');
-          this.tryRedemption(currentTick, who);
+          this.reactToHit(currentTick, who);
           nextData = {
             ...nextData,
             selfDamageHitsRemaining: nextData.selfDamageHitsRemaining - 1,
@@ -5051,6 +5052,25 @@ export class SimulationEngine {
     who.protectionPrayerActivatedTick = null;
     this.tickEvents.setTick(tick);
     this.tickEvents.emit({ type: 'prayer_depleted', actorId: player.id });
+  }
+
+  /** What a hit just taken sets off. A Phoenix necklace goes before Redemption, which then does nothing (/w/Phoenix_necklace). */
+  private reactToHit(tick: number, who: PlayerRuntime = this.user, hpBeforeStall?: number): void {
+    if (!this.tryPhoenixNecklace(tick, who)) this.tryRedemption(tick, who, hpBeforeStall);
+  }
+
+  /** Breaks a worn Phoenix necklace for its heal, which also clears every hit still queued on its wearer; false if it holds. */
+  private tryPhoenixNecklace(tick: number, who: PlayerRuntime): boolean {
+    const player = this.actorOf(who);
+    const heal = phoenixNecklaceHeal(player);
+    if (heal === null) return false;
+    player.vitals.hp = Math.min(player.vitals.maxHp, player.vitals.hp + heal);
+    const { amulet: _broken, ...equipment } = player.equipment;
+    player.equipment = equipment;
+    this.combatSystem.discardHitsOn(this.worldState, player.id);
+    this.tickEvents.setTick(tick);
+    this.syncVitalsToStats(who);
+    return true;
   }
 
   /**
@@ -5631,9 +5651,8 @@ export class SimulationEngine {
     // including a 0-damage one" but never classify damage-over-time pulses, and those pulses only
     // reach this generic path incidentally. Excluding them keeps an unsettled rule from being
     // decided by routing; the attack that applied the poison still procs normally.
-    if (damageOverTime === undefined) {
-      this.tryRedemption(tick, who);
-    }
+    if (damageOverTime === undefined) this.reactToHit(tick, who);
+    else this.tryPhoenixNecklace(tick, who);
 
     this.notifyEncounterPlayerDamageTaken(who, {
       sourceKind: 'environment',

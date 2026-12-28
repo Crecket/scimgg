@@ -1453,6 +1453,24 @@ describe('SimulationEngine Redemption', () => {
     engine['applyDamage'](damage, 'typeless', 'Poison', engine.getState().currentTick, undefined, undefined, options);
   }
 
+  // /w/Phoenix_necklace, oldid=15386858.
+  it('gives way to a Phoenix necklace, which heals 30% at 20% or below and breaks', () => {
+    const { engine, player } = makeRedemptionEngine({ hp: 25 });
+    player.equipment = { ...player.equipment, amulet: 11090 };
+    hitPlayer(engine, 5);
+    expect([player.vitals.hp, player.equipment.amulet]).toEqual([20, 11090]);
+    hitPlayer(engine, 15);
+    expect([player.vitals.hp, player.equipment.amulet]).toEqual([5 + 29, undefined]);
+    expect(player.prayerState.points).toBe(40);
+  });
+
+  it('is no help, and neither is a Phoenix necklace, against a killing hit', () => {
+    const { engine, player } = makeRedemptionEngine({ hp: 15 });
+    player.equipment = { ...player.equipment, amulet: 11090 };
+    hitPlayer(engine, 15);
+    expect([player.vitals.hp, player.alive]).toEqual([0, false]);
+  });
+
   it('heals floor(basePrayer * 0.25) and burns every prayer point when a hit drops HP below 10%', () => {
     const { engine, player } = makeRedemptionEngine({ hp: 15, prayerPoints: 40 });
 
