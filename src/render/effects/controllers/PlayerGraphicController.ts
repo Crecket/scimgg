@@ -1,4 +1,5 @@
 import { type GameEvent, isCoreEvent } from '../../../core/events/types';
+import { eventPlayerActorId, PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import { SpotAnimID } from '../../../rs/config/spotanimtype/SpotAnimID';
 import type { SpotAnimModelLoader } from '../../../rs/model/SpotAnimModelLoader';
 import { getTerrainHeightInterpolated } from '../../shared/renderUtils';
@@ -37,11 +38,14 @@ interface PlayerGraphicUpdateInput {
   readonly spotAnimModelLoader: SpotAnimModelLoader | null;
 }
 
+/** The one graphic a player wears: the user's, or, under its own instance id, a simulated partner's. */
 export class PlayerGraphicController {
   private descriptor: PlayerGraphicDescriptor | undefined;
   private activeGraphic: ActiveGraphic | null = null;
   private pendingLoadIds = new Set<number>();
   private lastObservedTick = Number.NEGATIVE_INFINITY;
+
+  constructor(private readonly instanceId = 'player-graphic-active') {}
 
   dispose(): void {
     this.descriptor = undefined;
@@ -66,7 +70,7 @@ export class PlayerGraphicController {
 
   consumeEvents(events: GameEvent[]): void {
     for (const event of events) {
-      if (isCoreEvent(event, 'player_graphic_applied')) {
+      if (isCoreEvent(event, 'player_graphic_applied') && eventPlayerActorId(event) === PLAYER_ACTOR_ID) {
         this.triggerGraphic(event.spotAnimId, event.tick);
       }
     }
@@ -75,7 +79,7 @@ export class PlayerGraphicController {
   update(renderer: SpotAnimRenderer, input: PlayerGraphicUpdateInput): void {
     if (input.currentTick < this.lastObservedTick) {
       this.activeGraphic = null;
-      renderer.despawn('player-graphic-active');
+      renderer.despawn(this.instanceId);
     }
     this.lastObservedTick = input.currentTick;
 
@@ -89,7 +93,7 @@ export class PlayerGraphicController {
     }
 
     if (!this.activeGraphic) {
-      renderer.despawn('player-graphic-active');
+      renderer.despawn(this.instanceId);
       return;
     }
 
@@ -98,7 +102,7 @@ export class PlayerGraphicController {
     const status = updateOneShotSpotAnim(
       renderer,
       {
-        instanceId: 'player-graphic-active',
+        instanceId: this.instanceId,
         spotAnimId: active.spotAnimId,
         startCycle: active.startTime * CLIENT_TICKS_PER_GAME_TICK + active.delayCycles,
         transformSource: {

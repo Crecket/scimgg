@@ -25,6 +25,8 @@ What the simulator does, what each rule rests on, and what is still unsettled. L
 
 Code: `src/core/combat/recoil.ts` and `CombatSystem.queueRecoil`.
 
+Each character has its own cast: a [simulated partner](simulated-partners.md) can cast Vengeance as the player can, and only a hit on that partner uses it. No partner role casts it today.
+
 ## Which hits can be returned
 
 Recoil rings, Echo boots and Vengeance share one rule: only a hit an NPC dealt can be returned. Anything else leaves Vengeance up and does not touch the boss.

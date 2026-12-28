@@ -28,6 +28,10 @@ function event(tick: number, eventId = tick, deltas = skills): XpEvent {
   return { type: 'xp_drop', tick, eventId, skills: deltas, predictedHit: 25 };
 }
 
+function attack(tick: number, eventId: number, targetId: string, sourceId = 'player'): GameEvent {
+  return { type: 'attack_started', tick, eventId, sourceId, targetId, style: 'melee', attackKind: 'melee_slash' };
+}
+
 function snapshot(history: readonly ReplayDisplayFrame[], timeMs: number): DisplayTimelineSnapshot {
   const tick = timeMs / OSRS_TICK_MS;
   let frameIndex = history.length - 1;
@@ -113,6 +117,59 @@ describe('XpDropProjection', () => {
       ['strength', 400, 0],
     ]);
     expect(projection.sample(snapshot(history, 800), ungrouped).map((drop) => drop.bornAtMs)).toEqual([0, 400, 800]);
+  });
+
+  it("names the NPC the player's own attack on that tick was at", () => {
+    const history = [
+      frame(0, [attack(0, 1, 'a'), attack(0, 2, 'b', 'partner-1'), event(0, 3)]),
+      frame(1, [attack(0, 1, 'a'), event(1, 4)]),
+    ];
+
+    const drops = new XpDropProjection().sample(snapshot(history, 600), grouped);
+
+    expect(drops.map((drop) => drop.targetId)).toEqual(['a', undefined]);
+  });
+
+  it('keeps the target of a drop that was in flight when a clip starts', () => {
+    const recorder = new ReplayRecorder();
+    for (let tick = 0; tick < 6; tick++) {
+      const entry = frame(tick, tick === 2 ? [attack(2, 1, 'boss'), event(2, 2)] : []);
+      recorder.recordFrame(tick, entry.state.playerPosition, entry.state, entry.events);
+    }
+    const clip = clipReplayData(recorder.exportData(), { startFrame: 3, endFrame: 5 });
+
+    const drops = new XpDropProjection().sample(snapshot(clip.frames, 3 * OSRS_TICK_MS), grouped);
+
+    expect(drops.map((drop) => drop.targetId)).toEqual(['boss']);
+  });
+
+  it('stacks only drops on one target when they are shown on targets', () => {
+    const history = [
+      frame(0, [attack(0, 1, 'a'), event(0, 2), attack(0, 3, 'b'), event(0, 4), attack(0, 5, 'a'), event(0, 6)]),
+    ];
+    const offsets = (onTarget: boolean) =>
+      new XpDropProjection().sample(snapshot(history, 0), { ...grouped, onTarget }).map((drop) => drop.startOffsetPx);
+
+    expect(offsets(true)).toEqual([0, 0, STACK_SPACING_PX]);
+    expect(offsets(false)).toEqual([0, STACK_SPACING_PX, 2 * STACK_SPACING_PX]);
+  });
+
+  it.each([0, 1, 10, 44])('at speed %s, a fast weapon never walks drops down or draws two over each other', (speed) => {
+    // One attack every 2 ticks (1.2s), as a blowpipe.
+    const history = Array.from({ length: 41 }, (_, tick) => frame(tick, tick % 2 === 0 ? [event(tick)] : []));
+    const projection = new XpDropProjection();
+
+    for (let tick = 0; tick <= 40; tick++) {
+      const places = projection
+        .sample(snapshot(history, tick * OSRS_TICK_MS), { grouped: true, speed })
+        .map((drop) => {
+          expect(drop.startOffsetPx).toBeLessThan(2 * STACK_SPACING_PX);
+          return drop.startOffsetPx - ((tick * OSRS_TICK_MS - drop.bornAtMs) / 1000) * speed;
+        })
+        .sort((left, right) => left - right);
+      for (let index = 1; index < places.length; index++)
+        expect(places[index] - places[index - 1]).toBeGreaterThan(STACK_SPACING_PX - 0.01);
+    }
   });
 
   it('keeps original stagger slots when zero skills are filtered', () => {
@@ -206,7 +263,7 @@ describe('XpDropProjection', () => {
     }
   });
 
-  it('retains arbitrarily old stack ancestry at slow speed after a direct seek', () => {
+  it('places a drop in a long slow stack the same after a direct seek as in continuous play', () => {
     const history = Array.from({ length: 101 }, (_, tick) => frame(tick, [event(tick)]));
     const options = { grouped: true, speed: 10 };
     const continuous = new XpDropProjection();
@@ -215,7 +272,6 @@ describe('XpDropProjection', () => {
     const sought = new XpDropProjection().sample(snapshot(history, 60000), options);
 
     expect(sought).toEqual(continuous.sample(snapshot(history, 60000), options));
-    expect(sought.at(-1)?.startOffsetPx).toBe(2000);
     expect(sought).toHaveLength(4);
   });
 

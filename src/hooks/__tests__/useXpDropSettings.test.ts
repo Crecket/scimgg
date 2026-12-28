@@ -48,6 +48,7 @@ describe('useXpDropSettings', () => {
     storageMocks.loadSetting.mockReturnValue({
       enabled: false,
       showIcons: false,
+      onTarget: true,
     });
 
     const { result } = renderXpDropSettings();
@@ -56,6 +57,7 @@ describe('useXpDropSettings', () => {
     expect(result.current.showPredictedHit).toBe(XP_DROP_DEFAULTS.showPredictedHit);
     expect(result.current.grouped).toBe(XP_DROP_DEFAULTS.grouped);
     expect(result.current.showIcons).toBe(false);
+    expect(result.current.onTarget).toBe(true);
     expect(result.current.speed).toBe(XP_DROP_DEFAULTS.speed);
     expect(result.current.position).toBe(XP_DROP_DEFAULTS.position);
   });
@@ -83,20 +85,20 @@ describe('useXpDropSettings', () => {
   });
 
   it('clamps stored speed on load', () => {
-    storageMocks.loadSetting.mockReturnValue({ speed: 3 });
+    storageMocks.loadSetting.mockReturnValue({ speed: -3 });
 
     const { result } = renderXpDropSettings();
 
-    expect(result.current.speed).toBe(10);
+    expect(result.current.speed).toBe(0);
   });
 
   it('clamps speed updates from the setter', () => {
     const { result } = renderXpDropSettings();
 
     act(() => {
-      result.current.setSpeed(1);
+      result.current.setSpeed(-1);
     });
-    expect(result.current.speed).toBe(10);
+    expect(result.current.speed).toBe(0);
 
     act(() => {
       result.current.setSpeed(999);
@@ -112,12 +114,14 @@ describe('useXpDropSettings', () => {
       result.current.togglePredictedHit();
       result.current.toggleGrouped();
       result.current.toggleIcons();
+      result.current.toggleOnTarget();
     });
 
     expect(result.current.enabled).toBe(!XP_DROP_DEFAULTS.enabled);
     expect(result.current.showPredictedHit).toBe(!XP_DROP_DEFAULTS.showPredictedHit);
     expect(result.current.grouped).toBe(!XP_DROP_DEFAULTS.grouped);
     expect(result.current.showIcons).toBe(!XP_DROP_DEFAULTS.showIcons);
+    expect(result.current.onTarget).toBe(!XP_DROP_DEFAULTS.onTarget);
   });
 
   it('updates and persists the position setter', () => {
@@ -137,6 +141,21 @@ describe('useXpDropSettings', () => {
     expect(storageMocks.saveSetting).toHaveBeenLastCalledWith(
       'osrs-xp-drops',
       expect.objectContaining({ position: nextPosition }),
+    );
+  });
+
+  it('sets, limits and persists the offset of each axis', () => {
+    const { result } = renderXpDropSettings();
+
+    act(() => {
+      result.current.setOffset('x', 3);
+      result.current.setOffset('y', -1000);
+    });
+
+    expect(result.current).toMatchObject({ offsetX: 3, offsetY: -200 });
+    expect(storageMocks.saveSetting).toHaveBeenLastCalledWith(
+      'osrs-xp-drops',
+      expect.objectContaining({ offsetX: 3, offsetY: -200 }),
     );
   });
 

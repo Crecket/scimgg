@@ -20,7 +20,7 @@ import { DEFAULT_MARKER_COLOR, DEFAULT_MARKER_OPACITY } from '../types/tileMarke
 
 export { copyToClipboard } from './clipboard';
 
-function parseRuneLiteColor(rlColor: string): { color: string; opacity: number } {
+export function parseRuneLiteColor(rlColor: string): { color: string; opacity: number } {
   const hex = rlColor.startsWith('#') ? rlColor.slice(1) : rlColor;
 
   if (hex.length === 8) {
@@ -57,7 +57,7 @@ function getEncounterFootprint(encounterKind: string): EncounterMapFootprint | n
   return desc ? resolveEncounterMapFootprint(desc) : null;
 }
 
-function regionIdOf(mapX: number, mapY: number): number {
+export function regionIdOf(mapX: number, mapY: number): number {
   return (mapX << 8) | mapY;
 }
 
@@ -75,17 +75,27 @@ function isPlaceablePoint(point: unknown): point is RuneLiteGroundMarkerPoint {
   return typeof regionId === 'number' && Number.isFinite(regionId) && isRegionTile(regionX) && isRegionTile(regionY);
 }
 
-export function importRuneLiteMarkers(jsonString: string, encounterKind: string): TileMarker[] | null {
+/**
+ * Each arena square's region id, mapped to where its tile (0, 0) sits in simulation coordinates.
+ * Null for an encounter with no known arena.
+ */
+export function arenaRegionOffsets(
+  encounterKind: string,
+): ReadonlyMap<number, { readonly tileOffsetX: number; readonly tileOffsetY: number }> | null {
   const footprint = getEncounterFootprint(encounterKind);
   if (footprint === null) return null;
   const { origin } = footprint;
-  // Each arena square's region id, mapped to where its tile (0, 0) sits in simulation coordinates.
-  const arenaRegions = new Map(
+  return new Map(
     footprint.arenaBlock.map(({ dx, dy, tileOffsetX, tileOffsetY }) => [
       regionIdOf(origin.x + dx, origin.y + dy),
       { tileOffsetX, tileOffsetY },
     ]),
   );
+}
+
+export function importRuneLiteMarkers(jsonString: string, encounterKind: string): TileMarker[] | null {
+  const arenaRegions = arenaRegionOffsets(encounterKind);
+  if (arenaRegions === null) return null;
 
   let parsed: unknown;
   try {

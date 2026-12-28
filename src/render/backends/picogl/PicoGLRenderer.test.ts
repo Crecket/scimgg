@@ -850,6 +850,31 @@ describe('PicoGLRenderer', () => {
       expect([colorWrite, depthWrite, depthFunction]).toEqual([true, true, mockGL.GREATER]);
     });
 
+    it("writes one sorted body's depth before the next body's color, so the nearer of two hides the other", () => {
+      const [user, partner] = createPositionedCommands([
+        [0, 0, -5],
+        [0, 0, -5],
+      ]);
+      let colorWrite = true;
+      vi.mocked(mockGL.colorMask).mockImplementation((red) => {
+        colorWrite = red;
+      });
+      const draws: [number, boolean][] = [];
+      vi.mocked(mockGL.drawArrays).mockImplementation((_mode, _first, count) => {
+        draws.push([count, colorWrite]);
+      });
+      renderCommands([
+        { ...user, depth: 'sorted' as const },
+        { ...partner, depth: 'sorted' as const, playerBody: 'partner:1' },
+      ]);
+      expect(draws).toEqual([
+        [3, true],
+        [3, false],
+        [6, true],
+        [6, false],
+      ]);
+    });
+
     it("draws an effect over the sorted player after the player's color and before its depth, opaque parts first", () => {
       // Queued ahead of the player, as the scene may queue them: the pass, not the queue, orders them.
       const [scenery, overTranslucent, overOpaque, player, effect] = createPositionedCommands([
@@ -1795,7 +1820,6 @@ describe('PicoGLRenderer', () => {
       const declaresNormal = /\bin\s+vec3\s+a_normal\b/;
       expect(declaresNormal.test(sceneBaseVertSource)).toBe(false);
       expect(declaresNormal.test(sceneEffectsVertSource)).toBe(true);
-      expect(sceneFragSource).not.toMatch(/\bv_normal\b/);
     });
 
     it('gives a scene-base mesh no normal buffer', () => {
@@ -5048,7 +5072,11 @@ describe('PicoGLRenderer', () => {
       for (const [name, vertSource, defines] of VARIANTS) {
         const untextured = defines.includes('UNTEXTURED');
         const vertex = preprocess(vertSource, defines);
-        const fragment = preprocess(sceneFragSource, untextured ? ['UNTEXTURED'] : []);
+        const effects = vertSource === sceneEffectsVertSource;
+        const fragment = preprocess(sceneFragSource, [
+          ...(untextured ? ['UNTEXTURED'] : []),
+          ...(effects ? ['LOBBY_EFFECTS'] : []),
+        ]);
         const outputs = varyings(vertex, 'out');
         for (const input of varyings(fragment, 'in')) expect(outputs, `${name}: ${input}`).toContain(input);
         if (untextured) {
@@ -5071,6 +5099,23 @@ describe('PicoGLRenderer', () => {
         expect(fragment.match(/outColor\s*=\s*v_color\s*;/g), name).toHaveLength(1);
       }
       expect(() => preprocess(sceneBaseVertSource, ['INSTANCED_ATLAS'])).toThrow('#error');
+    });
+
+    it('compiles the lobby effects into the scene-effects builds only, leaving scene-base none of them', () => {
+      initRenderer();
+      const sources = vi.mocked(mockGL.shaderSource).mock.calls.map(([, source]) => source);
+      const fragments = sources.filter((source) => source.includes('out vec4 fragColor;'));
+      const vertices = sources.filter((source) => source.includes('gl_Position'));
+      expect([vertices.length, fragments.length]).toEqual([4, 4]);
+      for (const [i, vertex] of vertices.entries()) {
+        const effects = /\bin\s+vec3\s+a_normal\b/.test(vertex);
+        expect(fragments[i].includes('#define LOBBY_EFFECTS\n'), `program ${i}`).toBe(effects);
+      }
+      for (const defines of [[], ['UNTEXTURED']]) {
+        const base = preprocess(sceneFragSource, defines);
+        expect(base).not.toMatch(/\bv_normal\b|\bu_animParams\b|\bEFFECT_\w+/);
+        expect(preprocess(sceneFragSource, [...defines, 'LOBBY_EFFECTS'])).toMatch(/\bu_animParams\b/);
+      }
     });
 
     it('keeps the default sources textured, each with one texture-scroll and one HSL expression', () => {

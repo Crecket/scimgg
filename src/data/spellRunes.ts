@@ -190,6 +190,7 @@ export const SPELL_LEVEL_REQUIREMENTS: Readonly<Record<string, number>> = {
   'Water Surge': 85,
   'Earth Surge': 90,
   'Fire Surge': 95,
+  Entangle: 79,
 
   'Smoke Rush': 50,
   'Shadow Rush': 52,
@@ -261,6 +262,7 @@ export const SPELL_RUNE_REQUIREMENTS: Readonly<Record<string, readonly number[]>
   'Water Surge': [RUNE.water, RUNE.air, RUNE.wrath],
   'Earth Surge': [RUNE.earth, RUNE.air, RUNE.wrath],
   'Fire Surge': [RUNE.fire, RUNE.air, RUNE.wrath],
+  Entangle: [RUNE.nature, RUNE.earth, RUNE.water],
 
   'Smoke Rush': [RUNE.air, RUNE.fire, RUNE.chaos, RUNE.death],
   'Shadow Rush': [RUNE.air, RUNE.chaos, RUNE.death, RUNE.soul],
