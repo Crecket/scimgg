@@ -31,6 +31,7 @@ import {
   isTileInMapSquareBlock,
   type MapSquareBlockEntry,
   type MapSquareOffsets,
+  mapSquareFromLevel,
   type TerrainContext,
 } from '../../rs/map/mapSquareBlock';
 import type { ModelLoader } from '../../rs/model/ModelLoader';
@@ -2989,10 +2990,10 @@ export class SceneCompositor {
     );
     const { x: centerMapX, y: centerMapY } = this.getTerrainMapSquare();
     const loadedEntries = await Promise.all(
-      getTerrainContextLoadOffsets(renderedOffsets).map(async ({ dx, dy }) => {
+      getTerrainContextLoadOffsets(renderedOffsets).map(async ({ dx, dy, sourceLevel }) => {
         const mapX = centerMapX + dx;
         const mapY = centerMapY + dy;
-        return { mapX, mapY, mapData: await mapLoader.loadMapSquare(mapX, mapY) };
+        return { mapX, mapY, mapData: mapSquareFromLevel(await mapLoader.loadMapSquare(mapX, mapY), sourceLevel) };
       }),
     );
     if (this._disposed) return [];

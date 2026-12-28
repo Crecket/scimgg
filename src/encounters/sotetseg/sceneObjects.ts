@@ -9,13 +9,14 @@ import type {
 import { LocModelType } from '../../rs/config/loctype/LocModelType';
 import type { Coordinate, SimulationState } from '../../types/simulation';
 import { SOTETSEG_ACTIVE_TILE_LOC_ID, SOTETSEG_SEQS } from './constants';
+import { toShadowTile } from './maze';
 import type { SotetsegMaze } from './snapshot';
 
 const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 /** The red tiles the user sees: the whole path as the runner, else the one the runner stands on. */
 export function visibleMazeTiles({ runnerId, path, lit }: SotetsegMaze): readonly Coordinate[] {
-  if (runnerId === PLAYER_ACTOR_ID) return path;
+  if (runnerId === PLAYER_ACTOR_ID) return path.map(toShadowTile);
   return lit === null ? [] : [lit];
 }
 

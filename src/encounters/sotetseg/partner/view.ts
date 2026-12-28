@@ -3,6 +3,7 @@ import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
 import type { PartnerObservation, PartnerTick } from '../../../core/partners/observation';
 import type { PartnerView, Tile } from '../../../core/partners/view';
 import { SOTETSEG_KIND, SOTETSEG_SPOTS } from '../constants';
+import { sotetsegRoomTick } from '../snapshot';
 import { extendKnownPath } from './mazeWalk';
 
 export interface IncomingShot {
@@ -21,6 +22,8 @@ const SHOTS: Readonly<Record<number, IncomingShot['kind']>> = {
 export interface SotetsegFacts {
   /** What left on this tick: each projectile shows whom it is for and when it gets there. */
   readonly shot: readonly IncomingShot[];
+  /** The room's clock, 1 to 4. */
+  readonly roomTick: number;
   readonly maze: {
     readonly runnerId: ActorId;
     readonly startedOn: number;
@@ -34,8 +37,9 @@ export interface SotetsegFacts {
 export function sotetsegFacts({ state, events, self }: PartnerTick): SotetsegFacts {
   const { encounter, currentTick } = state;
   if (encounter.kind !== SOTETSEG_KIND) throw new Error(`a Sotetseg partner cannot read '${encounter.kind}'`);
-  const { maze } = encounter.state;
+  const { maze, roomOffset } = encounter.state;
   return {
+    roomTick: sotetsegRoomTick(currentTick, roomOffset),
     shot: events.filter(isEncounterVisualEvent).flatMap(({ projectiles }) =>
       projectiles.flatMap(({ spotAnimId, target, endDelayCycles }) => {
         const kind = SHOTS[spotAnimId];
@@ -57,6 +61,7 @@ export function sotetsegFacts({ state, events, self }: PartnerTick): SotetsegFac
 export interface SotetsegPartnerView extends PartnerView {
   /** Orbs and the ball in the air, soonest first. */
   readonly shots: readonly IncomingShot[];
+  readonly roomTick: number;
   readonly maze: {
     readonly runnerId: ActorId;
     readonly startedOn: number;
@@ -82,6 +87,7 @@ export function createSotetsegObserver(): (seen: PartnerObservation<SotetsegFact
     return {
       ...view,
       shots,
+      roomTick: facts.roomTick,
       maze: maze && { runnerId: maze.runnerId, startedOn: maze.startedOn, known },
     };
   };

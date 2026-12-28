@@ -582,6 +582,7 @@ export function useEncounterManager({
         mapY: descriptor.mapSquare.y,
         seedX: seed[0],
         seedY: seed[1],
+        extraSeeds: descriptor.collision?.extraSeeds,
         mapSquareOffsets: descriptor.mapSquareOffsets,
         extraLocs,
         excludedStaticLocIds: descriptor.collision?.excludedStaticLocIds,

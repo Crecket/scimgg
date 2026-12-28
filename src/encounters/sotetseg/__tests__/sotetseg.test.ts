@@ -13,12 +13,21 @@ import { offeredPartners } from '../../../hooks/partnerChoices';
 import { isPartnerPresentAt } from '../../../render/core/partnerTimeline';
 import { createPartnerEngine } from '../../partnerFight';
 import { requestedPartners } from '../../partnerRoster';
-import { SOTETSEG_ID, SOTETSEG_KIND, SOTETSEG_TORNADO_ID } from '../constants';
-import { drawMazePath, isOnMaze, MAZE, mazeRow } from '../maze';
+import { SOTETSEG_KIND, SOTETSEG_SHADOW_EXIT, SOTETSEG_TORNADO_ID } from '../constants';
+import {
+  drawMazePath,
+  isInShadowRealm,
+  isOnMaze,
+  MAZE,
+  MAZE_LAST_Y,
+  mazeRow,
+  toArenaTile,
+  toShadowTile,
+} from '../maze';
 import { sotetsegCertification } from '../partner/certification';
 import { mazeStep } from '../partner/mazeWalk';
 import { sotetsegMelee } from '../partner/melee';
-import type { SotetsegMaze } from '../snapshot';
+import { type SotetsegMaze, sotetsegRoomTick } from '../snapshot';
 
 const arena = getArenaConfig();
 const unbounded = getArenaAllowUnboundedFallback();
@@ -48,11 +57,18 @@ function fight(seed: number, walk: (engine: SimulationEngine) => Tile | null = (
   });
   let target: Tile = engine.playerPosition;
   const seen = { tornado: false };
+  let wasOut = false;
   const play = (until: () => boolean, most = 120) => {
     for (let n = 0; n < most && !until(); n++) {
       target = walk(engine) ?? target;
       engine.advanceTick([target[0], target[1]]);
-      seen.tornado ||= engine.getState().npcs.some(({ id }) => id === SOTETSEG_TORNADO_ID);
+      const { npcs, encounter, currentTick } = engine.getState();
+      const isOut = npcs.some(({ id }) => id === SOTETSEG_TORNADO_ID);
+      // It only ever comes on the room's fourth tick.
+      if (isOut && !wasOut && encounter.kind === SOTETSEG_KIND)
+        expect(sotetsegRoomTick(currentTick, encounter.state.roomOffset)).toBe(4);
+      wasOut = isOut;
+      seen.tornado ||= isOut;
     }
     expect(until()).toBe(true);
   };
@@ -61,6 +77,10 @@ function fight(seed: number, walk: (engine: SimulationEngine) => Tile | null = (
     engine.setBossHp(Math.floor(3000 * share));
     play(() => mazeOf(engine) !== undefined);
     const { runnerId } = mazeOf(engine)!;
+    const { playerPosition, partners: others = [] } = engine.getState();
+    // The runner alone is below.
+    for (const { id, position } of [{ id: PLAYER_ACTOR_ID, position: playerPosition }, ...others])
+      expect(isInShadowRealm(position), id).toBe(id === runnerId);
     seen.tornado = false;
     play(() => mazeOf(engine) === undefined);
     return { runnerId, tornado: seen.tornado };
@@ -94,9 +114,9 @@ describe('the maze', () => {
         // The teleport ended whatever walk the user was on.
         if (maze?.runnerId !== PLAYER_ACTOR_ID) return current.playerPosition;
         const known = maze.path.map(([x, y]): Tile => [x, y]);
-        const tile = current.playerPosition;
+        const tile = toArenaTile(current.playerPosition);
         if (mazeRow(tile[1]) === 2) waited += 1;
-        return mazeStep(tile, known, waited > 3);
+        return tile[1] > MAZE_LAST_Y ? SOTETSEG_SHADOW_EXIT : toShadowTile(mazeStep(tile, known, waited > 3));
       });
       for (const share of [0.66, 0.33]) {
         waited = 0;
@@ -112,15 +132,16 @@ describe('the maze', () => {
   });
 
   it('hurts whoever leaves the path', () => {
-    const { engine, playMaze, hitsOn } = fight(3, (current) => {
+    const { engine, play, hitsOn } = fight(3, (current) => {
       const maze = mazeOf(current);
       if (!maze) return null;
       const x = maze.path[0][0] === MAZE.minX ? MAZE.minX + 3 : maze.path[0][0] - 1;
-      return [x, MAZE.minY];
+      return toArenaTile(current.playerPosition)[0] === current.playerPosition[0]
+        ? [x, MAZE.minY]
+        : toShadowTile([x, MAZE.minY]);
     });
-    playMaze(0.66);
-    expect(hitsOn('Sotetseg maze').some(({ targetId }) => targetId === PLAYER_ACTOR_ID)).toBe(true);
-    expect(engine.getState().npcs.find(({ id }) => id === SOTETSEG_ID)?.untargetable).toBeFalsy();
+    engine.setBossHp(1980);
+    play(() => hitsOn('Sotetseg maze').some(({ targetId }) => targetId === PLAYER_ACTOR_ID));
   });
 });
 
@@ -200,5 +221,67 @@ describe('the death ball', () => {
     play(() => hitsOn('Sotetseg death ball').length > 0, 300);
     const hits = hitsOn('Sotetseg death ball');
     expect(hits.map(({ baseDamage }) => baseDamage)).toEqual([47, 47, 47]);
+  });
+});
+
+describe('his attacks', () => {
+  /** What the user's hits from `source` did, with an Elysian spirit shield on. */
+  const withElysian = (source: string, count: number) => {
+    const { engine, play, hitsOn } = fight(5, () => [15, 37]);
+    engine['player']().equipment.shield = 12817;
+    const mine = () =>
+      hitsOn(source).filter(({ targetId, baseDamage }) => targetId === PLAYER_ACTOR_ID && baseDamage > 3);
+    play(() => mine().length >= count, 900);
+    return mine();
+  };
+
+  it('are softened by the Elysian spirit shield, orbs and the ball alike', () => {
+    const balls = withElysian('Sotetseg death ball', 5);
+    for (const { effectiveDamage } of balls) expect([35, 47]).toContain(effectiveDamage);
+    expect(balls.some(({ effectiveDamage }) => effectiveDamage === 35)).toBe(true);
+
+    const orbs = withElysian('Sotetseg magic orb', 6);
+    for (const { baseDamage, effectiveDamage } of orbs)
+      expect([baseDamage, Math.floor(baseDamage * 0.75)]).toContain(effectiveDamage);
+    expect(orbs.some(({ baseDamage, effectiveDamage }) => effectiveDamage < baseDamage)).toBe(true);
+  });
+
+  it('turn protection prayers off for 5 ticks when an orb is not blocked', () => {
+    const { engine, play, hitsOn } = fight(4);
+    play(() => hitsOn('Sotetseg magic orb').some(({ targetId }) => targetId === PLAYER_ACTOR_ID), 300);
+    expect(engine['user'].protectionPrayersDisabledUntilTick - engine.getState().currentTick).toBe(5);
+  });
+
+  it('are on the attack timer, except in a maze', () => {
+    const { engine, play } = fight(4);
+    const timer = () => engine.getState().npcs.find(({ id }) => id === 'sotetseg')?.attackTimer;
+    engine.advanceTick([15, 20]);
+    expect(timer()).toEqual({ nextAttackTick: 6, attackSpeed: 5 });
+    engine.setBossHp(1980);
+    play(() => mazeOf(engine) !== undefined);
+    expect(timer()).toBeUndefined();
+  });
+});
+
+describe('his body', () => {
+  it('is walked around, by the user and teammates alike', () => {
+    const inside = ([x, y]: readonly [number, number]) => x >= 13 && x <= 17 && y >= 38 && y <= 42;
+    const corners: Tile[] = [
+      [15, 37],
+      [15, 43],
+      [12, 40],
+      [18, 40],
+      [15, 40],
+    ];
+    const { engine } = fight(6, undefined, 4);
+    const visited = new Set<string>();
+    for (let n = 0; n < 200; n++) {
+      const [x, y] = corners[Math.floor(n / 12) % corners.length];
+      engine.advanceTick([x, y]);
+      visited.add(`${engine.playerPosition}`);
+      for (const { alive, movementPath, position } of engine['worldState'].getPlayers())
+        if (alive) expect([...movementPath, position].filter(inside), `tick ${n}`).toEqual([]);
+    }
+    for (const tile of ['15,37', '15,43', '12,40', '18,40']) expect(visited).toContain(tile);
   });
 });

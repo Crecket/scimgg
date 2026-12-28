@@ -1,4 +1,14 @@
 import type { Coordinate } from '../../types/simulation';
+import { SOTETSEG_PORTAL, SOTETSEG_SHADOW_OFFSET, SOTETSEG_SHADOW_ROOM } from './constants';
+
+const [SHADOW_X, SHADOW_Y] = SOTETSEG_SHADOW_OFFSET;
+export const isInShadowRealm = ([x]: readonly [number, number]): boolean => x >= SOTETSEG_SHADOW_ROOM.minX;
+export const isInPortal = ([x, y]: readonly [number, number]): boolean =>
+  y === SOTETSEG_PORTAL.y && x >= SOTETSEG_PORTAL.minX && x <= SOTETSEG_PORTAL.maxX;
+/** The arena tile a Shadow Realm tile lies under; an arena tile is its own. */
+export const toArenaTile = (tile: readonly [number, number]): Coordinate =>
+  isInShadowRealm(tile) ? [tile[0] - SHADOW_X, tile[1] - SHADOW_Y] : [tile[0], tile[1]];
+export const toShadowTile = ([x, y]: readonly [number, number]): Coordinate => [x + SHADOW_X, y + SHADOW_Y];
 
 /** The maze's 14 × 15 tiles. Row 0 is the southernmost, where everyone starts. */
 export const MAZE = { minX: 9, minY: 22, columns: 14, rows: 15 } as const;
@@ -16,7 +26,8 @@ function run(from: number, to: number): number[] {
 
 /**
  * The safe tiles in walking order. Even rows have one, each at most five columns from the last, and odd rows run
- * between their neighbours' (docs/encounters/sotetseg-facts-spec.md, "The maze").
+ * between their neighbours' (docs/encounters/sotetseg-facts-spec.md, "The maze"). The chance to go straight on is
+ * twice any other column's, as recorded.
  */
 export function drawMazePath(random: () => number): Coordinate[] {
   const last = MAZE.columns - 1;
@@ -25,7 +36,9 @@ export function drawMazePath(random: () => number): Coordinate[] {
   const path = [tile(column, 0)];
   for (let row = 2; row < MAZE.rows; row += 2) {
     const low = Math.max(0, column - 5);
-    const next = low + Math.floor(random() * (Math.min(last, column + 5) - low + 1));
+    const drawn = low + Math.floor(random() * (Math.min(last, column + 5) - low + 2));
+    // The one draw past the last column goes straight on.
+    const next = drawn > Math.min(last, column + 5) ? column : drawn;
     for (const x of run(column, next)) path.push(tile(x, row - 1));
     path.push(tile(next, row));
     column = next;

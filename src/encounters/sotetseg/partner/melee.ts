@@ -11,9 +11,10 @@ import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import { EQUIPMENT_PRESETS } from '../../../data/playerPresets';
 import { createEmptyCombatSupplies, type EncounterLoadout } from '../../../types/encounterLoadout';
 import { PrayerType } from '../../../types/simulation';
-import { SOTETSEG_ID } from '../constants';
+import { SOTETSEG_BOUNDS, SOTETSEG_ID, SOTETSEG_SHADOW_EXIT } from '../constants';
+import { isInShadowRealm, MAZE_LAST_Y, toArenaTile, toShadowTile } from '../maze';
 import { sotetsegPartnerStand } from '../players';
-import { isAtGatherRow, isRunnerAhead, mazeStep } from './mazeWalk';
+import { hasLeftGatherRow, isAtGatherRow, isRunnerAhead, mazeStep } from './mazeWalk';
 import type { SotetsegPartnerView } from './view';
 
 const ANGLERFISH = 13441;
@@ -55,7 +56,7 @@ function ground({ self, party, shots }: SotetsegPartnerView): MovementPlan {
   if (ball === undefined) {
     const user = party.find(({ id, alive }) => id === PLAYER_ACTOR_ID && alive)?.tile ?? null;
     const stand = sotetsegPartnerStand(self.id, party.length + 1, user);
-    return { outcome: () => null, distaste: (tile) => distance(tile, stand) };
+    return { outcome: () => null, distaste: (tile) => distance(tile, stand), obstacleAt: () => SOTETSEG_BOUNDS };
   }
   const target = [self, ...party].find(({ id }) => id === ball.targetId);
   // A partner it is for comes to the front; anyone else is met where they stand.
@@ -65,6 +66,7 @@ function ground({ self, party, shots }: SotetsegPartnerView): MovementPlan {
     outcome: (tick, held) =>
       tick === ball.lands && distance(held, tile) > 1 ? { hits: 0, maxDamage: 0, missed: distance(held, tile) } : null,
     distaste: (held) => distance(held, tile),
+    obstacleAt: () => SOTETSEG_BOUNDS,
   };
 }
 
@@ -100,6 +102,13 @@ function prepare(view: SotetsegPartnerView, params: ParamsOf<typeof COMBAT_PARAM
   return slot === -1 ? run : [...run, { type: 'itemAction', inventoryIndex: slot }];
 }
 
+/** The next click in the maze, in the realm it is in; past the last row of the Shadow Realm's, the way out. */
+function mazeTarget(tile: Tile, known: readonly Tile[], go: boolean): Tile {
+  if (!isInShadowRealm(tile)) return mazeStep(tile, known, go);
+  const over = toArenaTile(tile);
+  return over[1] > MAZE_LAST_Y ? SOTETSEG_SHADOW_EXIT : toShadowTile(mazeStep(over, known, go));
+}
+
 function sotetsegFighter(params: ParamsOf<typeof COMBAT_PARAMS>): PartnerController<SotetsegPartnerView> {
   const fighter = combatController<SotetsegPartnerView>(
     {
@@ -114,10 +123,11 @@ function sotetsegFighter(params: ParamsOf<typeof COMBAT_PARAMS>): PartnerControl
   /** The tick it reached the third row of the maze that began on `maze`. */
   let gathered: { readonly maze: number; readonly on: number } | null = null;
 
-  const maySetOff = ({ self, tick, maze }: SotetsegPartnerView): boolean => {
+  const maySetOff = ({ self, tick, maze, roomTick }: SotetsegPartnerView): boolean => {
     if (!maze) return false;
-    if (maze.runnerId !== self.id) return isRunnerAhead(maze.known);
-    if (!isAtGatherRow(self.tile)) return false;
+    // Over the third row on the tick the room has just looked for the tornado: it comes 4 ticks later.
+    if (maze.runnerId !== self.id) return isRunnerAhead(maze.known) && (hasLeftGatherRow(self.tile) || roomTick === 3);
+    if (!isAtGatherRow(toArenaTile(self.tile))) return false;
     if (gathered?.maze !== maze.startedOn) gathered = { maze: maze.startedOn, on: tick };
     return tick - gathered.on >= GATHER_TICKS;
   };
@@ -129,7 +139,7 @@ function sotetsegFighter(params: ParamsOf<typeof COMBAT_PARAMS>): PartnerControl
       if (!self.alive || !self.next.inputs) return [];
       const clicks = fighter.decide(view).filter(({ kind }) => kind !== 'walk');
       const go = maySetOff(view);
-      return self.next.move ? [...clicks, ...walkTo(mazeStep(self.tile, maze.known, go), self)] : clicks;
+      return self.next.move ? [...clicks, ...walkTo(mazeTarget(self.tile, maze.known, go), self)] : clicks;
     },
   };
 }

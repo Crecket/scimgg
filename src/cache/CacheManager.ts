@@ -48,7 +48,9 @@ import {
   createTerrainContext,
   getMapSquareBlock,
   getTerrainContextLoadOffsets,
+  locationsFromLevel,
   type MapSquareOffsets,
+  mapSquareFromLevel,
 } from '../rs/map/mapSquareBlock';
 import { IndexModelLoader, type ModelLoader } from '../rs/model/ModelLoader';
 import { NpcModelLoader } from '../rs/model/NpcModelLoader';
@@ -627,10 +629,11 @@ export class CacheManager {
     const renderedOffsets = offsets ?? [{ dx: 0, dy: 0 }];
     const mapSquareBlock = getMapSquareBlock(renderedOffsets);
     const terrainEntries = await Promise.all(
-      getTerrainContextLoadOffsets(renderedOffsets).map(async ({ dx, dy }) => {
+      getTerrainContextLoadOffsets(renderedOffsets).map(async ({ dx, dy, sourceLevel }) => {
         const squareX = mapX + dx;
         const squareY = mapY + dy;
-        return { squareX, squareY, terrain: await this.mapLoader?.loadMapSquare(squareX, squareY) };
+        const square = await this.mapLoader?.loadMapSquare(squareX, squareY);
+        return { squareX, squareY, terrain: mapSquareFromLevel(square, sourceLevel) };
       }),
     );
     const terrainLookup = new Map<string, MapSquareData>();
@@ -638,7 +641,7 @@ export class CacheManager {
       if (terrain) terrainLookup.set(`${squareX},${squareY}`, terrain);
     }
     const squareLocs = await Promise.all(
-      mapSquareBlock.map(async ({ dx, dy, tileOffsetX, tileOffsetY }) => {
+      mapSquareBlock.map(async ({ dx, dy, tileOffsetX, tileOffsetY, sourceLevel }) => {
         const squareX = mapX + dx;
         const squareY = mapY + dy;
         const terrain = terrainLookup.get(`${squareX},${squareY}`);
@@ -647,11 +650,15 @@ export class CacheManager {
           terrainLookup.get(`${neighborX},${neighborY}`),
         );
         const locs = await this.loadLocationsWithTypes(squareX, squareY, this.getXteaKey(squareX, squareY));
-        return (locs ?? []).map(
+        const onLevel = (locs ?? []).filter(
+          ({ location }) => sourceLevel === undefined || location.level === sourceLevel,
+        );
+        return onLevel.map(
           (entry): LocWithType => ({
             ...entry,
             location: {
               ...entry.location,
+              ...(sourceLevel === undefined ? {} : { level: 0 }),
               localX: entry.location.localX + tileOffsetX,
               localY: entry.location.localY + tileOffsetY,
             },
@@ -1027,6 +1034,8 @@ export class CacheManager {
     mapY: number;
     seedX: number;
     seedY: number;
+    /** Tiles in further rooms, each filled like the seed's (`EncounterCollisionSpec.extraSeeds`). */
+    extraSeeds?: readonly (readonly [number, number])[];
     mapSquareOffsets?: MapSquareOffsets;
     extraLocs?: readonly CollisionLocInput[];
     excludedStaticLocIds?: ExcludedStaticLocIds;
@@ -1073,15 +1082,17 @@ export class CacheManager {
         const radius = Math.max(...mapSquareBlock.flatMap(({ dx, dy }) => [Math.abs(dx), Math.abs(dy)]));
         const blockMap = createBlockCollisionMap(radius);
         const loaded = await Promise.all(
-          mapSquareBlock.map(async ({ dx, dy, tileOffsetX, tileOffsetY }): Promise<MapSquareCollisionSource | null> => {
+          mapSquareBlock.map(async (entry): Promise<MapSquareCollisionSource | null> => {
+            const { dx, dy, tileOffsetX, tileOffsetY, sourceLevel } = entry;
             const squareX = mapX + dx;
             const squareY = mapY + dy;
             const squareData = dx === 0 && dy === 0 ? mapData : await this.mapLoader?.loadMapSquare(squareX, squareY);
             if (!squareData) return null;
             const locations = await this.mapLoader?.loadLocations(squareX, squareY, this.getXteaKey(squareX, squareY));
             return {
-              mapData: squareData,
-              locations: locations ?? undefined,
+              mapData: mapSquareFromLevel(squareData, sourceLevel),
+              locations: locationsFromLevel(locations, sourceLevel) ?? undefined,
+              hasOverlayFloor: sourceLevel !== undefined,
               // In origin-local tiles, which are the block's, so a placement lands in whichever square holds it.
               extraLocs: dx === 0 && dy === 0 ? extraLocs : undefined,
               tileOffsetX,
@@ -1105,6 +1116,10 @@ export class CacheManager {
         log.warn('Cache', `No walkable region found around seed (${seedX}, ${seedY}) in ${mapX}_${mapY}`);
         profiler.end('CacheManager.buildArenaConfig');
         return emptyConfig;
+      }
+
+      for (const [x, y] of request.extraSeeds ?? []) {
+        for (const tile of findContiguousRegion(walkableTiles, x, y, collisionMap)) arenaRegion.add(tile);
       }
 
       const bounds = getBoundsFromRegion(arenaRegion);

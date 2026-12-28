@@ -84,3 +84,4 @@ export const isRunnerAhead = (known: readonly Tile[]): boolean => {
   return last !== undefined && mazeRow(last[1]) >= LEAD_ROW;
 };
 export const isAtGatherRow = ([, y]: Tile): boolean => mazeRow(y) === GATHER_ROW;
+export const hasLeftGatherRow = ([, y]: Tile): boolean => mazeRow(y) > GATHER_ROW;

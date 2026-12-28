@@ -77,7 +77,14 @@ import {
 } from './solHeredit/controls';
 import { SOL_HEREDIT_MODIFIERS, SOL_HEREDIT_SETUP_NOTES } from './solHeredit/modifiers';
 import { SolHereditEncounter } from './solHeredit/SolHereditEncounter';
-import { SOTETSEG_KIND, SOTETSEG_MAP_SQUARE, SOTETSEG_PLAYER_START } from './sotetseg/constants';
+import {
+  SOTETSEG_KIND,
+  SOTETSEG_MAP_SQUARE,
+  SOTETSEG_MAP_SQUARE_OFFSETS,
+  SOTETSEG_PLAYER_START,
+  SOTETSEG_PORTAL_LOC_ID,
+  SOTETSEG_RUNNER_START,
+} from './sotetseg/constants';
 import { SOTETSEG_CONTROLS } from './sotetseg/controls';
 import { sotetsegPartners } from './sotetseg/partner';
 import { sotetsegMelee } from './sotetseg/partner/melee';
@@ -678,9 +685,15 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       displayName: 'Sotetseg',
       description: 'Fight Sotetseg in Normal Mode and run his maze with your team.',
       mapSquare: SOTETSEG_MAP_SQUARE,
+      mapSquareOffsets: SOTETSEG_MAP_SQUARE_OFFSETS,
       playerStart: [...SOTETSEG_PLAYER_START],
       loadsMapLocs: true,
-      collision: { mode: 'auto', seed: [...SOTETSEG_PLAYER_START] },
+      collision: {
+        mode: 'auto',
+        seed: [...SOTETSEG_PLAYER_START],
+        extraSeeds: [SOTETSEG_RUNNER_START],
+        excludedStaticLocIds: new Set([SOTETSEG_PORTAL_LOC_ID]),
+      },
       isWorkInProgress: true,
       credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
       victory: {

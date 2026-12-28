@@ -21,6 +21,7 @@ import { getSpecialAttackDef } from '../src/core/combat/player/specialAttacks/re
 import { hasRune } from '../src/core/combat/runeAvailability';
 import {
   clearResolvedArenaConfigs,
+  getArenaConfig,
   setArenaConfig,
   setDefaultArenaConfig,
   setResolvedArenaConfig,
@@ -73,10 +74,14 @@ import { createSimulationEngineForNewRun } from '../src/encounters/simulationEng
 import {
   SOTETSEG_ACTIVE_TILE_LOC_ID,
   SOTETSEG_KIND,
+  SOTETSEG_ROOM_CYCLE,
+  SOTETSEG_RUNNER_START,
+  SOTETSEG_SHADOW_EXIT,
   SOTETSEG_SOUNDS,
   SOTETSEG_TORNADO_NPC_ID,
   type SotetsegSound,
 } from '../src/encounters/sotetseg/constants';
+import { toShadowTile } from '../src/encounters/sotetseg/maze';
 import {
   VERZIK_BOUNCE_PLAYER_SEQ_ID,
   VERZIK_MATOMENOS_SPAWNS,
@@ -351,6 +356,7 @@ async function openEncounter(
       mapY: descriptor.mapSquare.y,
       seedX: seed[0],
       seedY: seed[1],
+      extraSeeds: descriptor.collision?.extraSeeds,
       mapSquareOffsets: descriptor.mapSquareOffsets,
       extraLocs: descriptor.collision?.dynamicLocs?.map(toCollisionLocInput),
       excludedStaticLocIds: descriptor.collision?.excludedStaticLocIds,
@@ -1983,14 +1989,25 @@ async function runSotetseg(): Promise<void> {
         const { encounter } = engine.getState();
         return encounter.kind === 'sotetseg' ? encounter.state.maze : undefined;
       };
+      // Near enough to hear him; a run starts at the entrance.
+      playerOf(engine).position = [15, 34];
       for (let tick = 0; tick < 100 && !played('ballHit'); tick++) play(session, 1);
       scenario.require(played('orb') && played('orbHit') && played('ballHit'), 'the orbs and the ball');
 
       engine.setBossHp(1990);
       for (let tick = 0; tick < 10 && !mazeNow(); tick++) play(session, 1);
       const { path: tiles } = need(mazeNow(), 'a maze');
-      playerOf(engine).position = [...need(tiles.at(-1), 'the last tile')];
-      play(session, 3);
+      scenario.require(playerOf(engine).position[0] === SOTETSEG_RUNNER_START[0], 'the runner is in the Shadow Realm');
+      const [exitX, exitY] = SOTETSEG_SHADOW_EXIT;
+      const { walkableTiles } = getArenaConfig();
+      const isFloor = (x: number, y: number) => walkableTiles?.has(`${x},${y}`);
+      scenario.require(
+        isFloor(exitX, exitY) && tiles.map(toShadowTile).every(([x, y]) => isFloor(x, y)),
+        'the Shadow Realm can be walked',
+      );
+      playerOf(engine).position = toShadowTile(need(tiles.at(-1), 'the last tile'));
+      // A whole cycle of the room's clock, whichever tick it is on.
+      play(session, SOTETSEG_ROOM_CYCLE + 1);
       scenario.require(
         !!session.lastQueue?.commands.some(
           (command) =>
@@ -2002,7 +2019,7 @@ async function runSotetseg(): Promise<void> {
         engine.getState().npcs.some(({ npcTypeId }) => npcTypeId === SOTETSEG_TORNADO_NPC_ID),
         'the tornado came',
       );
-      playerOf(engine).position = [15, 37];
+      playerOf(engine).position = [...SOTETSEG_SHADOW_EXIT];
       play(session, 2);
       scenario.require(!mazeNow(), 'the maze ended');
 

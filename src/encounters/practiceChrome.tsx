@@ -50,6 +50,7 @@ import {
   infernoWaveInfobox,
 } from './inferno/practiceChrome';
 import { infernoWaveChapters } from './inferno/replayChapters';
+import { sotetsegRoomInfobox } from './sotetseg/roomInfobox';
 import { VERZIK_START_KEY, VERZIK_WEBS_HP_KEY } from './verzik/VerzikEncounter';
 import { VerzikSetup, verzikSetupSummary } from './verzik/VerzikSetup';
 import { XARPUS_START_KEY } from './xarpus/controls';
@@ -315,8 +316,8 @@ export function encounterPracticeSession(
 }
 
 /** The run-state tile an encounter publishes to the infobox strip, or null for most of them. */
-export function encounterInfobox(snapshot: EncounterSnapshot): InfoBoxData | null {
-  return infernoWaveInfobox(snapshot) ?? colosseumWaveInfobox(snapshot);
+export function encounterInfobox(snapshot: EncounterSnapshot, currentTick: number): InfoBoxData | null {
+  return infernoWaveInfobox(snapshot) ?? colosseumWaveInfobox(snapshot) ?? sotetsegRoomInfobox(snapshot, currentTick);
 }
 
 /**

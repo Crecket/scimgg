@@ -11,3 +11,4 @@ What the sources in the [facts](./sotetseg-facts-spec.md) do not settle.
 | 5 | On which tick is the ball's hit worked out? | A capture of a tick eat |
 | 6 | Does his count of orbs start again after a maze? It went on in the one room read so far | The recorded rooms |
 | 7 | When does the maze end for those behind the runner? | The recorded rooms, or a capture |
+| 8 | Why do 11 of 87 recorded team mazes, and every solo one, go straight up column 6 while the others run up column 10 unhurt? The simulator leaves them out | Someone who knows the room, or a capture |

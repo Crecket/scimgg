@@ -31,6 +31,7 @@ His levels and bonuses are the Wiki's (W). He has 3,000 hitpoints for up to thre
 
 - The first attack comes on tick 6 and the next every 5 ticks (B1).
 - Each is at a random player. Beside him it was a melee hit 11 times and an orb 11 times. From two tiles away or more it was always an orb (B1).
+- He is solid: players walk around his 5 by 5 tiles.
 - The melee hit is at most 45, and Protect from Melee halves it (W).
 - His orb is magic. As it lands it splits into a magic and a ranged orb at other players. The right prayer blocks an orb, and an orb that is not blocked hits up to 50 and turns protection prayers off for 3 seconds (W).
 - His orb lands 7 ticks after the shot, beside him and from 8 tiles away alike: Protect from Magic is up most on tick 6, and hitpoints go on tick 7. What it splits into lands 13 or 14 ticks after the shot, by Protect from Missiles, which is up most on tick 13, and by hitpoints lost by players he did not shoot at. Few of these hits are on record (B2).
@@ -44,9 +45,10 @@ Players come in on row 20 (`y`), most on 14 or 17. Most open with a Twisted bow 
 ## The maze
 
 - One starts at two thirds of his hitpoints and one at one third. Everyone is moved 3 ticks later: the runner two rows below the maze, the others to 10, 19 (W, B1).
-- The even rows, from 0, have one safe tile. The first is any column from 1 to 13, and each next one is at most five columns from the last. The odd rows are safe between the tiles before and after them (Q, B1).
+- The runner goes through the Shadow Realm: map square 52, 67 on level 3, whose maze is the arena's moved by 81, 1. They arrive on 96, 21, leave by the portal on row 42, `x` 93 to 100, and come back on 11, 39 (P, C, B2).
+- The even rows, from 0, have one safe tile. The first is any column from 1 to 13, and each next one is at most five columns from the last. The odd rows are safe between the tiles before and after them (Q, B1). Going straight on is about twice as likely as any other column: 88 of 418 steps (B2).
 - The runner sees the whole path. The others see only the tile the runner stands on (W, P).
 - Standing on or running across a wrong tile hurts everyone near it each tick, for 6.67% of their hitpoints plus 15 (W).
 - The runner takes 1 to 3 damage every 7 ticks (W).
-- Once anyone but the runner reaches the fourth row, a tornado follows the path from its first tile, one tile a tick. It leaves if they step back to the third row (W).
+- A tornado follows the path from its first tile, one tile a tick, once anyone but the runner is on the fourth row. It leaves if they step back to the third row (W). The room looks only on the last tick of its 4-tick cycle, so stepping back by the third is in time, and passing the third row right after a look gives the most time.
 - He attacks again about 3 ticks after the runner is back (B1).

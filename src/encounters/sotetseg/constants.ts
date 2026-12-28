@@ -7,6 +7,11 @@ import type { Coordinate } from '../../types/simulation';
  */
 export const SOTETSEG_KIND = 'sotetseg';
 export const SOTETSEG_MAP_SQUARE = { x: 51, y: 67 } as const;
+/** The Shadow Realm: level 3 of the next square east, loaded beside the arena on its level. */
+export const SOTETSEG_MAP_SQUARE_OFFSETS = [
+  { dx: 0, dy: 0 },
+  { dx: 1, dy: 0, sourceLevel: 3 },
+] as const;
 export const SOTETSEG_ROOM = { minX: 9, maxX: 22, minY: 18, maxY: 44 } as const;
 export const SOTETSEG_PLAYER_START: Coordinate = [15, 20];
 
@@ -16,6 +21,13 @@ export const SOTETSEG_NPC_ID = 8388;
 export const SOTETSEG_TORNADO_NPC_ID = 8389;
 export const SOTETSEG_TILE: Coordinate = [13, 38];
 export const SOTETSEG_SIZE = 5;
+/** Players walk around him. */
+export const SOTETSEG_BOUNDS = {
+  minX: SOTETSEG_TILE[0],
+  minY: SOTETSEG_TILE[1],
+  maxX: SOTETSEG_TILE[0] + SOTETSEG_SIZE - 1,
+  maxY: SOTETSEG_TILE[1] + SOTETSEG_SIZE - 1,
+};
 
 export const SOTETSEG_SEQS = {
   idle: 8137,
@@ -62,8 +74,20 @@ export const SOTETSEG_BALL_DAMAGE: readonly number[] = [80, 121, 141, 165, 188];
 export const SOTETSEG_MAZE_TELEPORT = 3;
 /** From the maze's end to his next attack. */
 export const SOTETSEG_MAZE_RECOVERY = 3;
-export const SOTETSEG_RUNNER_START: Coordinate = [15, 20];
+/** From a tile of the arena's maze to the same one of the Shadow Realm's. */
+export const SOTETSEG_SHADOW_OFFSET: Coordinate = [81, 1];
+export const SOTETSEG_SHADOW_ROOM = { minX: 89, maxX: 103, minY: 21, maxY: 42 } as const;
+export const SOTETSEG_RUNNER_START: Coordinate = [96, 21];
+/** The portal out of the Shadow Realm. Stepping into it ends the maze, so it does not block. */
+export const SOTETSEG_PORTAL_LOC_ID = 33037;
+export const SOTETSEG_PORTAL = { minX: 93, maxX: 100, y: 42 } as const;
+/** A tile inside it, straight ahead of where the runner starts. */
+export const SOTETSEG_SHADOW_EXIT: Coordinate = [96, 42];
+/** Where the runner comes back to the arena. */
+export const SOTETSEG_RUNNER_RETURN: Coordinate = [11, 39];
 export const SOTETSEG_TEAM_START: Coordinate = [10, 19];
+/** The room's clock: it looks for the tornado on the last tick of each cycle only. */
+export const SOTETSEG_ROOM_CYCLE = 4;
 export const SOTETSEG_RUNNER_CHIP_INTERVAL = 7;
 export const SOTETSEG_RUNNER_CHIP_DAMAGE: readonly [number, number] = [1, 3];
 /** Policy: what the tornado does to whoever it catches, and to anyone beside them. */

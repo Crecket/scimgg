@@ -158,7 +158,7 @@ describe('encounter practice session', () => {
   it('offers nothing in an encounter that has no stages to repeat', () => {
     const lobby = { kind: 'lobby', state: {}, visuals: {} } as EncounterSnapshot;
     expect(encounterPracticeSession(lobby, vi.fn())).toBeNull();
-    expect(encounterInfobox(lobby)).toBeNull();
+    expect(encounterInfobox(lobby, 0)).toBeNull();
     expect(encounterSetupStage(lobby)).toBeNull();
   });
 
@@ -188,7 +188,7 @@ describe('encounter practice session', () => {
   });
 
   it('publishes the wave as a run-state infobox tile', () => {
-    const tile = encounterInfobox(infernoSnapshot(47));
+    const tile = encounterInfobox(infernoSnapshot(47), 0);
     expect(tile).toMatchObject({
       id: 'inferno-wave',
       text: '47',
