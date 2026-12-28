@@ -1,10 +1,8 @@
 import type { Coordinate } from '../../types/simulation';
-import { SOTETSEG_PORTAL, SOTETSEG_SHADOW_OFFSET, SOTETSEG_SHADOW_ROOM } from './constants';
+import { SOTETSEG_SHADOW_OFFSET, SOTETSEG_SHADOW_ROOM } from './constants';
 
 const [SHADOW_X, SHADOW_Y] = SOTETSEG_SHADOW_OFFSET;
 export const isInShadowRealm = ([x]: readonly [number, number]): boolean => x >= SOTETSEG_SHADOW_ROOM.minX;
-export const isInPortal = ([x, y]: readonly [number, number]): boolean =>
-  y === SOTETSEG_PORTAL.y && x >= SOTETSEG_PORTAL.minX && x <= SOTETSEG_PORTAL.maxX;
 /** The arena tile a Shadow Realm tile lies under; an arena tile is its own. */
 export const toArenaTile = (tile: readonly [number, number]): Coordinate =>
   isInShadowRealm(tile) ? [tile[0] - SHADOW_X, tile[1] - SHADOW_Y] : [tile[0], tile[1]];

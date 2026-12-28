@@ -46,7 +46,7 @@ Players come in on row 20 (`y`), most on 14 or 17. Most open with a Twisted bow 
 ## The maze
 
 - One starts at two thirds of his hitpoints and one at one third. Everyone is moved 3 ticks later: the runner two rows below the maze, the others to 10, 19 (W, B1).
-- The runner goes through the Shadow Realm: map square 52, 67 on level 3, whose maze is the arena's moved by 81, 1. They arrive on 96, 21, leave by the portal on row 42, `x` 93 to 100, and come back on 11, 39 (P, C, B2).
+- The runner goes through the Shadow Realm: map square 52, 67 on level 3, whose maze is the arena's moved by 81, 1. They arrive on 96, 21, leave by the portal on row 42, `x` 93 to 100, and come back on 11, 39, or on 10, 19 when alone (P, C, B2). In all 78 recorded exits they ran to the row in front of it in the column they were in, stood there for 2 ticks (3 once), stepped straight in and were back in the arena a tick later, where they stood for at least 2 ticks (B2).
 - The even rows, from 0, have one safe tile. The first is any column from 1 to 13, and each next one is at most five columns from the last. The odd rows are safe between the tiles before and after them (Q, B1). Going straight on is about twice as likely as any other column: 88 of 418 steps (B2).
 - Everyone sees a bright white light as a maze begins (maintainer). Only the runner gets the message "Sotetseg chooses you..." ([Strategies](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605)).
 - The runner sees the whole path. The others see only the tile the runner stands on (W, P).

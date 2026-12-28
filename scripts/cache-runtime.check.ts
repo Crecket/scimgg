@@ -77,9 +77,10 @@ import {
   SOTETSEG_IDLE_TILE_LOC_ID,
   SOTETSEG_KIND,
   SOTETSEG_MAZE_TILE_LOC_ID,
+  SOTETSEG_PORTAL,
+  SOTETSEG_PORTAL_KEY,
   SOTETSEG_ROOM_CYCLE,
   SOTETSEG_RUNNER_START,
-  SOTETSEG_SHADOW_EXIT,
   SOTETSEG_SOUNDS,
   SOTETSEG_TORNADO_NPC_ID,
   type SotetsegSound,
@@ -2048,11 +2049,13 @@ async function runSotetseg(): Promise<void> {
       for (let tick = 0; tick < 10 && !mazeNow(); tick++) play(session, 1);
       const { path: tiles } = need(mazeNow(), 'a maze');
       scenario.require(playerOf(engine).position[0] === SOTETSEG_RUNNER_START[0], 'the runner is in the Shadow Realm');
-      const [exitX, exitY] = SOTETSEG_SHADOW_EXIT;
+      const { approachTiles, position: portalTile } = SOTETSEG_PORTAL;
       const { walkableTiles } = getArenaConfig();
       const isFloor = (x: number, y: number) => walkableTiles?.has(`${x},${y}`);
       scenario.require(
-        isFloor(exitX, exitY) && tiles.map(toShadowTile).every(([x, y]) => isFloor(x, y)),
+        approachTiles.every(([x, y]) => isFloor(x, y)) &&
+          !isFloor(portalTile[0], portalTile[1]) &&
+          tiles.map(toShadowTile).every(([x, y]) => isFloor(x, y)),
         'the Shadow Realm can be walked',
       );
       playerOf(engine).position = toShadowTile(need(tiles.at(-1), 'the last tile'));
@@ -2066,9 +2069,12 @@ async function runSotetseg(): Promise<void> {
         engine.getState().npcs.some(({ npcTypeId }) => npcTypeId === SOTETSEG_TORNADO_NPC_ID),
         'the tornado came',
       );
-      playerOf(engine).position = [...SOTETSEG_SHADOW_EXIT];
-      play(session, SOTETSEG_ROOM_CYCLE + 1);
+      playerOf(engine).position = [...approachTiles[0]];
+      engine.applyAction({ type: 'locInteraction', key: SOTETSEG_PORTAL_KEY });
+      play(session, SOTETSEG_ROOM_CYCLE + 4);
       scenario.require(!mazeNow(), 'the maze ended');
+      // Alone, the way out leads to the entrance.
+      playerOf(engine).position = [15, 34];
 
       engine.setBossHp(0);
       play(session, 8);

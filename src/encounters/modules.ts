@@ -80,10 +80,10 @@ import { SOL_HEREDIT_MODIFIERS, SOL_HEREDIT_SETUP_NOTES } from './solHeredit/mod
 import { SolHereditEncounter } from './solHeredit/SolHereditEncounter';
 import {
   SOTETSEG_KIND,
+  SOTETSEG_LOC_INTERACTIONS,
   SOTETSEG_MAP_SQUARE,
   SOTETSEG_MAP_SQUARE_OFFSETS,
   SOTETSEG_PLAYER_START,
-  SOTETSEG_PORTAL_LOC_ID,
   SOTETSEG_RUNNER_START,
 } from './sotetseg/constants';
 import { readSotetsegStart, SOTETSEG_CONTROLS, SOTETSEG_START_KEY, sotetsegOpeningLabel } from './sotetseg/controls';
@@ -725,8 +725,8 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
         mode: 'auto',
         seed: [...SOTETSEG_PLAYER_START],
         extraSeeds: [SOTETSEG_RUNNER_START],
-        excludedStaticLocIds: new Set([SOTETSEG_PORTAL_LOC_ID]),
       },
+      locInteractions: SOTETSEG_LOC_INTERACTIONS,
       isWorkInProgress: true,
       credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
       victory: {

@@ -17,7 +17,7 @@ import { loadCacheLoaders, skipWithoutRealCache } from '../../../test/helpers/re
 import type { MechanicsConfig } from '../../../types/simulation';
 import { createPartnerEngine } from '../../partnerFight';
 import { requestedPartners } from '../../partnerRoster';
-import { SOTETSEG_KIND, SOTETSEG_SHADOW_EXIT, SOTETSEG_SPOTS, SOTETSEG_TORNADO_ID } from '../constants';
+import { SOTETSEG_KIND, SOTETSEG_PORTAL_KEY, SOTETSEG_SPOTS, SOTETSEG_TORNADO_ID } from '../constants';
 import { SOTETSEG_CONTROLS, SOTETSEG_MAZE_ROLE_KEY, SOTETSEG_START_KEY, SOTETSEG_TICK_EAT_KEY } from '../controls';
 import { MazeFlash, mazeFlashOpacity } from '../MazeFlash';
 import {
@@ -125,12 +125,20 @@ function fight(
   return { engine, play, playMaze, hitsOn };
 }
 
+/** Clicks the portal, once, and stays put until it takes the user out. */
+function enterPortal(engine: SimulationEngine): Tile {
+  const click = { kind: 'locInteraction', key: SOTETSEG_PORTAL_KEY } as const;
+  if (engine.getPendingLocInteraction() === null && engine.acceptsEncounterInput(click))
+    engine.applyAction({ type: 'locInteraction', key: SOTETSEG_PORTAL_KEY });
+  return engine.playerPosition;
+}
+
 /** The user as a runner who never stops, and otherwise standing still. */
 const sprint = (engine: SimulationEngine): Tile => {
   const maze = mazeOf(engine);
   if (maze?.runnerId !== PLAYER_ACTOR_ID) return engine.playerPosition;
   const tile = toArenaTile(engine.playerPosition);
-  return tile[1] > MAZE_LAST_Y ? SOTETSEG_SHADOW_EXIT : toShadowTile(mazeStep(tile, [...maze.path], true));
+  return tile[1] > MAZE_LAST_Y ? enterPortal(engine) : toShadowTile(mazeStep(tile, [...maze.path], true));
 };
 
 describe('the maze', () => {
@@ -160,7 +168,7 @@ describe('the maze', () => {
         const known = maze.path.map(([x, y]): Tile => [x, y]);
         const tile = toArenaTile(current.playerPosition);
         if (mazeRow(tile[1]) === 2) waited += 1;
-        return tile[1] > MAZE_LAST_Y ? SOTETSEG_SHADOW_EXIT : toShadowTile(mazeStep(tile, known, waited > 3));
+        return tile[1] > MAZE_LAST_Y ? enterPortal(current) : toShadowTile(mazeStep(tile, known, waited > 3));
       });
       for (const share of [0.66, 0.33]) {
         waited = 0;
@@ -431,6 +439,40 @@ describe('a practice jump', () => {
     jump('opening');
     engine.advanceTick([15, 20]);
     expect([phaseNow(), engine['worldState'].getNpc('sotetseg')!.vitals.hp > 2700]).toEqual([1, true]);
+  });
+});
+
+describe('the way out', () => {
+  it.each([
+    [2, [11, 39]],
+    [0, [10, 19]],
+  ])('is straight ahead, two ticks in front of the portal and one in it, with %i partners', (partners, back) => {
+    const { engine, play } = fight(3, sprint, partners, null, {
+      infiniteHealth: true,
+      [SOTETSEG_MAZE_ROLE_KEY]: 'run',
+    });
+    engine.setBossHp(1980);
+    play(() => mazeOf(engine) !== undefined);
+    play(() => engine.playerPosition[1] === 41);
+    const [x] = engine.playerPosition;
+    const tiles = Array.from({ length: 4 }, () => {
+      engine.advanceTick([15, 25]);
+      return engine.playerPosition;
+    });
+    // A walk clicked meanwhile does not get in the way.
+    expect(tiles).toEqual([[x, 41], [x, 42], back, back]);
+  });
+
+  it('cannot be walked into', () => {
+    const { engine, play } = fight(3, () => [96, 42], 0, null, {
+      infiniteHealth: true,
+      [SOTETSEG_MAZE_ROLE_KEY]: 'run',
+    });
+    engine.setBossHp(1980);
+    play(() => mazeOf(engine) !== undefined);
+    play(() => engine.playerPosition[1] === 41);
+    for (let n = 0; n < 5; n++) engine.advanceTick([96, 42]);
+    expect(engine.playerPosition).toEqual([96, 41]);
   });
 });
 

@@ -12,7 +12,11 @@ import type {
   EncounterCommandContext,
   EncounterCompletionOwnership,
   EncounterContext,
+  EncounterEngineContext,
   EncounterEngineRules,
+  EncounterInput,
+  EncounterLocInteraction,
+  EncounterLocInteractionTarget,
   EncounterNpcDefeat,
   EncounterPartyMember,
   EncounterRunStartContext,
@@ -40,6 +44,7 @@ import {
   SOTETSEG_HP_BY_SCALE,
   SOTETSEG_ID,
   SOTETSEG_KIND,
+  SOTETSEG_LOC_INTERACTIONS,
   SOTETSEG_MAX_RAID_SCALE,
   SOTETSEG_MAZE_RECOVERY,
   SOTETSEG_MAZE_SHARES,
@@ -50,6 +55,8 @@ import {
   SOTETSEG_ORB_FLIGHT,
   SOTETSEG_ORB_MAX_HIT,
   SOTETSEG_ORBS_BEFORE_BALL,
+  SOTETSEG_PORTAL_DELAY,
+  SOTETSEG_PORTAL_KEY,
   SOTETSEG_PRAYER_LOCKOUT,
   SOTETSEG_RICOCHET_FLIGHT,
   SOTETSEG_ROOM_CYCLE,
@@ -78,7 +85,7 @@ import {
   type SotetsegMazeRole,
   type SotetsegStart,
 } from './controls';
-import { drawMazePath, isInPortal, isInShadowRealm, isOnMaze, mazeRow, toArenaTile, toShadowTile } from './maze';
+import { drawMazePath, isInShadowRealm, isOnMaze, mazeRow, toArenaTile, toShadowTile } from './maze';
 import { SOTETSEG_MAX_PARTNERS, sotetsegPlayerStart } from './players';
 import { type SotetsegMaze, sotetsegRoomTick } from './snapshot';
 
@@ -106,6 +113,8 @@ type Maze = SotetsegMaze & {
   /** The partners out of the user's sight: the runner, or everyone else when the user runs. */
   readonly hidden: readonly ActorId[];
   readonly isAlone: boolean;
+  /** The tick the runner steps into the portal on, once they are in front of it. */
+  readonly leavesOn: number | null;
   /** The runner is back in the arena, and the maze ends with the room's cycle. */
   readonly isRunnerOut: boolean;
 };
@@ -420,12 +429,37 @@ export class SotetsegEncounter implements Encounter {
     boss.combat.targetId = present.sort((a, b) => away(a) - away(b))[0]?.id ?? null;
   }
 
+  acceptsInput(input: EncounterInput, { player }: EncounterEngineContext): boolean {
+    if (input.kind !== 'locInteraction' || input.key !== SOTETSEG_PORTAL_KEY) return false;
+    return player.alive && this.maze?.runnerId === player.id && this.maze.leavesOn === null;
+  }
+
+  getLocInteractionTargets(): readonly EncounterLocInteractionTarget[] {
+    return SOTETSEG_LOC_INTERACTIONS;
+  }
+
+  /** The runner stands in front of the portal for a moment, steps in, and is back in the arena a tick later. */
+  onLocInteraction({ key: used }: EncounterLocInteraction, ctx: EncounterContext, playerId: ActorId): void {
+    const { maze } = this;
+    if (used !== SOTETSEG_PORTAL_KEY || maze?.runnerId !== playerId || maze.leavesOn !== null) return;
+    const runner = ctx.party.find(({ id }) => id === playerId);
+    if (!runner?.actor.alive) return;
+    // Policy: someone already standing there goes a tick sooner, as at Olm's barrier.
+    const hasArrived = key(runner.actor.previousPosition) !== key(runner.actor.position);
+    const leavesOn = ctx.tick + SOTETSEG_PORTAL_DELAY - (hasArrived ? 0 : 1);
+    this.maze = { ...maze, leavesOn };
+    // Every recorded runner is still where they came back a tick later.
+    runner.bindMovementUntil(leavesOn + 3);
+  }
+
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
     if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick) {
       this.outcome = { ...this.outcome, phase: 'victory' };
     }
     if (this.maze === null) return [];
-    const { safe, runnerId } = this.maze;
+    const { safe, runnerId, leavesOn } = this.maze;
+    const leaver = leavesOn === ctx.tick ? ctx.party.find(({ id }) => id === runnerId) : undefined;
+    if (leaver?.actor.alive) leaver.walkTo([leaver.position[0], leaver.position[1] + 1]);
     const position = ctx.world.getPlayerById(runnerId)?.position;
     const tile = position && toArenaTile(position);
     this.maze = { ...this.maze, lit: tile && safe.has(key(tile)) ? tile : null };
@@ -645,6 +679,7 @@ export class SotetsegEncounter implements Encounter {
       lit: null,
       hidden,
       isAlone: living.length === 1,
+      leavesOn: null,
       isRunnerOut: false,
     };
     this.tornadoAt = 0;
@@ -672,8 +707,8 @@ export class SotetsegEncounter implements Encounter {
     const runner = living.find(({ id }) => id === maze.runnerId);
     const elapsed = ctx.tick - maze.startedOn;
     if (elapsed <= 1) return [];
-    if (runner && isInPortal(runner.position)) {
-      runner.teleport([...SOTETSEG_RUNNER_RETURN], FACING_EAST);
+    if (runner && maze.leavesOn !== null && ctx.tick > maze.leavesOn && !maze.isRunnerOut) {
+      runner.teleport([...(maze.isAlone ? SOTETSEG_TEAM_START : SOTETSEG_RUNNER_RETURN)], FACING_EAST);
       // Everyone is in the arena again.
       this.maze = { ...maze, isRunnerOut: true, hidden: [] };
     }

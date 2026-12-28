@@ -22,7 +22,7 @@ import {
   SOTETSEG_BOUNDS,
   SOTETSEG_ID,
   SOTETSEG_MELEE_MAX_HIT,
-  SOTETSEG_SHADOW_EXIT,
+  SOTETSEG_PORTAL_KEY,
   SOTETSEG_SIZE,
   SOTETSEG_TILE,
 } from '../constants';
@@ -194,11 +194,10 @@ function prepare(view: SotetsegPartnerView, params: ParamsOf<typeof PARAMS>): Pl
   return slot === -1 ? run : [...run, { type: 'itemAction', inventoryIndex: slot }];
 }
 
-/** The next click in the maze, in the realm it is in; past the last row of the Shadow Realm's, the way out. */
+/** The next click in the maze, in the realm it is in. */
 function mazeTarget(tile: Tile, known: readonly Tile[], go: boolean): Tile {
   if (!isInShadowRealm(tile)) return mazeStep(tile, known, go);
-  const over = toArenaTile(tile);
-  return over[1] > MAZE_LAST_Y ? SOTETSEG_SHADOW_EXIT : toShadowTile(mazeStep(over, known, go));
+  return toShadowTile(mazeStep(toArenaTile(tile), known, go));
 }
 
 function sotetsegFighter(
@@ -298,6 +297,12 @@ function sotetsegFighter(
       }
       if (!self.alive || !self.next.inputs) return [];
       const clicks = fighter.decide(view).filter(({ kind }) => kind !== 'walk');
+      if (isInShadowRealm(self.tile) && toArenaTile(self.tile)[1] > MAZE_LAST_Y) {
+        const isHeading = !view.objects.includes(SOTETSEG_PORTAL_KEY);
+        return isHeading
+          ? clicks
+          : [...clicks, { kind: 'action', action: { type: 'locInteraction', key: SOTETSEG_PORTAL_KEY } }];
+      }
       const go = maySetOff(view);
       return self.next.move ? [...clicks, ...walkTo(mazeTarget(self.tile, maze.known, go), self)] : clicks;
     },

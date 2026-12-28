@@ -1,4 +1,5 @@
 import type { NpcFormulaStats } from '../../core/actors/types';
+import type { EncounterLocInteractionTarget } from '../../core/encounters/types';
 import type { Coordinate } from '../../types/simulation';
 
 /**
@@ -82,12 +83,24 @@ export const SOTETSEG_MAZE_RECOVERY = 1;
 export const SOTETSEG_SHADOW_OFFSET: Coordinate = [81, 1];
 export const SOTETSEG_SHADOW_ROOM = { minX: 89, maxX: 103, minY: 21, maxY: 42 } as const;
 export const SOTETSEG_RUNNER_START: Coordinate = [96, 21];
-/** The portal out of the Shadow Realm. Stepping into it brings the runner back, so it does not block. */
 export const SOTETSEG_PORTAL_LOC_ID = 33037;
-export const SOTETSEG_PORTAL = { minX: 93, maxX: 100, y: 42 } as const;
-/** A tile inside it, straight ahead of where the runner starts. */
-export const SOTETSEG_SHADOW_EXIT: Coordinate = [96, 42];
-/** Where the runner comes back to the arena. */
+export const SOTETSEG_PORTAL_KEY = 'sotetseg-portal';
+const PORTAL = { minX: 93, maxX: 100, y: 42 } as const;
+/** The way out of the Shadow Realm, entered from any tile of the row in front of it. */
+export const SOTETSEG_PORTAL: EncounterLocInteractionTarget = {
+  key: SOTETSEG_PORTAL_KEY,
+  locId: SOTETSEG_PORTAL_LOC_ID,
+  position: [PORTAL.minX, PORTAL.y],
+  sizeX: PORTAL.maxX - PORTAL.minX + 1,
+  sizeY: 2,
+  name: 'Portal',
+  option: 'Enter',
+  approachTiles: Array.from({ length: PORTAL.maxX - PORTAL.minX + 1 }, (_, i) => [PORTAL.minX + i, PORTAL.y - 1]),
+};
+export const SOTETSEG_LOC_INTERACTIONS: readonly EncounterLocInteractionTarget[] = [SOTETSEG_PORTAL];
+/** From arriving in front of the portal to the step into it; the runner is back a tick after that. */
+export const SOTETSEG_PORTAL_DELAY = 2;
+/** Where a runner with a team comes back to the arena; one alone comes back where a team starts. */
 export const SOTETSEG_RUNNER_RETURN: Coordinate = [11, 39];
 export const SOTETSEG_TEAM_START: Coordinate = [10, 19];
 /** The room's clock: only on the last tick of each cycle does it look for the tornado, or for a runner who is out. */

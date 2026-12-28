@@ -307,6 +307,7 @@ describe('encounter registration invariants', () => {
     expect(kinds.filter((kind) => encounterRegistry.getDescriptorForKind(kind)?.locInteractions)).toEqual([
       'great_olm',
       'bandos',
+      'sotetseg',
     ]);
     for (const kind of kinds) {
       const live = encounterRegistry.create(kind).getLocInteractionTargets?.() ?? [];
