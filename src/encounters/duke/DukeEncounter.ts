@@ -585,6 +585,8 @@ export class DukeEncounter implements Encounter {
           damages.push({
             ...SLAM_DAMAGE,
             baseDamage: [0, calculateNpcMaxHit(dukeFormulaActor(warden), 'melee_crush')],
+            // Vengeance returns his melee as it does his magic (/w/Duke_Sucellus_Speed-Runner, read 2026-12-28).
+            dealtById: WARDEN_ID,
           });
         }
       }

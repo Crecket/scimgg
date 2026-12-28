@@ -359,6 +359,7 @@ interface GamePanelProps {
   onQuickPrayerSelectionsReady?: (selections: string[]) => void;
   onMarkOfDarknessCast?: () => void;
   onDeathChargeCast?: () => void;
+  onVengeanceCast?: () => void;
   onThrallCast?: (spellName: string) => void;
   onHomeTeleportCast?: () => void;
   inventory?: Inventory;
@@ -613,6 +614,7 @@ export const GamePanel: React.FC<GamePanelProps> = ({
   onQuickPrayerSelectionsReady,
   onMarkOfDarknessCast,
   onDeathChargeCast,
+  onVengeanceCast,
   onThrallCast,
   onHomeTeleportCast,
   inventory,
@@ -1150,6 +1152,7 @@ export const GamePanel: React.FC<GamePanelProps> = ({
             onArmSpell={onArmSpell}
             onMarkOfDarknessCast={onMarkOfDarknessCast}
             onDeathChargeCast={onDeathChargeCast}
+            onVengeanceCast={onVengeanceCast}
             onThrallCast={onThrallCast}
             onHomeTeleportCast={onHomeTeleportCast}
             onReplayCursorClick={onReplayCursorClick}

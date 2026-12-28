@@ -55,6 +55,7 @@ export type SimulationGridContextValue = Pick<
   | 'onIntroTimingGetterChange'
   | 'onMarkOfDarknessCast'
   | 'onDeathChargeCast'
+  | 'onVengeanceCast'
   | 'onThrallCast'
   | 'onMechanicsConfigChange'
   | 'onBoostPrayerChange'

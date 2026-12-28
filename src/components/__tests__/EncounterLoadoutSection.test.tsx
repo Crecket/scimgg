@@ -1819,12 +1819,12 @@ describe('EncounterLoadoutSection — the rune pouch is editable', () => {
 
     fireEvent.click(runeSlot(2));
 
-    // Twenty-one runes and the way back to empty. Offered as a list the set ran to 966px of
+    // Twenty-two runes and the way back to empty. Offered as a list the set ran to 966px of
     // scroll in a 186px window — four rows at a time for a catalog that fits on the surface.
-    // Twenty-one runes and the way back to empty, inside the row rather than on a card floating
+    // Twenty-two runes and the way back to empty, inside the row rather than on a card floating
     // over it: that card measured 256x208, nearly twice the area of the whole row it served.
     const grid = within(row()).getByRole('listbox', { name: /^Runes/ });
-    expect(within(grid).getAllByRole('option')).toHaveLength(22);
+    expect(within(grid).getAllByRole('option')).toHaveLength(23);
     expect(within(grid).getByRole('option', { name: 'Fire rune' })).toHaveAttribute('aria-selected', 'true');
     expect(document.querySelector('.slot-picker')).toBeNull();
   });
@@ -1856,7 +1856,7 @@ describe('EncounterLoadoutSection — the rune pouch is editable', () => {
       .getAllByRole('option')
       .forEach((cell, index) => {
         vi.spyOn(cell, 'getBoundingClientRect').mockReturnValue(
-          new DOMRect((index % 11) * 40, Math.floor(index / 11) * 40, 38, 38),
+          new DOMRect((index % 12) * 40, Math.floor(index / 12) * 40, 38, 38),
         );
       });
     const cursorId = () => tray.getAttribute('aria-activedescendant');
@@ -1893,9 +1893,9 @@ describe('EncounterLoadoutSection — the rune pouch is editable', () => {
     expect(tray).toHaveAttribute('aria-activedescendant', options[10].id);
     fireEvent.keyDown(tray, { key: 'End' });
     fireEvent.keyDown(tray, { key: 'ArrowDown' });
-    expect(tray).toHaveAttribute('aria-activedescendant', options[21].id);
+    expect(tray).toHaveAttribute('aria-activedescendant', options[22].id);
     fireEvent.keyDown(tray, { key: 'ArrowUp' });
-    expect(tray).toHaveAttribute('aria-activedescendant', options[16].id);
+    expect(tray).toHaveAttribute('aria-activedescendant', options[17].id);
   });
 
   it('lays every choice directly in one grid, retaining rune order with No rune first', () => {
@@ -1903,9 +1903,9 @@ describe('EncounterLoadoutSection — the rune pouch is editable', () => {
 
     fireEvent.click(runeSlot(2));
 
-    // The same 22 cells in the same order for every slot: the popover this replaced pinned the
+    // The same 23 cells in the same order for every slot: the popover this replaced pinned the
     // held rune to the front because only four of its rows were visible at a time, and a tray
-    // showing all 22 that did the same would re-sort them under the eye already reading them.
+    // showing all 23 that did the same would re-sort them under the eye already reading them.
     const tray = within(row()).getByRole('listbox', { name: /^Runes/ });
     expect([...tray.children].map((cell) => cell.getAttribute('aria-label'))).toEqual([
       'No rune',
@@ -1923,6 +1923,7 @@ describe('EncounterLoadoutSection — the rune pouch is editable', () => {
       'Body rune',
       'Cosmic rune',
       'Chaos rune',
+      'Astral rune',
       'Nature rune',
       'Law rune',
       'Death rune, in slot 1',

@@ -5,6 +5,7 @@ import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '
 import { exactBearing } from '../../../core/coordinates';
 import { ReplayRecorder } from '../../../core/ReplayRecorder';
 import { SimulationEngine } from '../../../core/SimulationEngine';
+import type { WorldState } from '../../../core/WorldState';
 import { ARDER_MUSCA_POISON_ITEM_ID } from '../../../data/itemIds';
 import { DUKE_ASLEEP_NPC_ID, DUKE_NPC_ID, WARDEN_ID, WARDEN_MAX_HP } from '../../../npcs/duke/duke';
 import { ObjType } from '../../../rs/config/objtype/ObjType';
@@ -689,6 +690,27 @@ describe('Awakened Duke', () => {
     expect(engine.getState().damageHistory.filter(({ source }) => source === 'Slam')).toEqual([
       expect.objectContaining({ tick: 8, baseDamage: base, effectiveDamage: damage, activePrayer: prayer }),
     ]);
+  });
+
+  // Vengeance returns "his magic attack" and "his melee" (/w/Duke_Sucellus_Speed-Runner).
+  it('returns the slam to Vengeance', () => {
+    const engine = createDukeRun('opening', false);
+    const front: Coordinate = [31, 51];
+    startAwakeDukeOpening(engine);
+    advanceTo(engine, 7, front);
+    const world = Reflect.get(engine, 'worldState') as WorldState;
+    const player = world.getPlayer()!;
+    player.combatTimers = { ...player.combatTimers, vengeanceActive: true };
+    const random = mockCombatRolls(engine).mockReturnValue(0.25);
+    try {
+      advanceTo(engine, 8, front);
+    } finally {
+      random.mockRestore();
+    }
+    expect(player.combatTimers.vengeanceActive).toBe(false);
+    expect(world.pendingHits).toContainEqual(
+      expect.objectContaining({ targetId: WARDEN_ID, recoil: true, rolledDamage: 15 }),
+    );
   });
 
   it.each([

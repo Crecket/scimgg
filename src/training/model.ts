@@ -85,6 +85,7 @@ export const TAKE_ACTION_TYPES = [
   'runToggle',
   'castMarkOfDarkness',
   'castDeathCharge',
+  'castVengeance',
   'castThrall',
   'swapInventory',
   'attackTarget',

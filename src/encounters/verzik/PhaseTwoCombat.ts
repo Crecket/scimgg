@@ -578,6 +578,7 @@ export class PhaseTwoCombat {
             attackType: 'melee',
             baseDamage: hit.damage ?? 0,
             prayerReduction: { type: 'bypass' },
+            dealtById: VERZIK_ACTOR_ID,
           });
           break;
         }
@@ -645,6 +646,7 @@ export class PhaseTwoCombat {
             attackType: 'magic',
             baseDamage: hit.damage ?? 0,
             checkedPrayer: hit.checkedPrayer ?? null,
+            dealtById: VERZIK_ACTOR_ID,
           });
       }
     }

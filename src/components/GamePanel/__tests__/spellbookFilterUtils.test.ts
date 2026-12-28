@@ -12,6 +12,7 @@ import {
   filterSpellGrid,
   isSpellSimulated,
   isSpellSlotEnabled,
+  LUNAR_GRID,
   SELECTABLE_SPELLBOOKS,
   SPELLBOOKS,
   STANDARD_GRID,
@@ -394,10 +395,30 @@ describe('STANDARD_GRID', () => {
     expect(getAutocastableSpells('standard').map((spell) => spell.name)).not.toContain(label);
   });
 
-  it('is a selectable book, unlike Lunar', () => {
+  it('is a selectable book', () => {
     expect(SPELLBOOKS.standard.grid).toBe(STANDARD_GRID);
     expect(SELECTABLE_SPELLBOOKS).toContain('standard');
-    expect(SELECTABLE_SPELLBOOKS).not.toContain('lunar');
+  });
+});
+
+describe('LUNAR_GRID', () => {
+  it('is a selectable book of the 46 spells on the Wiki page', () => {
+    expect(SPELLBOOKS.lunar.grid).toBe(LUNAR_GRID);
+    expect(SELECTABLE_SPELLBOOKS).toContain('lunar');
+    expect(LUNAR_GRID).toHaveLength(46);
+    expect(new Set(LUNAR_GRID.map((slot) => slot.icon)).size).toBe(46);
+  });
+
+  // "placed at the bottom of the spellbook rather than in level order to preserve the position of the
+  // vengeance spell" (https://oldschool.runescape.wiki/w/Lunar_spellbook, 15 October 2015).
+  it('runs in level order but for Geomancy, which is last', () => {
+    expect(LUNAR_GRID.at(-1)?.label).toBe('Geomancy');
+    const levels = LUNAR_GRID.slice(0, -1).map((slot) => slot.level);
+    expect(levels).toEqual([...levels].sort((a, b) => a - b));
+  });
+
+  it('simulates only the lobby teleport and Vengeance', () => {
+    expect(LUNAR_GRID.filter(isSpellSimulated).map((slot) => slot.label)).toEqual(['Lunar Home Teleport', 'Vengeance']);
   });
 });
 

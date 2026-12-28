@@ -207,6 +207,33 @@ export function selectInfoboxes(state: SimulationState, settings?: InfoBoxSettin
     });
   }
 
+  // Two boxes that can show together, as RuneLite's timers plugin has them (`TimersAndBuffsPlugin`,
+  // VENGEANCE_ACTIVE and VENGEANCE): an unspent cast outlives its cooldown. It draws the live cast with the
+  // Vengeance Other icon (`GameCounter.VENGEANCE_ACTIVE`).
+  if (state.combatTimers.vengeanceActive) {
+    infoboxes.push({
+      id: 'vengeance',
+      spriteUrl: '/assets/ui/packs/pack-vanilla/spells/lunar_spell/vengeance_other.png',
+      text: '1',
+      tooltipTitle: 'Vengeance',
+      tooltipDetail: 'The next hit you take reflects 75% of its damage',
+    });
+  }
+
+  const vengeanceCooldown = state.combatTimers.vengeanceCooldownTicks;
+  if (vengeanceCooldown > 0) {
+    const cooldownText = formatTicksToClock(vengeanceCooldown);
+    infoboxes.push({
+      id: 'vengeance-cooldown',
+      spriteUrl: '/assets/ui/packs/pack-vanilla/spells/lunar_spell/vengeance.png',
+      text: cooldownText,
+      ticksRemaining: vengeanceCooldown,
+      sampledAtTick: state.currentTick,
+      tooltipTitle: 'Vengeance',
+      tooltipDetail: `Can be recast in ${cooldownText}`,
+    });
+  }
+
   // One box at a time, as RuneLite's timers plugin shows them (`TimersAndBuffsPlugin`, ANTIVENOM and
   // ANTIPOISON): anti-venom while venom is blocked, counting down to the cutoff, then antipoison.
   if (state.poisonVarp < VENOM_IMMUNITY_CUTOFF) {

@@ -685,9 +685,8 @@ small recurring gains, separate from the pre-final head damage restoration in it
       and both Fires went a tick after the rest of their wall, as doused Fires do. Whether a spell can be
       cast on a Fire, or a Douse can use the autocast spell and its area, is not known; the simulator
       does neither.
-    - *Humidify*: it douses in the game (Wiki; 5 observed, Lunar) and waits for the Lunar spellbook, which
-      the simulator does not have: once it exists, add Humidify to `DOUSE_SPELLS.lunar`
-      (`src/encounters/greatOlm/douse.ts`; [policy](./great-olm-policy.md), Flame Wall).
+    - *Humidify*: it douses (Wiki; 5 observed, Lunar), but its projectile's end height and the cycle its
+      sound `3614` starts on are not recorded ([policy](./great-olm-policy.md), Flame Wall).
 
 32. **Flame phase (partly provisional)**: Flame Wall damage, the Flame Skip bounds and the cache:
     - *Leap and scorch samples*: every leap and scorch sample comes from a group raid: live kills at

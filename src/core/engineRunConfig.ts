@@ -116,7 +116,9 @@ export interface EngineRunBootstrap {
 // bolts had one. Version 37 plays back only.
 // Version 39: Echo boots (28945) recoil 1 onto an NPC beside the player that damages them; an imported
 // setup could already carry them, which reflected nothing before. Version 38 plays back only.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 39;
+// Version 40: Vengeance (`castVengeance`), the Lunar spellbook and astral runes: a player hit can spend a cast
+// and reflect 75% of itself. Version 39 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 40;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

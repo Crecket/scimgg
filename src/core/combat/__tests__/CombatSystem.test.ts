@@ -3965,7 +3965,7 @@ describe('recoil', () => {
   it('does not bring forward the death of an attacker killed while its recoil is queued', () => {
     const { world, player, npc, system, bridge } = fixture();
     npc.vitals.hp = 5;
-    system.queueRecoil(world, npc, player, 20);
+    system.queueRecoil(world, bridge.events, npc, player, 20);
     enqueueTestPendingHit(world, system, {
       sourceId: player.id,
       targetId: npc.id,
@@ -3998,6 +3998,64 @@ describe('recoil', () => {
       damage: 3,
       accurate: true,
       launchTick: 10,
+    });
+  });
+
+  // https://oldschool.runescape.wiki/w/Vengeance
+  describe('from Vengeance', () => {
+    function vengeanceFixture(ring: number | null = null) {
+      const setup = fixture(ring);
+      setup.player.combatTimers = { ...setup.player.combatTimers, vengeanceCooldownTicks: 30, vengeanceActive: true };
+      return setup;
+    }
+
+    // "always rounded down to the nearest integer, but has a minimum of 1"; the page's example is 81 to 60.
+    it.each([
+      [1, 1],
+      [2, 1],
+      [3, 2],
+      [24, 18],
+      [81, 60],
+    ])('reflects 75%% of a hit of %i as %i, on the next tick', (damage, reflected) => {
+      const { world, npcHit } = vengeanceFixture();
+      npcHit(damage);
+      expect(world.pendingHits).toEqual([
+        expect.objectContaining({ sourceId: 'player', rolledDamage: reflected, impactTick: 11, recoil: true }),
+      ]);
+    });
+
+    it('is spent by the hit it reflects, says so once, and leaves the cooldown running', () => {
+      const { world, player, events, npcHit } = vengeanceFixture();
+      npcHit(24);
+      npcHit(24);
+      expect(world.pendingHits).toHaveLength(1);
+      expect(player.combatTimers).toMatchObject({ vengeanceActive: false, vengeanceCooldownTicks: 30 });
+      expect(events.flush().filter((event) => event.type === 'overhead_text')).toEqual([
+        expect.objectContaining({ anchor: { kind: 'actor', actorId: player.id }, overheadText: 'Taste vengeance!' }),
+      ]);
+    });
+
+    it('is not spent by a 0', () => {
+      const { world, player, npcHit } = vengeanceFixture();
+      npcHit(0);
+      expect(world.pendingHits).toEqual([]);
+      expect(player.combatTimers.vengeanceActive).toBe(true);
+    });
+
+    it('neither hits an NPC immune to recoil nor is spent on it', () => {
+      const { world, player, npc, npcHit } = vengeanceFixture(RING_OF_RECOIL);
+      Object.assign(npc, { immuneToRecoil: true });
+      npcHit(24);
+      expect(world.pendingHits).toEqual([]);
+      expect(player.combatTimers.vengeanceActive).toBe(true);
+    });
+
+    // "Vengeance's effect does stack with the ring of recoil."
+    it('reflects beside a recoil ring as a separate hit', () => {
+      const { npc, npcHit, nextTick } = vengeanceFixture(RING_OF_RECOIL);
+      npcHit(24);
+      expect(nextTick()).toEqual([expect.objectContaining({ amount: 3 }), expect.objectContaining({ amount: 18 })]);
+      expect(npc.vitals.hp).toBe(29);
     });
   });
 

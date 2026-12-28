@@ -15,6 +15,7 @@ import { SimulationEngine, type SimulationEngineOptions } from '../../../core/Si
 import type { ThrallSystem } from '../../../core/thralls/ThrallSystem';
 import { createThrallActor } from '../../../core/thralls/thrall';
 import { THRALL_VARIANTS } from '../../../core/thralls/thrallData';
+import type { WorldState } from '../../../core/WorldState';
 import { LEVIATHAN_ID, LEVIATHAN_MAX_HP, LEVIATHAN_NPC_ID, LEVIATHAN_SIZE } from '../../../npcs/leviathan/leviathan';
 import type { CacheInfo } from '../../../rs/cache/CacheInfo';
 import { ObjType } from '../../../rs/config/objtype/ObjType';
@@ -603,6 +604,35 @@ describe('Awakened Leviathan', () => {
     expect(rate(counts.slow)).toBeLessThan(0.1);
     expect(Math.min(...damages)).toBeGreaterThanOrEqual(LEVIATHAN_BITE_DAMAGE[0]);
     expect(Math.max(...damages)).toBeLessThanOrEqual(LEVIATHAN_BITE_DAMAGE[1]);
+  });
+
+  // "The Leviathan only takes recoil damage from its melee attack" (/w/Leviathan_Speed-Runner).
+  it('returns its bite to Vengeance, but no orb, which leaves Vengeance up', () => {
+    let orbHits = 0;
+    let returned = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const engine = createRun('opening', seed);
+      const player = (Reflect.get(engine, 'worldState') as WorldState).getPlayer()!;
+      const biteHits = new Set<number>();
+      while (engine.currentTick < 100) {
+        player.combatTimers = { ...player.combatTimers, vengeanceActive: true };
+        advance(engine, [33, 31]);
+        const tick = engine.currentTick;
+        if (clips(engine).includes('bite')) biteHits.add(tick + LEVIATHAN_BITE_HIT_DELAY_TICKS);
+        const tookOrb = engine
+          .getState()
+          .damageHistory.some((hit) => hit.tick === tick && hit.attackType !== 'typeless' && hit.effectiveDamage > 0);
+        if (biteHits.has(tick)) {
+          expect(player.combatTimers.vengeanceActive).toBe(false);
+          returned++;
+        } else {
+          expect(player.combatTimers.vengeanceActive).toBe(true);
+          if (tookOrb) orbHits++;
+        }
+      }
+    }
+    expect(orbHits).toBeGreaterThan(0);
+    expect(returned).toBeGreaterThan(0);
   });
 
   it('can bite a player on the tick they step away, never on the tick they arrive (P3)', () => {

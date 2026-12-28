@@ -1,6 +1,6 @@
 import { canCastSpell, hasRune, meetsSpellLevel, type SpellCastContext } from '../../core/combat/runeAvailability';
 import { isAutocastableSpell, spellIconName } from '../../data/spellCatalog';
-import { getSpellLevelRequirement, getSpellRuneRequirement, RUNE } from '../../data/spellRunes';
+import { getSpellLevelRequirement, getSpellRuneRequirement, RUNE, VENGEANCE_SPELL } from '../../data/spellRunes';
 import { packSprite } from '../../resourcePack';
 import type { SpellCategory, SpellFilterOptions } from '../../types/panelFilters';
 import type { SpellbookType } from '../../types/spellbook';
@@ -47,7 +47,7 @@ interface SpellbookDefinition {
   type: SpellbookType;
   iconDir: string;
   grid: SpellSlot[];
-  /** False for books whose grid has not been authored yet (lunar). */
+  /** False for a book whose grid has not been authored yet. */
   available: boolean;
 }
 
@@ -347,6 +347,62 @@ export const STANDARD_GRID: SpellSlot[] = [
   catalogSpell('Fire Surge'),
 ];
 
+/**
+ * Levels, runes and categories are the tables of https://oldschool.runescape.wiki/w/Lunar_spellbook.
+ * Level order, ties in the spellbook interface's component order, as on {@link STANDARD_GRID}, except
+ * Geomancy: "placed at the bottom of the spellbook rather than in level order to preserve the position of
+ * the vengeance spell" (that page's changes, 15 October 2015).
+ * Only Vengeance and the lobby teleport are simulated: Vengeance Other and the rest are drawn disabled.
+ */
+export const LUNAR_GRID: SpellSlot[] = [
+  spell('home_teleport', 'Lunar Home Teleport', 'teleport', 1, [], true),
+  spell('minigame_teleport', 'Minigame Teleport', 'teleport', 1, []),
+  spell('bake_pie', 'Bake Pie', 'utility', 65, [RUNE.fire, RUNE.water, RUNE.astral]),
+  spell('cure_plant', 'Cure Plant', 'utility', 66, [RUNE.earth, RUNE.astral]),
+  spell('monster_examine', 'Monster Examine', 'combat', 66, [RUNE.astral, RUNE.cosmic, RUNE.mind]),
+  spell('npc_contact', 'Astral Contact', 'utility', 67, [RUNE.air, RUNE.astral, RUNE.cosmic]),
+  spell('cure_other', 'Cure Other', 'combat', 68, [RUNE.earth, RUNE.astral, RUNE.law]),
+  spell('humidify', 'Humidify', 'utility', 68, [RUNE.fire, RUNE.water, RUNE.astral]),
+  spell('moonclan_teleport', 'Moonclan Teleport', 'teleport', 69, [RUNE.earth, RUNE.astral, RUNE.law]),
+  spell('tele_group_moonclan', 'Tele Group Moonclan', 'teleport', 70, [RUNE.earth, RUNE.astral, RUNE.law]),
+  spell('cure_me', 'Cure Me', 'combat', 71, [RUNE.astral, RUNE.cosmic, RUNE.law]),
+  spell('hunter_kit', 'Hunter Kit', 'utility', 71, [RUNE.earth, RUNE.astral]),
+  spell('ourania_teleport', 'Ourania Teleport', 'teleport', 71, [RUNE.earth, RUNE.astral, RUNE.law]),
+  spell('waterbirth_teleport', 'Waterbirth Teleport', 'teleport', 72, [RUNE.water, RUNE.astral, RUNE.law]),
+  spell('tele_group_waterbirth', 'Tele Group Waterbirth', 'teleport', 73, [RUNE.water, RUNE.astral, RUNE.law]),
+  spell('cure_group', 'Cure Group', 'combat', 74, [RUNE.astral, RUNE.cosmic, RUNE.law]),
+  spell('stat_spy', 'Stat Spy', 'combat', 75, [RUNE.astral, RUNE.body, RUNE.cosmic]),
+  spell('barbarian_teleport', 'Barbarian Teleport', 'teleport', 75, [RUNE.fire, RUNE.astral, RUNE.law]),
+  spell('tele_group_barbarian', 'Tele Group Barbarian', 'teleport', 76, [RUNE.fire, RUNE.astral, RUNE.law]),
+  spell('spin_flax', 'Spin Flax', 'utility', 76, [RUNE.air, RUNE.astral, RUNE.nature]),
+  spell('superglass_make', 'Superglass Make', 'utility', 77, [RUNE.air, RUNE.fire, RUNE.astral]),
+  spell('tan_leather', 'Tan Leather', 'utility', 78, [RUNE.fire, RUNE.astral, RUNE.nature]),
+  spell('khazard_teleport', 'Khazard Teleport', 'teleport', 78, [RUNE.water, RUNE.astral, RUNE.law]),
+  spell('tele_group_khazard', 'Tele Group Khazard', 'teleport', 79, [RUNE.water, RUNE.astral, RUNE.law]),
+  spell('dream', 'Dream', 'combat', 79, [RUNE.astral, RUNE.body, RUNE.cosmic]),
+  spell('string_jewellery', 'String Jewellery', 'utility', 80, [RUNE.earth, RUNE.water, RUNE.astral]),
+  spell('stat_restore_pot_share', 'Stat Restore Pot Share', 'combat', 81, [RUNE.earth, RUNE.water, RUNE.astral]),
+  spell('magic_imbue', 'Magic Imbue', 'utility', 82, [RUNE.fire, RUNE.water, RUNE.astral]),
+  spell('fertile_soil', 'Fertile Soil', 'utility', 83, [RUNE.earth, RUNE.astral, RUNE.nature]),
+  spell('boost_potion_share', 'Boost Potion Share', 'combat', 84, [RUNE.earth, RUNE.water, RUNE.astral]),
+  spell('fishing_guild_teleport', 'Fishing Guild Teleport', 'teleport', 85, [RUNE.water, RUNE.astral, RUNE.law]),
+  spell('teleport_to_target', 'Teleport to Target', 'teleport', 85, [RUNE.chaos, RUNE.death, RUNE.law]),
+  spell('tele_group_fishing_guild', 'Tele Group Fishing Guild', 'teleport', 86, [RUNE.water, RUNE.astral, RUNE.law]),
+  spell('plank_make', 'Plank Make', 'utility', 86, [RUNE.earth, RUNE.astral, RUNE.nature]),
+  spell('catherby_teleport', 'Catherby Teleport', 'teleport', 87, [RUNE.water, RUNE.astral, RUNE.law]),
+  spell('tele_group_catherby', 'Tele Group Catherby', 'teleport', 88, [RUNE.water, RUNE.astral, RUNE.law]),
+  spell('recharge_dragonstone', 'Recharge Dragonstone', 'utility', 89, [RUNE.water, RUNE.astral, RUNE.soul]),
+  spell('ice_plateau_teleport', 'Ice Plateau Teleport', 'teleport', 89, [RUNE.water, RUNE.astral, RUNE.law]),
+  spell('tele_group_ice_plateau', 'Tele Group Ice Plateau', 'teleport', 90, [RUNE.water, RUNE.astral, RUNE.law]),
+  spell('energy_transfer', 'Energy Transfer', 'combat', 91, [RUNE.astral, RUNE.law, RUNE.nature]),
+  spell('heal_other', 'Heal Other', 'combat', 92, [RUNE.astral, RUNE.blood, RUNE.law]),
+  spell('vengeance_other', 'Vengeance Other', 'combat', 93, [RUNE.earth, RUNE.astral, RUNE.death]),
+  spell('vengeance', VENGEANCE_SPELL, 'combat', 94, [RUNE.earth, RUNE.astral, RUNE.death], true),
+  spell('heal_group', 'Heal Group', 'combat', 95, [RUNE.astral, RUNE.blood, RUNE.law]),
+  spell('spellbook_swap', 'Spellbook Swap', 'utility', 96, [RUNE.astral, RUNE.cosmic, RUNE.law]),
+  spell('geomancy', 'Geomancy', 'utility', 65, [RUNE.earth, RUNE.astral, RUNE.nature]),
+];
+
 function spellPackBase(): string {
   return packSprite('spells');
 }
@@ -376,14 +432,12 @@ export const SPELLBOOKS: Record<SpellbookType, SpellbookDefinition> = {
       available: true,
     };
   },
-  // Once this book is authored, Humidify douses the Great Olm's Fires: add it to `DOUSE_SPELLS.lunar`
-  // (encounters/greatOlm/douse.ts; docs/encounters/great-olm-policy.md, Flame Wall).
   get lunar() {
     return {
       type: 'lunar' as const,
       iconDir: `${spellPackBase()}/lunar_spell`,
-      grid: [] as SpellSlot[],
-      available: false,
+      grid: LUNAR_GRID,
+      available: true,
     };
   },
 };

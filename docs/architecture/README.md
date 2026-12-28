@@ -46,7 +46,7 @@ Simulation
 - [Actors](actors.md)
 - [Reusable NPC behavior](npc-behaviors.md), [NPC combat movement](npc-combat-movement.md),
   [NPC retaliation](npc-retaliation.md)
-- [Combat](combat.md), [Damage model](damage-model.md), [Tick eating](tick-eating.md)
+- [Combat](combat.md), [Damage model](damage-model.md), [Tick eating](tick-eating.md), [Vengeance](vengeance.md)
 - [Equipment combat families](equipment-combat-families.md)
 - [Events](events.md)
 - [Yama contract mechanics](../encounters/yama-facts-spec.md)

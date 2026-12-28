@@ -601,6 +601,7 @@ export interface GridProps {
   onQuickPrayerSelectionsReady?: (selections: string[]) => void;
   onMarkOfDarknessCast?: () => void;
   onDeathChargeCast?: () => void;
+  onVengeanceCast?: () => void;
   onThrallCast?: (spellName: string) => void;
   onRunToggle: () => void;
   onSpecialAttackToggle: () => void;
@@ -1461,6 +1462,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     onQuickPrayerSelectionsReady,
     onMarkOfDarknessCast,
     onDeathChargeCast,
+    onVengeanceCast,
     onThrallCast,
     onRunToggle,
     onSpecialAttackToggle,
@@ -3857,6 +3859,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         onQuickPrayerSelectionsReady={onQuickPrayerSelectionsReady}
                         onMarkOfDarknessCast={onMarkOfDarknessCast}
                         onDeathChargeCast={onDeathChargeCast}
+                        onVengeanceCast={onVengeanceCast}
                         onThrallCast={onThrallCast}
                         onHomeTeleportCast={encounterKind !== 'lobby' ? onReturnToLobby : undefined}
                         inventory={inventory}
