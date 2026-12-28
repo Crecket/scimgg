@@ -38,6 +38,7 @@ it('copies the settings, and imports them only once confirmed', async () => {
 
   press('Paste');
   await screen.findByRole('button', { name: 'Replace' });
+  expect(screen.getByRole('alert').textContent).toMatch(/overwrites everything/);
   expect(replaceAllSettings).not.toHaveBeenCalled();
   press('Cancel');
   expect(screen.queryByRole('button', { name: 'Replace' })).toBeNull();

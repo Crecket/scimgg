@@ -89,33 +89,40 @@ export function SettingsTransfer({ reload = reloadPage }: { reload?: () => void 
 
   return (
     <div className="settings-transfer">
-      <div className="control-group" data-search-id={settingsSearchId('Import & Export', 'Export settings')}>
-        <div className="group-title">Export settings</div>
+      <div
+        className="control-group"
+        data-search-id={settingsSearchId('Import & Export', 'Export settings and plugins')}
+      >
+        <div className="group-title">Export settings and plugins</div>
         <div className="settings-transfer__actions">
           <OsrsButton onClick={() => void copy()}>Copy</OsrsButton>
           <OsrsButton onClick={saveFile}>Save file</OsrsButton>
         </div>
         <StatusLine
           status={exportStatus}
-          idle="Includes plugins, keybinds, layout, gear sets, markers and lesson progress."
+          idle="Everything: settings, plugins, keybinds, layout, gear sets, markers and lesson progress."
         />
       </div>
       <div
         className="control-group control-group--no-border"
-        data-search-id={settingsSearchId('Import & Export', 'Import settings')}
+        data-search-id={settingsSearchId('Import & Export', 'Import settings and plugins')}
       >
-        <div className="group-title">Import settings</div>
+        <div className="group-title">Import settings and plugins</div>
         {imported ? (
           <>
             <OsrsButton variant="primary" onClick={reload}>
               Reload
             </OsrsButton>
             <div className="settings-hint" role="status">
-              Settings imported. Reload to use them. Changes made before that are not saved.
+              Settings and plugins imported. Reload to use them. Changes made before that are not saved.
             </div>
           </>
         ) : pending ? (
           <>
+            <div className="settings-hint settings-transfer__warning" role="alert">
+              This overwrites everything in this browser: all your settings, plugins, keybinds, layout, gear sets,
+              markers and lesson progress. It cannot be undone, so export them first if you want to keep them.
+            </div>
             <div className="settings-transfer__actions">
               <OsrsButton variant="primary" onClick={apply}>
                 Replace
@@ -124,7 +131,7 @@ export function SettingsTransfer({ reload = reloadPage }: { reload?: () => void 
             </div>
             <div className="settings-hint" role="status">
               {pending.exportedAt && <>Exported {pending.exportedAt.toLocaleString()}. </>}
-              Replaces everything saved in this browser, then reloads. Close other Scim.GG windows first.
+              The page reloads afterwards. Close other Scim.GG windows first.
             </div>
           </>
         ) : (
@@ -133,7 +140,7 @@ export function SettingsTransfer({ reload = reloadPage }: { reload?: () => void 
               <OsrsButton onClick={() => void paste()}>Paste</OsrsButton>
               <OsrsButton onClick={() => fileRef.current?.click()}>Choose file</OsrsButton>
             </div>
-            <StatusLine status={importStatus} idle="Asks before it replaces anything." />
+            <StatusLine status={importStatus} idle="Overwrites everything. Asks first." />
           </>
         )}
         <input

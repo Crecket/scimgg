@@ -35,6 +35,17 @@ it('moves every setting to another browser, and resets what the export does not 
   expect(localStorage.getItem('another-app')).toBe('"kept"');
 });
 
+it('leaves each device its own phone or desktop choice', async () => {
+  const { saveSetting, loadSetting, loadAllSettings, parseSettingsExport, replaceAllSettings } = await loadModules();
+  saveSetting('osrs-yama-device-mode', 'mobile');
+  expect(loadAllSettings()).toEqual({});
+  const parsed = parseSettingsExport(
+    '{"format":"scimgg-settings","version":1,"settings":{"osrs-yama-device-mode":"desktop"}}',
+  );
+  expect(replaceAllSettings(parsed!.settings)).toBe(true);
+  expect(loadSetting('osrs-yama-device-mode')).toBe('mobile');
+});
+
 it('keeps the old page from saving over an import', async () => {
   const { replaceAllSettings, isAwaitingReload, saveSetting, deleteSetting, loadSetting } = await loadModules();
   expect(isAwaitingReload()).toBe(false);

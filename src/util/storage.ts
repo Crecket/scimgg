@@ -15,8 +15,12 @@ const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefine
 const SETTING_KEY_PREFIXES = ['osrs-', 'inferno-', 'colosseum-', 'practice-'] as const;
 export type SettingKey = `${(typeof SETTING_KEY_PREFIXES)[number]}${string}`;
 
-export function isSettingKey(key: string): key is SettingKey {
-  return SETTING_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
+/** Describes this device, not the player's preferences, so it never moves to another one. */
+export const DEVICE_MODE_STORAGE_KEY = 'osrs-yama-device-mode';
+
+/** Whether an export carries this key and an import replaces it. */
+export function isTransferableKey(key: string): key is SettingKey {
+  return key !== DEVICE_MODE_STORAGE_KEY && SETTING_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
 
 /** Set once imported settings are stored: the page still holds the old ones and must not save them back. */
@@ -87,14 +91,14 @@ export function deleteSetting(key: SettingKey): void {
   } catch {}
 }
 
-/** Every stored setting's raw JSON, by key without the namespace. */
+/** Every transferable setting's raw JSON, by key without the namespace. */
 function readRawSettings(): Map<SettingKey, string> {
   const raw = new Map<SettingKey, string>();
   for (let i = 0; i < localStorage.length; i++) {
     const stored = localStorage.key(i);
     if (stored === null || !stored.startsWith(_namespace)) continue;
     const key = stored.slice(_namespace.length);
-    const json = isSettingKey(key) ? localStorage.getItem(stored) : null;
+    const json = isTransferableKey(key) ? localStorage.getItem(stored) : null;
     if (json !== null) raw.set(key as SettingKey, json);
   }
   return raw;
@@ -123,7 +127,7 @@ export function loadAllSettings(): Record<string, unknown> {
 }
 
 /**
- * Makes `settings` the whole of what is stored: a key it lacks goes back to its default. All or
+ * Makes `settings` all the transferable settings stored: a key it lacks goes back to its default. All or
  * nothing, so a full localStorage leaves the old settings in place and returns false. After a
  * success nothing more is saved from this page, and the caller must reload it.
  */
@@ -132,7 +136,7 @@ export function replaceAllSettings(settings: Readonly<Record<string, unknown>>):
   try {
     const next = new Map<SettingKey, string>();
     for (const [key, value] of Object.entries(settings)) {
-      if (isSettingKey(key)) next.set(key, JSON.stringify(value));
+      if (isTransferableKey(key)) next.set(key, JSON.stringify(value));
     }
     const previous = readRawSettings();
     try {

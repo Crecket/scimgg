@@ -3,7 +3,7 @@
  * The stored values go in as they are: each owner already normalizes what it loads, from any build,
  * so a file from an older or newer version is read like an old or new localStorage.
  */
-import { isSettingKey, loadAllSettings } from './storage';
+import { isTransferableKey, loadAllSettings } from './storage';
 
 const FORMAT = 'scimgg-settings';
 /** Bumped only when this envelope changes, never for the settings inside it. */
@@ -31,7 +31,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** An export's settings, only the app's own keys kept, or null when `text` is not an export this build reads. */
+/** An export's settings, only the keys that transfer kept, or null when `text` is not an export this build reads. */
 export function parseSettingsExport(text: string): SettingsExport | null {
   let parsed: unknown;
   try {
@@ -45,6 +45,6 @@ export function parseSettingsExport(text: string): SettingsExport | null {
   const exportedAt = typeof parsed.exportedAt === 'string' ? new Date(parsed.exportedAt) : null;
   return {
     exportedAt: exportedAt && !Number.isNaN(exportedAt.getTime()) ? exportedAt : null,
-    settings: Object.fromEntries(Object.entries(parsed.settings).filter(([key]) => isSettingKey(key))),
+    settings: Object.fromEntries(Object.entries(parsed.settings).filter(([key]) => isTransferableKey(key))),
   };
 }
