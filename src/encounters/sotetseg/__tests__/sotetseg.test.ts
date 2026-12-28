@@ -17,9 +17,9 @@ import { loadCacheLoaders, skipWithoutRealCache } from '../../../test/helpers/re
 import type { MechanicsConfig } from '../../../types/simulation';
 import { createPartnerEngine } from '../../partnerFight';
 import { requestedPartners } from '../../partnerRoster';
-import { chosenFlashOpacity } from '../ChosenFlash';
 import { SOTETSEG_KIND, SOTETSEG_SHADOW_EXIT, SOTETSEG_SPOTS, SOTETSEG_TORNADO_ID } from '../constants';
 import { SOTETSEG_MAZE_ROLE_KEY, SOTETSEG_START_KEY, SOTETSEG_TICK_EAT_KEY } from '../controls';
+import { MazeFlash, mazeFlashOpacity } from '../MazeFlash';
 import {
   drawMazePath,
   isInShadowRealm,
@@ -415,9 +415,19 @@ describe('his eyes', () => {
   });
 });
 
-describe('the light on the way to the Shadow Realm', () => {
+describe('the light as a maze begins', () => {
   it('is full at first and gone 2 ticks later', () => {
-    expect([-1, 0, 15, 60].map(chosenFlashOpacity)).toEqual([0, 1, 1, 0]);
+    expect([-1, 0, 15, 60].map(mazeFlashOpacity)).toEqual([0, 1, 1, 0]);
+  });
+
+  it.each([PLAYER_ACTOR_ID, 'partner:1'])('is over the view whether or not the user runs (%s)', (runnerId) => {
+    const maze = { runnerId, startedOn: 4, path: [], lit: null };
+    const props = {
+      snapshot: { kind: SOTETSEG_KIND, state: { phase: 2, roomOffset: 0, maze }, visuals: {} },
+      cycle: 4 * 30,
+      viewSize: { width: 10, height: 10 },
+    };
+    expect(MazeFlash(props as unknown as Parameters<typeof MazeFlash>[0])?.props.style.opacity).toBe(1);
   });
 });
 

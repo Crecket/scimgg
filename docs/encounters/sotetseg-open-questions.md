@@ -12,5 +12,5 @@ What the sources in the [facts](./sotetseg-facts-spec.md) do not settle.
 | 6 | Does his count of orbs start again after a maze? It went on in the one room read so far | The recorded rooms |
 | 7 | When does the maze end for those behind the runner? | The recorded rooms, or a capture |
 | 8 | Why do 11 of 87 recorded team mazes, and every solo one, go straight up column 6 while the others run up column 10 unhurt? The simulator leaves them out | Someone who knows the room, or a capture |
-| 9 | When does the white light start and end for the runner, does it show again on the way back, and what do the others see? Is there a player animation or graphic as they are moved? RuneLite's id lists name a sound for it (3963) and no animation | A 10 s burst as a maze starts, once as the runner and once as a follower, and one as the runner comes back |
+| 9 | When does the white light start and end, and does it show again on the runner's way back? | A 10 s burst as a maze starts, and one as the runner comes back |
 | 10 | What are the ball's exact words? The simulator's line has no source, and the Wiki quotes another | A recording with a ball on the player |

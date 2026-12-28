@@ -22,7 +22,7 @@ What the simulator chooses where the [facts](./sotetseg-facts-spec.md) have no a
 | 16 | The two default teammates use the Elder maul's special in spec orders 1/2 and 2/3, which leaves 1/3 for the user. Each teammate's orders can be changed. They do not make up for a miss | The maintainer's choice |
 | 17 | A run opens in the Twisted bow and Elite Void of the recorded team. Teammates set off on the first tick, as the user can, shoot on tick 4 and change to the Scythe set 2 to 4 ticks later | The maintainer's own raid, where the team set off a tick later |
 | 18 | He faces whoever he last attacked, and the nearest player in the arena once they are gone from it. From a maze's teleport until he can be attacked again he faces the entrance and does not turn | The maintainer's account |
-| 19 | The white light is full for 15 client cycles from the tick the runner is moved, and gone 45 later. Only the runner sees it | **Provisional.** The Wiki has the light and the message, not when they come |
+| 19 | The white light is full for 15 client cycles from the tick the team is moved, and gone 45 later | **Provisional.** Who sees it is known, not when it starts and ends |
 | 20 | With Tick Eat Death Balls on, teammates stay on their corners, and one the ball is for eats as it lands. Off, everyone shares it | The maintainer's two ways to take a ball |
 | 21 | A Phoenix necklace does not clear his orbs in the air | Not known whether they count as pending attacks (open question 5) |
 | 22 | With a melee start the teammates run in with melee on | The maintainer's choice of openings; a ranged start is the default |
