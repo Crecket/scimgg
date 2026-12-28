@@ -29,7 +29,7 @@ import { CLOSE_TILES, distance, isOneOf, ring, Walk } from '../floor';
 import { standsClose, xarpusGround } from '../ground';
 import { xarpusMelee } from '../melee';
 import { xarpusRanged } from '../ranged';
-import { dealPosts, nextInLine, type Post, sideOf, tradePosts } from '../sides';
+import { dealPosts, followLine, nextInLine, type Post, sideOf, tradePosts } from '../sides';
 import { createXarpusObserver, type XarpusFacts, type XarpusPartnerView, xarpusFacts } from '../view';
 import { weaponStats } from './weaponStats';
 
@@ -671,7 +671,17 @@ describe('where each Melee fights', () => {
         const [self] = [...swingsFrom].sort(
           (a, b) => distance(a, taken.at(-1) ?? post.middle) - distance(b, taken.at(-1) ?? post.middle),
         );
-        const drop = nextInLine({ self, post, swingsFrom, taken, due: [], user: null, others: [], swingsNext: false })!;
+        const drop = nextInLine({
+          self,
+          post,
+          last: taken.at(-1) ?? null,
+          swingsFrom,
+          taken,
+          due: [],
+          user: null,
+          others: [],
+          swingsNext: false,
+        })!;
         expect(ring(drop)).toBe(5);
         expect(new Walk(swingsFrom, taken).from(drop)).toBe(2);
         // The one straight behind its middle tile is left out.
@@ -682,6 +692,7 @@ describe('where each Melee fights', () => {
         nextInLine({
           self: post.middle,
           post,
+          last: null,
           swingsFrom: CLOSE_TILES,
           taken: [],
           due: [],
@@ -693,9 +704,26 @@ describe('where each Melee fights', () => {
     }
   });
 
+  it('goes on from the tile it last stood on, and past his corner from the next side', () => {
+    const post = dealPosts('s', ids).get('partner:1')!;
+    expect([post.side, post.way]).toEqual(['n', 1]);
+    const next = (last: Tile, taken: readonly Tile[]) =>
+      nextInLine({
+        ...{ self: [36, 38], post: followLine(post, last), last, swingsFrom: CLOSE_TILES, taken },
+        ...{ due: [], user: null, others: [], swingsNext: false },
+      });
+    // The same tile until it is a pool, and then the one beside it, though those behind are clear again.
+    expect(next([37, 40], [])).toEqual([37, 40]);
+    expect(next([37, 40], [[37, 40]])).toEqual([38, 40]);
+    expect(followLine(post, null)).toBe(post);
+    expect(followLine(post, [38, 40])).toBe(post);
+    expect(followLine(post, [39, 39])).toMatchObject({ side: 'e', way: 1, middle: [37, 35] });
+    expect(followLine(dealPosts('s', ids).get('partner:4')!, [29, 39])).toMatchObject({ side: 'w', way: -1 });
+  });
+
   it('is nowhere that its next swing would drag it onto a pool from', () => {
     const post = dealPosts('s', ids).get('partner:1')!;
-    const floor = { self: post.middle, post, swingsFrom: CLOSE_TILES, due: [], user: null, others: [] };
+    const floor = { self: post.middle, post, last: null, swingsFrom: CLOSE_TILES, due: [], user: null, others: [] };
     const beside: Tile = [35, 38];
     const drop = nextInLine({ ...floor, taken: [post.middle, beside], swingsNext: true })!;
     const { position } = playerMoveToNpc([drop[0], drop[1]], [32, 33], 5, true);
@@ -741,12 +769,13 @@ describe('where each Melee fights', () => {
       expect(new Set(melees.slice(0, 3).map((index) => minds[index].views.at(-1)!.post!.side)).size).toBe(
         melees.length > 3 ? 3 : melees.length,
       );
-      // Four share three sides.
-      expect(together).toBeLessThan(melees.length > 3 ? 8 : 5);
+      // Four share three sides, and recorded fives have two on one tile on a fifth of all ticks.
+      expect(together).toBeLessThan(melees.length > 3 ? 20 : 5);
       expect(onMiddle).toBeGreaterThanOrEqual(2 * melees.length);
       expect(elsewhere).toBeLessThanOrEqual(1);
-      // The more in the room, the longer until a pool is on every middle tile.
-      expect(dragged).toBeGreaterThanOrEqual(melees.length);
+      // The more in the room, the longer until a pool is on every middle tile, and one who has gone round a corner may
+      // find a clear one there.
+      expect(dragged).toBeGreaterThanOrEqual(melees.length > 3 ? 3 : melees.length);
       expect(stood).toBeLessThanOrEqual(1);
       expect(back).toBeGreaterThan(12 * melees.length);
       expect(stayed / back).toBeLessThan(0.1);
