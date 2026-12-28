@@ -28,6 +28,7 @@ import { chooseDrop, isDropLeft } from '../drops';
 import { CLOSE_TILES, distance, isOneOf, ring, Walk } from '../floor';
 import { standsClose, xarpusGround } from '../ground';
 import { xarpusMelee } from '../melee';
+import { WEAPONS } from '../openings';
 import { xarpusRanged } from '../ranged';
 import { dealPosts, nextInLine, type Post, sideOf, tradePosts } from '../sides';
 import { createXarpusObserver, type XarpusFacts, type XarpusPartnerView, xarpusFacts } from '../view';
@@ -492,6 +493,56 @@ describe('where the Ranged take his spits', () => {
   );
 });
 
+/** When each attacks first, in ticks after he gets up (docs/encounters/xarpus-facts-spec.md, "How a team opens"). */
+const RECORDED_OPENINGS = [
+  [1, 7, 13],
+  [1, 7, 12],
+  [1, 7, 13],
+  [1, 6, 12],
+];
+
+describe('how each Melee opens', () => {
+  const weapons = { 22325: 'scythe', 21003: 'maul', 11804: 'godsword', 28922: 'ralos' } as Record<number, string>;
+
+  it('is with a special attack or two, and then only the Scythe', () => {
+    const { engine, play } = staged('mmmm', 3);
+    const attacks: string[][] = [[], [], [], []];
+    const spent: number[] = [0, 0, 0, 0];
+    play(60, () => {
+      const { partners = [] } = engine.getState();
+      for (const [index, { id, equipment }] of partners.entries()) {
+        const swung = engine
+          .getLastTickEvents()
+          .some((event) => event.type === 'attack_started' && event.sourceId === id);
+        if (!swung) continue;
+        attacks[index].push(weapons[equipment.weapon!]);
+        const { energy } = engine['worldState'].getPlayerById(id)!.specialAttack;
+        if (attacks[index].length === 2) spent[index] = 100 - energy;
+      }
+    });
+    expect(attacks.map((made) => made.slice(0, 3))).toEqual([
+      ['maul', 'ralos', 'scythe'],
+      ['maul', 'scythe', 'scythe'],
+      ['maul', 'godsword', 'scythe'],
+      ['scythe', 'ralos', 'scythe'],
+    ]);
+    expect(spent).toEqual([100, 50, 100, 50]);
+    for (const made of attacks) expect(new Set(made.slice(2))).toEqual(new Set(['scythe']));
+  });
+
+  it('is left out of a fight that starts with his stare', () => {
+    const { minds, play } = staged('mm', 3, { mechanics: enrage });
+    play(20);
+    for (const { views } of minds) expect(views.every(({ opening }) => opening.length === 0)).toBe(true);
+  });
+
+  it('does not make a Ranged of whoever throws the Ralos', () => {
+    const { minds, play } = staged('mr', 3);
+    play(20);
+    for (const { shooting } of minds[1].views) expect(shooting).toEqual(['partner:2']);
+  });
+});
+
 describe('where each Melee fights', () => {
   const ids = ['partner:1', 'partner:2', 'partner:3', 'partner:4'];
 
@@ -571,9 +622,12 @@ describe('where each Melee fights', () => {
         const { partners = [] } = engine.getState();
         for (const [at, index] of melees.entries()) {
           const id = `partner:${index + 1}`;
-          // No item stats here, so nothing says how fast a scythe is.
+          // No item stats here, so nothing says how fast the weapon it attacks with next is.
           const actor = engine['worldState'].getPlayerById(id)!;
-          actor.equipmentStats = { ...actor.equipmentStats, attackSpeed: SCYTHE_SPEED };
+          const weapon = minds[index].views.at(-1)!.opening[0] ?? 'scythe';
+          // Rapid takes a tick off the Ralos.
+          const attackSpeed = WEAPONS[weapon].attack.attackSpeed + (weapon === 'ralos' ? 1 : 0);
+          actor.equipmentStats = { ...actor.equipmentStats, attackSpeed };
           const swung = engine
             .getLastTickEvents()
             .some((event) => event.type === 'attack_started' && event.sourceId === id);
@@ -600,19 +654,33 @@ describe('where each Melee fights', () => {
       expect(new Set(melees.slice(0, 3).map((index) => minds[index].views.at(-1)!.post!.side)).size).toBe(
         melees.length > 3 ? 3 : melees.length,
       );
-      expect(together).toBeLessThan(5);
+      // Four share three sides.
+      expect(together).toBeLessThan(melees.length > 3 ? 8 : 5);
       expect(onMiddle).toBeGreaterThanOrEqual(2 * melees.length);
       expect(elsewhere).toBeLessThanOrEqual(1);
-      // With five in the room the last one's swings on an aim are never for its own spit, so hardly a pool is there.
-      expect(dragged).toBeGreaterThanOrEqual(2 * Math.min(3, melees.length));
+      // The more in the room, the longer until a pool is on every middle tile.
+      expect(dragged).toBeGreaterThanOrEqual(melees.length);
       expect(stood).toBeLessThanOrEqual(1);
       expect(back).toBeGreaterThan(12 * melees.length);
       expect(stayed / back).toBeLessThan(0.1);
-      const gaps = swings.flatMap((ticks) => ticks.slice(1).map((tick, index) => tick - ticks[index]));
+      // He gets up on the last tick of the lead-in. Only the Scythe is left from the third attack on.
+      const opened = swings.map((ticks) => ticks.slice(0, 3).map((tick) => tick - XARPUS_LEAD_IN_TICKS));
+      expect(opened).toEqual(RECORDED_OPENINGS.slice(0, melees.length));
+      const gaps = swings.flatMap((ticks) => ticks.slice(3).map((tick, index) => tick - ticks[index + 2]));
       expect(gaps.filter((gap) => gap === SCYTHE_SPEED).length / gaps.length).toBeGreaterThan(0.85);
-      // Nothing hit them but the pools they chose to swing from.
+      // Now and then one is splashed as it waits for such a swing or makes it, and never otherwise.
       const hits = engine.getState().damageHistory.filter(({ source }) => source === 'Xarpus acid splash');
-      expect(hits.filter(({ targetId }) => targetId !== PLAYER_ACTOR_ID)).toEqual([]);
+      const splashed = hits.filter(({ targetId }) => targetId !== PLAYER_ACTOR_ID);
+      expect(splashed.length).toBeLessThanOrEqual(melees.length);
+      for (const { tick, targetId } of splashed) {
+        const { views } = minds[Number(targetId.slice('partner:'.length)) - 1];
+        // It holds the tile behind as the tick before his aim begins, and the middle one as the aim does.
+        const coming = views.find((view) => view.tick === tick - 2)!.spits;
+        expect(
+          coming.some(({ aimsOn, onSwing }) => onSwing && (aimsOn === tick || aimsOn === tick + 1)),
+          `${targetId} on ${tick}`,
+        ).toBe(true);
+      }
     },
     WHOLE_FIGHT_MS,
   );

@@ -44,12 +44,19 @@ export function xarpusGround(view: XarpusPartnerView, { distaste, wades, staysFo
     };
     const spit = spits.find(({ aimsOn }) => aimsOn === tick);
     const swung = spit?.onSwing === true && staysFor !== null;
-    // A pool there is what the swing costs.
-    if (burns(tick, held) && !(swung && sameTile(held, staysFor))) hit(POOL);
+    // Dragged in by the attack itself, it is on the pool for that one tick.
+    const dragged =
+      post !== null &&
+      staysFor !== null &&
+      burns(tick, post.middle) &&
+      spits.some(({ aimsOn, onSwing }) => onSwing && aimsOn === tick + 1);
+    // The pool there is what the swing costs, and so is what splashes on it there or as it waits.
+    const paid = (swung && sameTile(held, staysFor)) || (dragged && sameTile(held, post.behind) && !burns(tick, held));
+    if (burns(tick, held) && !paid) hit(POOL);
     for (const { tile, from, until } of acid) {
       const away = distance(tile, held);
       const damage = tick < from || tick > until ? null : splashDamage(away, isOneOf(tile, pools));
-      if (damage !== null) hit(damage[1]);
+      if (damage !== null && !paid) hit(damage[1]);
     }
     if (droppingsFrom !== null && tick >= droppingsFrom && isUnderXarpus([held[0], held[1]])) {
       hits += XARPUS_GUANO_DAMAGE.length;
@@ -57,10 +64,7 @@ export function xarpusGround(view: XarpusPartnerView, { distaste, wades, staysFo
     }
     const takenOn = swung ? staysFor : (spit?.drop ?? null);
     let missed = 0;
-    // Dragged in by the attack itself, it is on the pool for that one tick.
-    const dragged =
-      post !== null && staysFor !== null && spits.some(({ aimsOn, onSwing }) => onSwing && aimsOn === tick + 1);
-    if (dragged && burns(tick, post.middle) && !sameTile(held, post.behind)) {
+    if (dragged && !sameTile(held, post.behind)) {
       missed = 1;
     } else if ((post !== null || spit?.at.includes(self.id)) && takenOn !== null && !sameTile(held, takenOn)) {
       // For a Melee his own corners are no step back.
@@ -151,7 +155,8 @@ export function standsClose(view: XarpusPartnerView, hpAfterWading: number): Xar
         (post === null ? 0 : distance(tile, post.middle) * TO_ITS_SIDE),
     ),
     wades,
-    staysFor: post !== null && self.hp - POOL >= hpAfterWading ? post.middle : null,
+    // The pool, and a splash as it waits.
+    staysFor: post !== null && self.hp - 2 * POOL >= hpAfterWading ? post.middle : null,
   };
 }
 
