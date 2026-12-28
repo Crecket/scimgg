@@ -229,13 +229,15 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // time. Version 1 plays back only.
   // Partners 2: each Melee has a side of its own and swings every five ticks, and the Ranged no longer meet with them.
   // 3: each Melee opens with special attacks, and takes a splash as it waits rather than swing late.
+  // 4: the Ranged use a blowpipe from the outer ring, and change to the Scythe once he stares.
+  // Everyone crosses over before he turns, and may cut under him.
   {
     kind: 'xarpus',
     variantKinds: [],
     slug: 'xarpus',
     registered: true,
     replayVersion: 2,
-    partnerReplayVersion: 3,
+    partnerReplayVersion: 4,
   },
 ];
 

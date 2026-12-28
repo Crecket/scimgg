@@ -2,7 +2,7 @@ import type { MovementPlan, TileOutcome } from '../../../core/partners/movement'
 import { sameTile, type Tile } from '../../../core/partners/view';
 import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import { isInQuadrant, isUnderXarpus } from '../arena';
-import { XARPUS_ACID_DAMAGE, XARPUS_CENTER, XARPUS_GUANO_DAMAGE } from '../constants';
+import { XARPUS_ACID_DAMAGE, XARPUS_GUANO_DAMAGE } from '../constants';
 import { splashDamage } from '../rules';
 import type { XarpusQuadrant } from '../snapshot';
 import { BACK_RING, closeTilesLeft } from './drops';
@@ -13,6 +13,7 @@ const POOL = XARPUS_ACID_DAMAGE[1];
 const BURNED: TileOutcome = { hits: 1, maxDamage: POOL };
 const DROPPINGS = XARPUS_GUANO_DAMAGE.reduce((sum, [, most]) => sum + most, 0);
 const QUADRANTS: readonly XarpusQuadrant[] = ['nw', 'ne', 'sw', 'se'];
+const isUnder = ([x, y]: Tile): boolean => isUnderXarpus([x, y]);
 const inQuadrant = ([x, y]: Tile, quadrant: XarpusQuadrant): boolean => isInQuadrant([x, y], quadrant);
 
 /** One whole number for each tile of his room. */
@@ -29,7 +30,10 @@ function poolIsInTheWay(tile: Tile, user: Tile | null): number {
  * What each tile does to a player who holds it as a tick begins, by the fight's own numbers, with the acid a partner
  * brings on itself: where it stands as he aims.
  */
-export function xarpusGround(view: XarpusPartnerView, { distaste, wades, staysFor = null }: XarpusStand): MovementPlan {
+export function xarpusGround(
+  view: XarpusPartnerView,
+  { distaste, wades, staysFor = null, cutsUnder = false }: XarpusStand,
+): MovementPlan {
   const { self, tick: now, pools, acid, spits, stare, turnsOn, droppingsFrom, post } = view;
   const user = view.party.find(({ id, alive }) => id === PLAYER_ACTOR_ID && alive)?.tile ?? null;
   /** The first tick each tile hurts whoever stands on it. */
@@ -68,7 +72,9 @@ export function xarpusGround(view: XarpusPartnerView, { distaste, wades, staysFo
       const damage = tick < from || tick > until ? null : splashDamage(away, isOneOf(tile, pools));
       if (damage !== null && !paid) hit(damage[1]);
     }
-    if (droppingsFrom !== null && tick >= droppingsFrom && isUnderXarpus([held[0], held[1]])) {
+    // One tick of them is what a short cut costs. Under him already, it has had its one.
+    const cut = cutsUnder && (tick === now + 1 || !isUnder(self.tile));
+    if (droppingsFrom !== null && tick >= droppingsFrom && isUnder(held) && !cut) {
       hits += XARPUS_GUANO_DAMAGE.length;
       maxDamage += DROPPINGS;
     }
@@ -79,8 +85,8 @@ export function xarpusGround(view: XarpusPartnerView, { distaste, wades, staysFo
     } else if ((post !== null || spit?.at.includes(self.id)) && takenOn !== null && !sameTile(held, takenOn)) {
       // For a Melee his own corners are no step back.
       missed = post !== null && ring(held) < 3 ? 4 : poolIsInTheWay(held, user);
-    } else if (user !== null && tick <= now + 2 && sameTile(held, user)) {
-      // Two on one tile look like one, and a player who cannot see themselves cannot play.
+    } else if (user !== null && turnsOn === null && tick <= now + 2 && sameTile(held, user)) {
+      // Two on one tile look like one, and a player who cannot see themselves cannot play. Once he stares it costs swings.
       missed = 1;
     }
     return hits === 0 && missed === 0 ? null : { hits, maxDamage, missed };
@@ -110,6 +116,8 @@ export interface XarpusStand {
   readonly wades: readonly Tile[];
   /** The tile it swings from as he aims, pool or not, or null to step back and swing late. */
   readonly staysFor?: Tile | null;
+  /** It can take the droppings for one tick, where going around him would cost it a swing. */
+  readonly cutsUnder?: boolean;
 }
 
 /** A pool it wades into is worth an attack and no more: enough to send it off again at once. */
@@ -118,11 +126,18 @@ const ON_A_POOL = 3;
 const WADES_AHEAD = 2;
 /** Of two tiles as good, the one on its own side, which also keeps two Melees from choosing the same. */
 const TO_ITS_SIDE = 0.2;
+/** Once he stares, a place to cross over from next counts for less than being where it swings from now. */
+const CROSSES_OVER = 0.5;
+/** A cut under him is for saving a swing, not a few steps. */
+const UNDER_HIM = 8;
 /** No way in is longer; the distaste of a tile that has none. */
 const FAR = 20;
 
 /** Beside him, by the shortest clear way, or over a pool when they shut it out and it can take the hits. */
-export function standsClose(view: XarpusPartnerView, hpAfterWading: number): XarpusStand {
+export function standsClose(
+  view: XarpusPartnerView,
+  { hpAfterWading, eatAtHp }: { readonly hpAfterWading: number; readonly eatAtHp: number },
+): XarpusStand {
   const { self, tick, pools, acid, stare, turnsOn, spits, post } = view;
   const user = view.party.find(({ id, alive }) => id === PLAYER_ACTOR_ID && alive) ?? null;
   const swingsOn = Math.max(tick + 1, self.nextAttackTick);
@@ -144,6 +159,9 @@ export function standsClose(view: XarpusPartnerView, hpAfterWading: number): Xar
   // There already, it stays for a swing that is next.
   const underfoot = swingsOn === tick + 1 && isOneOf(self.tile, goals) && isOneOf(self.tile, pools) ? [self.tile] : [];
   const inTheWay = inTime ? [...underfoot, ...way.poolsOnTheWay(self.tile)] : [];
+  let afterTurn = swingsOn;
+  while (turnsOn !== null && afterTurn < turnsOn) afterTurn += self.attackSpeed;
+  const crossover = turnsOn === null ? null : readyForHisTurn(view, from, taken, Math.max(0, afterTurn - turnsOn - 1));
   // There and back.
   const wades = self.hp - 2 * inTheWay.length * POOL >= hpAfterWading ? inTheWay : [];
   return {
@@ -152,37 +170,69 @@ export function standsClose(view: XarpusPartnerView, hpAfterWading: number): Xar
       (tile) =>
         Math.min(way.from(tile), FAR) +
         (isOneOf(tile, wades) ? ON_A_POOL : 0) +
-        (post === null ? 0 : distance(tile, post.middle) * TO_ITS_SIDE),
+        (crossover !== null
+          ? crossover(tile) * CROSSES_OVER + (isUnder(tile) ? UNDER_HIM : 0)
+          : post === null
+            ? 0
+            : distance(tile, post.middle) * TO_ITS_SIDE),
     ),
     wades,
     // The pool, and a splash as it waits.
     staysFor: post !== null && self.hp - 2 * POOL >= hpAfterWading ? post.middle : null,
+    // Not where it would have to eat for it.
+    cutsUnder: turnsOn !== null && self.hp - DROPPINGS > eatAtHp,
   };
 }
 
-/** In the back rows. */
+/** A swing a tick late, against a step nearer to where it crosses over. */
+const LATE = 8;
+
+/**
+ * How good each of `tiles` is to be on as he turns, less being better: first by how late the swing after it would be,
+ * over the turns he can make, and then by how near the quadrant he looks at now is. He never keeps his quadrant, so in
+ * there no turn is in the way of a swing.
+ */
+function readyForHisTurn(
+  { stare }: XarpusPartnerView,
+  tiles: readonly Tile[],
+  taken: readonly Tile[],
+  /** Ticks to walk in between seeing where he looks and that swing. */
+  spare: number,
+): (tile: Tile) => number {
+  const turns = QUADRANTS.filter((quadrant) => quadrant !== stare);
+  const ways = turns.map(
+    (next) =>
+      new Walk(
+        tiles.filter((tile) => !inQuadrant(tile, next)),
+        taken,
+      ),
+  );
+  const sure = tiles.filter((tile) => turns.every((next) => !inQuadrant(tile, next)));
+  const over = sure.length > 0 ? new Walk(sure, taken) : null;
+  return (tile) => {
+    let late = 0;
+    for (const way of ways) late += Math.max(0, Math.ceil(Math.min(way.from(tile), FAR) / 2) - spare);
+    return (LATE * late) / ways.length + (over === null ? 0 : Math.min(over.from(tile), FAR));
+  };
+}
+
+/** Along the walls. */
 export function standsBack(view: XarpusPartnerView): XarpusStand {
-  const [centerX, centerY] = XARPUS_CENTER;
-  return {
-    distaste: preferring(view, (tile) =>
-      view.stage === 3
-        ? // He turns every eight ticks: beside the lines between his quadrants the next one is a step away.
-          Math.min(Math.abs(tile[0] - centerX), Math.abs(tile[1] - centerY)) / 2 +
-          Math.max(0, BACK_RING - 1 - ring(tile))
-        : Math.max(0, BACK_RING - ring(tile)),
-    ),
-    wades: [],
-  };
+  return { distaste: preferring(view, (tile) => Math.max(0, BACK_RING - ring(tile))), wades: [] };
 }
 
-/** `worse`, and with a little room to the others, the user most of all. */
-function preferring({ party }: XarpusPartnerView, worse: (tile: Tile) => number): MovementPlan['distaste'] {
+/** Too little to walk for: it only decides between tiles as good. */
+const IN_THE_STARE = 0.05;
+
+/** `worse`, and with a little room to the others, the user most of all. Once he stares everyone needs the same few tiles. */
+function preferring({ party, turnsOn }: XarpusPartnerView, worse: (tile: Tile) => number): MovementPlan['distaste'] {
   const others = party.filter(({ alive }) => alive);
+  const room = turnsOn === null ? 1 : IN_THE_STARE;
   return (tile) => {
     let sum = worse(tile);
     for (const { id, tile: at } of others) {
       const near = distance(at, tile);
-      if (near <= 1) sum += (id === PLAYER_ACTOR_ID ? 2 : 1) * (2 - near);
+      if (near <= 1) sum += room * (id === PLAYER_ACTOR_ID ? 2 : 1) * (2 - near);
     }
     return sum;
   };

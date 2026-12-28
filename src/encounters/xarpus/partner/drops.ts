@@ -10,8 +10,8 @@ import { CLOSE_TILES, distance, isOneOf, ring, Walk } from './floor';
  * pairs do, and three pools become one. Every one of them sees the same floor and works out the same tile.
  */
 
-/** The back two rows, where a pool is in nobody's way. */
-export const BACK_RING = 6;
+/** The outer ring, along the walls, where a pool is in nobody's way. The blowpipe just reaches him from it. */
+export const BACK_RING = 7;
 /** One tick's run. */
 const CLOSE_STEPS = 2;
 /** What a clear tile more is worth, in the same tiles to walk. */

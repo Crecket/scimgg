@@ -331,10 +331,10 @@ have to get right is the floor, which fills up with the acid he spits at them, a
 | `floor.ts` | Tiles, and the way between two of them around the pools |
 | `sides.ts` | Who has which side of him, and where a Melee takes his spits there |
 | `openings.ts` | What each Melee attacks with first, by its place in the party |
-| `drops.ts` | The one tile the Ranged take a spit on |
+| `drops.ts` | The one tile on the outer ring the Ranged take a spit on |
 | `ground.ts` | What each tile does on each tick, where an attack may leave from, and where each role stands |
 | `tactics.ts` | Supplies and loadouts |
-| `melee.ts`, `ranged.ts` | The roles: weapon, prayer, potion, and beside him or in the back rows |
+| `melee.ts`, `ranged.ts` | The roles: weapon, prayer, potion, and beside him or along the walls |
 
 The rules both the fight and the partners go by are in `xarpus/rules.ts`: when he aims, whose turn it is, how long acid
 flies and what it does.
@@ -357,15 +357,20 @@ flies and what it does.
   itself, and is off again on the next. That is one hit each time, and now and then a splash as it waits, taken while its
   hitpoints allow (`hpAfterWading`).
   Otherwise it steps back and swings a tick late.
+- **The Ranged change over.** While he spits they use the blowpipe in elite Void from the outer ring, the farthest it reaches him from. Once he stares they put on the Melee's gear and fight as it does, as [recorded teams](../encounters/xarpus-facts-spec.md#who-ranges) do. The observer remembers who has shot at him, so that whoever holds a Scythe by then is still a Ranged when practice jumps back.
 - **The Ranged meet.** A splatter for someone on the tile the spit has just hit is wasted, so the Ranged the next spit can
-  reach stand on one tile in the back rows as he aims, and leave one pool instead of three. The best tile is one already
+  reach stand on one tile of the outer ring as he aims, and leave one pool instead of three. The best tile is one already
   due to be a pool, as long as the acid for it only lands once they have left: two spits then leave one.
 - **The user is never counted on.** They are in the turn like anyone else, but partners take his spits at least three
   tiles from them, and do not stand on their tile. What the user's own spits do to the floor is up to them.
 - **Late acid.** Some of it lands a tick late, and nobody can tell which, so both ticks count until it has landed.
 - **His stare.** He strikes back at any attack from the quadrant he looks at (`mayAttack`). From the tick he turns on, only
-  the quadrant he is leaving is sure to be safe, since he never looks at one twice in a row. So a partner attacks from
-  there on that tick, or waits to see.
+  the quadrant he is leaving is sure to be safe, since he never looks at one twice in a row. So after its last swing before
+  a turn a partner crosses into the quadrant he looks at and waits there, by whichever tile makes the next swing least
+  late over the turns he can make (`readyForHisTurn`). That keeps a swing every five ticks, two or one to a stare in the
+  order 2-2-1-2-1, around whatever pools there are. Only his first look cannot be prepared for: a swing due on that turn
+  or the tick after can come late. Sides no longer count by then, and partners may share a tile.
+- **A cut under him.** Where going around would cost a swing, a partner may spend one tick under him in the stare, while the droppings leave it above the hitpoints it eats at.
 - **Shut out.** Once pools cover every way in, the Melee runs over them just in time for a swing, while it can afford there
   and back (`hpAfterWading`). Beside a user who takes no care where he spits, that is where its food goes. With the food
   gone it waits for him to be finished off.
