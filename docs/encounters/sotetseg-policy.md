@@ -1,6 +1,6 @@
 # Sotetseg policy
 
-What the simulator chooses where the [facts](./sotetseg-facts-spec.md) have no answer. This is a first version: 1,000 recorded rooms are being collected to replace the provisional choices.
+What the simulator chooses where the [facts](./sotetseg-facts-spec.md) have no answer. This is a first version: 100 recorded rooms are being collected to replace the provisional choices.
 
 | # | Choice | Why |
 | --- | --- | --- |
