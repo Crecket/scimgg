@@ -48,10 +48,11 @@ export const SOTETSEG_SPOTS = {
   ballImpact: 1605,
   magicOrb: 1606,
   rangedOrb: 1607,
-  /** The standard spellbook's teleport, as the team leaves for a maze. */
-  teleport: 111,
+  /** Tele Other's, as the team leaves for a maze. */
+  teleport: 342,
 } as const;
-export const SOTETSEG_TELEPORT_SEQ = 714;
+/** The player shrinks away and stays so until they are moved. */
+export const SOTETSEG_TELEPORT_SEQ = 1816;
 
 /** The largest raid the Theatre of Blood takes. */
 export const SOTETSEG_MAX_RAID_SCALE = 5;

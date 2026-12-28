@@ -1,4 +1,3 @@
-import { SIMULATION_START_TICK } from '../../core/constants';
 import type { AuthoredEncounterRenderConfig, PlayerCounter } from '../../render/scene/encounterRenderConfig';
 import type { SimulationState } from '../../types/simulation';
 import {
@@ -16,13 +15,12 @@ import { sotetsegRoomTick } from './snapshot';
 export const SOTETSEG_SPOT_ANIM_IDS: readonly number[] = Object.values(SOTETSEG_SPOTS);
 
 /**
- * The room's clock beside the user, green on the tick before the room looks, the colours of the ToB QoL plugin
- * (damencs/tob-qol at 1dcf3174, BSD-2-Clause, `RoomSceneOverlay.java`).
+ * The room's clock beside the user during a maze, as the ToB QoL plugin shows it (damencs/tob-qol at 1dcf3174,
+ * BSD-2-Clause, `RoomSceneOverlay.java`): 0 to 3, green on 3. The room looks on 0.
  */
 export function sotetsegInstanceTimer({ encounter, currentTick }: SimulationState): PlayerCounter | null {
-  // The countdown to the fight is drawn there until it starts.
-  if (encounter.kind !== 'sotetseg' || currentTick === SIMULATION_START_TICK) return null;
-  const tick = sotetsegRoomTick(currentTick, encounter.state.roomOffset);
+  if (encounter.kind !== 'sotetseg' || encounter.state.maze === undefined) return null;
+  const tick = sotetsegRoomTick(currentTick, encounter.state.roomOffset) % SOTETSEG_ROOM_CYCLE;
   return { text: String(tick), color: tick === SOTETSEG_ROOM_CYCLE - 1 ? '#00ff00' : '#ff0000' };
 }
 

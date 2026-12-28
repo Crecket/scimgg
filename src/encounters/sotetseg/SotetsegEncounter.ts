@@ -331,7 +331,6 @@ export class SotetsegEncounter implements Encounter {
       state: {
         phase: (this.mazesBegun + 1) as 1 | 2 | 3,
         roomOffset: this.roomOffset,
-        ...(this.teleportOn === null ? {} : { teleportsOn: this.teleportOn }),
         ...(maze === null
           ? {}
           : {
@@ -376,6 +375,7 @@ export class SotetsegEncounter implements Encounter {
           type: 'player_graphic_applied',
           spotAnimId: SOTETSEG_SPOTS.teleport,
           sequenceId: SOTETSEG_TELEPORT_SEQ,
+          sequenceCycles: 30 * SOTETSEG_MAZE_TELEPORT,
           ...(id === PLAYER_ACTOR_ID ? {} : { actorId: id }),
         });
       }

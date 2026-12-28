@@ -4,7 +4,7 @@ What the simulator chooses where the [facts](./sotetseg-facts-spec.md) have no a
 
 | # | Choice | Why |
 | --- | --- | --- |
-| 1 | The room's 4-tick clock starts anywhere in its cycle, by the run's seed, and is shown as a number beside the user's head, green on 3 and red otherwise | The room is older than the fight, and the recorded rooms do not show the clock |
+| 1 | The room's 4-tick clock starts anywhere in its cycle, by the run's seed, and is shown during a maze as a number beside the user's head, 0 to 3 as in the ToB QoL plugin, with the room's look on 0 | The room is older than the fight, and the recorded rooms do not show the clock |
 | 2 | A runner who dies ends the maze as one who gets out does: on the last tick of the room's 4-tick cycle | The room looks on that tick (facts) |
 | 3 | A run starts with two melee teammates, until the player changes that | It is a team fight, and a trio is the most common size |
 | 4 | Of what an orb splits into, the magic one lands 6 ticks later and the ranged one 7, at every distance | The recorded rooms show both 6 and 7, and the maintainer has magic a tick before ranged |
@@ -22,7 +22,7 @@ What the simulator chooses where the [facts](./sotetseg-facts-spec.md) have no a
 | 16 | The two default teammates use the Elder maul's special in spec orders 1/2 and 2/3, which leaves 1/3 for the user. Each teammate's orders can be changed. They do not make up for a miss | The maintainer's choice |
 | 17 | A run opens in the Twisted bow and Elite Void of the recorded team. Teammates set off on the first tick, as the user can, shoot on tick 4 and change to the Scythe set 2 to 4 ticks later | The maintainer's own raid, where the team set off a tick later |
 | 18 | He faces whoever he last attacked, and the nearest player in the arena once they are gone from it. From a maze's teleport until his first attack after it he faces the entrance and does not turn | The maintainer's account |
-| 19 | The team's teleport animation starts 3 ticks before they are moved. The white light comes up over the 11 client cycles it leaves, is full for 15 from the tick they are moved, and is gone 45 later | **Provisional.** Who sees it is known, not when it starts and ends |
+| 19 | The team's teleport animation starts 3 ticks before they are moved. Its graphic is Tele Other's, 342. The white light is full for 15 client cycles from the tick they are moved, and is gone 45 later | **Provisional.** The animation and who sees the light are known, not the graphic or when the light starts and ends |
 | 20 | With Tick eat death balls on, teammates stay on their corners, and one the ball is for eats as it lands. Off, everyone shares it | The maintainer's two ways to take a ball |
 | 21 | A Phoenix necklace does not clear his orbs in the air | Not known whether they count as pending attacks (open question 5) |
 | 22 | With a melee start the teammates run in with melee on | The maintainer's choice of openings; a ranged start is the default |

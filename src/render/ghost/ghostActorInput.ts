@@ -81,6 +81,8 @@ export interface GhostAnimationCue {
   readonly kind: 'attack' | 'consume' | 'block' | 'forced_move' | 'stumble' | 'graphic';
   /** Candidate sequence ids, most specific first; the first frame-based one in the cache plays. */
   readonly sequenceIds: readonly number[];
+  /** Where the sequence is cut off, in client cycles. */
+  readonly cycles?: number;
 }
 
 export interface GhostClickIntent {
@@ -100,7 +102,8 @@ export function ghostAnimationCues(
   const result: GhostAnimationCue[] = [];
   for (const cue of cues) {
     if (cue.kind === 'intro') continue;
-    result.push({ kind: cue.kind, sequenceIds: cue.sequenceIds });
+    const { kind, sequenceIds, cycles } = cue;
+    result.push({ kind, sequenceIds, ...(cycles === undefined ? {} : { cycles }) });
   }
   return result;
 }

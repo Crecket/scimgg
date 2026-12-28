@@ -504,16 +504,23 @@ describe('the end of a maze', () => {
 });
 
 describe('the instance timer', () => {
-  it('counts 1 to 4 once the fight has started, green on 3', () => {
-    const { engine } = fight(4);
-    expect(sotetsegInstanceTimer(engine.getState())).toBeNull();
+  it('counts 0 to 3 during a maze, green on 3, and is not there before or after', () => {
+    const { engine, play } = fight(4, sprint, 0);
+    const timer = () => sotetsegInstanceTimer(engine.getState());
+    play(() => engine.getState().currentTick > 3);
+    expect(timer()).toBeNull();
+    engine.setBossHp(1980);
+    play(() => mazeOf(engine) !== undefined);
     const shown = Array.from({ length: 8 }, () => {
-      engine.advanceTick([15, 20]);
-      return sotetsegInstanceTimer(engine.getState())!;
+      const now = timer()!;
+      engine.advanceTick([...engine.playerPosition]);
+      return now;
     });
     const first = Number(shown[0].text);
-    expect(shown.map(({ text }) => Number(text))).toEqual(shown.map((_, n) => ((first - 1 + n) % 4) + 1));
+    expect(shown.map(({ text }) => Number(text))).toEqual(shown.map((_, n) => (first + n) % 4));
     for (const { text, color } of shown) expect(color).toBe(text === '3' ? '#00ff00' : '#ff0000');
+    play(() => mazeOf(engine) === undefined);
+    expect(timer()).toBeNull();
   });
 });
 
@@ -648,9 +655,8 @@ describe('the teleport to a maze', () => {
 });
 
 describe('the light as a maze begins', () => {
-  it('comes up as the team is moved and is gone 2 ticks later', () => {
-    expect([-11, 0, 15, 60].map(mazeFlashOpacity)).toEqual([0, 1, 1, 0]);
-    expect(mazeFlashOpacity(-1)).toBeGreaterThan(0.9);
+  it('is full as the team is moved and gone 2 ticks later', () => {
+    expect([-1, 0, 15, 60].map(mazeFlashOpacity)).toEqual([0, 1, 1, 0]);
   });
 
   it.each([PLAYER_ACTOR_ID, 'partner:1'])('is over the view whether or not the user runs (%s)', (runnerId) => {

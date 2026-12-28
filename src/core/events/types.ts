@@ -282,6 +282,8 @@ export type CoreGameEvent =
        * keeps it. Absent for a graphic alone, and in recordings made before it existed.
        */
       sequenceId?: number;
+      /** Ends the sequence after this many client cycles, for one that holds its last frame until the server ends it. */
+      sequenceCycles?: number;
     } & PlayerEventOwner &
       BaseGameEvent)
   | ({

@@ -27,8 +27,6 @@ export interface SotetsegPublicState {
   readonly phase: 1 | 2 | 3;
   /** Added to a tick, its place in the room's 4-tick cycle ({@link sotetsegRoomTick}). */
   readonly roomOffset: number;
-  /** The tick the team is moved to a maze's start, while they teleport. */
-  readonly teleportsOn?: number;
   readonly maze?: SotetsegMaze;
   /** The partners the user cannot see during a maze: the runner is in the Shadow Realm, apart from everyone else. */
   readonly partners?: readonly SotetsegHiddenPartner[];
