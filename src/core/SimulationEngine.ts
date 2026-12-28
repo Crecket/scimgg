@@ -1831,15 +1831,28 @@ export class SimulationEngine {
       if (who.partner !== null && who.walkTargetDiscarded) who.partner.walkTarget = null;
     }
     const state = this.getState();
-    for (const who of living) {
-      who.partner?.controller?.observe({ state, events: this.committedEvents, self: this.getCharacterState(who.id) });
+    for (const { id, partner } of living) {
+      if (partner === null) continue;
+      partner.controller?.observe({ state, events: this.committedEvents, self: this.getCharacterState(id) });
+      partner.decided = null;
     }
+  }
+
+  /**
+   * Has one partner that has not done so yet decide on what it last saw, so that the next tick need not wait for it. A
+   * live loop calls this between ticks, once a frame. It changes nothing but when the work is done: a partner's view is
+   * its own copy of the tick, and nothing decided is applied before the next one.
+   */
+  public decideAhead(): void {
+    if (!this.canAdvance()) return;
+    const who = this.players.find((one) => one.partner?.decided === null && this.isActing(one));
+    if (who?.partner?.controller) who.partner.decided = who.partner.controller.decide();
   }
 
   /**
    * Every partner decides on what it last saw, and only then is anything any of them chose applied: none
    * can answer another's input before the game does. Runs before the tick number moves on, as the user's
-   * inputs do.
+   * inputs do. Those {@link decideAhead} did not reach decide here.
    */
   private playPartners(): void {
     // The opening tick is shown late, since the caller may still be setting the run up after it is built.
@@ -1849,8 +1862,10 @@ export class SimulationEngine {
       this.showPartnersTheTick();
     }
     const decided = this.players.flatMap((who) => {
-      const controller = this.isActing(who) ? who.partner?.controller : null;
-      return controller ? [{ who, inputs: controller.decide() }] : [];
+      const { partner } = who;
+      return partner?.controller && this.isActing(who)
+        ? [{ who, inputs: partner.decided ?? partner.controller.decide() }]
+        : [];
     });
     for (const { who, inputs } of decided) {
       for (const input of inputs) {
@@ -4694,8 +4709,29 @@ export class SimulationEngine {
     player.activeEffects = nextEffects;
   }
 
+  /**
+   * The counter steps every 30 ticks and each step's hit lands on the tick after: 13 of 13 poison hits and the one
+   * venom hit after a step in the private gameplay captures of the Great Olm, Duke, Yama and Zulrah
+   * (great-olm-sub-820: poison 10 to 9 on t5158, a hit of 2 on t5159).
+   */
   private processPoison(who: PlayerRuntime, currentTick: number): void {
     const player = this.actorOf(who);
+    const due = who.poisonHitDue;
+    who.poisonHitDue = null;
+    if (due !== null) {
+      const source = due.kind === 'venom' ? 'Venom' : 'Poison';
+      this.applyDamage(
+        due.damage,
+        'typeless',
+        source,
+        currentTick,
+        undefined,
+        undefined,
+        { damageOverTime: due.kind },
+        who,
+      );
+      if (!player.alive) return;
+    }
     // Timer is inactive while not poisoned/immune — don't advance counter.
     if (player.poisonState.poisonVarp === 0) {
       return;
@@ -4720,21 +4756,10 @@ export class SimulationEngine {
       poisonTickCounter: POISON_TICK_INTERVAL,
     };
 
-    if (tickResult.damage <= 0) {
-      return;
+    if (tickResult.damage > 0) {
+      const kind = tickResult.state.poisonVarp >= VENOM_THRESHOLD ? 'venom' : 'poison';
+      who.poisonHitDue = { damage: tickResult.damage, kind };
     }
-
-    const damageOverTime = tickResult.state.poisonVarp >= VENOM_THRESHOLD ? 'venom' : 'poison';
-    this.applyDamage(
-      tickResult.damage,
-      'typeless',
-      damageOverTime === 'venom' ? 'Venom' : 'Poison',
-      this.worldState.tick,
-      undefined,
-      undefined,
-      { damageOverTime },
-      who,
-    );
   }
 
   public getItemEquipSlot(itemId: number): keyof PlayerEquipment | null {
