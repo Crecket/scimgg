@@ -89,8 +89,11 @@ export function galleryLayout(
   // near its own figure, leaving at least that much room for every name after it.
   const word = 76;
   const spread = narrowest < word;
-  const stripLeft = Math.floor((width + gutter - anchors.length * (word + gutter)) / 2);
-  let nextCaption = 0;
+  const spare = width - anchors.length * (word + gutter);
+  const centered = Math.floor((spare + gutter) / 2);
+  // Let names reach the far gutter if centering the strip would put a figure over the next name.
+  const stripLeft = spread && anchors.some(({ x }, i) => x >= centered + i * (word + gutter) + word) ? spare : centered;
+  let nextCaption = gutter;
   const baseline =
     spread || anchors.length === 4 ? Math.max(...anchors.map((anchor) => anchor.captionY ?? anchor.y)) : 0;
   const room = ceiling - (selectedIndex < 0 ? 0 : controls);

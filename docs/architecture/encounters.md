@@ -150,11 +150,11 @@ name, not the combat options of the NPC that supplies the model.
 [`LOBBY_BOSS_NPCS`](../../src/encounters/lobby/metadata.ts) gives each statue its actor
 ID, footprint and facing. The [walkable floor](../../src/encounters/lobby/LobbyEncounter.ts),
 rendered NPCs and picking all use those same positions. A selection never moves a blocker.
-Thirteen statues stand on one arc about 21 tiles from the center of the 25-tile floor.
-From west to east the groups are Awakened, Raids, Waves and Bosses. Verzik and Zuk stand
-either side of the way to the broken causeway, and nothing stands on it or in its five
-middle lanes. The player arrives inside the arc's open south side, in line with the
-causeway, and can walk straight north to the rim. Neighbors can stand close enough for
+Fourteen statues stand on one arc about 21 tiles from the center of the 25-tile floor.
+From west to east the groups are Awakened, Raids, Waves and Bosses. Raids extends across
+the view of the broken causeway. Verzik and Zuk leave three walkable lanes between them:
+the center column of the floor and the next two to its east. The player arrives inside
+the arc's open south side and can walk straight north to the rim. Neighbors can stand close enough for
 their blockers to meet, so a walk behind the arc may have to go around several of them.
 Every tile outside the blockers stays reachable from the arrival tile.
 
@@ -178,8 +178,8 @@ visible when looking south from the edge.
 The [opening camera](../../src/encounters/presentationModules.ts) looks straight up the
 causeway and zooms in only as far as the width leaves room beside the arc. A short
 landscape phone turns a little to keep Zulrah clear of the orbs. Fixed with chat shown
-crops the two serpents slightly. With chat hidden it is too narrow for them at the widest
-lens, so the camera centers the eleven figures between them. In a small resizable window
+fits both serpents. With chat hidden it is too narrow for them at the widest
+lens, so the camera centers the twelve figures between them. In a small resizable window
 the minimap can cover Graardor and Zulrah, and an upright phone keeps only the middle
 figures in view. Turning the camera or opening Explore reaches the rest.
 
@@ -360,7 +360,11 @@ square as mapSquare") and the registry test checks every descriptor.
     writes every marker, in region `floor(sim / 64)` from the origin on each axis, and local
     `sim - 64 * floor(sim / 64)` (0-63, even for a marker south or west of the arena); a marker
     outside the arena is exported but does not import back. For a 1x2 arena at 35_47, sim (28, 64)
-    is region 9008, local (28, 0). Line markers import (never export)
+    is region 9008, local (28, 0). An arena with an `alternateArena` (the Whisperer's Shadow Realm)
+    also takes that square's region, over the same tiles, and its imported markers keep their region
+    (`TileMarker.regionId`). A marker without one, drawn in both, is exported to both and comes back
+    as two alike, one per region, each edited on its own: RuneLite's format cannot tell that pair from
+    two separate markers that look the same, so import never joins them. Line markers import (never export)
     from RuneLite's Line Markers plugin through the same arena squares
     ([`linePackIO.ts`](../../src/util/linePackIO.ts)), from world tiles. Native marker packs and
     replay markers already hold simulation coordinates and are not rewritten.
@@ -441,8 +445,10 @@ Engine primitives on `EncounterContext` let an encounter run a cutscene or hold 
   move clicks while delayed and lets an existing route continue, whereas this also ends a walk
   in progress.
 - `teleportPlayer(position, facing)` is a scripted placement and facing, called from an NPC-band
-  hook. Like the game's forced move, it ends the queued walk and the interaction, but it neither
-  locks the player's actions nor undoes inputs already processed that tick.
+  hook or `onTickStart`. Like the game's forced move, it ends the queued walk and the interaction, but it
+  neither locks the player's actions nor undoes inputs already processed that tick. With
+  `{ keepInteraction: true }` the attack target and an NPC interaction stay, and an attack that is ready
+  fires on the same tick from the new tile (the Awakened Whisperer's crossings).
 - `forceMovePlayer(position, { sequenceId })` is a forced move (the game's `exactmove`), called
   from a hazard or NPC-band hook: the true tile moves at once, the facing stays, and the renderer
   glides the player there over the next tick on the standing pose, playing `sequenceId`. Unlike a
@@ -459,6 +465,10 @@ Engine primitives on `EncounterContext` let an encounter run a cutscene or hold 
   discards the walk target (and a pending pickup) as a teleport does
   ([how it is drawn](movement-and-facing.md#scripted-walks)).
 - `bindPlayerMovementUntil(unbindTick)` binds the player's movement until `unbindTick`, the first tick they may step again (a freeze). Like the lock it is also offered on the `onTickStart` and `onPlayerDamageTaken` contexts and shares its deadline rules (safe integer or `RangeError`, extend never shorten, `reset()` clears it), with its own deadline, so the two stack. Each bound tick whose step is still to come takes no step and discards its walk target, so a walk in progress ends and a tile clicked while bound is not walked to afterwards (the simulator's policy). Only movement is restricted: the attack intent stays, so a target in reach is still attacked, and prayers and the inventory still apply. `releasePlayerMovementBind()` ends it early, freeing the step from the next tick whichever band calls it.
+
+An encounter item with no action of its own reaches the encounter as `EncounterInputState.usedItemIds` and leaves the
+player's attack alone. `EncounterEngineRules.itemUseEndsAttack(itemId)` ends it instead, asked in click order as the
+input is processed, so an attack clicked after the item stands (the Whisperer's blackstone fragment).
 
 A lock, a bind, a teleport, a forced move or a scripted walk makes `didLastTickDiscardWalkTarget()` true for the tick, and every caller that
 carries a walk target into the next tick drops it: the live loop, a manual step, the tutorial

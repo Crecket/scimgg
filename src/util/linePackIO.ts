@@ -9,6 +9,7 @@
  */
 
 import { normalizeLineArray } from '../hooks/lineMarkerState';
+import { mapSquareRegionId } from '../render/scene/encounterRenderConfig';
 import { MAP_SQUARE_SIZE } from '../rs/map/MapLoader';
 import {
   DEFAULT_LINE_MARKER_COLOR,
@@ -17,7 +18,7 @@ import {
   type LineMarker,
   type TileEdge,
 } from '../types/lineMarkers';
-import { arenaRegionOffsets, parseRuneLiteColor, regionIdOf } from './tilePackIO';
+import { arenaRegionOffsets, parseRuneLiteColor } from './tilePackIO';
 
 const EDGES: ReadonlyMap<unknown, TileEdge> = new Map([
   ['NORTH', 'north'],
@@ -63,7 +64,7 @@ export function importRuneLiteLines(jsonString: string, encounterKind: string): 
       const mapY = Math.floor(worldY / MAP_SQUARE_SIZE);
       // A region id has eight bits a side; past them, one square's id would match another's.
       if (mapX < 0 || mapX > 0xff || mapY < 0 || mapY > 0xff) continue;
-      const region = arenaRegions.get(regionIdOf(mapX, mapY));
+      const region = arenaRegions.get(mapSquareRegionId({ x: mapX, y: mapY }));
       if (!region) continue;
       target.push({
         ...edgeToCanonicalSegment({

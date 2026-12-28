@@ -12,6 +12,7 @@ import {
   OLM_RIGHT_CLAW_ACTIVE_LOC_ID,
 } from '../../../../npcs/olm/constants';
 import { VARDORVIS_NPC_ID } from '../../../../npcs/vardorvis/vardorvis';
+import { WHISPERER_NPC_ID, WHISPERER_SIZE } from '../../../../npcs/whisperer/whisperer';
 import { ZULRAH_RANGED_NPC_ID } from '../../../../npcs/zulrah/constants';
 import type { LocType } from '../../../../rs/config/loctype/LocType';
 import type { LocTypeLoader } from '../../../../rs/config/loctype/LocTypeLoader';
@@ -214,9 +215,10 @@ describe('applyLobbyBossTransforms', () => {
       'lobby-npc-10': { baseX: 5, baseZ: 41 },
       'lobby-npc-11': { baseX: 16, baseZ: -25 },
       'lobby-npc-12': { baseX: -16, baseZ: 44 },
+      'lobby-npc-13': { baseX: -3, baseZ: 12 },
     };
     expect(Object.keys(bases).sort()).toEqual(LOBBY_BOSS_NPCS.map((boss) => boss.actorId).sort());
-    // Zuk, Duke, the Leviathan and Verzik are size 7, Graardor size 4, Vardorvis size 2, the rest (the Olm head NPC
+    // Zuk, Duke, the Leviathan and Verzik are size 7, Graardor size 4, the Whisperer size 3, Vardorvis size 2, the rest (the Olm head NPC
     // too) size 5.
     const sizes: Record<number, number> = {
       [ZUK_NPC_ID]: 7,
@@ -225,6 +227,7 @@ describe('applyLobbyBossTransforms', () => {
       [VERZIK_PHASE_THREE_NPC_ID]: VERZIK_PHASE_THREE_SIZE,
       [GRAARDOR_NPC_ID]: GRAARDOR_SIZE,
       [VARDORVIS_NPC_ID]: 2,
+      [WHISPERER_NPC_ID]: WHISPERER_SIZE,
     };
     const sizeOf = (npcTypeId: number) => sizes[npcTypeId] ?? 5;
     for (const boss of LOBBY_BOSS_NPCS) {
@@ -243,7 +246,10 @@ describe('applyLobbyBossTransforms', () => {
       expect(Math.hypot(matrix[0], matrix[1]), boss.actorId).toBeCloseTo(statueScale(boss, sizeOf(boss.npcTypeId)), 7);
       // Model +Z is behind the statue, opposite the declared facing.
       const angle = (boss.facingAngle / 2048) * 2 * Math.PI;
-      expect(matrix[8] / matrix[9], boss.actorId).toBeCloseTo(Math.tan(angle), 4);
+      // Check both components: a due-west statue has zero cosine, and a ratio loses the quadrant.
+      const scale = Math.hypot(matrix[8], matrix[9]);
+      expect(matrix[8] / scale, boss.actorId).toBeCloseTo(Math.sin(angle), 5);
+      expect(matrix[9] / scale, boss.actorId).toBeCloseTo(Math.cos(angle), 5);
     }
 
     const zuk = bossOfType(ZUK_NPC_ID);
@@ -427,7 +433,7 @@ describe('reflecting the statues', () => {
       growth: 0,
     }));
     const originals = [...own.values()].flat();
-    expect(reflections).toHaveLength(26);
+    expect(reflections).toHaveLength(28);
     const depths: number[] = [];
     for (const [i, reflection] of reflections.entries()) {
       const original = originals[i];
@@ -484,7 +490,7 @@ describe('reflecting the statues', () => {
       emphasis: 0,
       growth: 0,
     }));
-    expect(reflections).toHaveLength(20);
+    expect(reflections).toHaveLength(22);
     for (const id of [ZUK, DUKE, ZULRAH]) expect(reflections.some(({ meshId }) => meshId.includes(id))).toBe(false);
     const strengths = new Map(reflections.map((reflection) => [reflection.meshId, params(reflection)[1]]));
     const yama = strengths.get(`npc-${PRIMARY_NPC_ACTOR_ID}-opaque`)!;
@@ -493,14 +499,14 @@ describe('reflecting the statues', () => {
 });
 
 describe('LobbyStatueLooks', () => {
-  const AWAKENED = ['leviathan', 'duke', 'vardorvis'];
+  const AWAKENED = ['leviathan', 'duke', 'vardorvis', 'whisperer'];
   const WAVES = ['inferno', 'sol_heredit'];
   const RAIDS = ['great_olm', 'wardens', 'xarpus', 'verzik'];
   const BOSSES = ['yama_p3', 'doom', 'bandos', 'zulrah'];
   const REST = { light: 1, opacity: 1, emphasis: 0, growth: 0 };
   /** The actor ids of each group. */
   const [AWAKENED_IDS, WAVES_IDS, RAIDS_IDS, BOSSES_IDS] = [
-    ['lobby-npc-6', 'lobby-npc-4', 'lobby-npc-5'],
+    ['lobby-npc-6', 'lobby-npc-4', 'lobby-npc-5', 'lobby-npc-13'],
     [ZUK, 'lobby-npc-2'],
     ['lobby-npc-8', 'lobby-npc-10', 'lobby-npc-12', 'lobby-npc-9'],
     [YAMA, 'lobby-npc-11', 'lobby-npc-7', ZULRAH],
@@ -531,7 +537,7 @@ describe('LobbyStatueLooks', () => {
     const halfway = looks.at(YAMA, 1120).opacity;
     expect(halfway).toBeGreaterThan(0.2);
     expect(halfway).toBeLessThan(0.8);
-    expect(showing(looks, 1240).sort()).toEqual(['lobby-npc-4', 'lobby-npc-5', 'lobby-npc-6']);
+    expect(showing(looks, 1240).sort()).toEqual([...AWAKENED_IDS].sort());
     expect(looks.at(DUKE, 1240)).toEqual(REST);
     looks.show(undefined, 2000);
     expect(all(looks, 2000)).toEqual(whole);
@@ -610,6 +616,16 @@ describe('LobbyStatueLooks', () => {
         expect(changed.at(actorId, now).opacity).toBe(plain.at(actorId, now).opacity);
       }
     }
+  });
+
+  it('finishes only interrupted fades early, before the new labels settle', () => {
+    const looks = restingOn(AWAKENED);
+    looks.show({ kinds: RAIDS }, 0);
+    looks.show({ kinds: WAVES }, 180);
+    // Raids was fading in. Waves starts from rest and still takes the full 240 ms.
+    expect(looks.at(RAIDS_IDS[0], 180 + 224).opacity).toBe(0);
+    expect(looks.at(ZUK, 180 + 224).opacity).toBeLessThan(1);
+    expect(looks.at(ZUK, 180 + 240).opacity).toBe(1);
   });
 
   it('turns away mid-pass without a jump, for the statues between where the camera is and goes', () => {
@@ -1241,7 +1257,8 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby statues posed from the pi
     { width: 960, height: 334 },
     { width: 844, height: 390 },
     { width: 765, height: 503 },
-  ])('shows all thirteen statues whole and apart on arrival at $width x $height', (viewport) => {
+    { width: 512, height: 334, logicalHeight: 334 },
+  ])('shows all fourteen statues whole and apart on arrival at $width x $height', (viewport) => {
     const projection = arrivalProjection(viewport);
     const screenOutline = (pose: Pose, npcTypeId: number) =>
       convexHull(
@@ -1288,9 +1305,9 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby statues posed from the pi
   });
 
   it.each([
-    { width: 1440, height: 900, step: 8 },
+    { width: 1440, height: 900, step: 7 },
     // Fixed stands some statues within the 5 px each clickbox reaches past its model, over their neighbor's edge.
-    { width: 512, height: 334, logicalHeight: 334, step: 3 },
+    { width: 512, height: 334, logicalHeight: 334, step: 2 },
   ])(
     'opens the statue drawn under the cursor at $width x $height',
     ({ step, ...viewport }) => {
@@ -1354,7 +1371,7 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby statues posed from the pi
             }
           }
           expect(clicks.length, actorId).toBeGreaterThan(20);
-          // Its middle opens it and nothing else.
+          // Its middle opens it and nothing else, even in Fixed.
           const [midX, midY] = (['x', 'y'] as const).map(
             (k) => clicks.reduce((sum, c) => sum + c[k], 0) / clicks.length,
           );
@@ -1417,7 +1434,10 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby statues posed from the pi
     expect(posed.map(({ hitTestData }) => hitTestData.verticesY)).toEqual(posedHeights);
   });
 
-  it('keeps the whole way to the causeway clear even at full reach of every idle', () => {
+  it('keeps the center of the passage open even at full reach of every idle', () => {
+    // Three columns are walkable from the arrival column eastwards. Limbs may extend over
+    // the outer columns, but leave the whole middle tile clear.
+    const passage = LOBBY_CENTER.x + 1;
     // The longest pinned lobby idles last 120 client cycles. Check every cycle, not just the
     // quarter-second samples above: a wing or a foot can cross the aisle between samples.
     for (let cycle = 0; cycle < 120; cycle++) {
@@ -1426,13 +1446,13 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby statues posed from the pi
       for (const boss of LOBBY_BOSS_NPCS) {
         const hit = manager.getHitTestData(lobbyNpcRenderId({ id: boss.actorId, npcTypeId: boss.npcTypeId }))!;
         const m = hit.modelMatrix;
-        const side = Math.sign(footprintCenter(boss).x - LOBBY_CENTER.x);
+        const side = Math.sign(footprintCenter(boss).x - passage);
         let nearest = Infinity;
         for (let i = 0; i < hit.verticesCount; i++) {
           const x = m[0] * hit.verticesX[i] + m[4] * hit.verticesY[i] + m[8] * hit.verticesZ[i] + m[12];
-          nearest = Math.min(nearest, side * (x - LOBBY_CENTER.x));
+          nearest = Math.min(nearest, side * (x - passage));
         }
-        expect(nearest, `${boss.actorId} at cycle ${cycle}`).toBeGreaterThan(2.5);
+        expect(nearest, `${boss.actorId} at cycle ${cycle}`).toBeGreaterThan(0.5);
       }
     }
   });
