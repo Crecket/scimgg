@@ -55,6 +55,13 @@ export interface EncounterCatalogEntry {
    */
   readonly replayVersion: number;
   /**
+   * Replay epoch of the base fight's simulated partners, a positive integer; absent, it has none. A takeover
+   * re-decides everything a partner did, so bump it when a change to a role, to what partners see or to
+   * the controller they share can alter a decision. Only recordings with partners in them are refused:
+   * the solo ones never ran that code.
+   */
+  readonly partnerReplayVersion?: number;
+  /**
    * Former public slugs of this live kind (`/sol-heredit` before the Colosseum became `/colosseum`),
    * still accepted on entry but never generated. Unlike a retired kind, no saved data or recording
    * names one. Where each enters is the owning module's business (`EncounterCoreModule.legacySlugEntries`).
@@ -89,7 +96,16 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 3: phase-3 Yama spawns under an open-ended bind that Break Shackles releases into pursuit, and a
   // bound Yama no longer draws from `pursuitRng` (a sensory-clouding Yama held by a timed bind with
   // the player underneath used to). 2 plays back only.
-  { kind: 'yama_p3', variantKinds: YAMA_VARIANT_KINDS, slug: 'yama', registered: true, replayVersion: 3 },
+  // 4: the base fight's void flares explode, and heal Yama, by the hitpoints they have left instead of
+  // for 10-27 whatever they were. 3 plays back only.
+  {
+    kind: 'yama_p3',
+    variantKinds: YAMA_VARIANT_KINDS,
+    slug: 'yama',
+    registered: true,
+    replayVersion: 4,
+    partnerReplayVersion: 1,
+  },
   // 3: six statues (Vardorvis added), respaced, so the blocked tiles around them moved. 1 and 2 play
   // back only.
   // 4: adding the Leviathan moved the statue blockers. The old brazier tiles are walkable again.
@@ -102,7 +118,9 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 11: all ten statues now block at their permanent gallery positions. Versions 1-10 play back only.
   // 12: blockers added for Tumeken's Warden and the Doom of Mokhaiotl, every other statue's but Yama's
   // moved, and the arrival tile moved from (31, 25) to (31, 22). Versions 1-11 play back only.
-  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 12 },
+  // 13: adding Xarpus moved every statue's blocker onto one arc around the floor and the arrival tile to
+  // (31, 11). Versions 1-12 play back only.
+  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 13 },
   // 2: the Fortis Colosseum waves before Sol, the Quartet warbander leaving at its death sequence + 3
   // and exploding with Volatility, molten pools, and a tick-zero start-wave edit rebuilding the opening
   // and its default modifiers; 1 plays back only.
@@ -145,11 +163,23 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   },
   // 3: the recorded settings gained the start phase (`zulrahStartPhase`), which a version 2 recording lacks,
   // so its rebuilt state could never match. A default start is unchanged. Version 2 plays back only.
-  { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 3 },
+  // 4: four more tiles by the pillars are safe from red Zulrah's tail. Version 3 plays back only.
+  { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 4 },
   { kind: LEVIATHAN_KIND, variantKinds: [], slug: 'awakened-leviathan', registered: true, replayVersion: 3 },
   // 3: a phase chip rebuilds the fight at its health rather than only setting it. Version 2 plays back only.
   { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 3 },
-  { kind: 'great_olm', variantKinds: [], slug: 'olm', registered: true, replayVersion: 9 },
+  // 10: Olm's head returns to the middle from up to 5 rows out, not 2, and a claw hit is forgotten only on a
+  // NULL or SPECIAL step, not on every turn. A swing launched on the Auto-Heal cast tick no longer turns it, thrall
+  // hits heal by the tick the thrall attacks, and no Crystal Burst comes up on an acid pool. P1 and P2 autos hit for up
+  // to 26, and 27 only while the Melee Hand is clenched. Version 9 plays back only.
+  {
+    kind: 'great_olm',
+    variantKinds: [],
+    slug: 'olm',
+    registered: true,
+    replayVersion: 10,
+    partnerReplayVersion: 1,
+  },
   {
     kind: BANDOS_KIND,
     variantKinds: [],
@@ -163,8 +193,18 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 2: the Webs start and jump open on the web anchor and spin on her first turn, without the walk.
   // 3: the Webs start and jump open five tiles north of the anchor and walk in before the spin.
   // 4: the Webs start and jump open at a chosen health, 27% by default, instead of full.
-  // Versions 1 to 3 play back only.
-  { kind: 'verzik', variantKinds: [], slug: 'verzik', registered: true, replayVersion: 4 },
+  // 5: before she enrages she melees a player she can reach one time in two, not one in six. Combat Nylocas and webs
+  // have the hitpoints of the raid's scale, 18 and 7 for up to three players, not 25 and 10. The recorded
+  // settings gained whether she always targets the user (`verzikTargetsUser`), which changes nothing alone.
+  // Versions 1 to 4 play back only.
+  {
+    kind: 'verzik',
+    variantKinds: [],
+    slug: 'verzik',
+    registered: true,
+    replayVersion: 5,
+    partnerReplayVersion: 1,
+  },
   // 2: the recorded settings gained four switches (Zebak, Ba-Ba, lightning, falling floor), which a version 1
   // recording lacks, so its rebuilt state could never match. The fight is unchanged. Version 1 plays back only.
   // 3: a falling tile hurts the player and pushes them south-west, and the setup gained both path levels.
@@ -172,7 +212,18 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 2: the recorded settings gained the start phase (`doomStartPhase`), which a version 1 recording lacks, so
   // its rebuilt state could never match. A default start is unchanged. Version 1 plays back only.
   { kind: DOOM_KIND, variantKinds: [], slug: 'doom', registered: true, replayVersion: 2 },
-  { kind: 'xarpus', variantKinds: [], slug: 'xarpus', registered: true, replayVersion: 1 },
+  // 2: he drops guano from the seventh tick after he gets up, not the fourth, and screeches a hitpoint sooner. Acid on
+  // an old pool hits harder, splatters can come a tick late, and only what is put on him after he aims brings a spit on
+  // time. Version 1 plays back only.
+  // Partners 2: each Melee has a side of its own and swings every five ticks, and the Ranged no longer meet with them.
+  {
+    kind: 'xarpus',
+    variantKinds: [],
+    slug: 'xarpus',
+    registered: true,
+    replayVersion: 2,
+    partnerReplayVersion: 2,
+  },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(
@@ -242,6 +293,15 @@ export function baseEncounterKind(kind: string): string {
  */
 export function encounterReplayVersion(kind: string): number | null {
   return ENTRY_BY_KIND.get(kind)?.replayVersion ?? null;
+}
+
+/**
+ * The replay epoch simulated partners in a `kind` fight record under, or null where it has none. Partners are
+ * for the exact kind that declares them, so unlike {@link encounterReplayVersion} no variant inherits it.
+ */
+export function encounterPartnerVersion(kind: string): number | null {
+  const entry = ENTRY_BY_KIND.get(kind);
+  return entry?.kind === kind ? (entry.partnerReplayVersion ?? null) : null;
 }
 
 /**

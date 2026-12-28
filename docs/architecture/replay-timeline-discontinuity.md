@@ -44,8 +44,9 @@ so a reference-keyed fade set would wrongly suppress an overlay that must reappe
 
 - Viewport interpolation reads `ReplayFrameStore.playheadMs`; never reconstruct sub-tick progress
   from wall time or reset it on pause. The 3D player still uses `PlayerVisualTracker` (turning,
-  animation-blocked movement, route backlog) advanced by elapsed replay time; discontinuous seeks
-  seed a snapshot pose, not the live tracker's private backlog.
+  animation-blocked movement, route backlog) advanced by elapsed replay time; seeks seed a snapshot
+  pose, not the live tracker's private backlog. A step of one tick looks like playback by its ticks, so
+  every step, jump and scrub also changes `ReplayFrameStore.getSeekRevision` (`markSeek`).
 - History holds lean snapshots without cumulative damage history; presentation uses the matching
   committed frame's restored damage log, including during scrub previews.
 - Registered viewports acknowledge consumed ticks via the frame store. Transport waits before
@@ -216,8 +217,9 @@ renderer, live display advances at committed tick boundaries.
   impersonate them.
 
 The [XP projector](../../src/components/xpDrops.ts) derives staggered births and stack offsets from
-`xp_drop` events and, on seek, queries them at their original ages; grouping and rise speed stay
-viewer preferences. Animated consumers subscribe imperatively and update existing DOM nodes. Do not
+`xp_drop` events, and each drop's target from the player's `attack_started` before it on the same
+tick. On seek it queries them at their original ages; grouping, rise speed and showing drops on their
+target stay viewer preferences. Animated consumers subscribe imperatively and update existing DOM nodes. Do not
 put per-frame clock values in the broad React context or replay events on the live `tickBus`, which
 drives tutorials and other live side effects. Reset derived indexes and keyed UI when history
 identity changes, even if tick numbers/event ids repeat.

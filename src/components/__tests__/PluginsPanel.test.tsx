@@ -101,6 +101,7 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   onDeactivateAllLinePresets: noop,
   onRemoveLineMarker: noop,
   onClearAllLineMarkers: noop,
+  onImportLineMarkers: noop,
   npcHighlights: [],
   showNpcHighlights: true,
   onToggleShowNpcHighlights: noop,
@@ -125,6 +126,11 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   onXpDropsGroupedToggle: noop,
   xpDropsShowIcons: XP_DROP_DEFAULTS.showIcons,
   onXpDropsShowIconsToggle: noop,
+  xpDropsOnTarget: XP_DROP_DEFAULTS.onTarget,
+  onXpDropsOnTargetToggle: noop,
+  xpDropsOffsetX: XP_DROP_DEFAULTS.offsetX,
+  xpDropsOffsetY: XP_DROP_DEFAULTS.offsetY,
+  onXpDropsOffsetChange: noop,
   xpDropsSpeed: XP_DROP_DEFAULTS.speed,
   onXpDropsSpeedChange: noop,
   bossHealthBarEnabled: BOSS_HEALTH_BAR_DEFAULTS.enabled,
@@ -1379,6 +1385,29 @@ describe('PluginsPanel tile marker width', () => {
   });
 });
 
+describe('PluginsPanel Line Markers import', () => {
+  it('imports from its own button, except while a replay owns the markers', () => {
+    const onImportLineMarkers = vi.fn();
+    const panel = (markersReadOnly: boolean) => (
+      <PluginsPanel
+        {...baseProps}
+        onImportLineMarkers={onImportLineMarkers}
+        lineImportStatus="Imported 2 lines"
+        markersReadOnly={markersReadOnly}
+      />
+    );
+    const { rerender } = render(panel(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Line Markers' }));
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Import' });
+    fireEvent.click(button);
+    expect(onImportLineMarkers).toHaveBeenCalledOnce();
+    expect(screen.getByText('Imported 2 lines')).not.toBeNull();
+
+    rerender(panel(true));
+    expect(button.disabled).toBe(true);
+  });
+});
+
 describe('PluginsPanel replay plugin settings', () => {
   function rowNamed(container: HTMLElement, name: string): HTMLElement {
     const row = Array.from(container.querySelectorAll<HTMLElement>('.plugin-row')).find(
@@ -1681,6 +1710,27 @@ describe('PluginsPanel Tick Counter colors', () => {
   });
 });
 
+describe('PluginsPanel XP Drops offset', () => {
+  it('edits each axis, only while drops are shown on their target', () => {
+    const onXpDropsOffsetChange = vi.fn();
+    const panel = (onTarget: boolean) => (
+      <PluginsPanel {...baseProps} xpDropsOnTarget={onTarget} onXpDropsOffsetChange={onXpDropsOffsetChange} />
+    );
+    const { container, rerender } = render(panel(false));
+    fireEvent.click(screen.getByRole('button', { name: 'XP Drops' }));
+    const inputs = container.querySelectorAll<HTMLInputElement>('.tick-offset-fields input[type="number"]');
+    expect([...inputs].map((input) => input.disabled)).toEqual([true, true]);
+
+    rerender(panel(true));
+    fireEvent.change(inputs[0], { target: { value: '3' } });
+    fireEvent.change(inputs[1], { target: { value: '-15' } });
+    expect(onXpDropsOffsetChange.mock.calls).toEqual([
+      ['x', 3],
+      ['y', -15],
+    ]);
+  });
+});
+
 describe('PluginsPanel Tick Counter offset', () => {
   const offsetInputs = (row: HTMLElement) =>
     row.querySelectorAll<HTMLInputElement>('.tick-offset-fields input[type="number"]');
@@ -1931,11 +1981,14 @@ describe('PluginsPanel Zuk Set Timer', () => {
   });
 });
 
-describe('PluginsPanel Visual Ticks', () => {
-  it('shows the shortcut but does not record one during a replay, outside Inferno too', () => {
+describe('PluginsPanel restart count shortcuts', () => {
+  it.each([
+    'Visual Ticks',
+    'Tick Counter',
+  ])('shows the %s shortcut but does not record one during a replay, outside Inferno too', (plugin) => {
     const { container } = render(<PluginsPanel {...baseProps} replaying />);
-    const row = within(expandPluginRow(container, 'Visual Ticks'));
-    const field = row.getByRole('button', { name: 'Rebind Visual Ticks: Restart count' });
+    const row = within(expandPluginRow(container, plugin));
+    const field = row.getByRole('button', { name: 'Rebind Tick plugins: Restart count' });
     expect(field).toBeDisabled();
     expect(row.getByText('Exit replay to edit bindings.')).toBeVisible();
     fireEvent.click(field);

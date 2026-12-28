@@ -24,6 +24,7 @@ import type { Projection2D, Viewport } from '../core/camera';
 import type { RenderQueue } from '../core/commands';
 import type { PlayerVisualState } from '../core/interpolation';
 import type { ImmutableMeshSource } from '../core/meshSource';
+import type { PlayerMotionClock, PlayerMovementBlock } from '../core/playerMotion';
 import type { Vec3 } from '../core/types';
 import type { GhostActorInput } from '../ghost/ghostActorInput';
 import type { StepMarksInput } from '../ghost/stepMarksInput';
@@ -64,6 +65,8 @@ export interface SceneOptions {
   entityHider?: EntityHiderOptions | null;
   /** The TzHaar HP Tracker plugin's options; absent or `null` while it is off. */
   tzhaarHpTracker?: TzhaarHpTrackerOptions | null;
+  /** XP drops are shown on their target, so the queue carries `xpDropAnchors`. */
+  showXpDropsOnTarget?: boolean;
   overheadTextPlugins?: readonly EncounterPluginKey[];
   /** The Inferno and Colosseum Additions plugins' options, each `null` while it is off. */
   pillarAdditions?: PillarAdditionsPlugins | null;
@@ -105,6 +108,8 @@ export interface RenderContext {
   frameDeltaMs?: number;
   speedMultiplier: number;
   playerVisual?: PlayerVisualState;
+  /** The 3D view's clock, which `playerVisual` was moved by and the simulated partners are; absent in 2D. */
+  motionClock?: PlayerMotionClock;
   tileMarkers?: TileMarker[];
   lineMarkers?: LineMarker[];
   npcHighlights?: SceneNpcHighlight[];
@@ -221,7 +226,7 @@ export interface SceneBuilderCapabilities {
   /** Already-speed-adjusted wall-clock ms; null until playing at a built, matching requested tempo. */
   getIntroAnimationRemainingMs?(expectedSpeedMultiplier: number): number | null;
   resetIntroState?(): void;
-  getPrimaryAnimMovementBlock?(): { blocksRunning: boolean; blocksWalking: boolean };
+  getPrimaryAnimMovementBlock?(): PlayerMovementBlock;
   /**
    * An encounter cutscene's hold on the 3D view at `interpolatedTick`, or null for none. Read before
    * the frame's build; derived from the state alone so a replay seek lands on the same frame.

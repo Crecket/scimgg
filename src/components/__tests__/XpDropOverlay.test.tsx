@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DisplayTimelineSnapshot } from '../../core/displayTimeline';
 import { SimulationEngine } from '../../core/SimulationEngine';
 import { encounterRegistry } from '../../encounters/registry';
+import { OVERLAY_LAYER_Z_INDEX } from '../../render/core/commands';
+import { XpDropAnchorStore } from '../../render/overlay/xpDropAnchorStore';
 import { XpDropOverlay } from '../XpDropOverlay';
+import { XpDropTargetLayer } from '../XpDropTargetLayer';
 
 const timeline = vi.hoisted(() => ({
   snapshot: null as DisplayTimelineSnapshot | null,
@@ -105,5 +108,86 @@ describe('XP drop sprite lifecycle', () => {
     expect(container.querySelector('.xp-drop')).toBeNull();
     unmount();
     expect(timeline.listeners.size).toBe(0);
+  });
+});
+
+describe('XP drops shown on their target', () => {
+  function showTwoDrops(): void {
+    const state = new SimulationEngine({ encounter: encounterRegistry.create('yama_p3') }).getState();
+    const skills = [{ skill: 'attack' as const, amount: 100 }];
+    timeline.snapshot = {
+      tick: 0,
+      frameIndex: 0,
+      state,
+      history: [
+        {
+          state,
+          events: [
+            { type: 'xp_drop', tick: 0, eventId: 1, skills, predictedHit: 7 },
+            {
+              type: 'attack_started',
+              tick: 0,
+              eventId: 2,
+              sourceId: 'player',
+              targetId: 'boss',
+              style: 'melee',
+              attackKind: 'melee_slash',
+            },
+            { type: 'xp_drop', tick: 0, eventId: 3, skills, predictedHit: 25 },
+          ],
+        },
+      ],
+    };
+  }
+  const props = { showPredictedHit: true, showIcons: true, grouped: true, speed: 0 };
+
+  it('draws a drop on its NPC, follows it while the clock stands still, and hides it when the NPC goes', () => {
+    showTwoDrops();
+    const anchors = new XpDropAnchorStore();
+    anchors.set(new Map([['boss', { x: 200, y: 120 }]]));
+    const { container, unmount } = render(<XpDropTargetLayer {...props} offsetX={0} offsetY={0} anchors={anchors} />);
+    const drops = container.querySelectorAll<HTMLElement>('.xp-drop');
+    expect([...drops].map((drop) => drop.textContent)).toEqual(['100 (25)']);
+    expect(drops[0].style.transform).toBe('translate(200.00px, 120.00px) translate(-50%, -100%)');
+    expect(drops[0].style.opacity).toBe('1');
+    const layer = container.querySelector<HTMLElement>('.xp-drop-target-layer');
+    expect(Number(layer?.style.zIndex)).toBeGreaterThan(OVERLAY_LAYER_Z_INDEX.hitsplats);
+
+    act(() => anchors.set(new Map([['boss', { x: 210, y: 90 }]])));
+    expect(drops[0].style.transform).toContain('translate(210.00px, 90.00px)');
+
+    act(() => anchors.set(new Map()));
+    expect(drops[0].style.opacity).toBe('0');
+    act(() => anchors.set(new Map([['boss', { x: 1, y: 2 }]])));
+    expect(drops[0].style.opacity).toBe('1');
+    unmount();
+    expect(timeline.listeners.size).toBe(0);
+  });
+
+  it('moves a drop right and up by its offset, as the plugin does', () => {
+    showTwoDrops();
+    const anchors = new XpDropAnchorStore();
+    anchors.set(new Map([['boss', { x: 200, y: 120 }]]));
+    const layer = (offsetX: number, offsetY: number) => (
+      <XpDropTargetLayer {...props} offsetX={offsetX} offsetY={offsetY} anchors={anchors} />
+    );
+    const { container, rerender } = render(layer(3, -15));
+    const transform = () => container.querySelector<HTMLElement>('.xp-drop')?.style.transform;
+    expect(transform()).toContain('translate(203.00px, 135.00px)');
+
+    rerender(layer(-10, 20));
+    expect(transform()).toContain('translate(190.00px, 100.00px)');
+  });
+
+  it('leaves the panel only the drops that name no target', () => {
+    showTwoDrops();
+    const view = (onTarget: boolean) => (
+      <XpDropOverlay {...props} enabled overlayScale={1} onTarget={onTarget} viewportWidth={800} viewportHeight={600} />
+    );
+    const { container, rerender } = render(view(true));
+    const texts = () => [...container.querySelectorAll('.xp-drop')].map((drop) => drop.textContent);
+    expect(texts()).toEqual(['100 (7)']);
+    rerender(view(false));
+    expect(texts()).toEqual(['100 (7)', '100 (25)']);
   });
 });

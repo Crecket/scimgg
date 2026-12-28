@@ -9,7 +9,9 @@ import type { EncounterModifierSelection } from '../../core/encounters/encounter
 import { SimulationEngine } from '../../core/SimulationEngine';
 import { EQUIPMENT_PRESETS } from '../../data/playerPresets';
 import { LobbyEncounter } from '../../encounters/lobby/LobbyEncounter';
+import { RAID_SCALE_KEY } from '../../encounters/raidScale';
 import { encounterRegistry } from '../../encounters/registry';
+import { encounterRouteMechanics } from '../../encounters/routeQuery';
 import { createSimulationEngineFromRunConfig } from '../../encounters/simulationEngineFactory';
 import { createEmptyCombatSupplies } from '../../types/encounterLoadout';
 import { createEmptyInventory } from '../../types/inventory';
@@ -17,6 +19,7 @@ import { createDefaultStats } from '../../types/playerState';
 import { DEFAULT_MECHANICS_CONFIG, type MechanicsConfig, PLAYER_MECHANICS_KEY } from '../../types/simulation';
 import { log } from '../../util/Logger';
 import { cloneInventory } from '../../util/loadoutUtils';
+import type { PartnerChoice } from '../partnerChoices';
 import { type EncounterManagerBindings, tutorialSetup, useEncounterManager } from '../useEncounterManager';
 
 type UseEncounterManagerParams = Parameters<typeof useEncounterManager>[0];
@@ -51,6 +54,7 @@ function createProps(overrides: Partial<UseEncounterManagerParams> = {}): UseEnc
     mechanicsConfigPerEncounter: {},
     modifiersPerEncounter: {},
     startingHpPerEncounter: {},
+    partnersPerEncounter: {},
     objTypeLoader: null,
     playerStats: createDefaultStats(),
     setEncounterEquipment: vi.fn(),
@@ -59,6 +63,7 @@ function createProps(overrides: Partial<UseEncounterManagerParams> = {}): UseEnc
     updateMechanicsConfigPerEncounter: vi.fn(),
     updateModifiersPerEncounter: vi.fn(),
     updateStartingHpPerEncounter: vi.fn(),
+    updatePartnersPerEncounter: vi.fn(),
     ...overrides,
   };
 }
@@ -377,6 +382,185 @@ describe('useEncounterManager', () => {
       const updateModifiersPerEncounter = vi.fn();
       enterAndCaptureEngine('sol_heredit', { updateModifiersPerEncounter }, { doom: 1 });
       expect(updateModifiersPerEncounter).toHaveBeenCalledExactlyOnceWith({ sol_heredit: { doom: 1 } });
+    });
+  });
+
+  describe('simulated partners', () => {
+    const MAGE: PartnerChoice = { slot: 1, roleId: 'yama-mage' };
+    const savedPartners = (choices: readonly PartnerChoice[], kind = 'yama_p3') =>
+      renderHook(useEncounterManager, {
+        initialProps: createProps({ partnersPerEncounter: { yama_p3: choices } }),
+      }).result.current.getSavedSetup(kind).partners;
+    const roster = (engine: SimulationEngine) =>
+      engine.getRunConfig().bootstrap?.partners?.map(({ slot, roleId, options }) => ({ slot, roleId, options }));
+
+    it('reads a role or slot that is gone as Off, and an option that is gone as its default', () => {
+      expect(savedPartners([{ ...MAGE, options: { clearsFlares: false } }])).toEqual([
+        { ...MAGE, options: { clearsFlares: false } },
+      ]);
+      expect(savedPartners([{ ...MAGE, options: { clearsFlares: true, retired: true } }])).toEqual([MAGE]);
+      expect(savedPartners([{ slot: 1, roleId: 'retired' }])).toEqual([]);
+      expect(savedPartners([MAGE, { slot: 1, roleId: 'yama-melee' }, { slot: 2, roleId: 'yama-melee' }])).toEqual([
+        MAGE,
+      ]);
+      // A contract has none of its parent's.
+      expect(savedPartners([MAGE], 'yama_p3_bloodied')).toEqual([]);
+    });
+
+    it('starts the fight beside the saved partner, and alone where none is offered or a tutorial runs', () => {
+      const partnersPerEncounter = {
+        yama_p3: [{ ...MAGE, options: { clearsFlares: false } }],
+        yama_p3_bloodied: [MAGE],
+        inferno: [MAGE],
+      };
+      expect(roster(enterAndCaptureEngine('yama_p3', { partnersPerEncounter }))).toMatchObject([
+        { slot: 1, roleId: 'yama-mage', options: { clearsFlares: false } },
+      ]);
+      expect(roster(enterAndCaptureEngine('yama_p3_bloodied', { partnersPerEncounter }))).toBeUndefined();
+      expect(roster(enterAndCaptureEngine('inferno', { partnersPerEncounter }))).toBeUndefined();
+      expect(roster(enterAndCaptureEngine('yama_p3', { partnersPerEncounter: { yama_p3: [] } }))).toBeUndefined();
+
+      const tutorial = renderHook(useEncounterManager, { initialProps: createProps({ partnersPerEncounter }) }).result;
+      act(() => tutorial.current.setSceneState({ kind: 'encounter', encounterKind: 'yama_p3' }));
+      act(() => {
+        tutorial.current.beginTutorialSetup('yama_p3');
+      });
+      expect(tutorial.current.activeSetup.partners).toEqual([]);
+      act(() => tutorial.current.endTutorialSetup());
+      expect(tutorial.current.activeSetup.partners).toHaveLength(1);
+    });
+
+    it('restarts on a new engine only where the saved partner is not the one in the run', () => {
+      const running = enterAndCaptureEngine('yama_p3', { partnersPerEncounter: { yama_p3: [MAGE] } });
+      const restartWith = (choices: readonly PartnerChoice[], tutorial = false) => {
+        const { result } = renderHook(useEncounterManager, {
+          initialProps: createProps({ partnersPerEncounter: { yama_p3: choices } }),
+        });
+        act(() => result.current.setSceneState({ kind: 'encounter', encounterKind: 'yama_p3' }));
+        if (tutorial) {
+          act(() => {
+            result.current.beginTutorialSetup('yama_p3');
+          });
+        }
+        return result.current.createRestartEngine(running);
+      };
+      expect(restartWith([MAGE])).toBeNull();
+      for (const change of [{ roleId: 'yama-melee' }, { options: { clearsFlares: false } }]) {
+        expect(roster(restartWith([{ ...MAGE, ...change }])!)).toMatchObject([{ ...MAGE, ...change }]);
+      }
+      const off = restartWith([]);
+      expect(off).not.toBeNull();
+      expect(roster(off!)).toBeUndefined();
+      expect(roster(restartWith([MAGE], true)!)).toBeUndefined();
+    });
+
+    it('saves a choice for its own kind and drops the entry when it is Off', () => {
+      const updatePartnersPerEncounter = vi.fn();
+      const { result } = renderHook(useEncounterManager, {
+        initialProps: createProps({ partnersPerEncounter: { yama_p3: [MAGE] }, updatePartnersPerEncounter }),
+      });
+      act(() => result.current.saveEncounterPartners('yama_p3', [{ slot: 1, roleId: 'yama-melee' }]));
+      expect(updatePartnersPerEncounter).toHaveBeenLastCalledWith({ yama_p3: [{ slot: 1, roleId: 'yama-melee' }] });
+      act(() => result.current.saveEncounterPartners('yama_p3', []));
+      expect(updatePartnersPerEncounter).toHaveBeenLastCalledWith({});
+    });
+
+    it('resets to no partner, and undoes it', () => {
+      const updatePartnersPerEncounter = vi.fn();
+      const partnersPerEncounter = { yama_p3: [MAGE] };
+      const { result, rerender } = renderHook(useEncounterManager, {
+        initialProps: createProps({ partnersPerEncounter, updatePartnersPerEncounter }),
+      });
+      expect(result.current.getSavedSetup('yama_p3').isDefault).toBe(false);
+      let undo: () => void = () => {};
+      act(() => {
+        undo = result.current.resetSavedSetup('yama_p3');
+      });
+      expect(updatePartnersPerEncounter).toHaveBeenLastCalledWith({});
+      rerender(createProps({ updatePartnersPerEncounter }));
+      expect(result.current.getSavedSetup('yama_p3').isDefault).toBe(true);
+      act(() => undo());
+      expect(updatePartnersPerEncounter).toHaveBeenLastCalledWith(partnersPerEncounter);
+    });
+  });
+
+  describe('raid scale', () => {
+    const saved = (mechanics: Partial<MechanicsConfig>, updateMechanicsConfigPerEncounter = vi.fn()) => {
+      const { result } = renderHook(useEncounterManager, {
+        initialProps: createProps({
+          mechanicsConfigPerEncounter: { great_olm: mechanics },
+          updateMechanicsConfigPerEncounter,
+        }),
+      });
+      return { manager: result.current, updateMechanicsConfigPerEncounter };
+    };
+
+    it('is saved with the setup as a number, and as nothing for Auto', () => {
+      const { manager, updateMechanicsConfigPerEncounter } = saved({ olmSide: 'east' });
+      const { mechanics, isDefault } = manager.getSavedSetup('great_olm');
+      expect(isDefault).toBe(false);
+      expect(mechanics).not.toHaveProperty(RAID_SCALE_KEY);
+      act(() => manager.persistEncounterMechanicsConfig('great_olm', { ...mechanics, [RAID_SCALE_KEY]: '5' }));
+      expect(updateMechanicsConfigPerEncounter).toHaveBeenLastCalledWith({
+        great_olm: expect.objectContaining({ olmSide: 'east', [RAID_SCALE_KEY]: '5' }),
+      });
+      act(() => manager.persistEncounterMechanicsConfig('great_olm', { ...mechanics, [RAID_SCALE_KEY]: undefined }));
+      const [auto] = updateMechanicsConfigPerEncounter.mock.calls.at(-1) ?? [];
+      expect(auto.great_olm).toMatchObject({ olmSide: 'east' });
+      expect(auto.great_olm).not.toHaveProperty(RAID_SCALE_KEY);
+    });
+
+    it('is part of what a reset clears, and starts the fight at its size', () => {
+      const { manager, updateMechanicsConfigPerEncounter } = saved({ [RAID_SCALE_KEY]: '5' });
+      expect(manager.getSavedSetup('great_olm').isDefault).toBe(false);
+      act(() => void manager.resetSavedSetup('great_olm'));
+      expect(updateMechanicsConfigPerEncounter).toHaveBeenLastCalledWith({});
+
+      const engine = enterAndCaptureEngine('great_olm', {
+        mechanicsConfigPerEncounter: { great_olm: { olmStartPhase: '2', [RAID_SCALE_KEY]: '5' } },
+      });
+      expect(
+        engine
+          .getState()
+          .npcs.map(({ maxHp }) => maxHp)
+          .sort(),
+      ).toEqual([1800, 1800, 2400]);
+    });
+
+    it.each([
+      { opened: 'with no query', search: '', scale: '3' },
+      { opened: 'at a scale', search: '?scale=5', scale: '5' },
+      { opened: 'at a scale it cannot read', search: '?scale=big', scale: undefined },
+    ])('is all an address $opened may change of a saved Olm setup', ({ search, scale }) => {
+      const setup = { olmStartPhase: 'head', olmSide: 'west', olmElement: 'acid' };
+      const updateMechanicsConfigPerEncounter = vi.fn();
+      const engine = enterAndCaptureEngine(
+        'great_olm',
+        {
+          mechanicsConfigPerEncounter: { great_olm: { ...setup, [RAID_SCALE_KEY]: '3' } },
+          updateMechanicsConfigPerEncounter,
+        },
+        undefined,
+        undefined,
+        encounterRouteMechanics('great_olm', search) ?? undefined,
+      );
+      expect(engine.getMechanicsConfig()).toMatchObject(setup);
+      expect(engine.getMechanicsConfig()[RAID_SCALE_KEY]).toBe(scale);
+      const [stored] = updateMechanicsConfigPerEncounter.mock.calls.at(-1) ?? [];
+      if (search === '') expect(stored).toBeUndefined();
+      else expect(stored.great_olm).toEqual({ ...setup, [RAID_SCALE_KEY]: scale });
+    });
+
+    it('stays, with the wall and element, when another start is picked in the lobby', () => {
+      const setup = { olmStartPhase: 'head', olmSide: 'west', olmElement: 'acid', [RAID_SCALE_KEY]: '5' };
+      const engine = enterAndCaptureEngine(
+        'great_olm',
+        { mechanicsConfigPerEncounter: { great_olm: setup } },
+        undefined,
+        undefined,
+        { olmStartPhase: '3' },
+      );
+      expect(engine.getMechanicsConfig()).toMatchObject({ ...setup, olmStartPhase: '3' });
     });
   });
 

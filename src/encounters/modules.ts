@@ -20,8 +20,9 @@ import { z } from 'zod';
 import type { EncounterCommand } from '../core/encounters/commands';
 import type { EncounterDescriptor } from '../core/encounters/encounterFactory';
 import type { BossHpPreset, Encounter, EncounterControls, MechanicsToggleInfo } from '../core/encounters/types';
+import type { PartnerSupport } from '../core/partners/partner';
 import { COLOSSEUM_DEFAULT_PRESETS } from '../data/playerPresets';
-import type { MechanicsConfig } from '../types/simulation';
+import type { Coordinate, MechanicsConfig } from '../types/simulation';
 import { BandosEncounter, parseBandosOptions } from './bandos/BandosEncounter';
 import {
   BANDOS_COLLISION_SEED,
@@ -53,6 +54,8 @@ import { DukeEncounter } from './duke/DukeEncounter';
 import { OLM_LOC_INTERACTIONS, OLM_MAP_SQUARE, OLM_PLAYER_START } from './greatOlm/constants';
 import { buildGreatOlmControls, greatOlmOpensAtBarrier } from './greatOlm/controls';
 import { GreatOlmEncounter } from './greatOlm/GreatOlmEncounter';
+import { olmPartners } from './greatOlm/partners';
+import { olmPartnerStart } from './greatOlm/players';
 import { INFERNO_LANDING_TILE, INFERNO_MAP_SQUARE, INFERNO_MAP_SQUARE_OFFSETS, ZUK_WAVE } from './inferno/constants';
 import { buildInfernoControls, INFERNO_START_WAVE_KEY, resolveInfernoRunSetup } from './inferno/controls';
 import { InfernoEncounter } from './inferno/InfernoEncounter';
@@ -62,6 +65,7 @@ import { LEVIATHAN_MAP_SQUARE } from './leviathan/constants';
 import { LEVIATHAN_CONTROLS } from './leviathan/controls';
 import { LeviathanEncounter } from './leviathan/LeviathanEncounter';
 import { LOBBY_ARRIVAL_TILE, LobbyEncounter } from './lobby/LobbyEncounter';
+import { effectiveRaidScale } from './raidScale';
 import { LEGACY_SLUG_TO_KIND } from './slugs';
 import { SOL_MAP_SQUARE, SOL_PLAYER_START } from './solHeredit/constants';
 import {
@@ -78,18 +82,22 @@ import { VARDORVIS_MAP_SQUARE } from './vardorvis/constants';
 import { VARDORVIS_CONTROLS } from './vardorvis/controls';
 import { VardorvisEncounter } from './vardorvis/VardorvisEncounter';
 import { VERZIK_MAP_SQUARE, VERZIK_PLAYER_START } from './verzik/constants';
+import { verzikPartners } from './verzik/partner';
 import {
   readVerzikStart,
   VERZIK_CONTROLS,
   VERZIK_START_KEY,
   VerzikEncounter,
   verzikOpeningLabel,
+  verzikPartnerStart,
 } from './verzik/VerzikEncounter';
 import { WARDENS_MAP_LEVEL, WARDENS_MAP_SQUARE, WARDENS_PLAYER_START } from './wardens/constants';
 import { WARDENS_CONTROLS, wardensOpeningLabel } from './wardens/controls';
 import { WardensEncounter } from './wardens/WardensEncounter';
 import { XARPUS_KIND, XARPUS_MAP_LEVEL, XARPUS_MAP_SQUARE, XARPUS_PLAYER_START } from './xarpus/constants';
 import { readXarpusStart, XARPUS_CONTROLS, XARPUS_START_KEY, xarpusPhaseInfo } from './xarpus/controls';
+import { xarpusPartners } from './xarpus/partner';
+import { xarpusPartnerStart } from './xarpus/players';
 import { XarpusEncounter } from './xarpus/XarpusEncounter';
 import {
   BLOODIED_BLOWS_CONFIG,
@@ -100,6 +108,8 @@ import {
 } from './yamaP3/contractConfig';
 import { YAMA_CONTRACTS } from './yamaP3/contracts';
 import { buildYamaControls } from './yamaP3/controls';
+import { yamaPartners } from './yamaP3/partner';
+import { YAMA_PARTNER_START } from './yamaP3/players';
 import { YamaEncounter } from './yamaP3/YamaEncounter';
 import { ZUK_EXCLUDED_STATIC_LOC_IDS } from './zuk/constants';
 import { ZULRAH_MAP_SQUARE, ZULRAH_MAP_SQUARE_OFFSETS } from './zulrah/constants';
@@ -170,6 +180,22 @@ export interface EncounterCoreModule {
    * label, without asking this.
    */
   readonly openingLabel?: (opening: ModuleNamedOpening) => string | null;
+  /**
+   * The simulated partners {@link kind} can be played with; its variants have none. The catalog row needs a
+   * `partnerReplayVersion` and the encounter a `maxPartners` to match. Read it through
+   * {@link partnersForKind}.
+   */
+  readonly partners?: EncounterPartners;
+}
+
+/** An encounter's simulated partners, as its module registers them. */
+export interface EncounterPartners {
+  readonly support: PartnerSupport;
+  /**
+   * Where the partner in `slot` (1 to `support.maxPartners`) stands when a run with `mechanics` opens. Only the
+   * run's setup may move it (`PartnerSetup.startTile`).
+   */
+  readonly startTile: (slot: number, mechanics: Readonly<Partial<MechanicsConfig>>) => Readonly<Coordinate>;
 }
 
 /** The openings an encounter names itself ({@link EncounterCoreModule.openingLabel}). */
@@ -285,6 +311,10 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       yama_p3_sensory: buildYamaControls(SENSORY_CLOUDING_CONFIG),
       yama_p3_bloodied: buildYamaControls(BLOODIED_BLOWS_CONFIG),
       yama_p3_glyphic: buildYamaControls(GLYPHIC_ATTENUATION_CONFIG),
+    },
+    partners: {
+      support: yamaPartners,
+      startTile: () => YAMA_PARTNER_START,
     },
   },
   {
@@ -470,7 +500,8 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: 'great_olm',
       displayName: 'Great Olm',
-      description: 'Solo the Great Olm. Start on any phase and choose which wall Olm rises from.',
+      description:
+        'Fight the Great Olm alone or with simulated partners. Start on any phase and choose which wall he rises from.',
       credits: {
         authors: [
           { name: 'Gorzoid', github: 'Gorzoid' },
@@ -495,6 +526,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     // P1 opens safely outside the Mystical Barrier until the player clicks Quick-pass; direct
     // in-room starts (P2/P3/Head and Start 4:1) keep the fight-start countdown.
     fightStartCountdown: (mechanics) => !greatOlmOpensAtBarrier(mechanics),
+    partners: { support: olmPartners, startTile: olmPartnerStart },
   },
   {
     kind: BANDOS_KIND,
@@ -525,7 +557,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: 'verzik',
       displayName: 'Verzik Vitur',
-      description: 'Fight Verzik in solo Normal Mode from Phase 2, Phase 3, webs, or enrage.',
+      description: 'Fight Verzik in Normal Mode from Phase 2, Phase 3, webs, or enrage.',
       mapSquare: VERZIK_MAP_SQUARE,
       playerStart: [...VERZIK_PLAYER_START],
       loadsMapLocs: true,
@@ -540,6 +572,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       },
     },
     controls: VERZIK_CONTROLS,
+    partners: { support: verzikPartners, startTile: verzikPartnerStart },
     // On a same-scene retry, the throne departure already gives the player time to prepare.
     fightStartCountdown: (mechanics, start) =>
       start === 'entry' || readVerzikStart(mechanics[VERZIK_START_KEY]) !== 'phase-two-entry',
@@ -606,7 +639,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: XARPUS_KIND,
       displayName: 'Xarpus',
-      description: 'Fight Xarpus in solo Normal Mode from the poison phase or enrage.',
+      description: 'Fight Xarpus in Normal Mode from the poison phase or enrage.',
       mapSquare: XARPUS_MAP_SQUARE,
       mapLevel: XARPUS_MAP_LEVEL,
       playerStart: [...XARPUS_PLAYER_START],
@@ -623,6 +656,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     },
     controls: XARPUS_CONTROLS,
     practiceJumpCountdown: (command) => command.encounter === 'xarpus',
+    partners: { support: xarpusPartners, startTile: xarpusPartnerStart },
     openingLabel: (opening) => {
       if (!('command' in opening)) return xarpusPhaseInfo(readXarpusStart(opening.mechanics[XARPUS_START_KEY])).opening;
       return opening.command.encounter === 'xarpus' ? xarpusPhaseInfo(opening.command.phase).opening : null;
@@ -642,6 +676,12 @@ const MODULE_BY_KIND: ReadonlyMap<string, EncounterCoreModule> = new Map(
 /** The module owning `kind`, whether `kind` is a base encounter or one of its variants. */
 export function encounterModuleForKind(kind: string): EncounterCoreModule | undefined {
   return MODULE_BY_KIND.get(kind);
+}
+
+/** The simulated partners `kind` can be played with, for the exact kind only: a variant has none of its parent's. */
+export function partnersForKind(kind: string): EncounterPartners | undefined {
+  const module = encounterModuleForKind(kind);
+  return module?.kind === kind ? module.partners : undefined;
 }
 
 /**
@@ -690,6 +730,16 @@ const CONTROLS_BY_KIND: ReadonlyMap<string, EncounterControls> = new Map(
  */
 export function encounterControlsForKind(kind: string): EncounterControls | undefined {
   return CONTROLS_BY_KIND.get(kind);
+}
+
+/** The scale of a `kind` run that opens on `mechanics` with `players` in it; undefined for one without a raid scale. */
+export function raidScaleForKind(
+  kind: string,
+  mechanics: Readonly<Partial<MechanicsConfig>>,
+  players: number,
+): number | undefined {
+  const maxScale = encounterControlsForKind(kind)?.maxRaidScale;
+  return maxScale === undefined ? undefined : effectiveRaidScale(mechanics, players, maxScale);
 }
 
 /**
