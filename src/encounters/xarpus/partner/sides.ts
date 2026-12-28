@@ -1,5 +1,5 @@
 import type { ActorId } from '../../../core/actors/types';
-import type { Tile } from '../../../core/partners/view';
+import { sameTile, type Tile } from '../../../core/partners/view';
 import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import { XARPUS_OPEN_TILES } from '../arena';
 import { XARPUS_CENTER } from '../constants';
@@ -30,6 +30,8 @@ export interface Post {
   readonly way: 1 | -1;
   /** Where it swings from when he aims on the swing. */
   readonly middle: Tile;
+  /** The tile behind that, where it waits when there is a pool on it: attacking from there takes it onto the pool. */
+  readonly behind: Tile;
 }
 
 export function sideOf([x, y]: Tile): Side {
@@ -44,7 +46,8 @@ function postOn(side: Side, way: 1 | -1): Post {
   const [outX, outY] = OUTWARD[side];
   // The second on a side gives up the tile next to the first one's.
   const [alongX, alongY] = way === 1 ? [0, 0] : OUTWARD[turned(side, 3)];
-  return { side, way, middle: [CENTER_X + BESIDE * outX + alongX, CENTER_Y + BESIDE * outY + alongY] };
+  const [x, y] = [CENTER_X + BESIDE * outX + alongX, CENTER_Y + BESIDE * outY + alongY];
+  return { side, way, middle: [x, y], behind: [x + outX, y + outY] };
 }
 
 /** Across from the user first, then either side of them; a fourth shares the one across. */
@@ -95,12 +98,24 @@ const ONE_RUN = 2;
 const OFF_THE_ROW = 6;
 /** Behind its start is where the next one's line will come to. */
 const BEHIND = 3;
+/** Attacking from there would drag it onto a pool, or onto its middle tile: worst with a swing to make at once. */
+const DRAGS_ONTO_ACID = 4;
+const DRAGS_A_SWING = 12;
 /** Someone else is in the way of its acid there. */
 const CROWDED = 3;
 /** Rather the same tile again, while the acid for it has not landed, than the next. */
 const AGAIN = 2;
 /** Acid reaches a tile around it, and whoever is there needs one more to stand on. */
 const SPACE = 3;
+
+/** The tile beside him that attacking from `tile` leads to: straight in, and round his corners. */
+function draggedTo([x, y]: Tile): Tile {
+  const [east, north] = [x - CENTER_X, y - CENTER_Y];
+  const within = (offset: number) => Math.max(1 - BESIDE, Math.min(BESIDE - 1, offset));
+  return Math.abs(north) >= Math.abs(east)
+    ? [CENTER_X + within(east), CENTER_Y + Math.sign(north) * BESIDE]
+    : [CENTER_X + Math.sign(east) * BESIDE, CENTER_Y + within(north)];
+}
 
 export interface LineFloor {
   readonly self: Tile;
@@ -112,12 +127,14 @@ export interface LineFloor {
   /** Tiles that will be one, but only after it has stood there and left. */
   readonly due: readonly Tile[];
   readonly user: Tile | null;
+  /** It swings on the tick after it has stood there. */
+  readonly swingsNext: boolean;
   /** Everyone else alive. */
   readonly others: readonly Tile[];
 }
 
 /** The next tile of its line: the first that is clear, that it can reach in time and swing on the tick after. */
-export function nextInLine({ self, post, swingsFrom, taken, due, user, others }: LineFloor): Tile | null {
+export function nextInLine({ self, post, swingsFrom, taken, due, user, others, swingsNext }: LineFloor): Tile | null {
   const back = new Walk(swingsFrom, taken);
   const out = new Walk([self], taken);
   let best: Tile | null = null;
@@ -129,6 +146,8 @@ export function nextInLine({ self, post, swingsFrom, taken, due, user, others }:
     const down = downTheLine(tile, post);
     let cost = Math.abs(down) + (down < 0 ? BEHIND : 0) + OFF_THE_ROW * Math.abs(ring(tile) - LINE_RING);
     cost += 6 * Math.max(0, back.from(tile) - ONE_RUN) + Math.max(0, out.from(tile) - ONE_RUN);
+    const onto = draggedTo(tile);
+    if (sameTile(onto, post.middle) || isOneOf(onto, taken)) cost += swingsNext ? DRAGS_A_SWING : DRAGS_ONTO_ACID;
     for (const other of others) if (distance(other, tile) <= 1) cost += CROWDED;
     if (isOneOf(tile, due)) cost -= AGAIN;
     if (cost < least) [least, best] = [cost, tile];

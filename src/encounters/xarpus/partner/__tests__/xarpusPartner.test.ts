@@ -6,6 +6,7 @@ import {
   setArenaConfig,
 } from '../../../../core/constants';
 import { isEncounterVisualEvent } from '../../../../core/events/encounterVisual';
+import { playerMoveToNpc } from '../../../../core/movement';
 import { viewWith } from '../../../../core/partners/__tests__/partnerFixtures';
 import type { PartnerCertification } from '../../../../core/partners/judge';
 import { observeTick, type PartnerTick } from '../../../../core/partners/observation';
@@ -24,7 +25,7 @@ import { spitFlight } from '../../rules';
 import type { XarpusEncounter } from '../../XarpusEncounter';
 import { xarpusCertification } from '../certification';
 import { chooseDrop, isDropLeft } from '../drops';
-import { CLOSE_TILES, distance, ring, Walk } from '../floor';
+import { CLOSE_TILES, distance, isOneOf, ring, Walk } from '../floor';
 import { standsClose, xarpusGround } from '../ground';
 import { xarpusMelee } from '../melee';
 import { xarpusRanged } from '../ranged';
@@ -521,15 +522,16 @@ describe('where each Melee fights', () => {
   it('is a line of pools, each beside the last, that it can swing on either side of', () => {
     for (const post of [...dealPosts('s', ids).values()]) {
       const taken: Tile[] = [];
-      for (let count = 0; count < 4; count++) {
+      for (let count = 0; count < 3; count++) {
         const swingsFrom = CLOSE_TILES.filter((tile) => !sameTile(tile, post.middle));
         const [self] = [...swingsFrom].sort(
           (a, b) => distance(a, taken.at(-1) ?? post.middle) - distance(b, taken.at(-1) ?? post.middle),
         );
-        const drop = nextInLine({ self, post, swingsFrom, taken, due: [], user: null, others: [] })!;
+        const drop = nextInLine({ self, post, swingsFrom, taken, due: [], user: null, others: [], swingsNext: false })!;
         expect(ring(drop)).toBe(5);
         expect(new Walk(swingsFrom, taken).from(drop)).toBe(2);
-        if (count > 0) expect(distance(drop, taken[count - 1])).toBe(1);
+        // The one straight behind its middle tile is left out.
+        if (count > 0) expect(distance(drop, taken[count - 1])).toBeLessThanOrEqual(2);
         taken.push(drop);
       }
       expect(
@@ -541,19 +543,30 @@ describe('where each Melee fights', () => {
           due: [],
           user: taken[0],
           others: [],
+          swingsNext: false,
         }),
       ).not.toEqual(taken[0]);
     }
   });
 
+  it('is nowhere that its next swing would drag it onto a pool from', () => {
+    const post = dealPosts('s', ids).get('partner:1')!;
+    const floor = { self: post.middle, post, swingsFrom: CLOSE_TILES, due: [], user: null, others: [] };
+    const beside: Tile = [35, 38];
+    const drop = nextInLine({ ...floor, taken: [post.middle, beside], swingsNext: true })!;
+    const { position } = playerMoveToNpc([drop[0], drop[1]], [32, 33], 5, true);
+    expect([post.middle, beside]).not.toContainEqual(position);
+  });
+
   it.each(['mmm', 'mmmm', 'mmr'])(
-    '%s swing every five ticks from sides of their own, on their middle tile when he aims on the swing',
+    '%s step back for every spit and swing every five ticks, dragged onto their middle tile for a swing as he aims',
     (team) => {
       const { minds, engine, play } = staged(team, 5);
       play(1);
       const melees = [...team].flatMap((letter, index) => (letter === 'm' ? [index] : []));
       const swings = melees.map((): number[] => []);
-      let [together, onMiddle, elsewhere] = [0, 0, 0];
+      let [together, onMiddle, elsewhere, dragged, stood, back, stayed] = [0, 0, 0, 0, 0, 0, 0];
+      let before: readonly Tile[] = [];
       play(100, () => {
         const { partners = [] } = engine.getState();
         for (const [at, index] of melees.entries()) {
@@ -561,16 +574,26 @@ describe('where each Melee fights', () => {
           // No item stats here, so nothing says how fast a scythe is.
           const actor = engine['worldState'].getPlayerById(id)!;
           actor.equipmentStats = { ...actor.equipmentStats, attackSpeed: SCYTHE_SPEED };
-          if (!engine.getLastTickEvents().some((event) => event.type === 'attack_started' && event.sourceId === id)) {
-            continue;
-          }
-          swings[at].push(engine.currentTick);
-          const { spits, post } = minds[index].views.at(-2)!;
-          const spit = spits.find(({ aimsOn }) => aimsOn === engine.currentTick + 1);
-          if (!spit?.at.includes(id)) continue;
-          if (sameTile(partners[index].position, (post as Post).middle)) onMiddle += 1;
-          else elsewhere += 1;
+          const swung = engine
+            .getLastTickEvents()
+            .some((event) => event.type === 'attack_started' && event.sourceId === id);
+          if (swung) swings[at].push(engine.currentTick);
+          const { spits, pools, post } = minds[index].views.at(-2)!;
+          // Whoever the spit is for.
+          if (!spits.some(({ aimsOn }) => aimsOn === engine.currentTick + 1)) continue;
+          const { middle, behind } = post as Post;
+          const [x, y] = partners[index].position;
+          if (!swung) {
+            if (ring([x, y]) > 3) back += 1;
+            else stayed += 1;
+          } else if (sameTile([x, y], middle)) {
+            onMiddle += 1;
+            if (!isOneOf(middle, pools)) continue;
+            if (sameTile(before[index], behind)) dragged += 1;
+            else stood += 1;
+          } else elsewhere += 1;
         }
+        before = partners.map(({ position: [x, y] }): Tile => [x, y]);
         const tiles = melees.map((index) => String(partners[index].position));
         if (engine.currentTick > XARPUS_LEAD_IN_TICKS && new Set(tiles).size < tiles.length) together += 1;
       });
@@ -580,6 +603,11 @@ describe('where each Melee fights', () => {
       expect(together).toBeLessThan(5);
       expect(onMiddle).toBeGreaterThanOrEqual(2 * melees.length);
       expect(elsewhere).toBeLessThanOrEqual(1);
+      // With five in the room the last one's swings on an aim are never for its own spit, so hardly a pool is there.
+      expect(dragged).toBeGreaterThanOrEqual(2 * Math.min(3, melees.length));
+      expect(stood).toBeLessThanOrEqual(1);
+      expect(back).toBeGreaterThan(12 * melees.length);
+      expect(stayed / back).toBeLessThan(0.1);
       const gaps = swings.flatMap((ticks) => ticks.slice(1).map((tick, index) => tick - ticks[index]));
       expect(gaps.filter((gap) => gap === SCYTHE_SPEED).length / gaps.length).toBeGreaterThan(0.85);
       // Nothing hit them but the pools they chose to swing from.

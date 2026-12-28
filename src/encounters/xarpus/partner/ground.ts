@@ -26,7 +26,7 @@ function poolIsInTheWay(tile: Tile, user: Tile | null): number {
  * brings on itself: where it stands as he aims.
  */
 export function xarpusGround(view: XarpusPartnerView, { distaste, wades, staysFor = null }: XarpusStand): MovementPlan {
-  const { self, tick: now, pools, acid, spits, stare, turnsOn, droppingsFrom } = view;
+  const { self, tick: now, pools, acid, spits, stare, turnsOn, droppingsFrom, post } = view;
   const user = view.party.find(({ id, alive }) => id === PLAYER_ACTOR_ID && alive)?.tile ?? null;
   /** The first tick each tile hurts whoever stands on it. */
   const burnsFrom = new Map<string, number>(
@@ -57,8 +57,14 @@ export function xarpusGround(view: XarpusPartnerView, { distaste, wades, staysFo
     }
     const takenOn = swung ? staysFor : (spit?.drop ?? null);
     let missed = 0;
-    if (spit?.at.includes(self.id) && takenOn !== null && !sameTile(held, takenOn)) {
-      missed = poolIsInTheWay(held, user);
+    // Dragged in by the attack itself, it is on the pool for that one tick.
+    const dragged =
+      post !== null && staysFor !== null && spits.some(({ aimsOn, onSwing }) => onSwing && aimsOn === tick + 1);
+    if (dragged && burns(tick, post.middle) && !sameTile(held, post.behind)) {
+      missed = 1;
+    } else if ((post !== null || spit?.at.includes(self.id)) && takenOn !== null && !sameTile(held, takenOn)) {
+      // For a Melee his own corners are no step back.
+      missed = post !== null && ring(held) < 3 ? 4 : poolIsInTheWay(held, user);
     } else if (user !== null && tick <= now + 2 && sameTile(held, user)) {
       // Two on one tile look like one, and a player who cannot see themselves cannot play.
       missed = 1;

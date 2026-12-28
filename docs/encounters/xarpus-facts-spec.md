@@ -196,11 +196,12 @@ A landing throws one or two at every scale. **The first goes to the next player 
 
 ### Where a team stands
 
-From 15 Normal Blert rooms of December 2026 (7 trios, 6 of four and 2 of five), 43 players with six or more scythe swings in phase 2. A side is the direction from his centre, and the middle tile the one beside him in his own row or column.
+From 90 Normal Blert rooms of December 2026, 32 trios, 31 of four and 27 of five, with 235 players who made six or more scythe swings in phase 2. A side is the direction from his centre, and the middle tile the one beside him in his own row or column. He reads the tiles players end the tick before his aim on, called his read here.
 
-- **Apart.** Two players of a trio or a room of four hold one tile on under 1% of ticks. Most keep to a side, and take his spits two tiles behind it on tiles next to each other, so that their pools make a line.
-- **Every five ticks.** 32 of the 43 made at least 85% of their swings exactly 5 ticks apart. The other 11 swung a tick late instead of on the tick he reads the tiles after.
-- **The middle tile.** For a swing on that tick, one in four of theirs, the 32 stood on the middle tile of a side 106 times of 135, and nearly always elsewhere for the rest. The next such swing came from the same tile 73 times of 103, often with their own pool on it.
+- **Apart.** Two players of a trio or a room of four hold one tile on under 1% of ticks. Most keep to a side and lay their pools two tiles behind it.
+- **Every five ticks.** 135 of the 235 made at least 85% of their swings exactly 5 ticks apart. The others mostly step back on every read and swing a tick late when the two meet. The rest of this is about the 135.
+- **Back for every spit.** On reads they did not swing on, they ended the tick away from him 2,294 times of 2,433, and as often when the spit was another player's: 397 of 414 when it was for the one two turns before them.
+- **Dragged onto a pool.** A swing falls on his read one time in four or five. They made it from the middle tile of a side 470 times of 553, and the next one from the same tile 316 of 418. When a pool was under them, 367 times, they had come onto it on that very tick in all but 8, from the tile behind it in 327, and all but 2 were off it on the next. Attacking from behind the pool is what takes them onto it.
 
 ### Hits
 

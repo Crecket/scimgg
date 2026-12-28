@@ -259,18 +259,17 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
       // Its next pool costs nothing: it is one already by the time his spit gets there.
       const due = coming.filter(({ from }) => from > on).map(({ tile }) => tile);
       if (post !== null) {
-        const forIt = at.includes(self.id);
-        const onSwing = forIt && swingsBefore(on, self, tick);
+        // It steps back for every one, as players do, who neither count the turns nor trust a splatter to miss them.
+        const onSwing = swingsBefore(on, self, tick);
         const clear = CLOSE_TILES.filter((tile) => !isOneOf(tile, taken) && !sameTile(tile, post.middle));
-        const drop = forIt
-          ? nextInLine({
-              ...{ self: self.tile, post, taken, due, user: user?.tile ?? null },
-              swingsFrom: clear.length > 0 ? clear : CLOSE_TILES,
-              others: party.filter(({ id, alive }) => alive && id !== PLAYER_ACTOR_ID).map(({ tile }) => tile),
-            })
-          : null;
+        const drop = nextInLine({
+          ...{ self: self.tile, post, taken, due, user: user?.tile ?? null },
+          swingsNext: swingsBefore(on + 1, self, tick),
+          swingsFrom: clear.length > 0 ? clear : CLOSE_TILES,
+          others: party.filter(({ id, alive }) => alive && id !== PLAYER_ACTOR_ID).map(({ tile }) => tile),
+        });
         const takenOn = onSwing ? post.middle : drop;
-        if (takenOn !== null) coming.push({ tile: takenOn, from: landsOn(on, takenOn) });
+        if (takenOn !== null && at.includes(self.id)) coming.push({ tile: takenOn, from: landsOn(on, takenOn) });
         spits.push({ aimsOn: on, at, drop, onSwing });
         continue;
       }

@@ -332,12 +332,14 @@ flies and what it does.
   the one across and goes the other way along it. Nobody has to say so: each works out the same from the party's order. If
   the user is on another side by his fourth spit, whoever had it takes the one they left, and after that nobody moves: a
   user who goes round later has only followed their own pools.
-- **A line of pools.** A Melee takes his spits two tiles behind where it swings from, starting at the middle of its side and
-  going one way along it. It uses a tile again while the acid for it has not landed, and then takes the next.
+- **Back for every spit.** A Melee steps back each time he aims, two tiles behind where it swings from, whoever the spit is
+  for: players do not count the turns, or trust a splatter to miss them. Its pools make a line along its side. It uses a
+  tile again while that is clear and then takes the next, but never one that attacking from would drag it onto a pool.
 - **Swinging every five ticks.** He aims every four, so every twentieth tick a swing goes just as he reads the tiles, and
-  stepping back would make it late. For those a Melee stays on the middle tile of its side, which it uses for nothing else.
-  A pool there costs one hit each time, which it takes while its hitpoints allow (`hpAfterWading`). Otherwise it steps back
-  and swings a tick late.
+  stepping back would make it late. For those a Melee uses the middle tile of its side, and for nothing else. Once a pool is
+  there it waits on the tile behind, attacks on the tick it would step back on, is dragged onto the pool by the attack
+  itself, and is off again on the next. That is one hit each time, taken while its hitpoints allow (`hpAfterWading`).
+  Otherwise it steps back and swings a tick late.
 - **The Ranged meet.** A splatter for someone on the tile the spit has just hit is wasted, so the Ranged the next spit can
   reach stand on one tile in the back rows as he aims, and leave one pool instead of three. The best tile is one already
   due to be a pool, as long as the acid for it only lands once they have left: two spits then leave one.
