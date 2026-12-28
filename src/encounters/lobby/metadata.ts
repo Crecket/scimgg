@@ -5,8 +5,9 @@ import { DUKE_NPC_ID } from '../../npcs/duke/duke';
 import { LEVIATHAN_NPC_ID } from '../../npcs/leviathan/leviathan';
 import { OLM_HEAD_NPC_ID, OLM_LOC_FIGURE } from '../../npcs/olm/constants';
 import { VARDORVIS_NPC_ID } from '../../npcs/vardorvis/vardorvis';
+import { WHISPERER_NPC_ID } from '../../npcs/whisperer/whisperer';
 import { ZULRAH_RANGED_NPC_ID } from '../../npcs/zulrah/constants';
-import { BANDOS_KIND, DOOM_KIND, LEVIATHAN_KIND, VARDORVIS_KIND, WARDENS_KIND } from '../catalog';
+import { BANDOS_KIND, DOOM_KIND, LEVIATHAN_KIND, VARDORVIS_KIND, WARDENS_KIND, WHISPERER_KIND } from '../catalog';
 import { VERZIK_PHASE_THREE_NPC_ID } from '../verzik/constants';
 import { XARPUS_FEEDING_NPC_ID } from '../xarpus/constants';
 
@@ -82,7 +83,7 @@ export const LOBBY_STATUE_SIZE = 3;
 
 /**
  * One arc about 21 tiles from center, leaving glass behind the planted feet even at full reach.
- * From west to east: Awakened, Raids, Waves, Bosses. The bridge divides Verzik and Zuk.
+ * From west to east: Awakened, Raids, Waves, Bosses. Verzik and Zuk flank the three walkable lanes at the bridge.
  * Aim the posed faces at LOBBY_GAZE. The angles include each idle's offset from model forward;
  * in particular, Olm looks 160 angle units to his right relative to the rock and claws.
  *
@@ -91,8 +92,8 @@ export const LOBBY_STATUE_SIZE = 3;
 const GALLERY_STATUES: readonly LobbyStatue[] = [
   {
     actorId: 'lobby-npc-6',
-    position: [9, 18],
-    facingAngle: 1505,
+    position: [9, 19],
+    facingAngle: 1520,
     drawnWidth: 1.5,
     npcTypeId: LEVIATHAN_NPC_ID,
     card: {
@@ -132,9 +133,22 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
     },
   },
   {
+    actorId: 'lobby-npc-13',
+    position: [11, 33],
+    facingAngle: 1750,
+    drawnWidth: 1.45,
+    npcTypeId: WHISPERER_NPC_ID,
+    // Her crown and Vardorvis's spikes both reach about 3.55 tiles in their idles.
+    displaySize: 2.6,
+    card: {
+      encounterKind: WHISPERER_KIND,
+      displayName: 'The Whisperer',
+    },
+  },
+  {
     actorId: 'lobby-npc-8',
-    position: [12, 35],
-    facingAngle: 1602,
+    position: [14, 37],
+    facingAngle: 1643,
     drawnWidth: 4.47,
     npcTypeId: OLM_HEAD_NPC_ID,
     locFigure: OLM_LOC_FIGURE,
@@ -148,8 +162,8 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   },
   {
     actorId: 'lobby-npc-10',
-    position: [15, 39],
-    facingAngle: 1825,
+    position: [17, 41],
+    facingAngle: 1867,
     drawnWidth: 2.25,
     npcTypeId: WARDEN_STANDING_NPC_ID,
     displaySize: 4.74,
@@ -163,8 +177,8 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   },
   {
     actorId: 'lobby-npc-12',
-    position: [18, 42],
-    facingAngle: 1893,
+    position: [21, 43],
+    facingAngle: 1926,
     drawnWidth: 4.32,
     // The feeding idle keeps the wings planted beside him and shows his fangs when he rears up.
     npcTypeId: XARPUS_FEEDING_NPC_ID,
@@ -176,8 +190,8 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   },
   {
     actorId: 'lobby-npc-9',
-    position: [24, 44],
-    facingAngle: 1968,
+    position: [27, 45],
+    facingAngle: 2009,
     drawnWidth: 5.72,
     // Her final form (idle seq 8120, pinned cache) stands about 1.9 tiles tall at the default size.
     npcTypeId: VERZIK_PHASE_THREE_NPC_ID,
@@ -189,8 +203,8 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   },
   {
     actorId: 'lobby-npc-0',
-    position: [36, 44],
-    facingAngle: 58,
+    position: [35, 45],
+    facingAngle: 64,
     drawnWidth: 5.82,
     npcTypeId: 7706, // TzKal-Zuk
     // The Zuk statue opens the whole Inferno, set to start at wave 69 (its retired `zuk` kind).
@@ -203,8 +217,8 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   },
   {
     actorId: 'lobby-npc-2',
-    position: [41, 42],
-    facingAngle: 147,
+    position: [40, 43],
+    facingAngle: 133,
     drawnWidth: 2.59,
     npcTypeId: SOL_NPC_ID,
     displaySize: 4.44,
@@ -252,8 +266,8 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   },
   {
     actorId: 'lobby-npc-3',
-    position: [51, 19],
-    facingAngle: 528,
+    position: [51, 20],
+    facingAngle: 512,
     drawnWidth: 2.76,
     npcTypeId: ZULRAH_RANGED_NPC_ID,
     card: {
