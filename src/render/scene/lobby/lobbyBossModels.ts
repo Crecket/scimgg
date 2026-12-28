@@ -432,12 +432,15 @@ const SELECTED: Response = { light: 1.19, emphasis: 1, growth: 0.046 };
 interface LevelTiming {
   readonly riseMs: number;
   readonly fallMs: number;
+  /** Time to settle directly at a new target when a previous change is still in flight. */
+  readonly interruptedMs?: number;
   readonly overshoot?: number;
 }
 
 /** How long a statue takes to come or go. */
 const FADE_MS = 240;
-const FADE: LevelTiming = { riseMs: FADE_MS, fallMs: FADE_MS };
+// A turn back can reach the labels sooner. Finish an interrupted fade one 60 Hz frame early.
+const FADE: LevelTiming = { riseMs: FADE_MS, fallMs: FADE_MS, interruptedMs: FADE_MS - 1000 / 60 };
 const LIGHT: LevelTiming = { riseMs: 175, fallMs: 275 };
 const GROWTH: LevelTiming = { riseMs: 260, fallMs: 260, overshoot: 0.07 };
 /** The share of its rise an overshooting level spends reaching its peak. */
@@ -449,7 +452,10 @@ const eased = (from: number, to: number, t: number) => from + (to - from) * t * 
 
 /** One level per statue, `rest` until set. Each change starts from the level as it is, so it never jumps. */
 class EasedLevels {
-  private readonly changes = new Map<string, { from: number; via?: number; to: number; start: number }>();
+  private readonly changes = new Map<
+    string,
+    { from: number; via?: number; to: number; start: number; duration: number }
+  >();
 
   constructor(
     private readonly rest: number,
@@ -459,7 +465,11 @@ class EasedLevels {
   set(actorId: string, to: number, now: number): void {
     const change = this.changes.get(actorId);
     if (to === (change?.to ?? this.rest) && change?.via === undefined) return;
-    this.changes.set(actorId, { from: this.at(actorId, now), to, start: now });
+    const from = this.at(actorId, now);
+    const { riseMs, fallMs, interruptedMs } = this.timing;
+    const normal = to > from ? riseMs : fallMs;
+    const duration = change && from !== change.to ? (interruptedMs ?? normal) : normal;
+    this.changes.set(actorId, { from, to, start: now, duration });
   }
 
   /**
@@ -469,15 +479,15 @@ class EasedLevels {
   setVia(actorId: string, via: number, to: number, now: number): void {
     const change = this.changes.get(actorId);
     if (change?.via === via && change.to === to && now - change.start < FADE_MS) return;
-    this.changes.set(actorId, { from: this.at(actorId, now), via, to, start: now });
+    this.changes.set(actorId, { from: this.at(actorId, now), via, to, start: now, duration: FADE_MS });
   }
 
   at(actorId: string, now: number): number {
     const change = this.changes.get(actorId);
     if (!change) return this.rest;
-    const { from, via, to } = change;
-    const { riseMs, fallMs, overshoot } = this.timing;
-    const t = Math.max(0, now - change.start) / (to > from ? riseMs : fallMs);
+    const { from, via, to, duration } = change;
+    const { overshoot } = this.timing;
+    const t = Math.max(0, now - change.start) / duration;
     if (overshoot !== undefined && to > from && t < 1) {
       const peak = to + (to - from) * overshoot;
       return t < PEAK_AT ? eased(from, peak, t / PEAK_AT) : eased(peak, to, (t - PEAK_AT) / (1 - PEAK_AT));

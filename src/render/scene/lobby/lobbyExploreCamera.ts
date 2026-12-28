@@ -91,15 +91,16 @@ const FRAMED_WITHIN = 0.035;
  */
 // biome-ignore format: one line per figure
 const FIGURE_OUTLINES: Readonly<Record<string, readonly FigurePoint[]>> = {
-  duke: [[-2.44, -0.57, 0.23], [-0.07, -0.71, 2.45], [2.33, -0.52, 0.3], [-0.23, 1.73, 0.09], [-2.47, -0.79, 0.18], [-0.44, 0.15, 2.48], [1.58, 1.31, 0.01], [-0.13, 1.44, 0.02], [-2.16, 0.85, 0.16], [-0.24, 1.73, 0.09], [-0.43, 0.14, 2.48], [-0.72, 1.6, 0.06], [2.3, -0.42, 0.38]],
-  leviathan: [[-0.7, 0.26, 2.24], [0.12, -0.17, 2.95], [0.79, 0.26, 2.23], [0.02, 0.78, 0], [-0.7, 0.27, 2.24], [0.12, -0.14, 2.95], [0.79, 0.26, 2.24]],
-  vardorvis: [[-0.97, -1.78, 3.37], [0.51, -0.6, 3.55], [0.72, 0.96, 3.12], [-1.04, 0.96, 0.04], [-0.83, 0.49, 3.55], [-1.0, -1.74, 3.45]],
+  duke: [[-2.15, 0.87, 0.16], [2.33, -0.51, 0.35], [-0.06, -0.68, 2.45], [-0.24, 1.77, 0.09], [-2.44, -0.53, 0.23], [2.3, -0.4, 0.42], [-0.46, 0.21, 2.47], [-0.17, -0.78, 2.44], [1.58, 1.32, 0.01], [-0.12, 1.48, 0.02]],
+  leviathan: [[-0.25, 1.86, 2.31], [0.78, 0.25, 2.25], [0.11, -0.17, 2.95], [0.02, 0.78, 0], [-0.71, 0.24, 2.23], [0.78, 0.26, 2.23], [0.51, -0.6, 1.42], [-0.68, 0.38, 2.16]],
+  vardorvis: [[-1.26, -1.33, 2.7], [0.89, 0.76, 3.12], [0.51, -0.61, 3.55], [-1.04, 0.95, 0.04], [-0.99, -1.75, 3.45], [0.72, 0.95, 3.12], [-0.83, 0.48, 3.55]],
+  whisperer: [[-0.74, 0.85, 0], [0.52, -0.49, 3.55], [-0.74, -0.49, 3.55], [0.58, 0.91, 0.01], [-0.74, 0.85, 3.55], [0.7, 0.62, 0.06], [0.52, 0.85, 3.55], [0.5, 1.19, 0.09]],
   inferno: [[-3.0, 0.12, 2.33], [-0.09, 0.87, 5.44], [2.82, 1.57, 2.37], [0.69, 0.99, 0], [0.08, -0.1, 5.47]],
   sol_heredit: [[-1.48, 1.81, 0.92], [-0.11, 0.72, 5.45], [1.12, 1.37, 4.58], [1.12, 1.37, 0], [-1.22, -1.13, 0], [-1.46, 2.33, 1.12], [-0.26, 0.72, 5.45], [-1.22, 1.37, 0], [-0.04, 0.69, 5.45]],
-  xarpus: [[-1.93, 1.09, 0.63], [0.27, 0.89, 4.52], [2.41, 0.9, 0.91], [0.26, 1.64, 0.02], [-0.44, 1.61, 0]],
-  great_olm: [[-1.73, -2.0, 0], [0.4, -0.18, 4.04], [2.24, 1.63, 0.18], [-1.98, 1.1, 0], [0.68, -0.5, 4.02], [-1.73, 1.34, 0]],
-  verzik: [[-2.82, 0.54, 1.08], [0.24, 0.42, 4.23], [2.92, -0.52, 1.21], [1.43, 2.44, -0.02], [0.05, -1.84, 4.19], [-0.13, 0.88, 4.23], [-2.81, 0.5, 1.49], [2.72, 1.46, 1.24], [-1.35, 2.42, -0.03]],
-  wardens: [[-1.19, 0.37, 1.24], [0.04, -0.07, 4.98], [1.05, 0.86, 3.08], [0.3, 1.34, 0.05], [-1.2, 0.21, 1.14], [1.05, 0.87, 3.08], [1.05, 0.87, 3.1]],
+  xarpus: [[-1.93, 1.09, 0.63], [2.39, 0.94, 0.81], [0.25, 0.89, 4.42], [0.26, 1.64, 0.02], [-0.46, 1.64, 0.02]],
+  great_olm: [[-1.73, -2, 0], [2.24, 1.63, 0.18], [0.61, -0.38, 4.02], [-1.73, 1.34, 0], [0.68, -0.5, 4.02], [-0.1, -0.78, 4.02]],
+  verzik: [[-2.75, 0.58, 1.06], [2.92, -0.52, 1.21], [0.29, 0.47, 4.22], [1.5, 2.47, 0], [-2.74, 0.54, 1.53], [2.72, 1.46, 1.24], [-0.08, 0.94, 4.22], [-1.3, 2.52, 0], [0.1, -1.62, 4.14]],
+  wardens: [[-1.19, 0.37, 1.24], [1.05, 0.87, 3.1], [0.04, -0.08, 4.98], [0.3, 1.34, 0.05]],
   yama_p3: [[-2.81, 0.07, 2.99], [1.38, 0.13, 4.27], [2.8, -0.04, 3.23], [-0.57, 1.35, 0], [-2.8, 0.23, 3.01], [-1.46, 0.31, 4.21], [2.77, -0.25, 2.57], [1.38, 0.14, 4.27], [0.03, 1.52, 0]],
   bandos: [[-1.56, -0.04, 1.21], [0.01, 0.38, 3.41], [1.5, -0.05, 2.64], [0.01, 1.12, 0], [0.01, 0.39, 3.41], [1.5, -0.02, 2.61], [-1.55, 0.03, 1.24], [1.5, -0.01, 2.59]],
   zulrah: [[-1.39, 0.91, 1.81], [0, -0.45, 2.7], [1.37, 0.93, 1.84], [0.19, 0.75, 0], [1.3, 1.27, 2.42], [-1.31, 1.27, 2.42], [0, 0.79, 0]],
@@ -165,10 +166,13 @@ function viewAxes(yaw: number, pitch: number) {
  * as they may be with room to spare at the sides; toward an upright one the width is what limits them, and the
  * outer places move out to use all of it.
  */
-function placesAcross(count: number, width: number, height: number): number[] {
+function placesAcross(view: LobbyExploreView, width: number, height: number): number[] {
+  const count = view.kinds.length;
   if (count === 1) return [0.5];
   const narrow = Math.max(0, Math.min(1, (1.6 - width / height) / 0.35));
-  const edge = count === 4 ? 0.135 : count === 2 ? 0.32 - 0.1 * narrow : 0.17 - 0.06 * narrow;
+  // The two narrow ends of Awakened can come closer to the edges on an upright screen.
+  const quartet = view.section === 'Awakened' ? 0.135 - 0.04 * narrow : 0.135;
+  const edge = count === 4 ? quartet : count === 2 ? 0.32 - 0.1 * narrow : 0.17 - 0.06 * narrow;
   return Array.from({ length: count }, (_, index) => edge + ((1 - 2 * edge) * index) / (count - 1));
 }
 
@@ -207,7 +211,7 @@ function groupShot(section: string | undefined, width: number, height: number, r
     case 'Raids':
       // Look down the line between the Warden's weapon and Xarpus's wing.
       return {
-        yaw: 36,
+        yaw: 33,
         pitch: -11,
         focal: Math.min(1.02 * width, 2.05 * height, 5.6 * room),
         maxSlide: quartetSlide,
@@ -221,7 +225,7 @@ function groupShot(section: string | undefined, width: number, height: number, r
       };
     case 'Awakened':
       // A steeper pitch pushes the eye past the edge of the floor in short scenes.
-      return { yaw: 80, pitch: -9 - 5 * Math.max(0, Math.min(1, (room - 138) / 12)) };
+      return { yaw: 83, pitch: -9 - 5 * Math.max(0, Math.min(1, (room - 138) / 12)) };
   }
 }
 
@@ -269,7 +273,7 @@ function boxOf(
 export function lobbyExplorePose(view: LobbyExploreView, width: number, height: number): LobbyExplorePose {
   const w = Math.max(1, width);
   const h = Math.max(1, height);
-  const places = placesAcross(view.kinds.length, w, h);
+  const places = placesAcross(view, w, h);
   const found = view.kinds.flatMap((kind, index) => {
     const entry = STATUES_BY_KIND.get(baseEncounterKind(kind));
     return entry ? [{ ...entry, place: places[index] }] : [];
@@ -422,7 +426,7 @@ export function lobbyExploreAnchors(
 ): readonly LobbyExploreAnchor[] {
   const projection = createLobbyExploreProjection(view, { width, height, dpr: 1 });
   const project = ({ x, y, z }: Vec3) => projection.tileToScreen({ x, y, level: z });
-  const places = placesAcross(view.kinds.length, width, height);
+  const places = placesAcross(view, width, height);
   return view.kinds.map((kind, index) => {
     const statue = STATUES_BY_KIND.get(baseEncounterKind(kind))?.statue;
     const feet = statue && project({ ...statue, z: 0 });

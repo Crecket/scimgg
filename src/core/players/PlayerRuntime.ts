@@ -65,6 +65,11 @@ export interface PartnerSeat {
 export interface PendingEncounterInputs extends EncounterInputState {
   readonly equipmentSlotClicks: EquipmentClickSlot[];
   readonly interfaceClicks: EncounterInterfaceClick[];
+  readonly usedItemIds: number[];
+}
+
+export function createEncounterInputs(): PendingEncounterInputs {
+  return { equipmentSlotClicks: [], interfaceClicks: [], usedItemIds: [] };
 }
 
 /** A character at the start of a run. Only its remembered attack styles come from an earlier one. */
@@ -84,8 +89,8 @@ export function createPlayerRuntime(
     selfDamageHitPending: null,
     redemptionDamageCap: undefined,
     poisonHitDue: null,
-    pendingEncounterInputs: { equipmentSlotClicks: [], interfaceClicks: [] },
-    encounterInputs: { equipmentSlotClicks: [], interfaceClicks: [] },
+    pendingEncounterInputs: createEncounterInputs(),
+    encounterInputs: createEncounterInputs(),
     bandPosition: [0, 0],
     specEnergyAtTickStart: 0,
     actionsUnlockTick: Number.NEGATIVE_INFINITY,
