@@ -49,6 +49,19 @@ it('copies the settings, and imports them only once confirmed', async () => {
   expect(reload).toHaveBeenCalledOnce();
 });
 
+it('offers the reload again when the player stays on the page', async () => {
+  clipboard.text = '{"format":"scimgg-settings","version":1,"settings":{}}';
+  const reload = vi.fn();
+  render(<SettingsTransfer reload={reload} />);
+  press('Paste');
+  await screen.findByRole('button', { name: 'Replace' });
+  press('Replace');
+  expect(screen.queryByRole('button', { name: 'Replace' })).toBeNull();
+  press('Reload');
+  expect(reload).toHaveBeenCalledTimes(2);
+  expect(replaceAllSettings).toHaveBeenCalledOnce();
+});
+
 it('reads a chosen file', async () => {
   render(<SettingsTransfer reload={vi.fn()} />);
   const file = new File(['{"format":"scimgg-settings","version":1,"settings":{}}'], 'settings.json');

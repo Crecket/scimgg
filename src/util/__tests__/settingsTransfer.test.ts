@@ -36,8 +36,10 @@ it('moves every setting to another browser, and resets what the export does not 
 });
 
 it('keeps the old page from saving over an import', async () => {
-  const { replaceAllSettings, saveSetting, deleteSetting, loadSetting } = await loadModules();
+  const { replaceAllSettings, isAwaitingReload, saveSetting, deleteSetting, loadSetting } = await loadModules();
+  expect(isAwaitingReload()).toBe(false);
   replaceAllSettings({ 'osrs-anti-drag': { enabled: true } });
+  expect(isAwaitingReload()).toBe(true);
   expect(saveSetting('osrs-anti-drag', { enabled: false })).toBe(false);
   deleteSetting('osrs-anti-drag');
   expect(loadSetting('osrs-anti-drag')).toEqual({ enabled: true });

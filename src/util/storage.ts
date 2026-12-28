@@ -22,6 +22,10 @@ export function isSettingKey(key: string): key is SettingKey {
 /** Set once imported settings are stored: the page still holds the old ones and must not save them back. */
 let _awaitingReload = false;
 
+export function isAwaitingReload(): boolean {
+  return _awaitingReload;
+}
+
 /** The UI harness namespace prevents same-origin runs from overwriting developer settings. */
 let _namespace = '';
 

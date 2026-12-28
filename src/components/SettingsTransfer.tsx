@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { settingsSearchId } from '../settingsSearch/ids';
 import { copyToClipboard } from '../util/clipboard';
 import { exportSettings, parseSettingsExport, type SettingsExport, settingsFileName } from '../util/settingsTransfer';
-import { replaceAllSettings } from '../util/storage';
+import { isAwaitingReload, replaceAllSettings } from '../util/storage';
 import { readFromClipboard } from '../util/tilePackIO';
 import { OsrsButton } from './ui/OsrsButton';
 import './SettingsTransfer.css';
@@ -43,6 +43,7 @@ export function SettingsTransfer({ reload = reloadPage }: { reload?: () => void 
   const [exportStatus, setExportStatus] = useState<Status | null>(null);
   const [importStatus, setImportStatus] = useState<Status | null>(null);
   const [pending, setPending] = useState<SettingsExport | null>(null);
+  const [imported, setImported] = useState(isAwaitingReload);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const copy = async () => {
@@ -77,6 +78,8 @@ export function SettingsTransfer({ reload = reloadPage }: { reload?: () => void 
   const apply = () => {
     if (!pending) return;
     if (replaceAllSettings(pending.settings)) {
+      // Mid-fight the browser asks before it reloads, and the player can choose to stay.
+      setImported(true);
       reload();
       return;
     }
@@ -102,7 +105,16 @@ export function SettingsTransfer({ reload = reloadPage }: { reload?: () => void 
         data-search-id={settingsSearchId('Import & Export', 'Import settings')}
       >
         <div className="group-title">Import settings</div>
-        {pending ? (
+        {imported ? (
+          <>
+            <OsrsButton variant="primary" onClick={reload}>
+              Reload
+            </OsrsButton>
+            <div className="settings-hint" role="status">
+              Settings imported. Reload to use them. Changes made before that are not saved.
+            </div>
+          </>
+        ) : pending ? (
           <>
             <div className="settings-transfer__actions">
               <OsrsButton variant="primary" onClick={apply}>
