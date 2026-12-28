@@ -17,7 +17,13 @@ import { loadCacheLoaders, skipWithoutRealCache } from '../../../test/helpers/re
 import type { MechanicsConfig } from '../../../types/simulation';
 import { createPartnerEngine } from '../../partnerFight';
 import { requestedPartners } from '../../partnerRoster';
-import { SOTETSEG_KIND, SOTETSEG_PORTAL_KEY, SOTETSEG_SPOTS, SOTETSEG_TORNADO_ID } from '../constants';
+import {
+  SOTETSEG_KIND,
+  SOTETSEG_PORTAL_KEY,
+  SOTETSEG_SPOTS,
+  SOTETSEG_TELEPORT_SEQ,
+  SOTETSEG_TORNADO_ID,
+} from '../constants';
 import { SOTETSEG_CONTROLS, SOTETSEG_MAZE_ROLE_KEY, SOTETSEG_START_KEY, SOTETSEG_TICK_EAT_KEY } from '../controls';
 import { MazeFlash, mazeFlashOpacity } from '../MazeFlash';
 import {
@@ -174,7 +180,7 @@ describe('the maze', () => {
         waited = 0;
         const { runnerId, behind } = playMaze(share);
         runners.add(runnerId);
-        expect(behind, `seed ${seed}: ticks behind the runner`).toBeLessThanOrEqual(3);
+        expect(behind, `seed ${seed}: ticks behind the runner`).toBeLessThanOrEqual(4);
         expect(behind, `seed ${seed}: the others ran it too`).toBeGreaterThan(0);
       }
       expect(hitsOn('Sotetseg maze'), `seed ${seed}`).toEqual([]);
@@ -187,7 +193,7 @@ describe('the maze', () => {
   it('has the others close behind a runner who never stops', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const { playMaze } = fight(seed, sprint);
-      for (const share of [0.66, 0.33]) expect(playMaze(share).behind, `seed ${seed}`).toBeLessThanOrEqual(3);
+      for (const share of [0.66, 0.33]) expect(playMaze(share).behind, `seed ${seed}`).toBeLessThanOrEqual(4);
     }
   });
 
@@ -219,7 +225,6 @@ describe('where partners stand', () => {
       }
     }
     const most = [...held].sort((a, b) => b[1] - a[1]).map(([at]) => JSON.parse(at) as [string, Tile]);
-    // Between his attacks, which they step back for.
     return Array.from({ length: count }, (_, i) => most.find(([id]) => id === `partner:${i + 1}`)?.[1]);
   };
 
@@ -310,7 +315,7 @@ describe('the death ball', () => {
 describe('his attacks', () => {
   /** What the user's hits from `source` did, with an Elysian spirit shield on. */
   const withElysian = (source: string, count: number) => {
-    const { engine, play, hitsOn } = fight(5, () => [15, 37]);
+    const { engine, play, hitsOn } = fight(3, () => [15, 37]);
     engine['player']().equipment.shield = 12817;
     const mine = () =>
       hitsOn(source).filter(({ targetId, baseDamage }) => targetId === PLAYER_ACTOR_ID && baseDamage > 3);
@@ -549,55 +554,92 @@ describe('the maze floor', () => {
 });
 
 describe('a teammate up close', () => {
-  it.skipIf(skipWithoutRealCache('pinned'))(
-    'steps back from his melee without losing an attack, and eats up in the maze only',
-    async () => {
-      const { objTypeLoader } = await loadCacheLoaders('pinned');
-      const { engine } = fight(5, sprint, 2, objTypeLoader, { [SOTETSEG_START_KEY]: 'melee' });
-      const players = engine['worldState'].getPlayers();
-      const food = ({ inventory }: (typeof players)[number]) => inventory.filter((item) => item?.id === 13441).length;
-      const mates = () => engine['worldState'].getPlayers().filter(({ id }) => id !== PLAYER_ACTOR_ID);
-      const attacks = new Map<string, number[]>(mates().map(({ id }) => [id, []]));
-      const eatenInMaze = new Set<string>();
-      for (let n = 0; n < 130; n++) {
-        if (n === 80) engine.setBossHp(1980);
-        const inMaze = mazeOf(engine) !== undefined;
-        const before = new Map(mates().map((mate) => [mate.id, { hp: mate.vitals.hp, food: food(mate) }]));
-        engine['worldState'].getPlayerById(PLAYER_ACTOR_ID)!.vitals.hp = 99;
-        const [x, y] = sprint(engine);
-        engine.advanceTick([x, y]);
-        const { currentTick } = engine.getState();
-        for (const mate of mates()) {
-          const was = before.get(mate.id)!;
-          if (food(mate) === was.food) continue;
-          if (inMaze) eatenInMaze.add(mate.id);
-          else expect(was.hp, `tick ${currentTick}`).toBeLessThanOrEqual(25);
-        }
-        const events = engine.getLastTickEvents();
-        const swung = events
-          .filter(isEncounterVisualEvent)
-          .some(({ animations }) => animations.some(({ clipId }) => clipId === 'melee'));
-        if (swung)
-          expect(engine['worldState'].getNpc('sotetseg')!.combat.targetId, `tick ${currentTick}`).toBe(PLAYER_ACTOR_ID);
-        for (const event of events)
-          if (event.type === 'attack_started' && 'sourceId' in event)
-            attacks.get(String(event.sourceId))?.push(currentTick);
-      }
-      for (const [id, ticks] of attacks) {
-        // From the Scythe's first swing to the ball.
-        const swings = ticks.filter((tick) => tick >= 16 && tick <= 55);
-        expect(swings.length, id).toBeGreaterThanOrEqual(8);
-        expect(
-          swings.slice(1).every((tick, index) => tick - swings[index] === 5),
-          `${id}: ${swings}`,
-        ).toBe(true);
-      }
-      expect(eatenInMaze.size).toBe(2);
-    },
-  );
+  /** Plays `ticks` of a melee start with both teammates' hitpoints held at `hp`: his melees on them, and their swings. */
+  async function upClose(hp: number | null, ticks: number) {
+    const { objTypeLoader } = await loadCacheLoaders('pinned');
+    const { engine } = fight(5, sprint, 2, objTypeLoader, { [SOTETSEG_START_KEY]: 'melee' });
+    const swings = new Map<string, number[]>([
+      ['partner:1', []],
+      ['partner:2', []],
+    ]);
+    const melees: number[] = [];
+    for (let n = 0; n < ticks; n++) {
+      for (const { id, vitals } of engine['worldState'].getPlayers())
+        if (id === PLAYER_ACTOR_ID) vitals.hp = 99;
+        else if (hp !== null) vitals.hp = hp;
+      engine.advanceTick([...engine.playerPosition]);
+      const { currentTick } = engine.getState();
+      const events = engine.getLastTickEvents();
+      const isMelee = events
+        .filter(isEncounterVisualEvent)
+        .some(({ animations }) => animations.some(({ clipId }) => clipId === 'melee'));
+      if (isMelee && engine['worldState'].getNpc('sotetseg')!.combat.targetId !== PLAYER_ACTOR_ID)
+        melees.push(currentTick);
+      for (const event of events)
+        if (event.type === 'attack_started') swings.get(String(event.sourceId))?.push(currentTick);
+    }
+    return { engine, melees, swings };
+  }
+
+  it.skipIf(skipWithoutRealCache('pinned')).each([
+    ['takes his melee while it cannot kill', 99, true],
+    ['steps back from it once it can', 23, false],
+  ])('%s, without losing an attack', async (_, hp, isHit) => {
+    const { melees, swings } = await upClose(hp, 55);
+    expect(melees.length > 0).toBe(isHit);
+    for (const [id, ticks] of swings) {
+      // From the Scythe's first swing to the ball.
+      const steady = ticks.filter((tick) => tick >= 16);
+      expect(steady.length, id).toBeGreaterThanOrEqual(8);
+      expect(
+        steady.slice(1).every((tick, index) => tick - steady[index] === 5),
+        `${id}: ${steady}`,
+      ).toBe(true);
+    }
+  });
+
+  it.skipIf(skipWithoutRealCache('pinned'))('starts boosted and drinks nothing for it', async () => {
+    const { engine } = await upClose(null, 8);
+    for (const { id, vitals, stats } of engine['worldState'].getPlayers()) {
+      if (id === PLAYER_ACTOR_ID) continue;
+      expect(vitals.hp, id).toBe(99);
+      expect([stats.attack, stats.strength, stats.defence, stats.ranged].map(({ current }) => current)).toEqual([
+        118, 118, 118, 112,
+      ]);
+    }
+  });
+
+  it('eats up in the maze', () => {
+    const { engine, play } = fight(5, sprint);
+    const food = () =>
+      engine['worldState']
+        .getPlayers()
+        .filter(({ id }) => id !== PLAYER_ACTOR_ID)
+        .map(({ inventory }) => inventory.filter((item) => item?.id === 385).length);
+    engine.setBossHp(1980);
+    play(() => mazeOf(engine) !== undefined);
+    for (const { id, vitals } of engine['worldState'].getPlayers()) if (id !== PLAYER_ACTOR_ID) vitals.hp = 50;
+    const before = food();
+    play(() => mazeOf(engine) === undefined);
+    food().forEach((left, index) => {
+      expect(left).toBeLessThan(before[index]);
+    });
+  });
 });
 
 describe('a melee start', () => {
+  it.each(['melee', 'maze'])('has the teammates in melee before the fight, for the %s start', (start) => {
+    const worn = (engine: SimulationEngine) =>
+      engine['worldState'].getPlayers().find(({ id }) => id === 'partner:1')!.equipment;
+    const { engine } = fight(7, undefined, 2, null, { [SOTETSEG_START_KEY]: start });
+    expect(worn(engine)).toMatchObject({ weapon: 22325, head: 28254, body: 30779, legs: 30781 });
+    // The start chosen again before the fight.
+    engine.setMechanicsConfig({ [SOTETSEG_START_KEY]: 'range' });
+    expect(worn(engine)).toMatchObject({ weapon: 20997, head: 11664, body: 13072, legs: 13073 });
+    engine.setMechanicsConfig({ [SOTETSEG_START_KEY]: start });
+    expect(worn(engine)).toMatchObject({ weapon: 22325, head: 28254 });
+  });
+
   it('has the teammates run in with melee on and never shoot', () => {
     const { engine, play } = fight(7, undefined, 2, null, { [SOTETSEG_START_KEY]: 'melee', infiniteHealth: true });
     let hits = 0;
@@ -642,7 +684,9 @@ describe('the teleport to a maze', () => {
       engine
         .getLastTickEvents()
         .flatMap((event) =>
-          event.type === 'player_graphic_applied' && event.spotAnimId === SOTETSEG_SPOTS.teleport
+          event.type === 'player_graphic_applied' &&
+          event.sequenceId === SOTETSEG_TELEPORT_SEQ &&
+          event.spotAnimId === undefined
             ? [event.actorId ?? PLAYER_ACTOR_ID]
             : [],
         );

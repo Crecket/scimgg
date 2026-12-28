@@ -48,8 +48,6 @@ export const SOTETSEG_SPOTS = {
   ballImpact: 1605,
   magicOrb: 1606,
   rangedOrb: 1607,
-  /** Tele Other's, as the team leaves for a maze. */
-  teleport: 342,
 } as const;
 /** The player shrinks away and stays so until they are moved. */
 export const SOTETSEG_TELEPORT_SEQ = 1816;

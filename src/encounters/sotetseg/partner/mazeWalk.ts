@@ -4,7 +4,7 @@ import { isOnMaze, MAZE, MAZE_LAST_Y, mazeRow } from '../maze';
 
 /** The third row, where a team gathers: past it the tornado comes for the others. */
 const GATHER_ROW = 2;
-/** The others set off as soon as the runner is over it, and stay on its heels, as recorded followers do. */
+/** The others set off as soon as the runner is over it, and stay 2 or 3 ticks behind, as recorded followers do. */
 const LEAD_ROW = GATHER_ROW + 1;
 
 /** In the middle below the maze, until the first tile glows: that can be in any column. */

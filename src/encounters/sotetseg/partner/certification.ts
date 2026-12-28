@@ -8,10 +8,8 @@ export const sotetsegCertification: PartnerCertification = {
   support: sotetsegPartners,
   fight: (seed, mechanics) => ({ seeds: { encounterSeed: seed }, start: sotetsegPlayerStart(mechanics) }),
   failures: { [sotetsegMelee.id]: ['hazard hit', 'input without effect'] },
-  // The ball is shared on purpose, the Shadow Realm hurts any runner, and a divine potion takes its 10.
+  // The ball is shared on purpose, and the Shadow Realm hurts any runner.
   excused: ({ kind, source }) =>
     kind === 'hazard hit' &&
-    ['Sotetseg death ball', 'Shadow Realm', 'Sotetseg ranged orb', 'Sotetseg magic orb', 'SelfDamage'].includes(
-      source ?? '',
-    ),
+    ['Sotetseg death ball', 'Shadow Realm', 'Sotetseg ranged orb', 'Sotetseg magic orb'].includes(source ?? ''),
 };

@@ -373,7 +373,6 @@ export class SotetsegEncounter implements Encounter {
         if (!player.alive) continue;
         ctx.tickEvents.emit({
           type: 'player_graphic_applied',
-          spotAnimId: SOTETSEG_SPOTS.teleport,
           sequenceId: SOTETSEG_TELEPORT_SEQ,
           sequenceCycles: 30 * SOTETSEG_MAZE_TELEPORT,
           ...(id === PLAYER_ACTOR_ID ? {} : { actorId: id }),

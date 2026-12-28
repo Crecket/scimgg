@@ -50,6 +50,7 @@ import type {
 } from '../types/playerState';
 import {
   cloneBaseStats,
+  clonePlayerStats,
   createDefaultRunEnergy,
   createDefaultStats,
   LIGHTBEARER_ITEM_ID,
@@ -1312,18 +1313,31 @@ export class SimulationEngine {
 
   private addPartner(who: PlayerRuntime, setup: PartnerSetup): void {
     const [x, y] = setup.startTile(this.mechanicsConfig);
-    const { inventory, equipment, supplies } = setup.loadout;
-    const partner = createPlayerActor(
-      who.id,
-      [x, y],
-      setup.stats,
-      inventory.map((slot) => (slot === null ? null : { ...slot })),
-    );
+    const partner = createPlayerActor(who.id, [x, y], setup.stats, []);
+    // A role may start with its levels boosted.
+    partner.stats = clonePlayerStats(setup.stats);
     partner.facing = this.openingFacing();
-    partner.equipment = { ...equipment };
-    partner.combatSupplies = cloneCombatSupplies(supplies);
+    partner.combatSupplies = cloneCombatSupplies(setup.loadout.supplies);
     this.worldState.actors.set(partner.id, partner);
     this.worldState.occupancy.add(partner);
+    this.dressPartner(who, setup);
+  }
+
+  /** Puts an unstarted partner in its loadout, changed into what this run's setup opens in. */
+  private dressPartner(who: PlayerRuntime, { loadout, opensIn }: PartnerSetup): void {
+    const equipment = { ...loadout.equipment };
+    const inventory = loadout.inventory.map((slot) => (slot === null ? null : { ...slot }));
+    const worn = opensIn?.(this.mechanicsConfig) ?? {};
+    for (const slot of Object.keys(worn) as (keyof PlayerEquipment)[]) {
+      const at = inventory.findIndex((item) => item !== null && item.id === worn[slot]);
+      if (at === -1) continue;
+      const taken = equipment[slot];
+      equipment[slot] = worn[slot];
+      inventory[at] = taken === undefined ? null : { id: taken };
+    }
+    const partner = this.actorOf(who);
+    partner.equipment = equipment;
+    partner.inventory = inventory;
     this.recalculateEquipmentStats(who);
     this.syncAttackStyleForCurrentWeapon(who);
   }
@@ -1462,6 +1476,7 @@ export class SimulationEngine {
         const partner = this.actorOf(who);
         const [x, y] = who.partner.setup.startTile(this.mechanicsConfig);
         if (partner.position[0] !== x || partner.position[1] !== y) this.openOn(partner, [x, y]);
+        if (who.partner.setup.opensIn) this.dressPartner(who, who.partner.setup);
       }
       if (this.encounter.configureRunStart) {
         this.encounter.configureRunStart(this.mechanicsConfig, this.runStartContext());

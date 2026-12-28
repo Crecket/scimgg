@@ -3065,15 +3065,22 @@ const SOTETSEG_SUPPLIES = [
   { id: 21003 }, // Elder maul
   { id: 13652 }, // Dragon claws
   { id: 23685 }, // Divine super combat potion(4)
-  { id: 11090 }, // Phoenix necklace
-  { id: 11090 },
-  ...Array.from({ length: 2 }, () => [{ id: 6685 }, { id: 6685 }, { id: 3024 }, { id: 3024 }]).flat(),
+  { id: 3024 }, // Super restore(4)
+  { id: 3024 },
+  { id: 6685 }, // Saradomin brew(4)
+  { id: 6685 },
+  { id: 3024 },
+  { id: 12625 }, // Stamina potion(4)
+  { id: 6685 },
+  { id: 6685 },
+  { id: 385 }, // Shark
+  { id: 385 },
   { id: 4417 }, // Guthix rest(4)
   { id: 4417 },
-  { id: 3024 }, // Super restore(4)
-  { id: 12625 }, // Stamina potion(4)
-  { id: 13441 }, // Anglerfish
-  { id: 13441 },
+  { id: 11090 }, // Phoenix necklace
+  { id: 11090 },
+  { id: 385 },
+  { id: 385 },
   { id: 25818 }, // Book of the Dead
   { id: 27281 }, // Divine rune pouch
 ];
@@ -3106,8 +3113,8 @@ EQUIPMENT_PRESETS.sotetseg = {
       ring: 28307, // Ultor ring
     },
     // The one switch, to melee, zig-zags from slot 1 to 4: Scythe, cape, chest, legs, amulet, gloves, helm. The specials
-    // follow it, then the boost and two Phoenix necklaces: a ball tick eaten with a Guthix rest leaves few enough
-    // hitpoints to set one off. Brews in columns 1-2 and restores in 3-4, the utilities bottom-right. The bow is
+    // follow it, then the boost. Brews in columns 1-2, and the Guthix rests beside two Phoenix necklaces: a ball tick
+    // eaten with a rest leaves few enough hitpoints to set one off. The utilities are bottom-right. The bow is
     // two-handed, so nothing drops and there is no free slot.
     inventory: parseInventoryFromSetup([
       { id: 22325 }, // Scythe of Vitur

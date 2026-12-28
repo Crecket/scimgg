@@ -275,7 +275,8 @@ export type CoreGameEvent =
     } & BaseGameEvent)
   | ({
       type: 'player_graphic_applied';
-      spotAnimId: number;
+      /** Absent when the player only plays {@link sequenceId}. */
+      spotAnimId?: number;
       /**
        * The sequence the player plays with the graphic (an overload's shock). It takes the slot as a
        * flinch does, only from a sequence of no higher forced priority, and a same-tick attack

@@ -416,7 +416,7 @@ export function describePlayerEffects(frame: ReplayEffectSourceFrame): readonly 
           heightMode: 'actor',
         });
     }
-    if (isCoreEvent(event, 'player_graphic_applied'))
+    if (isCoreEvent(event, 'player_graphic_applied') && event.spotAnimId !== undefined)
       showGraphic(eventPlayerActorId(event), {
         key: `event-${event.eventId}`,
         tick: event.tick,
