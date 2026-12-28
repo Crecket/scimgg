@@ -11,8 +11,9 @@ import type { MovementPlan, TileOutcome } from '../../../core/partners/movement'
 import type { OptionSpecs, OptionsOf, ParamSpecs, ParamsOf } from '../../../core/partners/params';
 import { partnerStrategy } from '../../../core/partners/partner';
 import { supplySlot } from '../../../core/partners/supplies';
-import type { PartnerSelf, Tile } from '../../../core/partners/view';
+import { type PartnerSelf, sameTile, type Tile } from '../../../core/partners/view';
 import type { PlayableAction, PlayerInput } from '../../../core/playerInput';
+import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import { EQUIPMENT_PRESETS } from '../../../data/playerPresets';
 import { createEmptyCombatSupplies, type EncounterLoadout } from '../../../types/encounterLoadout';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
@@ -28,7 +29,7 @@ import {
 } from '../constants';
 import { readSotetsegStart, SOTETSEG_START_KEY } from '../controls';
 import { isInShadowRealm, MAZE_LAST_Y, toArenaTile, toShadowTile } from '../maze';
-import { sotetsegPartnerStand } from '../players';
+import { sotetsegPartnerStands } from '../players';
 import { isAtGatherRow, isRunnerAhead, mazeStep } from './mazeWalk';
 import type { SotetsegPartnerView } from './view';
 
@@ -66,8 +67,6 @@ const SPEC_OPTIONS = {
   specAfterFirstMaze: { label: 'Spec 2', about: 'Elder maul special after the first maze.', default: true },
   specAfterSecondMaze: { label: 'Spec 3', about: 'Elder maul special after the second maze.', default: false },
 } as const satisfies OptionSpecs;
-/** How many ticks someone stays within a tile before the others take it as their place, rather than passing by. */
-const SETTLED_AFTER = 4;
 /** How long a runner stands on the third row. It cannot see from the Shadow Realm whether the others are ready. */
 const GATHER_TICKS = 4;
 
@@ -217,10 +216,21 @@ function sotetsegFighter(
   let energy = 100;
   const owesSpec = ({ self, phase }: SotetsegPartnerView): boolean =>
     specsIn[phase - 1] && !specced.has(phase) && self.specialEnergy >= MAUL_ENERGY;
-  /** The corner it fights from, kept until the user takes it. */
-  let stand: Coordinate | null = null;
-  /** Where the others were on the last few ticks, oldest first. */
-  let seenAt: readonly ReadonlyMap<string, Tile>[] = [];
+  /** The corner each partner fights from, kept until the user takes it. */
+  let stands: ReadonlyMap<string, Coordinate> = new Map();
+  /** Where the user was a tick ago. */
+  let userWas: Tile | null = null;
+  /** Every tick, so that all partners keep the same account of it. */
+  const shareOutCorners = ({ self, party, shots, maze }: SotetsegPartnerView): void => {
+    const living = [self, ...party].filter(({ alive }) => alive);
+    const user = living.find(({ id }) => id === PLAYER_ACTOR_ID) ?? null;
+    const isStill = user !== null && userWas !== null && sameTile(user.tile, userWas);
+    userWas = user?.tile ?? null;
+    // Around a ball or in a maze nobody is on their corner.
+    if (stands.size > 0 && (maze !== null || shots.some(({ kind }) => kind === 'ball'))) return;
+    const partners = living.filter(({ id }) => id !== PLAYER_ACTOR_ID).sort((a, b) => a.id.localeCompare(b.id));
+    stands = sotetsegPartnerStands(partners, user && { tile: user.tile, isStill }, stands);
+  };
   /** The tick its opening shot left on; without one, long enough ago that melee is on. */
   let shotOn: number | null = null;
   const gear = (view: SotetsegPartnerView): GearSet => {
@@ -246,21 +256,7 @@ function sotetsegFighter(
       boost: ({ self }) => (self.equipment.weapon === TWISTED_BOW ? PrayerType.Rigour : PrayerType.Piety),
       gear,
       prepare: (view) => [...prepare(view, params), ...special(view)],
-      movement: (view) => {
-        const others = view.party
-          .filter(({ alive }) => alive)
-          .map(({ id, tile }) => ({
-            id,
-            tile,
-            settled:
-              seenAt.length === SETTLED_AFTER && seenAt.every((seen) => distance(tile, seen.get(id) ?? tile) <= 1),
-          }));
-        seenAt = [...seenAt, new Map(others.map(({ id, tile }) => [id, tile]))].slice(-SETTLED_AFTER);
-        // Around a ball nobody is on their corner.
-        if (stand === null || !view.shots.some(({ kind }) => kind === 'ball'))
-          stand = sotetsegPartnerStand(view.self, others, stand);
-        return ground(view, stand);
-      },
+      movement: (view) => ground(view, stands.get(view.self.id) ?? [...view.self.tile]),
     },
     params,
   );
@@ -287,6 +283,7 @@ function sotetsegFighter(
   return {
     decide(view) {
       const { self, maze, tick } = view;
+      shareOutCorners(view);
       if (shotOn === null && view.startsMelee) shotOn = tick - SWAPPED_AFTER;
       if (shotOn === null && self.nextAttackTick > tick) shotOn = tick;
       if (energy - self.specialEnergy >= MAUL_ENERGY) specced.add(view.phase);

@@ -1,5 +1,5 @@
 import type { ActorId } from '../../core/actors/types';
-import { PLAYER_ACTOR_ID, partnerActorId } from '../../core/players/playerIds';
+import { partnerActorId } from '../../core/players/playerIds';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { SOTETSEG_PLAYER_START } from './constants';
 import { readSotetsegStart, SOTETSEG_START_KEY } from './controls';
@@ -41,39 +41,34 @@ const PARTNER_STANDS: readonly Coordinate[] = [
 const away = ([x, y]: readonly [number, number], [toX, toY]: readonly [number, number]): number =>
   Math.max(Math.abs(x - toX), Math.abs(y - toY));
 
-const ownCorner = (id: ActorId): Coordinate | undefined =>
-  PARTNER_STANDS.find((_, index) => partnerActorId(index + 1) === id);
+const ownCorner = (id: ActorId): Coordinate =>
+  PARTNER_STANDS.find((_, index) => partnerActorId(index + 1) === id) ?? PARTNER_STANDS[0];
 
 interface TeamMember {
   readonly id: ActorId;
   readonly tile: readonly [number, number];
-  /** Not on a run somewhere. */
-  readonly settled: boolean;
 }
 
 /**
- * Where the partner `id` fights from, in a team with `others`: the corner it `held` so far, or its own at first. The
- * user overrules it by standing on that tile, or by being beside it before the partner gets there. It then takes a
- * free corner, and keeps that one in turn.
+ * Where each of the `partners` fights from: the corner it `held` so far, or its own at first. The user overrules one by
+ * standing on its tile, or by stopping beside it before the partner gets there. That partner then takes the corner
+ * nobody has, and keeps it in turn. Every partner works out the whole team's, so no two head for the same one.
  */
-export function sotetsegPartnerStand(
-  { id, tile }: Pick<TeamMember, 'id' | 'tile'>,
-  others: readonly TeamMember[],
-  held: Coordinate | null,
-): Coordinate {
-  const own = ownCorner(id) ?? PARTNER_STANDS[0];
-  const stand = held ?? own;
-  const user = others.find((other) => other.id === PLAYER_ACTOR_ID)?.tile;
-  if (user === undefined || away(user, stand) > (away(tile, stand) > 1 ? 1 : 0)) return stand;
-  const isFull = others.length + 1 >= FULL_TEAM;
-  const corners = [own, isFull ? SOUTH_EAST_OF_FIVE : SOUTH_EAST, ...PARTNER_STANDS.slice(0, isFull ? 4 : 3)];
-  const isAt = (other: TeamMember, corner: Coordinate) => other.settled && away(other.tile, corner) <= 1;
-  const isFree = (corner: Coordinate) =>
-    others.every(
-      (other) =>
-        !isAt(other, corner) &&
-        // Another partner's own corner is only given up by one who fights from elsewhere.
-        (ownCorner(other.id) !== corner || corners.some((elsewhere) => elsewhere !== corner && isAt(other, elsewhere))),
-    );
-  return corners.find((corner) => away(user, corner) > 1 && isFree(corner)) ?? stand;
+export function sotetsegPartnerStands(
+  partners: readonly TeamMember[],
+  user: { readonly tile: readonly [number, number]; readonly isStill: boolean } | null,
+  held: ReadonlyMap<ActorId, Coordinate>,
+): ReadonlyMap<ActorId, Coordinate> {
+  const stands = new Map(partners.map(({ id }) => [id, held.get(id) ?? ownCorner(id)]));
+  if (user === null) return stands;
+  const southEast = partners.length + 1 >= FULL_TEAM ? SOUTH_EAST_OF_FIVE : SOUTH_EAST;
+  const corners = [...partners.map(({ id }) => ownCorner(id)), southEast];
+  for (const { id, tile } of partners) {
+    const stand = stands.get(id)!;
+    if (away(user.tile, stand) > (user.isStill && away(tile, stand) > 1 ? 1 : 0)) continue;
+    const taken = [...stands.values(), user.tile];
+    const free = corners.find((corner) => taken.every((other) => away(corner, other) > 1));
+    if (free) stands.set(id, free);
+  }
+  return stands;
 }

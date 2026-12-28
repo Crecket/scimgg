@@ -40,7 +40,7 @@ import {
 import { sotetsegCertification } from '../partner/certification';
 import { mazeStep } from '../partner/mazeWalk';
 import { sotetsegMelee } from '../partner/melee';
-import { sotetsegPartnerStand } from '../players';
+import { sotetsegPartnerStands } from '../players';
 import { sotetsegInstanceTimer } from '../renderConfig';
 import { SotetsegSceneObjectController } from '../sceneObjects';
 import { type SotetsegMaze, sotetsegRoomTick } from '../snapshot';
@@ -213,9 +213,10 @@ describe('the maze', () => {
 });
 
 describe('where partners stand', () => {
-  /** Where `count` partners are once the user has stood on `tile` for a while. */
-  const stands = (count: number, tile: Tile) => {
+  /** Where `count` partners are once the user has gone `by` a tile and then stood on `tile` for a while. */
+  const stands = (count: number, tile: Tile, by: Tile = tile) => {
     const { engine } = fight(2, () => tile, count);
+    for (let n = 0; n < 14; n++) engine.advanceTick([by[0], by[1]]);
     const held = new Map<string, number>();
     for (let n = 0; n < 60; n++) {
       engine.advanceTick([tile[0], tile[1]]);
@@ -248,16 +249,49 @@ describe('where partners stand', () => {
   });
 
   it('is kept until the user is on it, and not gone back to', () => {
-    const user = (tile: Tile) => ({ id: PLAYER_ACTOR_ID, tile, settled: true });
-    const other = { id: 'partner:2', tile: [13, 43] as Tile, settled: true };
-    const stand = (self: Tile, tile: Tile, held: [number, number] | null) =>
-      sotetsegPartnerStand({ id: 'partner:1', tile: self }, [user(tile), other], held);
-    // Beside it is not enough once it stands there, but is while it is still on its way.
+    const stand = (self: Tile, tile: Tile, held: [number, number] | null, isStill = true) =>
+      sotetsegPartnerStands(
+        [
+          { id: 'partner:1', tile: self },
+          { id: 'partner:2', tile: [13, 43] },
+        ],
+        { tile, isStill },
+        new Map(held && [['partner:1', held]]),
+      ).get('partner:1');
+    // Beside it is not enough once it stands there, but is while it is still on its way, unless the user runs past.
     expect(stand([12, 38], [12, 37], [12, 38])).toEqual([12, 38]);
     expect(stand([14, 30], [12, 37], null)).toEqual([17, 37]);
+    expect(stand([14, 30], [12, 37], null, false)).toEqual([12, 38]);
     expect(stand([12, 38], [12, 38], [12, 38])).toEqual([17, 37]);
     expect(stand([17, 37], [14, 30], [17, 37])).toEqual([17, 37]);
     expect(stand([17, 37], [17, 37], [17, 37])).toEqual([12, 38]);
+  });
+
+  it("is every tile but the user's in a team of five, whichever the user went to first", () => {
+    const corners: readonly [number, number][] = [
+      [12, 38],
+      [13, 43],
+      [18, 42],
+      [15, 37],
+      [18, 38],
+    ];
+    const ids = [1, 2, 3, 4].map((slot) => `partner:${slot}`);
+    for (const first of corners)
+      for (const last of corners) {
+        let held: ReadonlyMap<string, [number, number]> = new Map();
+        for (const tile of [first, last])
+          held = sotetsegPartnerStands(
+            ids.map((id) => ({ id, tile: held.get(id) ?? [15, 25] })),
+            { tile, isStill: true },
+            held,
+          );
+        expect([...held.values(), last].map(String).sort(), `${first} then ${last}`).toEqual(
+          corners.map(String).sort(),
+        );
+      }
+    // As played: in front of his head on the way in, then the first partner's corner.
+    const tiles = stands(4, [12, 38], [15, 37]);
+    expect(new Set(tiles.map(String))).toEqual(new Set(corners.slice(1).map(String)));
   });
 });
 
