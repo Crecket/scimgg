@@ -319,6 +319,7 @@ have to get right is the floor, which fills up with the acid he spits at them, a
 | `view.ts` | What can be seen, and what a player counts: whose turn the next spits are, which acid is in the air, when he turns |
 | `floor.ts` | Tiles, and the way between two of them around the pools |
 | `sides.ts` | Who has which side of him, and where a Melee takes his spits there |
+| `openings.ts` | What each Melee attacks with first, by its place in the party |
 | `drops.ts` | The one tile the Ranged take a spit on |
 | `ground.ts` | What each tile does on each tick, where an attack may leave from, and where each role stands |
 | `tactics.ts` | Supplies and loadouts |
@@ -332,13 +333,18 @@ flies and what it does.
   the one across and goes the other way along it. Nobody has to say so: each works out the same from the party's order. If
   the user is on another side by his fourth spit, whoever had it takes the one they left, and after that nobody moves: a
   user who goes round later has only followed their own pools.
+- **Two rhythms.** As he gets up each Melee lowers his Defence with a special attack or two before it stays on the Scythe
+  (`openings.ts`), as [recorded teams](../encounters/xarpus-facts-spec.md#how-a-team-opens) do: the first the maul and the
+  Ralos, the second only the maul, the third the maul and the godsword, the fourth a Scythe swing and the Ralos. That is
+  also what keeps them from all swinging on one tick. A fight that starts later has no opening.
 - **Back for every spit.** A Melee steps back each time he aims, two tiles behind where it swings from, whoever the spit is
   for: players do not count the turns, or trust a splatter to miss them. Its pools make a line along its side. It uses a
   tile again while that is clear and then takes the next, but never one that attacking from would drag it onto a pool.
 - **Swinging every five ticks.** He aims every four, so every twentieth tick a swing goes just as he reads the tiles, and
   stepping back would make it late. For those a Melee uses the middle tile of its side, and for nothing else. Once a pool is
   there it waits on the tile behind, attacks on the tick it would step back on, is dragged onto the pool by the attack
-  itself, and is off again on the next. That is one hit each time, taken while its hitpoints allow (`hpAfterWading`).
+  itself, and is off again on the next. That is one hit each time, and now and then a splash as it waits, taken while its
+  hitpoints allow (`hpAfterWading`).
   Otherwise it steps back and swings a tick late.
 - **The Ranged meet.** A splatter for someone on the tile the spit has just hit is wasted, so the Ranged the next spit can
   reach stand on one tile in the back rows as he aims, and leave one pool instead of three. The best tile is one already
@@ -428,7 +434,7 @@ know where the user steps next. Yama's rules are where that matters:
 
 ## What the current roles leave out
 
-Neither of Yama's roles uses a special attack or Death Charge, and neither of Xarpus's lowers his Defence. That is the
+Neither of Yama's roles uses a special attack or Death Charge, and Xarpus's Ranged does not lower his Defence. That is the
 roles' choice: the engine lets a partner do both. A thrall is the only thing it refuses a partner (`isPartnerControl`).
 Verzik's uses neither, though recorded duos fit in a claw special or two and a thrall each. Olm's roles use no special attack either, so none opens a phase by clenching the Melee Hand on purpose, as recorded teams
 with an Elder maul do.

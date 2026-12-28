@@ -203,9 +203,24 @@ From 136 Normal Blert rooms of December 2026, 46 trios, 47 of four and 43 of fiv
 - **Back for every spit.** On reads they did not swing on, they ended the tick away from him 3,592 times of 3,825, and as often when the spit was another player's: 628 of 655 when it was for the one two turns before them.
 - **Dragged onto a pool.** A swing falls on his read one time in four or five. They made it from the middle tile of a side 742 times of 875, and the next one from the same tile 493 of 667. When a pool was under them, 581 times, they had come onto it on that very tick in all but 10, from the tile behind it in 506, and all but 3 were off it on the next. Attacking from behind the pool is what takes them onto it.
 - **The cleanest.** 168 players made twelve or more swings and lost at most one tick. They are out for the read alone on 84% of their step backs, and go back to the tile they came from on 70%. The next step back is to the same tile on 59%, next to it on 19% and farther on 23%. 62% of them step back on two sides at least twice each, and 35% keep to one.
-- **Not in step.** Scythes of one room mostly swing on different ticks: of 158 pairs that keep a steady five, 59 share theirs.
+- **Not in step.** Scythes of one room mostly swing on different ticks: of 158 pairs that keep a steady five, 59 share theirs. How they opened decides it.
 
 The acid of these rooms keeps the times above. 3,317 of 3,323 spits come 4 ticks apart. All 3,332 that could be matched land on their tick or one later, and the [late rule](#late-spits) is right for 3,228 of them. Of the rest, 102 it calls late came on time, as an unrecorded thrall would explain. 4,928 of 5,026 splatters land `d + 1` ticks after their spit, 92 a tick later and 6 up to a tick earlier.
+
+### How a team opens
+
+From the same 136 rooms and one of the user's own. Ticks count from the one he gets up on, and the first attack is on the next, from beside him. 335 of 436 players who began with an Elder maul or a Dragon warhammer made it on tick 1, and 60 on tick 2.
+
+| Attacks | Players | On ticks |
+| --- | --- | --- |
+| Elder maul, then the Scythe | 83 | 1, 7, 12 |
+| Elder maul, Tonalztics of Ralos, then the Scythe | 57 | 1, 7, 13 |
+| Elder maul, Bandos godsword, then the Scythe | 50 | 1, 7, 13 |
+| Elder maul twice, then the Scythe | 44 | 1, 7, 13 |
+| Scythe, Tonalztics of Ralos, then the Scythe | 30 | 1, 6, 12 |
+| Dragon warhammer twice, then the Scythe | 14 | 1, 7, 13 |
+
+The weapons are what was seen, and that these were special attacks is taken from their being used once or twice and then put away: 306 of 352 Scythe players attacked with nothing else after tick 14. Each of these but the Scythe takes 6 ticks. So a team falls into two rhythms, a tick apart. His first read is on tick 7, and what is made then comes from the middle tile of a side, the Ralos too: 48 of 54 throws.
 
 ### Hits
 

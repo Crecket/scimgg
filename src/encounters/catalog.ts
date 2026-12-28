@@ -216,13 +216,14 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // an old pool hits harder, splatters can come a tick late, and only what is put on him after he aims brings a spit on
   // time. Version 1 plays back only.
   // Partners 2: each Melee has a side of its own and swings every five ticks, and the Ranged no longer meet with them.
+  // 3: each Melee opens with special attacks, and takes a splash as it waits rather than swing late.
   {
     kind: 'xarpus',
     variantKinds: [],
     slug: 'xarpus',
     registered: true,
     replayVersion: 2,
-    partnerReplayVersion: 2,
+    partnerReplayVersion: 3,
   },
 ];
 

@@ -31,13 +31,19 @@ type XarpusParams = ParamsOf<typeof XARPUS_PARAMS>;
 
 const ANGLERFISH = 13441;
 const STAMINA: readonly number[] = [12631, 12629, 12627, 12625];
-/** Special attack weapons, brews, and what a thrall takes: no role uses any of them, so food goes in their place. */
+/** Special attack weapons, brews, and what a thrall takes: food goes in place of what a role does not use. */
 const LEFT_OUT: ReadonlySet<number> = new Set([21003, 13652, 11804, 12926, 34681, 6685, 25818, 27281]);
 
-export function xarpusLoadout({ equipment, inventory, supplies }: EncounterPreset): EncounterLoadout {
+/** `preset` with the special attack weapons in `instead` for those it names, by item, and the rest left out. */
+export function xarpusLoadout(
+  { equipment, inventory, supplies }: EncounterPreset,
+  instead: Readonly<Record<number, number>> = {},
+): EncounterLoadout {
   return {
     equipment,
-    inventory: inventory.map((item) => (item !== null && LEFT_OUT.has(item.id) ? { id: ANGLERFISH } : item)),
+    inventory: inventory.map((item) =>
+      item !== null && LEFT_OUT.has(item.id) ? { id: instead[item.id] ?? ANGLERFISH } : item,
+    ),
     supplies: supplies ?? createEmptyCombatSupplies(),
   };
 }
@@ -46,6 +52,9 @@ export interface XarpusRolePlan {
   /** Beside him, or in the back rows. */
   readonly stands: 'close' | 'back';
   readonly boost: PrayerType;
+  readonly gear?: CombatPlan<XarpusPartnerView>['gear'];
+  /** The clicks its next attack needs, made once its weapon is on. */
+  readonly readies?: (view: XarpusPartnerView) => PlayableAction[];
   /** The skill its potion raises, and the potion's doses, fewest first. */
   readonly potion: { readonly raises: 'strength' | 'ranged'; readonly doses: readonly number[] };
 }
@@ -55,7 +64,8 @@ export function xarpusFighter(role: XarpusRolePlan, params: XarpusParams): Partn
     {
       target: ({ npcs }) => npcs.find(({ id, clickable }) => id === XARPUS_ID && clickable)?.id ?? null,
       boost: role.boost,
-      prepare: (view) => prepare(view, role, params),
+      gear: role.gear,
+      prepare: (view) => [...(role.readies?.(view) ?? []), ...prepare(view, role, params)],
       movement: (view) =>
         xarpusGround(view, role.stands === 'close' ? standsClose(view, params.hpAfterWading) : standsBack(view)),
     } satisfies CombatPlan<XarpusPartnerView>,

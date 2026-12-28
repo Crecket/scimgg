@@ -21,6 +21,7 @@ import { isAimTick, playersInTurn, spitFlight, splatterFlight, turnAfter, XARPUS
 import type { XarpusQuadrant } from '../snapshot';
 import { chooseDrop, isDropLeft } from './drops';
 import { CLOSE_TILES, distance, isOneOf } from './floor';
+import { openingOf, RALOS, SPECIAL_ENERGY, WEAPONS, type Weapon } from './openings';
 import { dealPosts, nextInLine, type Post, sideOf, tradePosts } from './sides';
 
 /** What one tick of the fight shows, or a practiced player knows of every one. */
@@ -41,7 +42,7 @@ export interface XarpusFacts {
   readonly splatters: boolean;
   /** The tick of the last practice jump, which replaced the fight before everyone's eyes. */
   readonly jumpedOn: number | null;
-  /** The partners who hold a weapon that shoots, as it is seen in their hands. */
+  /** The partners who fight with a weapon that shoots, as it is seen in their hands. A Melee only throws the Ralos. */
   readonly shooting: readonly ActorId[];
 }
 
@@ -83,7 +84,7 @@ export function xarpusFacts({ state, events }: PartnerTick): XarpusFacts {
     splatters: mechanicsConfig[XARPUS_BOUNCES_KEY] !== false,
     jumpedOn: cueCutBeforeTick ?? null,
     shooting: (state.partners ?? [])
-      .filter(({ equipment }) => getFormulaStyle(equipment.weapon) === 'ranged')
+      .filter(({ equipment: { weapon } }) => weapon !== RALOS && getFormulaStyle(weapon) === 'ranged')
       .map(({ id }) => id),
   };
 }
@@ -127,6 +128,8 @@ export interface XarpusPartnerView extends PartnerView {
   readonly shooting: readonly ActorId[];
   /** A Melee's side of him, or null for a Ranged. */
   readonly post: Post | null;
+  /** What a Melee has still to attack with before it stays on the Scythe. */
+  readonly opening: readonly Weapon[];
 }
 
 /** The players in his order: the user, then the partners by slot, the dead still in their places. */
@@ -165,12 +168,17 @@ function stillFlying(acid: readonly FlyingAcid[], splashed: readonly Tile[], tic
 /** The user finds a side in his first spits. Whoever goes to another later has only followed their own line there. */
 const SETTLED_AFTER = 3 * XARPUS_SPIT_INTERVAL;
 
-/** Whether a swing goes on the tick before he aims, if none is delayed. */
-function swingsBefore(aimsOn: number, { nextAttackTick, attackSpeed }: PartnerSelf, tick: number): boolean {
+/** Whether an attack goes on the tick before he aims, if none is delayed. */
+function swingsBefore(aimsOn: number, self: PartnerSelf, opening: readonly Weapon[], tick: number): boolean {
   // A weapon as fast as he spits would swing on every one from then on: it steps back once instead.
-  if (attackSpeed % XARPUS_SPIT_INTERVAL === 0) return false;
-  const since = aimsOn - 1 - Math.max(tick + 1, nextAttackTick);
-  return since >= 0 && since % attackSpeed === 0;
+  if (self.attackSpeed % XARPUS_SPIT_INTERVAL === 0) return false;
+  let next = Math.max(tick + 1, self.nextAttackTick);
+  for (const weapon of opening) {
+    if (next >= aimsOn - 1) break;
+    next += WEAPONS[weapon].attack.attackSpeed;
+  }
+  const since = aimsOn - 1 - next;
+  return since >= 0 && since % WEAPONS.scythe.attack.attackSpeed === 0;
 }
 
 export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) => XarpusPartnerView {
@@ -187,14 +195,16 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
   const drops = new Map<number, Tile>();
   let posts: ReadonlyMap<ActorId, Post> | null = null;
   let firstAim: number | null = null;
+  /** Attacks of its own since he was there. */
+  let made = 0;
 
   const newFight = () => {
     [feeding, roseOn, screechedOn, acid, turn, before, owed] = [false, null, null, [], 0, [], []];
     drops.clear();
-    [posts, firstAim] = [null, null];
+    [posts, firstAim, made] = [null, null, 0];
   };
 
-  return ({ facts, attacks: _attacks, ...view }) => {
+  return ({ facts, attacks, ...view }) => {
     const { tick, self, party, npcs } = view;
     if (facts.jumpedOn !== jumpedOn) newFight();
     jumpedOn = facts.jumpedOn;
@@ -203,6 +213,7 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
     if (feeding && npcs.some(({ id }) => id === XARPUS_ID)) roseOn = tick;
     feeding = npcs.some(({ id }) => id === XARPUS_FEEDING_ID);
     if (facts.stage === 3) screechedOn ??= tick;
+    made += attacks.some(({ sourceId }) => sourceId === self.id) ? 1 : 0;
 
     acid = [
       ...stillFlying(acid, facts.splashed, tick),
@@ -247,6 +258,10 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
       if (firstAim === null || tick <= firstAim + SETTLED_AFTER) posts = tradePosts(posts, sideOf(userTile));
     }
     const post = shoots ? null : (posts?.get(self.id) ?? null);
+    // Only as he gets up: by the time he stares a team has long spent its special attacks.
+    const opens = post !== null && (feeding || roseOn !== null) && self.special.energy >= SPECIAL_ENERGY;
+    const partners = order.filter((id) => id !== PLAYER_ACTOR_ID && !facts.shooting.includes(id));
+    const opening = opens ? openingOf(Math.max(0, partners.indexOf(self.id))).slice(made) : [];
     const spits: SpitToCome[] = [];
     const coming: ComingPool[] = [...acid, ...owed];
     let next = turn;
@@ -260,11 +275,11 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
       const due = coming.filter(({ from }) => from > on).map(({ tile }) => tile);
       if (post !== null) {
         // It steps back for every one, as players do, who neither count the turns nor trust a splatter to miss them.
-        const onSwing = swingsBefore(on, self, tick);
+        const onSwing = swingsBefore(on, self, opening, tick);
         const clear = CLOSE_TILES.filter((tile) => !isOneOf(tile, taken) && !sameTile(tile, post.middle));
         const drop = nextInLine({
           ...{ self: self.tile, post, taken, due, user: user?.tile ?? null },
-          swingsNext: swingsBefore(on + 1, self, tick),
+          swingsNext: swingsBefore(on + 1, self, opening, tick),
           swingsFrom: clear.length > 0 ? clear : CLOSE_TILES,
           others: party.filter(({ id, alive }) => alive && id !== PLAYER_ACTOR_ID).map(({ tile }) => tile),
         });
@@ -303,6 +318,7 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
       turnsOn: sinceScreech === null ? null : tick + XARPUS_STARE_INTERVAL - (sinceScreech % XARPUS_STARE_INTERVAL),
       shooting: facts.shooting,
       post,
+      opening,
     };
   };
 }
