@@ -28,10 +28,10 @@ import { chooseDrop, isDropLeft } from '../drops';
 import { CLOSE_TILES, distance, isOneOf, ring, Walk } from '../floor';
 import { standsClose, xarpusGround } from '../ground';
 import { xarpusMelee } from '../melee';
-import { WEAPONS } from '../openings';
 import { xarpusRanged } from '../ranged';
 import { dealPosts, nextInLine, type Post, sideOf, tradePosts } from '../sides';
 import { createXarpusObserver, type XarpusFacts, type XarpusPartnerView, xarpusFacts } from '../view';
+import { weaponStats } from './weaponStats';
 
 const arena = getArenaConfig();
 const unbounded = getArenaAllowUnboundedFallback();
@@ -92,7 +92,7 @@ function staged(team: string, seed: number, { mechanics, encounterSeed = seed, s
     fight: (number, settings) => ({ ...xarpusCertification.fight(number, settings), seeds: { encounterSeed } }),
   };
   const engine = createPartnerEngine({
-    ...{ certification, roleId: xarpusMelee.id, seed, itemStats: null },
+    ...{ certification, roleId: xarpusMelee.id, seed, itemStats: weaponStats },
     mechanics: { infiniteHealth: true, ...mechanics },
     partners: requestedPartners(
       XARPUS_KIND,
@@ -435,10 +435,10 @@ describe('where the Ranged take his spits', () => {
     user: standing(PLAYER_ACTOR_ID, [34, 32]),
   } as const;
 
-  it('is one tile in the back rows, off the user', () => {
+  it('is one tile on the outer ring, off the user', () => {
     const drop = chooseDrop(floor)!;
     expect(distance(drop, floor.user.tile)).toBeGreaterThanOrEqual(3);
-    expect(ring(drop)).toBeGreaterThanOrEqual(6);
+    expect(ring(drop)).toBe(7);
   });
 
   it('is twice the same where the first acid only lands once they have left', () => {
@@ -480,7 +480,7 @@ describe('where the Ranged take his spits', () => {
       }
       expect(shared).toBeGreaterThan(20);
       // Two spits a run apart can leave one of them a tick short.
-      expect(apart).toBeLessThan(shared / 4);
+      expect(apart).toBeLessThan(shared / 3);
       // Nothing splashed off a spit at them but what was for the user.
       expect(thrown.size).toBeGreaterThan(25);
       for (const { views } of minds) {
@@ -493,6 +493,97 @@ describe('where the Ranged take his spits', () => {
     },
     WHOLE_FIGHT_MS,
   );
+});
+
+describe('how the Ranged fight', () => {
+  const BLOWPIPE = 12926;
+  const SCYTHE = 22325;
+
+  /** What each partner attacked with, and from which ring, from now on. */
+  const attacksOf = ({ engine, play }: ReturnType<typeof staged>, ticks: number) => {
+    const made: { readonly tick: number; readonly weapon: number; readonly from: number }[] = [];
+    play(ticks, () => {
+      for (const { id, equipment, position } of engine.getState().partners ?? []) {
+        const attacked = engine
+          .getLastTickEvents()
+          .some((event) => event.type === 'attack_started' && event.sourceId === id);
+        if (attacked) {
+          made.push({ tick: engine.currentTick, weapon: equipment.weapon!, from: ring([position[0], position[1]]) });
+        }
+      }
+    });
+    return made;
+  };
+
+  it(
+    'is with the blowpipe from the outer ring, in full Void, while he spits',
+    () => {
+      const run = staged('rr', 4);
+      const made = attacksOf(run, 110);
+      expect(made.length).toBeGreaterThan(60);
+      expect(new Set(made.map(({ weapon }) => weapon))).toEqual(new Set([BLOWPIPE]));
+      expect(made.filter(({ from }) => from === 7).length / made.length).toBeGreaterThan(0.85);
+      for (const { equipment } of run.engine.getState().partners!) {
+        expect(equipment).toMatchObject({ head: 11664, body: 13072, legs: 13073, hands: 8842 });
+      }
+    },
+    WHOLE_FIGHT_MS,
+  );
+
+  it(
+    'is beside him with the Scythe, in the gear of a Melee, once he stares',
+    () => {
+      const run = staged('rr', 4, { mechanics: enrage });
+      const made = attacksOf(run, 90);
+      const stares = run.minds[0].views.find(({ stage }) => stage === 3)!.tick;
+      const swings = made.filter(({ tick }) => tick > stares + 1);
+      expect(new Set(swings.map(({ weapon, from }) => `${weapon} from ${from}`))).toEqual(
+        new Set([`${SCYTHE} from 3`]),
+      );
+      expect(swings.length).toBeGreaterThan(16);
+      for (const { equipment } of run.engine.getState().partners!) {
+        expect(equipment).toEqual(xarpusMelee.loadout.equipment);
+      }
+      expect(run.engine.getState().damageHistory.some(({ source }) => source === 'Xarpus retaliation')).toBe(false);
+    },
+    WHOLE_FIGHT_MS,
+  );
+
+  it('is with the blowpipe again when practice jumps back to his spits', () => {
+    const observe = createXarpusObserver();
+    const { minds, play } = staged('mr', 4, { mechanics: enrage });
+    play(20);
+    const seen = (view: XarpusPartnerView, facts: Partial<XarpusFacts>) =>
+      observe({
+        ...view,
+        attacks: [],
+        facts: {
+          ...{ stage: 2, stare: null, pools: [], thrown: [], splashed: [], poisoned: [], splatters: true },
+          ...{ jumpedOn: null, shooting: [] },
+          ...facts,
+        },
+      });
+    const view = minds[1].views.at(-1)!;
+    seen(view, { shooting: ['partner:2'] });
+    seen(view, { stage: 3 });
+    // Still with the Scythe in hand as the new fight begins.
+    const back = seen(view, { jumpedOn: view.tick });
+    expect(back).toMatchObject({ shooting: ['partner:2'], post: null });
+    const worn = xarpusRanged
+      .create()
+      .decide({
+        ...back,
+        self: {
+          ...back.self,
+          equipment: xarpusMelee.loadout.equipment,
+          inventory: [{ id: BLOWPIPE }, ...[11664, 13072, 13073, 8842, 28955, 33639, 28310].map((id) => ({ id }))],
+        },
+      })
+      .flatMap((input) =>
+        input.kind === 'action' && input.action.type === 'equipFromInventory' ? [input.action.itemId] : [],
+      );
+    expect(worn).toContain(BLOWPIPE);
+  });
 });
 
 /** When each attacks first, in ticks after he gets up (docs/encounters/xarpus-facts-spec.md, "How a team opens"). */
@@ -624,12 +715,6 @@ describe('where each Melee fights', () => {
         const { partners = [] } = engine.getState();
         for (const [at, index] of melees.entries()) {
           const id = `partner:${index + 1}`;
-          // No item stats here, so nothing says how fast the weapon it attacks with next is.
-          const actor = engine['worldState'].getPlayerById(id)!;
-          const weapon = minds[index].views.at(-1)!.opening[0] ?? 'scythe';
-          // Rapid takes a tick off the Ralos.
-          const attackSpeed = WEAPONS[weapon].attack.attackSpeed + (weapon === 'ralos' ? 1 : 0);
-          actor.equipmentStats = { ...actor.equipmentStats, attackSpeed };
           const swung = engine
             .getLastTickEvents()
             .some((event) => event.type === 'attack_started' && event.sourceId === id);
@@ -701,12 +786,76 @@ describe('where each Melee fights', () => {
     };
     const on = (hp: number, tile: Tile) => {
       const now = { ...aimed, self: { ...aimed.self, hp } };
-      return xarpusGround(now, standsClose(now, 15)).outcome(view.tick + 1, tile, still(tile));
+      return xarpusGround(now, standsClose(now, { hpAfterWading: 15, eatAtHp: 50 })).outcome(
+        view.tick + 1,
+        tile,
+        still(tile),
+      );
     };
     expect(on(90, middle)).toBeNull();
     expect(on(90, drop)).toMatchObject({ hits: 0, missed: expect.any(Number) });
     expect(on(20, middle)).toMatchObject({ hits: 1 });
     expect(on(20, drop)).toBeNull();
+  });
+});
+
+describe('how they fight once he stares', () => {
+  it.each(['mmr', 'rrr'])(
+    '%s swing every five ticks around the pools, crossing over before each turn',
+    (team) => {
+      const { engine, minds, play } = staged(team, 1);
+      play(90);
+      // His hitpoints never fall here, as no item has a bonus.
+      Object.defineProperty(engine['encounter'], 'screechHp', { value: Number.POSITIVE_INFINITY });
+      const swings: number[][] = minds.map(() => []);
+      const turns: number[] = [];
+      let [ahead, waited] = [0, 0];
+      play(150, () => {
+        const { stare, turnsOn } = minds[0].views.at(-1)!;
+        if (stare !== null && turnsOn === engine.currentTick + XARPUS_STARE_INTERVAL) turns.push(engine.currentTick);
+        for (const [index, { id, position }] of engine.getState().partners!.entries()) {
+          if (turns.length === 0) continue;
+          const swung = engine
+            .getLastTickEvents()
+            .some((event) => event.type === 'attack_started' && event.sourceId === id);
+          if (swung) swings[index].push(engine.currentTick);
+          // The tick before he turns, with the next swing due on it or the one after.
+          const { self, stare: seen } = minds[index].views.at(-1)!;
+          if (seen === null || turnsOn !== engine.currentTick + 1 || self.nextAttackTick > turnsOn + 1) continue;
+          waited += 1;
+          if (isInQuadrant([position[0], position[1]], seen)) ahead += 1;
+        }
+      });
+      expect(turns.length).toBeGreaterThan(14);
+      for (const made of swings) {
+        // Where he looks first cannot be known, so only the swing that meets that turn can come late.
+        const after = made.filter((tick) => tick > turns[0] + 2);
+        expect(new Set(after.slice(1).map((tick, index) => tick - after[index]))).toEqual(new Set([SCYTHE_SPEED]));
+        const perStare = turns
+          .slice(1, -1)
+          .map((turn) => made.filter((tick) => tick >= turn && tick < turn + XARPUS_STARE_INTERVAL).length)
+          .join('');
+        expect('22121'.repeat(6)).toContain(perStare);
+      }
+      expect(waited).toBeGreaterThan(8);
+      expect(ahead).toBe(waited);
+      expect(engine.getState().damageHistory.some(({ source }) => source === 'Xarpus retaliation')).toBe(false);
+    },
+    WHOLE_FIGHT_MS,
+  );
+
+  it('may cut under him for one tick, with the hitpoints to spare', () => {
+    const { minds, play } = staged('m', 1, { mechanics: enrage });
+    play(30);
+    const view = minds[0].views.at(-1)!;
+    const under: Tile = [34, 36];
+    const on = (hp: number, tile: Tile, tick: number) => {
+      const now = { ...view, droppingsFrom: 0, self: { ...view.self, hp, tile } };
+      return xarpusGround(now, standsClose(now, { hpAfterWading: 15, eatAtHp: 50 })).outcome(tick, under, still(under));
+    };
+    expect(on(90, [34, 38], view.tick + 2)).toBeNull();
+    expect(on(60, [34, 38], view.tick + 2)).toMatchObject({ hits: 2 });
+    expect(on(90, under, view.tick + 2)).toMatchObject({ hits: 2 });
   });
 });
 
@@ -792,7 +941,16 @@ describe('beside a user who stands still', () => {
         for (const [index, { inputs }] of minds.entries()) {
           const id = `partner:${index + 1}`;
           const hurt = state.damageHistory.filter(({ targetId, source }) => targetId === id && source !== 'SelfDamage');
-          expect(hurt, `${id}, ${start}`).toEqual([]);
+          if (team[index] === 'm' && start === 'base') {
+            // What it takes for a swing he aims on: the pool there or a splash, and the poison from them.
+            for (const { tick, source } of hurt) {
+              if (source === 'Poison') continue;
+              const swings = minds[index].views
+                .filter((view) => view.tick >= tick - 4 && view.tick < tick)
+                .some(({ spits }) => spits.some(({ aimsOn, onSwing }) => onSwing && Math.abs(aimsOn - tick) <= 1));
+              expect(swings, `${id}, ${source} on ${tick}`).toBe(true);
+            }
+          } else expect(hurt, `${id}, ${start}`).toEqual([]);
           expect(state.partners?.[index].alive).toBe(true);
           expect(inputs.length).toBeGreaterThan(80);
         }

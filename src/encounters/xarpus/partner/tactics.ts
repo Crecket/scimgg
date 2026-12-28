@@ -3,6 +3,7 @@ import {
   COMBAT_PARAMS,
   type CombatPlan,
   combatController,
+  type GearSet,
   type PartnerController,
 } from '../../../core/partners/controller';
 import type { ParamSpecs, ParamsOf } from '../../../core/partners/params';
@@ -29,7 +30,9 @@ export const XARPUS_PARAMS = {
 } as const satisfies ParamSpecs;
 type XarpusParams = ParamsOf<typeof XARPUS_PARAMS>;
 
-const ANGLERFISH = 13441;
+export const ANGLERFISH = 13441;
+/** Divine super combat potion, 1 dose up to 4. */
+export const COMBAT_POTION: readonly number[] = [23694, 23691, 23688, 23685];
 const STAMINA: readonly number[] = [12631, 12629, 12627, 12625];
 /** Special attack weapons, brews, and what a thrall takes: food goes in place of what a role does not use. */
 const LEFT_OUT: ReadonlySet<number> = new Set([21003, 13652, 11804, 12926, 34681, 6685, 25818, 27281]);
@@ -48,26 +51,31 @@ export function xarpusLoadout(
   };
 }
 
-export interface XarpusRolePlan {
+/** How a role fights at one moment. */
+export interface XarpusStyle {
   /** Beside him, or in the back rows. */
   readonly stands: 'close' | 'back';
   readonly boost: PrayerType;
-  readonly gear?: CombatPlan<XarpusPartnerView>['gear'];
-  /** The clicks its next attack needs, made once its weapon is on. */
-  readonly readies?: (view: XarpusPartnerView) => PlayableAction[];
+  readonly gear: GearSet;
   /** The skill its potion raises, and the potion's doses, fewest first. */
   readonly potion: { readonly raises: 'strength' | 'ranged'; readonly doses: readonly number[] };
+}
+
+export interface XarpusRolePlan {
+  readonly style: (view: XarpusPartnerView) => XarpusStyle;
+  /** The clicks its next attack needs, made once its weapon is on. */
+  readonly readies?: (view: XarpusPartnerView) => PlayableAction[];
 }
 
 export function xarpusFighter(role: XarpusRolePlan, params: XarpusParams): PartnerController<XarpusPartnerView> {
   return combatController<XarpusPartnerView>(
     {
       target: ({ npcs }) => npcs.find(({ id, clickable }) => id === XARPUS_ID && clickable)?.id ?? null,
-      boost: role.boost,
-      gear: role.gear,
-      prepare: (view) => [...(role.readies?.(view) ?? []), ...prepare(view, role, params)],
+      boost: (view) => role.style(view).boost,
+      gear: (view) => role.style(view).gear,
+      prepare: (view) => [...(role.readies?.(view) ?? []), ...prepare(view, role.style(view), params)],
       movement: (view) =>
-        xarpusGround(view, role.stands === 'close' ? standsClose(view, params.hpAfterWading) : standsBack(view)),
+        xarpusGround(view, role.style(view).stands === 'close' ? standsClose(view, params) : standsBack(view)),
     } satisfies CombatPlan<XarpusPartnerView>,
     params,
   );
@@ -76,19 +84,19 @@ export function xarpusFighter(role: XarpusRolePlan, params: XarpusParams): Partn
 /** Its legs and its boost: one dose at a time, and none on a tick a restore is drunk on. */
 function prepare(
   { self, tick, stage }: XarpusPartnerView,
-  role: XarpusRolePlan,
+  { potion }: XarpusStyle,
   params: XarpusParams,
 ): PlayableAction[] {
   const run: PlayableAction[] = !self.running && self.runEnergy > 0 ? [{ type: 'runToggle' }] : [];
   const restores = self.prayerPoints <= params.restoreAtPrayer && supplySlot(self, 'prayer', tick + 1) !== null;
   if (restores || !canUseAction(self.itemCooldowns, 'potion', tick + 1)) return run;
-  const { [role.potion.raises]: skill } = self.stats;
+  const { [potion.raises]: skill } = self.stats;
   const slot =
     self.runEnergy <= 25 && self.timers.staminaTicks === 0
       ? doseSlot(self, STAMINA)
       : // A divine potion takes 10 hitpoints.
         stage !== null && skill.current <= skill.max && self.hp > params.eatAtHp + 10
-        ? doseSlot(self, role.potion.doses)
+        ? doseSlot(self, potion.doses)
         : -1;
   return slot === -1 ? run : [...run, { type: 'itemAction', inventoryIndex: slot }];
 }

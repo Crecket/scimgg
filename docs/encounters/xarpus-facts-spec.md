@@ -207,6 +207,21 @@ From 136 Normal Blert rooms of December 2026, 46 trios, 47 of four and 43 of fiv
 
 The acid of these rooms keeps the times above. 3,317 of 3,323 spits come 4 ticks apart. All 3,332 that could be matched land on their tick or one later, and the [late rule](#late-spits) is right for 3,228 of them. Of the rest, 102 it calls late came on time, as an unrecorded thrall would explain. 4,928 of 5,026 splatters land `d + 1` ticks after their spit, 92 a tick later and 6 up to a tick earlier.
 
+### Who ranges
+
+From the same 136 rooms and one of the user's own.
+
+- **Ranged while he spits.** 3,208 of 3,600 blowpipe attacks came from the outer ring, 7 tiles from his centre and the farthest it reaches. 118 of the 140 players who mostly ranged wore full Void.
+- **Melee once he stares.** 120 of 137 such players changed to melee weapons for the stare, and 105 of those wore no Void by then.
+- **All five beside him.** In 17 of the 43 rooms of five every player made at least 80% of their attacks from beside him while he spat.
+
+### How a team plays the stare
+
+291 players of those rooms made six or more scythe swings in it. 90 of them never lost a tick.
+
+- **Across before he turns.** With a swing due on the tick after a turn, players ended the tick before the turn in the quadrant he was about to leave 343 times of 374, and with one due on the turn itself 141 of 164. With 3 ticks to spare it is 133 of 322, and with 4 it is 5 of 174: there is time to go after seeing where he looks.
+- **Under him** they spent 183 of 12,060 ticks.
+
 ### How a team opens
 
 From the same 136 rooms and one of the user's own. Ticks count from the one he gets up on, and the first attack is on the next, from beside him. 335 of 436 players who began with an Elder maul or a Dragon warhammer made it on tick 1, and 60 on tick 2.
