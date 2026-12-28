@@ -627,9 +627,30 @@ describe('his eyes', () => {
   });
 });
 
+describe('the teleport to a maze', () => {
+  it('is played by the whole team, three ticks before they are moved', () => {
+    const { engine, play } = fight(2);
+    engine.setBossHp(1980);
+    const casters = () =>
+      engine
+        .getLastTickEvents()
+        .flatMap((event) =>
+          event.type === 'player_graphic_applied' && event.spotAnimId === SOTETSEG_SPOTS.teleport
+            ? [event.actorId ?? PLAYER_ACTOR_ID]
+            : [],
+        );
+    play(() => casters().length > 0, 10);
+    expect(casters()).toEqual([PLAYER_ACTOR_ID, 'partner:1', 'partner:2']);
+    const { currentTick } = engine.getState();
+    play(() => mazeOf(engine) !== undefined, 5);
+    expect(mazeOf(engine)!.startedOn).toBe(currentTick + 3);
+  });
+});
+
 describe('the light as a maze begins', () => {
-  it('is full at first and gone 2 ticks later', () => {
-    expect([-1, 0, 15, 60].map(mazeFlashOpacity)).toEqual([0, 1, 1, 0]);
+  it('comes up as the team is moved and is gone 2 ticks later', () => {
+    expect([-11, 0, 15, 60].map(mazeFlashOpacity)).toEqual([0, 1, 1, 0]);
+    expect(mazeFlashOpacity(-1)).toBeGreaterThan(0.9);
   });
 
   it.each([PLAYER_ACTOR_ID, 'partner:1'])('is over the view whether or not the user runs (%s)', (runnerId) => {
