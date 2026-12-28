@@ -95,11 +95,11 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
 const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'one of each, while he spits': {
     'engine=39,xarpus=2,partners=1': '9a7b7be8',
-    'engine=39,xarpus=2,partners=2': '7418447f',
+    'engine=39,xarpus=2,partners=2': 'd79a6f44',
   },
   'four, while he spits': {
     'engine=39,xarpus=2,partners=1': 'f77ab7f9',
-    'engine=39,xarpus=2,partners=2': 'e78e2e0f',
+    'engine=39,xarpus=2,partners=2': '9d726bc6',
   },
   'one of each, while he stares': {
     'engine=39,xarpus=2,partners=1': '8ad1ba57',
