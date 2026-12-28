@@ -53,6 +53,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // So do the Whisperer and the statues moved to make room for her in version 14.
     'engine=39,lobby=14': '5cf5d845',
     'engine=40,lobby=14': '5cf5d845',
+    // Version 15 narrows the north aisle but leaves the pinned walk near the center unchanged.
+    'engine=40,lobby=15': '5cf5d845',
   },
   'inferno/wave1': {
     'engine=17,inferno=1': '9208b313',

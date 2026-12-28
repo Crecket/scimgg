@@ -246,7 +246,10 @@ describe('applyLobbyBossTransforms', () => {
       expect(Math.hypot(matrix[0], matrix[1]), boss.actorId).toBeCloseTo(statueScale(boss, sizeOf(boss.npcTypeId)), 7);
       // Model +Z is behind the statue, opposite the declared facing.
       const angle = (boss.facingAngle / 2048) * 2 * Math.PI;
-      expect(matrix[8] / matrix[9], boss.actorId).toBeCloseTo(Math.tan(angle), 4);
+      // Check both components: a due-west statue has zero cosine, and a ratio loses the quadrant.
+      const scale = Math.hypot(matrix[8], matrix[9]);
+      expect(matrix[8] / scale, boss.actorId).toBeCloseTo(Math.sin(angle), 5);
+      expect(matrix[9] / scale, boss.actorId).toBeCloseTo(Math.cos(angle), 5);
     }
 
     const zuk = bossOfType(ZUK_NPC_ID);
@@ -613,6 +616,16 @@ describe('LobbyStatueLooks', () => {
         expect(changed.at(actorId, now).opacity).toBe(plain.at(actorId, now).opacity);
       }
     }
+  });
+
+  it('finishes only interrupted fades early, before the new labels settle', () => {
+    const looks = restingOn(AWAKENED);
+    looks.show({ kinds: RAIDS }, 0);
+    looks.show({ kinds: WAVES }, 180);
+    // Raids was fading in. Waves starts from rest and still takes the full 240 ms.
+    expect(looks.at(RAIDS_IDS[0], 180 + 224).opacity).toBe(0);
+    expect(looks.at(ZUK, 180 + 224).opacity).toBeLessThan(1);
+    expect(looks.at(ZUK, 180 + 240).opacity).toBe(1);
   });
 
   it('turns away mid-pass without a jump, for the statues between where the camera is and goes', () => {
@@ -1244,6 +1257,7 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby statues posed from the pi
     { width: 960, height: 334 },
     { width: 844, height: 390 },
     { width: 765, height: 503 },
+    { width: 512, height: 334, logicalHeight: 334 },
   ])('shows all fourteen statues whole and apart on arrival at $width x $height', (viewport) => {
     const projection = arrivalProjection(viewport);
     const screenOutline = (pose: Pose, npcTypeId: number) =>
@@ -1291,7 +1305,7 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby statues posed from the pi
   });
 
   it.each([
-    { width: 1440, height: 900, step: 8 },
+    { width: 1440, height: 900, step: 7 },
     // Fixed stands some statues within the 5 px each clickbox reaches past its model, over their neighbor's edge.
     { width: 512, height: 334, logicalHeight: 334, step: 2 },
   ])(
@@ -1420,7 +1434,10 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby statues posed from the pi
     expect(posed.map(({ hitTestData }) => hitTestData.verticesY)).toEqual(posedHeights);
   });
 
-  it('keeps the whole way to the causeway clear even at full reach of every idle', () => {
+  it('keeps the center of the passage open even at full reach of every idle', () => {
+    // Three columns are walkable from the arrival column eastwards. Limbs may extend over
+    // the outer columns, but leave the whole middle tile clear.
+    const passage = LOBBY_CENTER.x + 1;
     // The longest pinned lobby idles last 120 client cycles. Check every cycle, not just the
     // quarter-second samples above: a wing or a foot can cross the aisle between samples.
     for (let cycle = 0; cycle < 120; cycle++) {
@@ -1429,13 +1446,13 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby statues posed from the pi
       for (const boss of LOBBY_BOSS_NPCS) {
         const hit = manager.getHitTestData(lobbyNpcRenderId({ id: boss.actorId, npcTypeId: boss.npcTypeId }))!;
         const m = hit.modelMatrix;
-        const side = Math.sign(footprintCenter(boss).x - LOBBY_CENTER.x);
+        const side = Math.sign(footprintCenter(boss).x - passage);
         let nearest = Infinity;
         for (let i = 0; i < hit.verticesCount; i++) {
           const x = m[0] * hit.verticesX[i] + m[4] * hit.verticesY[i] + m[8] * hit.verticesZ[i] + m[12];
-          nearest = Math.min(nearest, side * (x - LOBBY_CENTER.x));
+          nearest = Math.min(nearest, side * (x - passage));
         }
-        expect(nearest, `${boss.actorId} at cycle ${cycle}`).toBeGreaterThan(2.5);
+        expect(nearest, `${boss.actorId} at cycle ${cycle}`).toBeGreaterThan(0.5);
       }
     }
   });

@@ -83,7 +83,7 @@ export const LOBBY_STATUE_SIZE = 3;
 
 /**
  * One arc about 21 tiles from center, leaving glass behind the planted feet even at full reach.
- * From west to east: Awakened, Raids, Waves, Bosses. The bridge divides Verzik and Zuk.
+ * From west to east: Awakened, Raids, Waves, Bosses. Verzik and Zuk flank the three walkable lanes at the bridge.
  * Aim the posed faces at LOBBY_GAZE. The angles include each idle's offset from model forward;
  * in particular, Olm looks 160 angle units to his right relative to the rock and claws.
  *
@@ -92,8 +92,8 @@ export const LOBBY_STATUE_SIZE = 3;
 const GALLERY_STATUES: readonly LobbyStatue[] = [
   {
     actorId: 'lobby-npc-6',
-    position: [9, 18],
-    facingAngle: 1505,
+    position: [9, 19],
+    facingAngle: 1520,
     drawnWidth: 1.5,
     npcTypeId: LEVIATHAN_NPC_ID,
     card: {
@@ -110,23 +110,23 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
     actorId: 'lobby-npc-4',
     position: [9, 25],
     facingAngle: 1600,
-    drawnWidth: 4.46,
+    drawnWidth: 4.8,
     npcTypeId: DUKE_NPC_ID,
     card: {
       encounterKind: 'duke',
       displayName: 'Duke Sucellus',
     },
     // The lobby draws him without the ice alcove his model carries (`lobbyDukeModel.ts`).
-    displaySize: 4.49,
+    displaySize: 4.83,
   },
   {
     actorId: 'lobby-npc-5',
-    position: [9, 30],
+    position: [10, 30],
     // Vardorvis twists away from the planted leg. Face the open rib cage into the ring.
-    facingAngle: 1449,
-    drawnWidth: 1.84,
+    facingAngle: 1455,
+    drawnWidth: 2.22,
     npcTypeId: VARDORVIS_NPC_ID,
-    displaySize: 3.17,
+    displaySize: 3.82,
     card: {
       encounterKind: VARDORVIS_KIND,
       displayName: 'Vardorvis',
@@ -134,12 +134,12 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   },
   {
     actorId: 'lobby-npc-13',
-    position: [11, 32],
-    facingAngle: 1720,
-    drawnWidth: 1.42,
+    position: [11, 33],
+    facingAngle: 1750,
+    drawnWidth: 1.45,
     npcTypeId: WHISPERER_NPC_ID,
-    // About 3.5 tiles tall in her idle (seq 10230, pinned cache).
-    displaySize: 2.55,
+    // Her crown and Vardorvis's spikes both reach about 3.55 tiles in their idles.
+    displaySize: 2.6,
     card: {
       encounterKind: WHISPERER_KIND,
       displayName: 'The Whisperer',
@@ -147,9 +147,9 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   },
   {
     actorId: 'lobby-npc-8',
-    position: [13, 36],
-    facingAngle: 1622,
-    drawnWidth: 4.11,
+    position: [14, 37],
+    facingAngle: 1643,
+    drawnWidth: 4.47,
     npcTypeId: OLM_HEAD_NPC_ID,
     locFigure: OLM_LOC_FIGURE,
     card: {
@@ -158,15 +158,15 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
     },
     // The idle collapses unused geometry below the origin; measure the fitted rock base, not that point.
     hiddenBelowModelY: 0,
-    displaySize: 3.63,
+    displaySize: 3.95,
   },
   {
     actorId: 'lobby-npc-10',
-    position: [16, 40],
-    facingAngle: 1844,
-    drawnWidth: 2.02,
+    position: [17, 41],
+    facingAngle: 1867,
+    drawnWidth: 2.25,
     npcTypeId: WARDEN_STANDING_NPC_ID,
-    displaySize: 4.27,
+    displaySize: 4.74,
     // In the pinned standing idle the lowest sole reaches Y=9. The faces
     // collapsed at (0,49,0) are not a foot and would lift him off the glass.
     hiddenBelowModelY: 9,
@@ -177,12 +177,12 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   },
   {
     actorId: 'lobby-npc-12',
-    position: [19, 42],
-    facingAngle: 1905,
-    drawnWidth: 3.67,
+    position: [21, 43],
+    facingAngle: 1926,
+    drawnWidth: 4.32,
     // The feeding idle keeps the wings planted beside him and shows his fangs when he rears up.
     npcTypeId: XARPUS_FEEDING_NPC_ID,
-    displaySize: 5.59,
+    displaySize: 6.58,
     card: {
       encounterKind: 'xarpus',
       displayName: 'Xarpus',
@@ -190,12 +190,12 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   },
   {
     actorId: 'lobby-npc-9',
-    position: [24, 44],
-    facingAngle: 1968,
-    drawnWidth: 5.26,
+    position: [27, 45],
+    facingAngle: 2009,
+    drawnWidth: 5.72,
     // Her final form (idle seq 8120, pinned cache) stands about 1.9 tiles tall at the default size.
     npcTypeId: VERZIK_PHASE_THREE_NPC_ID,
-    displaySize: 6.21,
+    displaySize: 6.75,
     card: {
       encounterKind: 'verzik',
       displayName: 'Verzik Vitur',
@@ -203,8 +203,8 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   },
   {
     actorId: 'lobby-npc-0',
-    position: [36, 44],
-    facingAngle: 58,
+    position: [35, 45],
+    facingAngle: 64,
     drawnWidth: 5.82,
     npcTypeId: 7706, // TzKal-Zuk
     // The Zuk statue opens the whole Inferno, set to start at wave 69 (its retired `zuk` kind).
@@ -217,8 +217,8 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   },
   {
     actorId: 'lobby-npc-2',
-    position: [41, 42],
-    facingAngle: 147,
+    position: [40, 43],
+    facingAngle: 133,
     drawnWidth: 2.59,
     npcTypeId: SOL_NPC_ID,
     displaySize: 4.44,
@@ -266,8 +266,8 @@ const GALLERY_STATUES: readonly LobbyStatue[] = [
   },
   {
     actorId: 'lobby-npc-3',
-    position: [51, 19],
-    facingAngle: 528,
+    position: [51, 20],
+    facingAngle: 512,
     drawnWidth: 2.76,
     npcTypeId: ZULRAH_RANGED_NPC_ID,
     card: {

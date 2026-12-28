@@ -151,10 +151,10 @@ name, not the combat options of the NPC that supplies the model.
 ID, footprint and facing. The [walkable floor](../../src/encounters/lobby/LobbyEncounter.ts),
 rendered NPCs and picking all use those same positions. A selection never moves a blocker.
 Fourteen statues stand on one arc about 21 tiles from the center of the 25-tile floor.
-From west to east the groups are Awakened, Raids, Waves and Bosses. Verzik and Zuk stand
-either side of the way to the broken causeway, and nothing stands on it or in its five
-middle lanes. The player arrives inside the arc's open south side, in line with the
-causeway, and can walk straight north to the rim. Neighbors can stand close enough for
+From west to east the groups are Awakened, Raids, Waves and Bosses. Raids extends across
+the view of the broken causeway. Verzik and Zuk leave three walkable lanes between them:
+the center column of the floor and the next two to its east. The player arrives inside
+the arc's open south side and can walk straight north to the rim. Neighbors can stand close enough for
 their blockers to meet, so a walk behind the arc may have to go around several of them.
 Every tile outside the blockers stays reachable from the arrival tile.
 
@@ -178,8 +178,8 @@ visible when looking south from the edge.
 The [opening camera](../../src/encounters/presentationModules.ts) looks straight up the
 causeway and zooms in only as far as the width leaves room beside the arc. A short
 landscape phone turns a little to keep Zulrah clear of the orbs. Fixed with chat shown
-crops the two serpents slightly. With chat hidden it is too narrow for them at the widest
-lens, so the camera centers the eleven figures between them. In a small resizable window
+fits both serpents. With chat hidden it is too narrow for them at the widest
+lens, so the camera centers the twelve figures between them. In a small resizable window
 the minimap can cover Graardor and Zulrah, and an upright phone keeps only the middle
 figures in view. Turning the camera or opening Explore reaches the rest.
 

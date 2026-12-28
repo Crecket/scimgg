@@ -66,7 +66,7 @@ export function galleryLayout(
   const head = compact ? 56 : 78;
   const ceiling = height - foot;
   const controls = 2 * (row + gap) + (compact ? 0 : 6);
-  const gutter = width < 332 && anchors.length === 4 ? 2 : width < 570 && anchors.length > 1 ? 4 : 8;
+  const gutter = width < 332 && anchors.length === 4 ? 3 : width < 570 && anchors.length > 1 ? 4 : 8;
   let edge = gutter;
   const columns = anchors.map(({ x }, i) => {
     const next = anchors[i + 1];
@@ -89,16 +89,11 @@ export function galleryLayout(
   // near its own figure, leaving at least that much room for every name after it.
   const word = 76;
   const spread = narrowest < word;
-  const stripLeft = Math.floor((width + gutter - anchors.length * (word + gutter)) / 2);
-  // How far right name `i` may start: every name from it on still fits in the scene and begins short of its own figure.
-  const lastStart = (i: number) =>
-    anchors
-      .slice(i)
-      .reduce(
-        (least, { x }, after) => Math.min(least, Math.round(x) - 14 - after * (word + gutter)),
-        width - (anchors.length - i) * (word + gutter),
-      );
-  let nextCaption = 0;
+  const spare = width - anchors.length * (word + gutter);
+  const centered = Math.floor((spare + gutter) / 2);
+  // Let names reach the far gutter if centering the strip would put a figure over the next name.
+  const stripLeft = spread && anchors.some(({ x }, i) => x >= centered + i * (word + gutter) + word) ? spare : centered;
+  let nextCaption = gutter;
   const baseline =
     spread || anchors.length === 4 ? Math.max(...anchors.map((anchor) => anchor.captionY ?? anchor.y)) : 0;
   const room = ceiling - (selectedIndex < 0 ? 0 : controls);
@@ -110,10 +105,7 @@ export function galleryLayout(
     // name needn't leave room for the longest possible one in the group.
     const captionX = Math.round(x - left - slot / 2);
     const captionLeft = spread
-      ? Math.max(
-          nextCaption,
-          Math.min(Math.round(x - word / 2), Math.max(stripLeft + i * (word + gutter), lastStart(i))),
-        )
+      ? Math.max(nextCaption, Math.min(Math.round(x - word / 2), stripLeft + i * (word + gutter)))
       : left;
     nextCaption = captionLeft + word + gutter;
     const captionWidth = spread ? word : slot;

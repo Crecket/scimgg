@@ -673,8 +673,7 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby Explore framing of the fi
       const upward = Math.max(...heights) / Math.min(0.37 * height, rows.bottom - rows.top);
       const depth = Math.max(...boxes.map(({ bottom }) => bottom)) - Math.min(...boxes.map(({ top }) => top));
       const filled = depth / (rows.bottom - rows.top);
-      // The Awakened row ends in two narrow figures, which leave more of their places empty.
-      if (width < height) expect(Math.max(across, upward), label).toBeGreaterThan(kinds === AWAKENED ? 0.85 : 0.95);
+      if (width < height) expect(Math.max(across, upward), label).toBeGreaterThan(0.95);
       else expect(Math.max(across, upward, filled), label).toBeGreaterThan(0.8);
     }
   });
@@ -726,20 +725,16 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby Explore framing of the fi
         const label = `${kind} x${scale}: ${JSON.stringify(box)}`;
         const visible = Math.min(width, box.right) - Math.max(0, box.left);
         const fraction = visible / (box.right - box.left);
-        if (kind === 'leviathan' || kind === 'zulrah') {
+        if (!chat && (kind === 'leviathan' || kind === 'zulrah')) {
           // At 512x476 even zoom 128 loses both serpents. A short orbit turn
-          // must bring each fully into view. With chat shown both are visible.
-          if (chat) {
-            expect(fraction, label).toBeGreaterThan(0.65);
-          } else {
-            projection.updateCamera({ yaw: kind === 'leviathan' ? 18 : -18 });
-            const turned = boxOf(projection, kind);
-            expect(turned.left, label).toBeGreaterThan(0);
-            expect(turned.right, label).toBeLessThan(width);
-            expect(turned.top, label).toBeGreaterThan(32 * scale);
-            expect(turned.bottom, label).toBeLessThan(height);
-            projection.updateCamera({ yaw });
-          }
+          // must bring each fully into view. With chat shown both fit in full.
+          projection.updateCamera({ yaw: kind === 'leviathan' ? 18 : -18 });
+          const turned = boxOf(projection, kind);
+          expect(turned.left, label).toBeGreaterThan(0);
+          expect(turned.right, label).toBeLessThan(width);
+          expect(turned.top, label).toBeGreaterThan(32 * scale);
+          expect(turned.bottom, label).toBeLessThan(height);
+          projection.updateCamera({ yaw });
         } else if (!chat && (kind === 'duke' || kind === 'bandos')) {
           // Only the tips of the outer two silhouettes can run past the edge.
           expect(fraction, label).toBeGreaterThan(0.95);

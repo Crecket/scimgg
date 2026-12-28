@@ -299,7 +299,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     defaultCamera: (viewport) => {
       const { width, height, logicalHeight }: OpeningViewport =
         viewport && viewport.height > 0 ? viewport : { width: 1440, height: 900 };
-      // Balance the cropped serpents in Fixed. Hiding chat makes the scene too tall
+      // Balance the two serpents in Fixed. Hiding chat makes the scene too tall
       // for both ends even at minimum zoom, so balance Duke and Graardor instead.
       if (logicalHeight !== undefined) {
         return { yaw: logicalHeight === FIXED_SCENE.height ? 1.1 : 0.9, pitch: -30, zoom: OSRS_MIN_FOV_SCALE };
