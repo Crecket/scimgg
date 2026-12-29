@@ -1,6 +1,6 @@
 import { partnerStrategy } from '../../../core/partners/partner';
 import { EQUIPMENT_PRESETS } from '../../../data/playerPresets';
-import { NYLOCAS_ROLE_PRESETS, NYLOCAS_ROLES, type NylocasRole } from '../roles';
+import { NYLOCAS_ROLE_PRESETS, NYLOCAS_ROLES, type NylocasRole, nylocasPartnerId } from '../roles';
 import { nylocasLoadout } from './gear';
 import { NYLOCAS_PARAMS, type NylocasRolePlan, nylocasFighter } from './tactics';
 import type { NylocasPartnerView } from './view';
@@ -29,8 +29,6 @@ const PLANS: Readonly<Record<NylocasRole, NylocasRolePlan & { readonly about: st
   },
   melee: { about: 'Kills the melee ones, and helps with the others.', styles: () => ['melee'], casts: false },
 };
-
-export const nylocasPartnerId = (role: NylocasRole): string => `nylocas-${role}`;
 
 export const nylocasPartnerRoles = NYLOCAS_ROLES.map(({ role, label }) => {
   const loadout = nylocasLoadout(EQUIPMENT_PRESETS.nylocas[NYLOCAS_ROLE_PRESETS[role]]);

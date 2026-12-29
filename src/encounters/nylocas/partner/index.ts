@@ -1,8 +1,8 @@
 import { definePartnerSupport } from '../../../core/partners/partner';
 import { NYLOCAS_KIND } from '../constants';
 import { NYLOCAS_MAX_PARTNERS } from '../players';
-import { type NylocasRole, nylocasRole } from '../roles';
-import { nylocasPartnerId, nylocasPartnerRoles } from './roles';
+import { type NylocasRole, nylocasPartnerId, nylocasRole } from '../roles';
+import { nylocasPartnerRoles } from './roles';
 import { createNylocasObserver, nylocasFacts } from './view';
 
 /** Who makes up a trio around the user's role. */

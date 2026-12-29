@@ -19,6 +19,8 @@ export interface NylocasWeapon {
   readonly kills: { readonly small: number; readonly big: number };
   /** Reaches the 3x3 around its target. */
   readonly clump?: true;
+  /** Swings through what stands beside its target, across from whoever swings it. */
+  readonly sweeps?: true;
   /** Hits like this only with a spell of that reach selected. */
   readonly casts?: true;
 }
@@ -33,7 +35,7 @@ const WEAPONS: readonly NylocasWeapon[] = [
   { id: 31113, style: 'magic', attack: reach(8, 3), kills: { small: 0.75, big: 0.5 } }, // Eye of Ayak
   { id: 21006, style: 'magic', attack: reach(10, 5), kills: { small: 0.8, big: 0.6 }, clump: true, casts: true }, // Kodai wand
   { id: 29084, style: 'melee', attack: reach(1, 4), kills: { small: 0.91, big: 0.67 } }, // Sulphur blades
-  { id: 22325, style: 'melee', attack: reach(1, 5), kills: { small: 0.79, big: 0.83 } }, // Scythe of Vitur
+  { id: 22325, style: 'melee', attack: reach(1, 5), kills: { small: 0.79, big: 0.83 }, sweeps: true }, // Scythe of Vitur
 ];
 
 /** For each slot the best piece first. A slot with none of them keeps what is on. */

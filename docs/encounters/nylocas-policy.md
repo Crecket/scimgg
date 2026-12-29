@@ -7,6 +7,7 @@
 - They walk through each other. In recordings some wait beside a pillar for a tile to come free.
 - The style from age 26 of five big ones never seen that old (18 west, 20 south, 24 south, 26 west, 30 east) is the one they had before.
 - Four pillars of waves 4 to 7, of Nylocas no room let live long enough, follow the way they were walking.
+- One glows (`TOB_NYLOCAS_SHIELDED`) each time a hit lands on it from a player who is already shut out of it. When it shows is the maintainer's report, not yet seen in a recording.
 - A thrall hurts one of any style, and never shuts its owner out.
 
 ## Partners
@@ -16,6 +17,9 @@
 - The room ends when the user dies. The partners go on when one of them does, and nothing gets easier.
 - A partner's preset has food and restores in place of what it does not use: special attack weapons and gear for the boss.
 - In a party of five the Melee Freeze plays as a second freezer, with the Melee Freeze's gear.
+- Each Nylocas of a wave belongs to one role, and some to a second as well: `partner/duties.ts` lists them from Blert's trio guide and 40 fast trios. A split belongs to the nearest player of its style, and one that lived through a hit to whoever hit it. The others help with what is left, and stay off the one its owner is about to attack. From wave 24 on the big ones go first, so that their splits come early. Once wave 28 is in, the small ones already there are left to burst unless there is nothing newer, or the room is within three of the cap with a wave still to come. A Scythe takes two that stand side by side, from the side where one swing reaches both, and mostly the big melee ones. A barrage is only for two or more magic ones together, and counts against it whatever else it would shut the caster out of. The user counts as the role they chose.
+- A Melee Freeze plays the part a team lacks. Beside a Mage and a Melee it has their share of the east lane.
+- The partners see what Nylo Death Indicators shares through the Party plugin, whether or not the user has it on: none attacks one that hits on their way will kill. A scythe's hit, and a barrage or chinchompa that does not kill all it hurts, are not shared.
 - What a target is worth to a partner, and how often each weapon kills one, are tuned in this engine and not taken from a source.
 - A scythe's sweep does not show whom it shut out, so a partner takes everything of another style beside whoever swung it as shut out for them.
 

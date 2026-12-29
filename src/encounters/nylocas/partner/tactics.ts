@@ -13,7 +13,7 @@ import { NYLOCAS_BARRIER, NYLOCAS_BARRIER_KEY, NYLOCAS_CORRIDOR } from '../const
 import { NYLOCAS_WAVES } from '../waves';
 import { gearFor, weaponsOf } from './gear';
 import { Forecast, nylocasGround } from './ground';
-import { type Aim, chooseAim, TARGET_PARAMS } from './targets';
+import { type Aim, chooseAim, TARGET_PARAMS, takesPair } from './targets';
 import { distanceTo, type NylocasPartnerView, styleOn } from './view';
 
 /** What every role does: goes in after the user, kills by worth, prays against what is on it, and looks after itself. */
@@ -75,6 +75,8 @@ export function nylocasFighter(
           forecast,
           post: postFor(view, stylesIn(view)),
           mayAttack: (tick) => !target || styleOn(target, tick) === aim?.weapon.style,
+          suits: (tile, tick) =>
+            !target || aim?.pair === undefined || takesPair(tile, forecast.tileOn(target, tick), aim.pair),
         });
       },
     },

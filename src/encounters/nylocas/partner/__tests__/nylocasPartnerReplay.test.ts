@@ -16,9 +16,8 @@ import { createPartnerEngine } from '../../../partnerFight';
 import { requestedPartners } from '../../../partnerRoster';
 import { reconstructReplayPrefix } from '../../../simulationEngineFactory';
 import { NYLOCAS_BARRIER_KEY, NYLOCAS_KIND } from '../../constants';
-import type { NylocasRole } from '../../roles';
+import { type NylocasRole, nylocasPartnerId } from '../../roles';
 import { nylocasCertification } from '../certification';
-import { nylocasPartnerId } from '../roles';
 
 /**
  * What the real roles do in a recorded room, held to a reviewed baseline. A recording keeps no input of a partner's, so a
@@ -95,9 +94,18 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
 
 /** Add a line under a bumped epoch; never edit one. */
 const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'a trio': { 'engine=40,nylocas=1,partners=1': '3357c9b2' },
-  'a party of five': { 'engine=40,nylocas=1,partners=1': 'd18fd5b9' },
-  'one who dies': { 'engine=40,nylocas=1,partners=1': 'ce2a1356' },
+  'a trio': {
+    'engine=40,nylocas=1,partners=1': '3357c9b2',
+    'engine=40,nylocas=2,partners=1': '8809e575',
+  },
+  'a party of five': {
+    'engine=40,nylocas=1,partners=1': 'd18fd5b9',
+    'engine=40,nylocas=2,partners=1': 'e9d4de7a',
+  },
+  'one who dies': {
+    'engine=40,nylocas=1,partners=1': 'ce2a1356',
+    'engine=40,nylocas=2,partners=1': '2ed1a282',
+  },
 };
 
 function start({ team, frail = false }: Scenario): SimulationEngine {

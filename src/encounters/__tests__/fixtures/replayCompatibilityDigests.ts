@@ -1104,5 +1104,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
   },
   'nylocas/opening-waves': {
     'engine=40,nylocas=1': 'ff9d4b16',
+    // Version 2: the partners share the room out. Nothing changes for a room without them.
+    'engine=40,nylocas=2': 'ff9d4b16',
   },
 };

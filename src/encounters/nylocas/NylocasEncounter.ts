@@ -30,6 +30,7 @@ import {
   NYLOCAS_PILLARS,
   NYLOCAS_REMOVAL_TICKS,
   NYLOCAS_ROOM_FLOOR,
+  NYLOCAS_SHIELDED_SPOTANIM,
   NYLOCAS_STYLE_AGES,
   NYLOCAS_STYLES,
 } from '../../npcs/nylocas/constants';
@@ -105,6 +106,8 @@ export class NylocasEncounter implements Encounter {
   private spawned: ActorId[] = [];
   /** The last tiles of the big ones that went this tick. */
   private splitFrom: Coordinate[] = [];
+  /** Hit this tick by someone who is shut out of them. */
+  private readonly shielded = new Set<ActorId>();
   private lastGoneTick = 0;
 
   constructor(encounterSeed = drawSeed()) {
@@ -140,6 +143,7 @@ export class NylocasEncounter implements Encounter {
     this.alive = 0;
     this.spawned = [];
     this.splitFrom = [];
+    this.shielded.clear();
     this.lastGoneTick = 0;
   }
 
@@ -192,7 +196,8 @@ export class NylocasEncounter implements Encounter {
         if (!state) return { kind: 'damage', damage };
         // The style it had when the attack was made counts, not the one it has when the hit lands.
         const matches = style === nylocasStyleAt(state, nylocasAge(target, launchTick));
-        if (!matches && !state.nulledBy.includes(player.id)) state.nulledBy.push(player.id);
+        if (state.nulledBy.includes(player.id)) this.shielded.add(target.id);
+        else if (!matches) state.nulledBy.push(player.id);
         const burst = nylocasAge(target, tick) >= NYLOCAS_BURST_AGE;
         return { kind: 'damage', damage: burst || state.nulledBy.includes(player.id) ? 0 : damage };
       },
@@ -298,6 +303,10 @@ export class NylocasEncounter implements Encounter {
   }
 
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
+    for (const targetId of this.shielded) {
+      ctx.tickEvents.emit({ type: 'npc_graphic_applied', targetId, spotAnimId: NYLOCAS_SHIELDED_SPOTANIM, height: 0 });
+    }
+    this.shielded.clear();
     for (const member of ctx.party) {
       if (this.passing.get(member.id) !== ctx.tick) continue;
       this.passing.delete(member.id);

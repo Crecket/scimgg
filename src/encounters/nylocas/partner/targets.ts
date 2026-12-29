@@ -2,6 +2,8 @@ import type { ActorId } from '../../../core/actors/types';
 import type { ParamSpecs, ParamsOf } from '../../../core/partners/params';
 import type { Tile } from '../../../core/partners/view';
 import { NYLOCAS_BURST_AGE, NYLOCAS_ROOM_FLOOR, type NylocasStyle } from '../../../npcs/nylocas/constants';
+import { NYLOCAS_WAVES, nylocasCap } from '../waves';
+import { turnsFor } from './duties';
 import { attackOf, type NylocasWeapon } from './gear';
 import type { Forecast } from './ground';
 import { distanceTo, inClump, type NylocasPartnerView, type SeenNylocas, styleOn } from './view';
@@ -16,7 +18,30 @@ export const TARGET_PARAMS = {
     about: 'Worth of killing an aggressive one, a small one being 100.',
   },
   bigWorth: { default: 70, min: 10, max: 400, about: 'Worth of killing a big one, which leaves two small ones.' },
-  helpWorth: { default: 50, min: 0, max: 100, about: "Share of its worth that one in another role's style has." },
+  lateBigWorth: {
+    default: 120,
+    min: 10,
+    max: 400,
+    about: 'The same for a big one of the last waves: its splits have to come early.',
+  },
+  helpWorth: {
+    default: 50,
+    min: 0,
+    max: 100,
+    about: 'Share of its worth that one keeps for each teammate who goes before this one.',
+  },
+  nextWorth: {
+    default: 20,
+    min: 0,
+    max: 100,
+    about: 'Share it keeps on top of that when the teammate it belongs to is about to attack it.',
+  },
+  expiresWorth: {
+    default: 30,
+    min: 0,
+    max: 100,
+    about: 'Share a small one keeps once wave 28 is in and it will burst in time by itself.',
+  },
   freshTicks: { default: 45, min: 1, max: 52, about: 'One with fewer ticks left before it bursts is worth less.' },
   expiringTicks: {
     default: 8,
@@ -29,15 +54,28 @@ type TargetParams = ParamsOf<typeof TARGET_PARAMS>;
 
 /** Ticks past the first one it could attack on that a target still coming into reach is looked at. */
 const LOOK_AHEAD = 6;
+/** From here on the trio guide has every big one killed as it comes. */
+const LATE_WAVE = 24;
+/** This close to the cap the next wave is likely to wait. */
+const FULL_SOON = 3;
+/** The same 40 trios opened on 62% of the big melee ones with a Scythe, and 88% of those took no second melee hit. */
+const SCYTHE_ON_BIG = 1.06;
 /** Whoever is attacking something goes on with it unless another is this much better. */
 const STAY = 1.15;
 /** What one more in a clump that is not in the attack's style costs: this character can never hurt it again. */
-const SHUT_OUT_COST = 0.1;
+const SHUT_OUT_COST = 0.2;
 
 export interface Aim {
   readonly targetId: ActorId;
   readonly weapon: NylocasWeapon;
+  /** The way a pair stands, for a swing at one to take both: 0 for east to west, 1 for north to south. */
+  readonly pair?: Axis;
 }
+type Axis = 0 | 1;
+
+/** Whether a swing from `tile` at a small one on `at` takes the one beside it along. */
+export const takesPair = (tile: Tile, at: Tile, pair: Axis): boolean =>
+  tile[pair] === at[pair] && Math.abs(tile[1 - pair] - at[1 - pair]) === 1;
 
 const floor: readonly Tile[] = [...NYLOCAS_ROOM_FLOOR].map((key): Tile => {
   const [x, y] = key.split(',').map(Number);
@@ -67,17 +105,34 @@ export function chooseAim(
 ): Aim | null {
   const { self, tick, nylocas } = view;
   const ready = Math.max(tick + 1, self.nextAttackTick);
-  const open = nylocas.filter(({ clickable, shutOut }) => clickable && !shutOut.includes(self.id));
+  const open = nylocas.filter(
+    ({ clickable, foreseen, shutOut }) => clickable && !foreseen && !shutOut.includes(self.id),
+  );
+  const turns = turnsFor(view, open);
+  const share = (id: ActorId): number => {
+    const { after, next } = turns.get(id)!;
+    return (params.helpWorth / 100) ** after * (next ? params.nextWorth / 100 : 1);
+  };
+
+  // While a wave is still to come and the room is about to hold it back, any small one gone is a place free.
+  const standing = nylocas.filter(({ foreseen, appearedOn }) => !foreseen && tick - appearedOn < NYLOCAS_BURST_AGE - 4);
+  const crowded = view.wave < NYLOCAS_WAVES.length && standing.length >= nylocasCap(view.wave) - FULL_SOON;
 
   const worth = (nylo: SeenNylocas, weapon: NylocasWeapon, launch: number): number => {
     const left = nylo.appearedOn + NYLOCAS_BURST_AGE - launch - 2;
     if (left <= 0) return 0;
-    const kind = nylo.aggressive ? params.aggressiveWorth : nylo.big ? params.bigWorth : 100;
-    const help = styles.includes(weapon.style) ? 1 : params.helpWorth / 100;
-    const fresh = left <= params.expiringTicks ? 0.05 : Math.min(1, left / params.freshTicks);
+    const late = nylo.planned !== null && nylo.planned.wave >= LATE_WAVE;
+    const big = late ? params.lateBigWorth : params.bigWorth;
+    const kind = Math.max(nylo.aggressive ? params.aggressiveWorth : 0, nylo.big ? big : 100);
+    // One that will turn its own style is better waited for.
+    const waits = !styles.includes(weapon.style) && nylo.planned?.styles.some((style) => styles.includes(style));
+    const help = share(nylo.id) * (waits ? 0.5 : 1);
+    const spare = nylo.expires && !crowded ? params.expiresWorth / 100 : 1;
+    const fresh =
+      left <= params.expiringTicks ? 0.05 : crowded && !nylo.big ? 1 : Math.min(1, left / params.freshTicks);
     // One already as good as dead to a hit in the air is left alone until that has landed.
     const spared = nylo.incoming.reduce((chance) => chance * (nylo.big && nylo.health > 0.5 ? 0.5 : 0.2), 1);
-    return (kind / 100) * help * fresh * spared * killChance(nylo, weapon);
+    return (kind / 100) * help * spare * fresh * spared * killChance(nylo, weapon);
   };
 
   let best: Aim | null = null;
@@ -92,17 +147,42 @@ export function chooseAim(
         if (distanceTo(at, nylo.big, self.tile) > attackRange + 2 * (launch - tick)) continue;
         let value = worth(nylo, weapon, launch);
         if (weapon.clump) {
+          let reached = 1;
           for (const other of open) {
             if (other.id === nylo.id || !inClump(forecast.tileOn(other, launch), at)) continue;
-            if (styleOn(other, launch) === weapon.style) value += worth(other, weapon, launch);
-            else if (styles.includes(styleOn(other, launch))) value -= SHUT_OUT_COST;
+            const style = styleOn(other, launch);
+            if (style === weapon.style) {
+              value += worth(other, weapon, launch);
+              reached += 1;
+            } else value -= SHUT_OUT_COST;
           }
+          // A barrage is for two or more: 95% of those in the 40 fast trios.
+          if (weapon.casts && reached < 2 && weapons.some(({ style, casts }) => style === weapon.style && !casts))
+            continue;
         }
+        let pair: Axis | undefined;
+        // In full, though the second hit has half the maximum: a pair is always worth the swing.
+        if (weapon.sweeps && !nylo.big) {
+          let along = 0;
+          for (const other of open) {
+            if (other.id === nylo.id || other.big) continue;
+            const beside = forecast.tileOn(other, launch);
+            const axis = beside[1] === at[1] ? 0 : 1;
+            if (Math.abs(beside[axis] - at[axis]) !== 1 || beside[1 - axis] !== at[1 - axis]) continue;
+            const second = styleOn(other, launch) === weapon.style ? worth(other, weapon, launch) : 0;
+            if (second > along) {
+              along = second;
+              pair = axis;
+            }
+          }
+          value += along;
+        }
+        if (weapon.sweeps && nylo.big) value *= SCYTHE_ON_BIG;
         value /= attackSpeed + launch - ready;
         if (self.attackTarget === nylo.id && self.equipment.weapon === weapon.id) value *= STAY;
         if (value > most) {
           most = value;
-          best = { targetId: nylo.id, weapon };
+          best = { targetId: nylo.id, weapon, ...(pair !== undefined && { pair }) };
         }
         break;
       }

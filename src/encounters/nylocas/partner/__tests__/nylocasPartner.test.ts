@@ -9,20 +9,22 @@ import type { PartnerSetup } from '../../../../core/players/partnerSetup';
 import { PLAYER_ACTOR_ID } from '../../../../core/players/playerIds';
 import type { SimulationEngine } from '../../../../core/SimulationEngine';
 import { getSpellCastInfo } from '../../../../data/spellCatalog';
+import { nylocasLook } from '../../../../npcs/nylocas/constants';
 import { nylocasAge, nylocasDefinition, nylocasStyleAt } from '../../../../npcs/nylocas/nylocas';
 import { loadCacheLoaders, skipWithoutRealCache } from '../../../../test/helpers/real-cache';
 import type { MechanicsConfig } from '../../../../types/simulation';
 import { createPartnerEngine } from '../../../partnerFight';
 import { requestedPartners } from '../../../partnerRoster';
 import { NYLOCAS_BARRIER_KEY, NYLOCAS_CORRIDOR, NYLOCAS_KIND } from '../../constants';
-import { NYLOCAS_ROLE_KEY, NYLOCAS_ROLES, type NylocasRole } from '../../roles';
+import { NYLOCAS_ROLE_KEY, NYLOCAS_ROLES, type NylocasRole, nylocasPartnerId } from '../../roles';
 import type { NylocasPublicState } from '../../snapshot';
+import { NYLOCAS_WAVES } from '../../waves';
 import { nylocasCertification } from '../certification';
+import { nylocasDuty } from '../duties';
 import { type NylocasWeapon, weaponsOf } from '../gear';
 import { Forecast } from '../ground';
 import { nylocasPartners } from '../index';
-import { nylocasPartnerId } from '../roles';
-import { chooseAim, TARGET_PARAMS } from '../targets';
+import { chooseAim, TARGET_PARAMS, takesPair } from '../targets';
 import type { NylocasPartnerView, SeenNylocas } from '../view';
 
 const WHOLE_ROOM_MS = 60_000;
@@ -73,7 +75,7 @@ function party(team: readonly NylocasRole[], options: Options = {}) {
     );
   const engine = createPartnerEngine({
     ...{ certification: nylocasCertification, roleId: nylocasPartnerId(user ?? 'ranger'), seed, itemStats },
-    ...{ mechanics: { infiniteHealth: true, ...mechanics }, partners },
+    ...{ mechanics: { infiniteHealth: true, [NYLOCAS_ROLE_KEY]: user ?? 'ranger', ...mechanics }, partners },
   });
   const driver = new PlayerInputDriver(engine);
   const mind: PartnerControllerInstance | null = user
@@ -272,6 +274,49 @@ describe('the default party', () => {
   });
 });
 
+describe('sharing the room', () => {
+  it('names someone for every spawn of every wave', () => {
+    NYLOCAS_WAVES.forEach((spawns, index) => {
+      const own = { magic: 'mage', range: 'ranger', melee: 'melee' } as const;
+      spawns.forEach(({ styles }, spawn) => {
+        const duty = nylocasDuty(index + 1, spawn);
+        // From wave 10 on the guide also sends roles outside their own style.
+        if (index < 9 && duty.length > 0) {
+          expect(duty, `wave ${index + 1}, spawn ${spawn}`).toContain(own[styles[0]]);
+        }
+      });
+      expect(() => nylocasDuty(index + 1, spawns.length)).toThrow();
+    });
+  });
+
+  it(
+    'keeps off what a teammate is killing, and off what is shown dead',
+    () => {
+      const { engine, tick } = party(['mage', 'melee'], { user: 'ranger' });
+      const by = new Map<ActorId, Set<ActorId>>();
+      let onDead = 0;
+      let dead = new Set<ActorId>();
+      for (let i = 0; i < 600 && engine.getState().encounterOutcome.phase !== 'victory'; i++) {
+        tick();
+        const small = new Set(
+          engine.getState().npcs.flatMap(({ id, npcTypeId }) => (nylocasLook(npcTypeId)?.big === false ? [id] : [])),
+        );
+        for (const event of engine.getLastTickEvents()) {
+          if (!isCoreEvent(event, 'attack_started') || !small.has(event.targetId) || small.has(event.sourceId))
+            continue;
+          by.set(event.targetId, (by.get(event.targetId) ?? new Set()).add(event.sourceId));
+          if (dead.has(event.targetId)) onDead++;
+        }
+        dead = new Set(engine.getState().npcs.flatMap(({ id, deathForeseen }) => (deathForeseen ? [id] : [])));
+      }
+      expect(onDead).toBe(0);
+      // 10% in the 40 fast trios.
+      expect([...by.values()].filter(({ size }) => size > 1).length / by.size).toBeLessThan(0.15);
+    },
+    WHOLE_ROOM_MS,
+  );
+});
+
 describe('whom to attack', () => {
   const BARRAGE: NylocasWeapon = {
     ...{ id: 21006, style: 'magic', kills: { small: 0.8, big: 0.6 }, clump: true },
@@ -287,9 +332,19 @@ describe('whom to attack', () => {
   const nylo = (id: string, tile: readonly [number, number], change: Partial<SeenNylocas> = {}): SeenNylocas => ({
     ...{ id, tile, before: tile, style: 'magic', big: false, aggressive: false, clickable: true },
     ...{ appearedOn: 90, planned: null, health: 1, shutOut: [], incoming: [], attacked: null },
+    ...{ expires: false, foreseen: false, lastHit: null },
     ...change,
   });
-  const aim = (nylocas: readonly SeenNylocas[], weapon = BARRAGE) => {
+  const AYAK: NylocasWeapon = {
+    ...{ id: 31113, style: 'magic', kills: { small: 0.75, big: 0.5 } },
+    attack: { attackRange: 8, attackSpeed: 3, meleeReach: 'cardinal' },
+  };
+  const aimWith = (
+    nylocas: readonly SeenNylocas[],
+    weapons: readonly NylocasWeapon[],
+    change: Partial<NylocasPartnerView> = {},
+  ) => {
+    const [weapon] = weapons;
     const self = {
       ...{ id: 'partner:1', tile: [32, 24], alive: true, nextAttackTick: 0, attackTarget: null },
       ...{ equipment: { weapon: weapon.id }, inventory: [], attackRange: weapon.attack.attackRange },
@@ -300,16 +355,29 @@ describe('whom to attack', () => {
       wave: 10,
       self,
       party: [],
+      roles: {},
       npcs: [],
       objects: [],
       nylocas,
+      ...change,
     } as unknown as NylocasPartnerView;
-    return chooseAim(view, new Forecast(view), [weapon], [weapon.style], params)?.targetId ?? null;
+    return chooseAim(view, new Forecast(view), weapons, [weapon.style], params);
   };
+  const aim = (nylocas: readonly SeenNylocas[], weapon = BARRAGE, change: Partial<NylocasPartnerView> = {}) =>
+    aimWith(nylocas, [weapon], change)?.targetId ?? null;
 
   it('barrages the one on the corner of a pillar, which reaches both sides', () => {
     const sides = [nylo('west', [28, 28]), nylo('corner', [28, 29]), nylo('north', [29, 30]), nylo('far', [28, 26])];
     for (const order of [sides, [...sides].reverse()]) expect(aim(order)).toBe('corner');
+  });
+
+  it('barrages two together and never one, whatever stands beside it', () => {
+    const casts = { ...BARRAGE, casts: true } as const;
+    const two = [nylo('a', [30, 20]), nylo('b', [31, 20])];
+    expect(aimWith(two, [casts, AYAK])?.weapon.id).toBe(BARRAGE.id);
+    expect(aimWith([two[0]], [casts, AYAK])?.weapon.id).toBe(AYAK.id);
+    const others = [nylo('c', [31, 20], { style: 'melee' }), nylo('d', [30, 21], { style: 'range' })];
+    expect(aimWith([two[0], ...others], [casts, AYAK])?.weapon.id).toBe(AYAK.id);
   });
 
   it('goes for an aggressive one first, then the newest small one, and leaves one about to burst', () => {
@@ -322,6 +390,46 @@ describe('whom to attack', () => {
     expect(aim([old, big, fresh], BLOWPIPE)).toBe('fresh');
     expect(aim([old, big], BLOWPIPE)).toBe('big');
     expect(aim([nylo('bursting', [33, 26], { ...range, appearedOn: 50 })], BLOWPIPE)).toBeNull();
+  });
+
+  it("leaves a teammate's own to them while there is one of its own, and helps when there is not", () => {
+    const team = { party: [{ id: PLAYER_ACTOR_ID, tile: [32, 26], alive: true }] } as const;
+    const roles = { 'partner:1': 'ranger', [PLAYER_ACTOR_ID]: 'ranger' } as const;
+    const theirs = nylo('theirs', [32, 27], { style: 'range' });
+    const own = nylo('own', [32, 21], { style: 'range' });
+    expect(aim([theirs, own], BLOWPIPE, { ...team, roles })).toBe('own');
+    expect(aim([theirs], BLOWPIPE, { ...team, roles })).toBe('theirs');
+    const unfinished = nylo('own', [32, 21], { style: 'range', lastHit: { by: PLAYER_ACTOR_ID, tick: 98 } });
+    expect(aim([unfinished, nylo('free', [32, 20], { style: 'range' })], BLOWPIPE, { ...team, roles })).toBe('free');
+    expect(aim([nylo('dead', [32, 23], { style: 'range', foreseen: true })], BLOWPIPE)).toBeNull();
+  });
+
+  it('leaves a small one that bursts in time by itself for a newer one', () => {
+    const old = nylo('old', [32, 26], { style: 'range', expires: true });
+    expect(aim([old, nylo('new', [32, 20], { style: 'range' })], BLOWPIPE)).toBe('new');
+    expect(aim([old], BLOWPIPE)).toBe('old');
+  });
+
+  it('takes old ones too when the room is about to hold back a wave', () => {
+    const old = nylo('old', [32, 26], { style: 'range', expires: true });
+    const newer = nylo('new', [32, 14], { style: 'range' });
+    const others = Array.from({ length: 21 }, (_, i) => nylo(`other${i}`, [20, 20]));
+    expect(aim([old, newer], BLOWPIPE, { wave: 29 })).toBe('new');
+    expect(aim([old, newer, ...others], BLOWPIPE, { wave: 29 })).toBe('old');
+    expect(aim([old, newer, ...others], BLOWPIPE, { wave: 31 })).toBe('new');
+  });
+
+  it('swings a Scythe at a pair, from the side that reaches both', () => {
+    const scythe: NylocasWeapon = {
+      ...{ id: 22325, style: 'melee', kills: { small: 0.79, big: 0.83 }, sweeps: true },
+      attack: { attackRange: 1, attackSpeed: 5, meleeReach: 'cardinal' },
+    };
+    const melee = { style: 'melee' } as const;
+    const pair = [nylo('alone', [32, 25], melee), nylo('north', [30, 25], melee), nylo('south', [30, 24], melee)];
+    expect(['north', 'south']).toContain(aim(pair, scythe));
+    expect(takesPair([31, 25], [30, 25], 1)).toBe(true);
+    expect(takesPair([30, 26], [30, 25], 1)).toBe(false);
+    expect(takesPair([31, 26], [30, 25], 1)).toBe(false);
   });
 
   it('leaves one that is shut out, in another style, or as good as dead', () => {

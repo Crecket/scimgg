@@ -4,11 +4,14 @@ import { isScythe } from '../../../core/combat/player/scythe';
 import { isCoreEvent } from '../../../core/events/types';
 import type { PartnerObservation, PartnerTick } from '../../../core/partners/observation';
 import { type PartnerView, sameTile, type Tile } from '../../../core/partners/view';
+import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import { getSpellCastInfo } from '../../../data/spellCatalog';
-import { NYLOCAS_STYLES, type NylocasPillar, type NylocasStyle, nylocasNpcId } from '../../../npcs/nylocas/constants';
+import { NYLOCAS_STYLES, type NylocasStyle, nylocasNpcId } from '../../../npcs/nylocas/constants';
 import { nylocasStyleAt } from '../../../npcs/nylocas/nylocas';
 import { NYLOCAS_KIND } from '../constants';
-import { NYLOCAS_WAVES } from '../waves';
+import { type NylocasRole, nylocasRole, nylocasRoleOfPartner } from '../roles';
+import { NYLOCAS_WAVES, type NylocasSpawn } from '../waves';
+import { nylocasDuty } from './duties';
 
 interface Form {
   readonly style: NylocasStyle;
@@ -35,6 +38,10 @@ export interface NylocasFacts {
   readonly clumped: readonly ActorId[];
   /** Who swung a Scythe on this tick. */
   readonly swept: readonly ActorId[];
+  /** What Nylo Death Indicators no longer draws for anyone in the Party: the hits on their way will kill it. */
+  readonly foreseen: readonly ActorId[];
+  /** Who plays what, as a team agrees outside. */
+  readonly roles: Readonly<Record<ActorId, NylocasRole>>;
 }
 
 /**
@@ -64,6 +71,14 @@ export function nylocasFacts({ state, events }: PartnerTick): NylocasFacts {
     swept: events.flatMap((event) =>
       isCoreEvent(event, 'attack_started') && isScythe(event.weaponId) ? [event.sourceId] : [],
     ),
+    foreseen: npcs.flatMap(({ id, deathForeseen }) => (deathForeseen ? [id] : [])),
+    roles: Object.fromEntries([
+      [PLAYER_ACTOR_ID, nylocasRole(state.mechanicsConfig)],
+      ...(state.partners ?? []).flatMap(({ id, roleId }) => {
+        const role = nylocasRoleOfPartner(roleId);
+        return role ? [[id, role]] : [];
+      }),
+    ]),
   };
 }
 
@@ -81,18 +96,30 @@ export interface SeenNylocas extends Form {
   readonly clickable: boolean;
   readonly appearedOn: number;
   /** Its styles by age and what it goes for, for one of a wave: they are the same in every room. Null for a split. */
-  readonly planned: { readonly styles: readonly NylocasStyle[]; readonly pillar: NylocasPillar | null } | null;
+  readonly planned:
+    | (Pick<NylocasSpawn, 'styles' | 'pillar' | 'lane'> & {
+        readonly wave: number;
+        readonly duty: ReturnType<typeof nylocasDuty>;
+      })
+    | null;
   /** How full its bar was when last drawn, 0 to 1. */
   readonly health: number;
   /** Who attacked it in the wrong style, and can no longer hurt it. */
   readonly shutOut: readonly ActorId[];
   readonly incoming: readonly Incoming[];
+  /** A small one that came by wave 28: it bursts by itself while the team clears what came after. */
+  readonly expires: boolean;
+  /** Shown dead already, though it still stands. */
+  readonly foreseen: boolean;
+  /** Whoever last attacked it in its style, or null. */
+  readonly lastHit: { readonly by: ActorId; readonly tick: number } | null;
   /** The last player it attacked, or null. */
   readonly attacked: ActorId | null;
 }
 
 export interface NylocasPartnerView extends PartnerView {
   readonly wave: number;
+  readonly roles: NylocasFacts['roles'];
   readonly nylocas: readonly SeenNylocas[];
 }
 
@@ -101,29 +128,39 @@ export function styleOn({ planned, style, appearedOn }: SeenNylocas, tick: numbe
   return planned ? nylocasStyleAt(planned, tick - appearedOn) : style;
 }
 
+/** The Darker Wave of the trio guide on https://blert.io/guides/tob/nylocas/trio. */
+const DIMMED_WAVE = 28;
+
 export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>) => NylocasPartnerView {
   const known = new Map<ActorId, SeenNylocas>();
+  let dimmedOn: number | null = null;
   return ({ facts, attacks, ...view }) => {
     const { tick, npcs } = view;
+    if (facts.wave >= DIMMED_WAVE) dimmedOn ??= tick;
     for (const id of known.keys()) if (!npcs.some((npc) => npc.id === id)) known.delete(id);
     for (const npc of npcs) {
       const form = facts.forms[npc.id];
       if (!form) continue;
       const old = known.get(npc.id);
-      const spawn =
-        old || facts.wave === 0
-          ? undefined
-          : NYLOCAS_WAVES[facts.wave - 1].find(
-              ({ tile, big, styles }) => sameTile(tile, npc.tile) && big === form.big && styles[0] === form.style,
-            );
+      const spawns = old || facts.wave === 0 ? [] : NYLOCAS_WAVES[facts.wave - 1];
+      const index = spawns.findIndex(
+        ({ tile, big, styles }) => sameTile(tile, npc.tile) && big === form.big && styles[0] === form.style,
+      );
       known.set(npc.id, {
         ...form,
         ...{ id: npc.id, tile: npc.tile, before: old?.tile ?? null, clickable: npc.clickable },
         appearedOn: old?.appearedOn ?? tick,
-        planned: old ? old.planned : spawn ? { styles: spawn.styles, pillar: spawn.pillar } : null,
+        planned: old
+          ? old.planned
+          : index === -1
+            ? null
+            : { ...spawns[index], wave: facts.wave, duty: nylocasDuty(facts.wave, index) },
         health: facts.bars[npc.id] ?? old?.health ?? 1,
         shutOut: old?.shutOut ?? [],
         incoming: (old?.incoming ?? []).filter(({ lands }) => lands > tick),
+        expires: !form.big && dimmedOn !== null && (old?.appearedOn ?? tick) <= dimmedOn,
+        foreseen: facts.foreseen.includes(npc.id),
+        lastHit: old?.lastHit ?? null,
         attacked: attacks.find(({ sourceId }) => sourceId === npc.id)?.targetId ?? old?.attacked ?? null,
       });
     }
@@ -146,12 +183,12 @@ export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>
         known.set(
           nylo.id,
           nylo.style === style
-            ? { ...nylo, incoming: [...nylo.incoming, { by: sourceId, lands }] }
+            ? { ...nylo, incoming: [...nylo.incoming, { by: sourceId, lands }], lastHit: { by: sourceId, tick } }
             : { ...nylo, shutOut: [...nylo.shutOut, sourceId] },
         );
       }
     }
-    return { ...view, wave: facts.wave, nylocas: [...known.values()] };
+    return { ...view, wave: facts.wave, roles: facts.roles, nylocas: [...known.values()] };
   };
 }
 

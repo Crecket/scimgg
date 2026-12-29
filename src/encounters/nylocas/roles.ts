@@ -22,6 +22,11 @@ export const NYLOCAS_ROLE_PRESETS = {
   melee: 'melee',
 } as const satisfies Record<NylocasRole, string>;
 
+/** The partner that plays a role. */
+export const nylocasPartnerId = (role: NylocasRole): string => `nylocas-${role}`;
+export const nylocasRoleOfPartner = (partnerId: string): NylocasRole | null =>
+  NYLOCAS_ROLES.find(({ role }) => nylocasPartnerId(role) === partnerId)?.role ?? null;
+
 const roleOf = (value: unknown): NylocasRole | null => NYLOCAS_ROLES.find(({ role }) => role === value)?.role ?? null;
 
 /** The user's role in a run; an absent or unknown one is the default. */

@@ -59,7 +59,8 @@ class Run {
     return found;
   }
 
-  hit(target: NpcActor, style: 'melee' | 'range' | 'magic', damage: number): void {
+  /** Lands a hit, and gives whom it made glow. */
+  hit(target: NpcActor, style: 'melee' | 'range' | 'magic', damage: number): readonly string[] {
     const { currentTick } = this.engine.getState();
     enqueueEnginePendingHit(this.engine, {
       sourceId: PLAYER_ACTOR_ID,
@@ -71,7 +72,14 @@ class Run {
       launchTick: currentTick,
       impactTick: currentTick + 1,
     });
-    this.tick(2);
+    this.tick();
+    const glows = this.engine
+      .getLastTickEvents()
+      .flatMap((event) =>
+        isCoreEvent(event, 'npc_graphic_applied') && event.spotAnimId === 1558 ? [event.targetId] : [],
+      );
+    this.tick();
+    return glows;
   }
 }
 
@@ -143,9 +151,9 @@ describe('the Nylocas room', () => {
     run.enter();
     run.tick(4);
     const south = run.first([32, 9]);
-    run.hit(south, 'melee', 3);
+    expect(run.hit(south, 'melee', 3)).toEqual([]);
     expect(south.vitals.hp).toBe(8);
-    run.hit(south, 'magic', 3);
+    expect(run.hit(south, 'magic', 3)).toEqual([south.id]);
     expect(south.vitals.hp).toBe(8);
     const west = run.nylos.find(({ npcTypeId }) => npcTypeId === nylocasNpcId('range', false, false))!;
     run.hit(west, 'range', 3);

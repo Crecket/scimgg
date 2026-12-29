@@ -108,7 +108,7 @@ export interface NpcDefinitionSpec<State extends object, Config> {
   readonly attackTimer?: (input: NpcDefinitionInput<State, Config>) => NpcAttackTimer | null;
   /**
    * Read-only: whether the attacks already made on this living NPC will kill it, as far as players can
-   * tell in the game (`NpcSnapshot.deathForeseen`). Only plugins read it.
+   * tell in the game (`NpcSnapshot.deathForeseen`). Only plugins and simulated partners read it.
    */
   readonly foreseesDeath?: (input: NpcDefinitionInput<State, Config>) => boolean;
 }

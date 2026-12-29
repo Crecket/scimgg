@@ -117,3 +117,9 @@ export const NYLOCAS_STATS: Readonly<Record<'small' | 'big', NpcFormulaStats>> =
     poisonResistance: 100,
   },
 };
+
+/**
+ * The glow on one that is hit again by a player who is shut out of it. That it shows then is the maintainer's report; the id is
+ * `TOB_NYLOCAS_SHIELDED` in RuneLite's `runelite-api/src/main/java/net/runelite/api/gameval/SpotanimID.java` (BSD-2-Clause).
+ */
+export const NYLOCAS_SHIELDED_SPOTANIM = 1558;

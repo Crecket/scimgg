@@ -61,12 +61,17 @@ export interface NylocasGroundPlan {
   /** Where the role waits for what comes next. */
   readonly post: Tile;
   readonly mayAttack: (tick: number) => boolean;
+  /** Whether an attack on `tick` from this tile does all it could. */
+  readonly suits: (tile: Tile, tick: number) => boolean;
 }
+
+/** More than any walk across the room. */
+const WRONG_SIDE = 40;
 
 /** The room to a player: the bursts, and where a role would rather be. */
 export function nylocasGround(
   view: NylocasPartnerView,
-  { forecast, post, mayAttack }: NylocasGroundPlan,
+  { forecast, post, mayAttack, suits }: NylocasGroundPlan,
 ): MovementPlan {
   return {
     outcome: (tick, held) => {
@@ -85,6 +90,7 @@ export function nylocasGround(
       return nylo ? forecast.tileOn(nylo, tick) : tile;
     },
     mayAttack,
-    distaste: (tile) => Math.max(Math.abs(tile[0] - post[0]), Math.abs(tile[1] - post[1])),
+    distaste: (tile, tick) =>
+      Math.max(Math.abs(tile[0] - post[0]), Math.abs(tile[1] - post[1])) + (suits(tile, tick) ? 0 : WRONG_SIDE),
   };
 }
