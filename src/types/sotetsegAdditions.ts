@@ -92,7 +92,7 @@ export function sotetsegDisplayEdits(options: SotetsegAdditionsOptions | null): 
       ...(ORB_SWAPS.get(projectileStyle) ?? []),
       ...(ball === undefined ? [] : [[SOTETSEG_SPOTS.ball, ball] as const]),
     ]),
-    hideInterfaceOverlay: hideWhiteScreen,
+    hideScreenFlash: hideWhiteScreen,
   };
 }
 

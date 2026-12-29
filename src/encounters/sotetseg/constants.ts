@@ -42,12 +42,15 @@ export const SOTETSEG_SEQS = {
 export const SOTETSEG_IDLE_TILE_LOC_ID = 33033;
 export const SOTETSEG_MAZE_TILE_LOC_ID = 33034;
 export const SOTETSEG_ACTIVE_TILE_LOC_ID = 33035;
+/** Lies for a tick on a tile the runner was hurt by. */
+export const SOTETSEG_WRONG_TILE_LOC_ID = 33036;
 export const SOTETSEG_SPOTS = {
   wrongTile: 505,
   ball: 1604,
   ballImpact: 1605,
   magicOrb: 1606,
   rangedOrb: 1607,
+  runnerChip: 1608,
 } as const;
 /** The ball's chat line is all in this red (damencs/tob-qol at 1dcf3174, BSD-2-Clause, `SotetsegConstants.java`). */
 export const SOTETSEG_BALL_MESSAGE_COLOR = '#bf0000';
@@ -67,6 +70,10 @@ export const SOTETSEG_MELEE_CHANCE = 0.5;
 export const SOTETSEG_MELEE_MAX_HIT = 45;
 export const SOTETSEG_ORB_MAX_HIT = 50;
 export const SOTETSEG_PRAYER_LOCKOUT = 5;
+/** How his orb and his ball leave him, as recorded. */
+export const SOTETSEG_SHOT = { startDelayCycles: 23, startHeight: 106, endHeight: 124, startOffset: 64 } as const;
+export const SOTETSEG_ORB_SHOT = { ...SOTETSEG_SHOT, endDelayCycles: 203, slope: 16 } as const;
+export const SOTETSEG_BALL_SHOT = { ...SOTETSEG_SHOT, endDelayCycles: 480, slope: 40 } as const;
 /** From his shot to its landing, however far away its target is. */
 export const SOTETSEG_ORB_FLIGHT = 7;
 /** From that to the landing of what it splits into: the magic one a tick before the ranged one. */
@@ -113,21 +120,27 @@ export const SOTETSEG_ROOM_CYCLE = 4;
 export const sotetsegWrongTileDamage = (hp: number): number => 15 + Math.floor(hp / 15);
 export const sotetsegWrongTileSplash = (hp: number): number => 10 + Math.floor(hp / 20);
 export const SOTETSEG_WRONG_TILE_REACH = 2;
+/** The Shadow Realm's own clock, which runs on between mazes: a graphic on the runner, and the damage 2 ticks later. */
 export const SOTETSEG_RUNNER_CHIP_INTERVAL = 7;
+export const SOTETSEG_RUNNER_CHIP_DELAY = 2;
 export const SOTETSEG_RUNNER_CHIP_DAMAGE: readonly [number, number] = [1, 3];
+/** Its middle tile is the one on the path. */
+export const SOTETSEG_TORNADO_SIZE = 3;
 /** Policy: what the tornado does to whoever it catches, and to anyone beside them. */
 export const SOTETSEG_TORNADO_DAMAGE: readonly [number, number] = [40, 60];
 
 export const SOTETSEG_SOUND_EVENT = 'sotetseg_sound';
 export const SOTETSEG_SOUNDS = {
-  melee: { id: 3540, range: 10 },
+  melee: { id: 3540, range: 7 },
   orb: { id: 3539, range: 10 },
-  orbHit: { id: 3996, range: 10 },
-  ricochetHit: { id: 4015, range: 10 },
-  ball: { id: 3994, range: 15 },
-  ballHit: { id: 3947, range: 15 },
+  orbHit: { id: 3996, range: 4 },
+  ricochetHit: { id: 4015, range: 4 },
+  ball: { id: 3994, range: 10 },
+  ballHit: { id: 3947, range: 6 },
   teleport: { id: 3963, range: 15 },
   wrongTile: { id: 3985, range: 10 },
+  wrongTileBelow: { id: 3970, range: 8 },
+  tornado: { id: 4001, range: 6 },
   death: { id: 3286, range: 15 },
 } as const;
 export type SotetsegSound = keyof typeof SOTETSEG_SOUNDS;

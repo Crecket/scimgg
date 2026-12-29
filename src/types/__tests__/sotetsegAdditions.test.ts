@@ -39,12 +39,12 @@ describe('Sotetseg Additions', () => {
 
   it('hides the walls, the rocks and the white light, each on its own option', () => {
     const edits = (options: Partial<SotetsegAdditionsOptions>) => {
-      const { hiddenLocIds, hideInterfaceOverlay } = sotetsegDisplayEdits({
+      const { hiddenLocIds, hideScreenFlash } = sotetsegDisplayEdits({
         ...DEFAULT_SOTETSEG_ADDITIONS_OPTIONS,
         hideWalls: false,
         ...options,
       });
-      return [[...hiddenLocIds].sort(), hideInterfaceOverlay];
+      return [[...hiddenLocIds].sort(), hideScreenFlash];
     };
     expect(edits({})).toEqual([[], false]);
     expect(edits({ hideShadowRealmRocks: true })).toEqual([[33063, 33064, 33065], false]);

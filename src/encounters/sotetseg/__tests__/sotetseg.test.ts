@@ -635,6 +635,78 @@ describe('a runner whose team has died', () => {
   });
 });
 
+describe('a lone runner', () => {
+  /** Runs both mazes and lists, tick by tick, what the Shadow Realm showed and did. */
+  const runBoth = (seed: number, walk = sprint) => {
+    const { engine, play } = fight(seed, walk, 0);
+    const graphics: number[] = [];
+    const seen: { tick: number; middle: Tile | null; row: number; wrong: number; sounds: string[] }[] = [];
+    for (const share of [0.66, 0.33]) {
+      engine.setBossHp(Math.floor(3000 * share));
+      play(() => {
+        const maze = mazeOf(engine);
+        const { currentTick, npcs } = engine.getState();
+        const events = engine.getLastTickEvents() as readonly { type: string; spotAnimId?: number; sound?: string }[];
+        if (events.some(({ spotAnimId }) => spotAnimId === SOTETSEG_SPOTS.runnerChip)) graphics.push(currentTick);
+        if (maze && !maze.isRunnerOut) {
+          const tornado = npcs.find(({ id }) => id === SOTETSEG_TORNADO_ID);
+          const sounds = events.flatMap(({ sound }) => sound ?? []);
+          seen.push({
+            tick: currentTick,
+            middle: tornado ? toArenaTile([tornado.position[0] + 1, tornado.position[1] + 1]) : null,
+            row: mazeRow(toArenaTile(engine.playerPosition)[1]),
+            wrong: maze.wrong.length,
+            sounds,
+          });
+        }
+        return maze === undefined && currentTick > (seen.at(-1)?.tick ?? Infinity);
+      });
+      if (share === 0.66) expect(seen.length).toBeGreaterThan(0);
+    }
+    const hits = (source: string) => engine.getState().damageHistory.filter((hit) => hit.source === source);
+    return { graphics, seen, hits };
+  };
+
+  it('is hurt on a 7-tick clock that runs on between mazes, 2 ticks after its graphic', () => {
+    const { graphics, hits } = runBoth(3);
+    expect(graphics.length).toBeGreaterThan(2);
+    expect(new Set(graphics.map((tick) => (tick - graphics[0]) % 7))).toEqual(new Set([0]));
+    const hurt = hits('Shadow Realm').map(({ tick }) => tick);
+    expect(hurt.length).toBeGreaterThan(1);
+    for (const tick of hurt) expect(graphics).toContain(tick - 2);
+  });
+
+  it('is hurt by a wrong tile as the others are, and sees it go off a tick after the step', () => {
+    const { hits, seen } = runBoth(3, (engine) => {
+      const maze = mazeOf(engine);
+      if (!maze) return engine.playerPosition;
+      const [x, y] = toArenaTile(engine.playerPosition);
+      if (y > MAZE_LAST_Y) return enterPortal(engine);
+      return toShadowTile([maze.path[0][0] === x ? (x > 14 ? x - 1 : x + 1) : x, MAZE_LAST_Y + 1]);
+    });
+    const wrong = seen.filter((tick) => tick.wrong > 0);
+    expect(wrong.length).toBeGreaterThan(0);
+    for (const { tick, sounds } of wrong) {
+      expect(sounds).toContain('wrongTileBelow');
+      expect(hits('Sotetseg maze').map((hit) => hit.tick)).toContain(tick + 1);
+    }
+  });
+
+  it('is followed by a tornado three tiles wide whose middle is on the path, until off the maze', () => {
+    const { seen } = runBoth(3);
+    const out = seen.filter(({ middle }) => middle !== null);
+    expect(out.length).toBeGreaterThan(0);
+    for (const { middle } of out) expect(isOnMaze([...middle!])).toBe(true);
+    const past = seen.filter(({ row }) => row > MAZE.rows);
+    expect(past.length).toBeGreaterThan(0);
+    for (const { tick, middle } of seen) {
+      if (seen.some((earlier) => earlier.tick < tick && tick - earlier.tick < 8 && earlier.row >= MAZE.rows)) {
+        expect(middle).toBeNull();
+      }
+    }
+  });
+});
+
 describe('the way out', () => {
   it.each([
     [2, [11, 39]],
@@ -886,19 +958,43 @@ describe('the teleport to a maze', () => {
   });
 });
 
+/** What the overlay lays over the view: each layer's opacity. */
+function shownLayers(props: unknown): Record<string, number> {
+  const box = MazeFlash(props as Parameters<typeof MazeFlash>[0]);
+  const layers = [box?.props.children ?? []].flat().filter(Boolean);
+  return Object.fromEntries(layers.map(({ props: layer }) => [layer['data-testid'], layer.style.opacity]));
+}
+
 describe('the light as a maze begins', () => {
+  it.each([
+    [PLAYER_ACTOR_ID, false, { 'shadow-realm-dark': 105 / 255 }],
+    [PLAYER_ACTOR_ID, true, {}],
+    ['partner:1', false, {}],
+  ])('gives way to the dark of the Shadow Realm for the runner alone (%s, out: %s)', (runnerId, isRunnerOut, shown) => {
+    const maze = { runnerId, startedOn: 4, path: [], lit: null, wrong: [], isRunnerOut };
+    const props = {
+      snapshot: { kind: SOTETSEG_KIND, state: { phase: 2, roomOffset: 0, maze }, visuals: {} },
+      cycle: 7 * 30,
+      viewSize: { width: 10, height: 10 },
+    };
+    expect(shownLayers(props)).toEqual(shown);
+    // The plugin's option is for the light alone.
+    expect(shownLayers({ ...props, hideFlash: true })).toEqual(shown);
+  });
+
   it('is full as the team is moved and gone 2 ticks later', () => {
     expect([-1, 0, 15, 60].map(mazeFlashOpacity)).toEqual([0, 1, 1, 0]);
   });
 
   it.each([PLAYER_ACTOR_ID, 'partner:1'])('is over the view whether or not the user runs (%s)', (runnerId) => {
-    const maze = { runnerId, startedOn: 4, path: [], lit: null };
+    const maze = { runnerId, startedOn: 4, path: [], lit: null, wrong: [], isRunnerOut: false };
     const props = {
       snapshot: { kind: SOTETSEG_KIND, state: { phase: 2, roomOffset: 0, maze }, visuals: {} },
       cycle: 4 * 30,
       viewSize: { width: 10, height: 10 },
     };
-    expect(MazeFlash(props as unknown as Parameters<typeof MazeFlash>[0])?.props.style.opacity).toBe(1);
+    expect(shownLayers(props)).toEqual({ 'maze-light': 1 });
+    expect(shownLayers({ ...props, hideFlash: true })).toEqual({});
   });
 });
 

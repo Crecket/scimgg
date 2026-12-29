@@ -58,7 +58,7 @@ export function sotetsegFacts({ state, events, self }: PartnerTick): SotetsegFac
       projectiles.flatMap(({ spotAnimId, target, endDelayCycles }) => {
         const kind = SHOTS[spotAnimId];
         if (kind === undefined || target.kind !== 'actor') return [];
-        return [{ kind, targetId: target.actorId, lands: currentTick + endDelayCycles / 30 }];
+        return [{ kind, targetId: target.actorId, lands: currentTick + Math.ceil(endDelayCycles / 30) }];
       }),
     ),
     attacked: events

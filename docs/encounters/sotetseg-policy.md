@@ -12,7 +12,7 @@ What the simulator chooses where the [facts](./sotetseg-facts-spec.md) have no a
 | 6 | The ball's hit is worked out the tick before it lands, so food on the landing tick is a tick eat | Clicked as his head bobs, it is eaten on the landing tick (facts) |
 | 7 | Orbs and a ball in the air vanish when a maze starts | They do no damage in the maze |
 | 8 | Whoever acts after the player on a wrong tile is hurt one tick after the step, and everyone before them two ticks after | Both are recorded, and the order players act in would explain it (facts) |
-| 9 | The tornado does 40 to 60 to whoever it catches and everyone within one tile | **Provisional.** The guides only say it is huge |
+| 9 | The tornado does 40 to 60 to whoever stands on its middle tile and everyone within one tile of them | **Provisional.** The guides only say it is huge |
 | 10 | Teammates run the maze from what they can see. A runner knows the path. The others know only the tiles that have glowed, and fill in the ones between from the maze's rule | A teammate should not know more than a player would |
 | 11 | A runner waits on the third row for 4 ticks. The others follow once the runner is over it, on the last tile they had seen glow a tick earlier, which puts them 2 to 3 ticks behind | Recorded followers pass each row about 3 ticks after the runner (B2) |
 | 12 | Teammates stand on his corners: 12, 38, then 13, 43, then 18, 42, and a fourth on 15, 37 in front of his head. 17, 37 is left for the user, or 18, 38 in a team of five. A teammate keeps its corner until the user stands on it, or stops beside it before the teammate arrives. It then takes the corner nobody has and keeps that one, so no two share one | The user's own positions. With five it leaves more room between players, so the bounces are easier to read |
@@ -29,3 +29,4 @@ What the simulator chooses where the [facts](./sotetseg-facts-spec.md) have no a
 | 23 | He first attacks on the tick after a maze ends | The recorded first attacks are 1 to 4 ticks after the runner is back, which is the room's cycle and one more (B2) |
 | 24 | Entering the portal while already standing in front of it takes a tick less than arriving there does | Unrecorded. Taken from Olm's barrier, where the recordings show it |
 | 25 | If every follower dies during a maze, a tornado that comes after that is in the Shadow Realm, as for a runner alone | Not recorded. Nobody is left in the arena for it to follow |
+| 26 | The runner's 7-tick damage clock starts anywhere in its cycle, by the run's seed | As the room's clock (choice 1): it is at no fixed place from the runner's arrival |

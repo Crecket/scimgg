@@ -165,6 +165,8 @@ export interface EncounterInterfaceOverlayProps {
    * Client cycles (20 ms, 30 per tick) since tick 0, fractional: the render loop's interpolated tick times 30, never behind the committed tick. It advances every animation frame, freezes while paused and follows the speed multiplier, so fades timed in client cycles run smoothly. It is not monotonic across a backward replay seek, and right after one it can briefly show a stale larger value (the render loop's last interpolated tick) until the loop catches up, so a fade must derive its progress from the cycle and the snapshot, never from cycles it remembered.
    */
   readonly cycle: number;
+  /** An encounter plugin leaves out the light the overlay flashes over the view (`SceneDisplayEdits.hideScreenFlash`). */
+  readonly hideFlash?: boolean;
   /**
    * The engine's committed tick, which can trail `cycle` by up to a tick while the tick timer runs late. Gate anything the engine also gates (a click it will accept or refuse) on this, not on `cycle`. When it is left out, the tick `cycle` shows is used.
    */

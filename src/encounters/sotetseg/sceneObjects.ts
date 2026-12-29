@@ -13,6 +13,7 @@ import {
   SOTETSEG_IDLE_TILE_LOC_ID,
   SOTETSEG_MAZE_TILE_LOC_ID,
   SOTETSEG_SEQS,
+  SOTETSEG_WRONG_TILE_LOC_ID,
 } from './constants';
 import { MAZE, toShadowTile } from './maze';
 import type { SotetsegMaze } from './snapshot';
@@ -73,6 +74,9 @@ export class SotetsegSceneObjectController implements SceneObjectController<Simu
     return [
       ...MAZE_FLOOR.filter(({ data }) => !red.some(([x, y]) => x === data?.localX && y === data.localY)),
       ...red.map((tile) => tileSpec(SOTETSEG_ACTIVE_TILE_LOC_ID, tile, maze.startedOn)),
+      ...(maze.runnerId === PLAYER_ACTOR_ID ? maze.wrong : []).map((tile) =>
+        tileSpec(SOTETSEG_WRONG_TILE_LOC_ID, tile),
+      ),
     ];
   }
 }
