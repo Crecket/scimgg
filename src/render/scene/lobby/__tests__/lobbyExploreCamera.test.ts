@@ -41,7 +41,7 @@ const STATUES = LOBBY_BOSS_NPCS.map(({ actorId, position }) => ({
 }));
 const KINDS = STATUES.map(({ kind }) => kind);
 
-const AWAKENED = ['leviathan', 'duke', 'vardorvis'];
+const AWAKENED = ['leviathan', 'duke', 'vardorvis', 'whisperer'];
 const WAVES = ['inferno', 'sol_heredit'];
 const RAIDS = ['great_olm', 'wardens', 'xarpus', 'verzik'];
 const BOSSES = ['yama_p3', 'doom', 'bandos', 'zulrah'];
@@ -725,20 +725,16 @@ describe.skipIf(skipWithoutRealCache('pinned'))('lobby Explore framing of the fi
         const label = `${kind} x${scale}: ${JSON.stringify(box)}`;
         const visible = Math.min(width, box.right) - Math.max(0, box.left);
         const fraction = visible / (box.right - box.left);
-        if (kind === 'leviathan' || kind === 'zulrah') {
+        if (!chat && (kind === 'leviathan' || kind === 'zulrah')) {
           // At 512x476 even zoom 128 loses both serpents. A short orbit turn
-          // must bring each fully into view. With chat shown both are visible.
-          if (chat) {
-            expect(fraction, label).toBeGreaterThan(0.65);
-          } else {
-            projection.updateCamera({ yaw: kind === 'leviathan' ? 18 : -18 });
-            const turned = boxOf(projection, kind);
-            expect(turned.left, label).toBeGreaterThan(0);
-            expect(turned.right, label).toBeLessThan(width);
-            expect(turned.top, label).toBeGreaterThan(32 * scale);
-            expect(turned.bottom, label).toBeLessThan(height);
-            projection.updateCamera({ yaw });
-          }
+          // must bring each fully into view. With chat shown both fit in full.
+          projection.updateCamera({ yaw: kind === 'leviathan' ? 18 : -18 });
+          const turned = boxOf(projection, kind);
+          expect(turned.left, label).toBeGreaterThan(0);
+          expect(turned.right, label).toBeLessThan(width);
+          expect(turned.top, label).toBeGreaterThan(32 * scale);
+          expect(turned.bottom, label).toBeLessThan(height);
+          projection.updateCamera({ yaw });
         } else if (!chat && (kind === 'duke' || kind === 'bandos')) {
           // Only the tips of the outer two silhouettes can run past the edge.
           expect(fraction, label).toBeGreaterThan(0.95);

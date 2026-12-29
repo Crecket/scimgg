@@ -1,10 +1,9 @@
 import type { RunCharacterization } from '../../../test/helpers/runCharacterization';
 
 /**
- * What `soloCharacterization.test.ts` pins, recorded on the engine that could only hold one character. They hold
- * later changes too: a bolt effect's cue in the first run's events, Zulrah's start phase in its state, Verzik's
- * melee rate, the hitpoints of her webs and Nylocas, and whom she targets among her settings, Vengeance's two timers in
- * every state, and what a recoil ring returns (`docs/architecture/vengeance.md`): no Leviathan orb, but Verzik's bounce.
+ * What `soloCharacterization.test.ts` pins, recorded on the engine that could only hold one character. Three hold
+ * later changes too: a bolt effect's cue in the first run's events, Zulrah's start phase in its state, and Verzik's
+ * melee rate, the hitpoints of her webs and Nylocas, and whom she targets among her settings.
  */
 export const SOLO_CHARACTERIZATIONS: Readonly<Record<string, RunCharacterization>> = {
   'gear, supplies and special attacks': {
@@ -25,10 +24,10 @@ export const SOLO_CHARACTERIZATIONS: Readonly<Record<string, RunCharacterization
   },
   'Redemption, recoil, self-damage and venom': {
     ticks: 40,
-    state: 'dad2f1ef',
-    damage: 'd13ebc11',
-    events: 'c7096b0b',
-    log: '2b7903be',
+    state: '6415aa9b',
+    damage: '639cead4',
+    events: '0a74accf',
+    log: '2d823c5d',
     draws: 'ce40ab3a',
   },
   'Arceuus casts, a thrall and a kill': {
@@ -90,10 +89,10 @@ export const SOLO_CHARACTERIZATIONS: Readonly<Record<string, RunCharacterization
   },
   verzik: {
     ticks: 90,
-    state: 'a950c53b',
-    damage: '4a1ebdc0',
-    events: 'd76ad70c',
-    log: 'f234fe9c',
+    state: '84efa547',
+    damage: '2dd1d54d',
+    events: 'a2e79fc9',
+    log: 'b332b3d4',
     draws: '74cbd4c6',
   },
 };

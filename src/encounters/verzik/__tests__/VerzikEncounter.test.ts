@@ -3750,6 +3750,23 @@ describe('Verzik Phase 2 combat', () => {
     expect(engine.getState().playerPosition).toEqual([32, 20]);
   });
 
+  it('returns an urnbomb to Vengeance', () => {
+    const engine = setup({ start: 'phase-two-combat', tile: [32, 21], roll: () => 0.9 });
+    advance(engine, 5);
+    const player = engine['worldState'].getPlayer()!;
+    player.combatTimers = { ...player.combatTimers, vengeanceActive: true };
+    advance(engine, 6);
+    const urn = engine.getDamageHistory().find(({ source }) => source === 'Verzik urnbomb')!;
+    expect(player.combatTimers.vengeanceActive).toBe(false);
+    expect(engine['worldState'].pendingHits).toContainEqual(
+      expect.objectContaining({
+        targetId: VERZIK_ACTOR_ID,
+        recoil: true,
+        rolledDamage: Math.floor(urn.effectiveDamage * 0.75),
+      }),
+    );
+  });
+
   it('casts lightning after four urns and crosses into Phase 3 on defeat', () => {
     const trace = PHASE_THREE_TRANSITION_RESTORE;
     const engine = setup({

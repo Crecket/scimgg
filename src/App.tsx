@@ -170,6 +170,7 @@ import { type MechanicsConfig, PrayerType } from './types/simulation';
 import type { TileGridStyle } from './types/tileGrid';
 import { DEFAULT_TILE_MARKER_WIDTH } from './types/tileMarkers';
 import { vardorvisDisplayEdits } from './types/vardorvisAdditions';
+import { whispererDisplayEdits } from './types/whispererAdditions';
 import { detectGpuStatus } from './util/gpuDetection';
 import { log } from './util/Logger';
 import { frameOrigin, sidebarOverlap } from './util/viewportLayout';
@@ -442,6 +443,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     transparentSidePanel,
     hotkeysCloseSidePanel,
     clickThroughTransparentChatbox,
+    chatboxScrollbarLeft,
     inputLagMs,
     fightStartCountdown: fightStartCountdownEnabled,
     fightStartCountdownTicks,
@@ -1398,6 +1400,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     leviathanAdditions,
     vardorvisAdditionsEnabled,
     vardorvisAdditions,
+    whispererAdditionsEnabled,
+    whispererAdditions,
     attackTimerMetronomeEnabled,
     attackTimerMetronomeShowBar,
     attackTimerMetronomeShowTicks,
@@ -1474,10 +1478,18 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   );
   // Drawn beside the player's own NPC Highlights by the same rule as an encounter's declared outlines (`sceneNpcHighlights`).
   const pluginNpcHighlights = useMemo(() => leviathanMarkers(activeLeviathanAdditions), [activeLeviathanAdditions]);
-  // The same object while the choice holds (vardorvisDisplayEdits).
-  const displayEdits = vardorvisDisplayEdits(
+  // Each the same object while its choice holds. At most one plugin's options apply at a time, as each acts in its own encounter only.
+  const vardorvisEdits = vardorvisDisplayEdits(
     encounterPluginOptions('vardorvisAdditions', settledEncounterKind, vardorvisAdditionsEnabled, vardorvisAdditions),
   );
+  const activeWhispererAdditions = encounterPluginOptions(
+    'whispererAdditions',
+    settledEncounterKind,
+    whispererAdditionsEnabled,
+    whispererAdditions,
+  );
+  const whispererEdits = useMemo(() => whispererDisplayEdits(activeWhispererAdditions), [activeWhispererAdditions]);
+  const displayEdits = activeWhispererAdditions ? whispererEdits : vardorvisEdits;
   // Each recorded half is built once per recording, so its lists keep their identity through playback
   // while the viewer's hooks go on returning new wrappers.
   const recordedNpcHighlights = useMemo(
@@ -3337,6 +3349,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
               onHotkeysCloseSidePanelChange: (next) => updateSetting('hotkeysCloseSidePanel', next),
               clickThroughTransparentChatbox,
               onClickThroughTransparentChatboxChange: (next) => updateSetting('clickThroughTransparentChatbox', next),
+              chatboxScrollbarLeft,
+              onChatboxScrollbarLeftChange: (next) => updateSetting('chatboxScrollbarLeft', next),
               onOpenPopout: handleOpenPopout,
               canPopOut: !IS_POPOUT_WINDOW,
               isPopoutWindow: IS_POPOUT_WINDOW,
@@ -3671,6 +3685,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             xpDropsOnTarget={xpDropState.onTarget}
                             xpDropsOffsetX={xpDropState.offsetX}
                             xpDropsOffsetY={xpDropState.offsetY}
+                            xpDropsFontSize={xpDropState.fontSize}
                             xpDropsSpeed={xpDropState.speed}
                             xpDropsPosition={xpDropState.position}
                             onXpDropsPositionChange={xpDropState.setPosition}
@@ -3686,6 +3701,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             onChatboxVisibleChange={replay.replayMode ? undefined : handleChatboxVisibleChange}
                             chatboxTransparent={transparentChatbox}
                             chatboxClickThrough={clickThroughTransparentChatbox}
+                            chatboxScrollbarLeft={chatboxScrollbarLeft}
                             topChrome={
                               isMobileLayout
                                 ? undefined
@@ -3973,6 +3989,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             xpDropsOffsetX={xpDropState.offsetX}
             xpDropsOffsetY={xpDropState.offsetY}
             onXpDropsOffsetChange={xpDropState.setOffset}
+            xpDropsFontSize={xpDropState.fontSize}
+            onXpDropsFontSizeChange={xpDropState.setFontSize}
             xpDropsSpeed={xpDropState.speed}
             onXpDropsSpeedChange={xpDropState.setSpeed}
             bossHealthBarEnabled={bossHealthBarState.enabled}
@@ -4100,6 +4118,12 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             }
             vardorvisAdditions={vardorvisAdditions}
             onVardorvisAdditionsChange={(options) => updatePluginSetting('vardorvisAdditions', options)}
+            whispererAdditionsEnabled={whispererAdditionsEnabled}
+            onWhispererAdditionsToggle={() =>
+              updatePluginSetting('whispererAdditionsEnabled', !whispererAdditionsEnabled)
+            }
+            whispererAdditions={whispererAdditions}
+            onWhispererAdditionsChange={(options) => updatePluginSetting('whispererAdditions', options)}
             uiScale={uiScale}
             stretchedModePluginEnabled={stretchedModePluginEnabled}
             onStretchedModePluginToggle={() =>

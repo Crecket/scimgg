@@ -48,8 +48,10 @@ export const SpotAnimID = {
   // gameval DEATH_CHARGE_CAST_SPOTANIM / DEATH_CHARGE_UPGRADE_CAST_SPOTANIM (rite of vile transference).
   VFX_PLAYER_DEATH_CHARGE: 1854,
   VFX_PLAYER_DEATH_CHARGE_UPGRADE: 3288,
-  // gameval QUEST_LUNAR_SPELLBOOK_VENGEANCE_SPOT_ANIM.
-  VFX_PLAYER_VENGEANCE: 725,
+  // The self-cast. Its gameval is QUEST_LUNAR_SPELLBOOK_VENGEANCE_OTHER_SPOT_ANIM and 725 is the plain
+  // VENGEANCE one, but `sub-820` plays 726 on what look like self-casts, and RuneLite's hand-kept
+  // `GraphicID` (runelite-parent-1.10.30) has VENGEANCE = 726 and VENGEANCE_OTHER = 725.
+  VFX_PLAYER_VENGEANCE: 726,
   VFX_TELEPORT_CASTING: 111,
   VFX_IGNITE_STAFF_01_1X1: 2811,
   VFX_IGNITE_STAFF_01_2X2: 2812,

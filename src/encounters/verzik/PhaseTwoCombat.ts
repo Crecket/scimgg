@@ -709,6 +709,8 @@ export class PhaseTwoCombat {
               attackType: 'range',
               baseDamage: URNBOMB_DAMAGE,
               prayerReduction: { type: 'reduce', value: 0.5 },
+              // Counted as damage from an NPC in both recorded hits.
+              dealtById: VERZIK_ACTOR_ID,
             });
           }
           break;

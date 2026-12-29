@@ -167,6 +167,9 @@ const HAZARD_DAMAGE = {
     // https://oldschool.runescape.wiki/w/Duke_Sucellus#Mechanics
     baseDamage: [0, 16],
     prayerReduction: { type: 'reduce', value: 0.5 },
+    // A ring of suffering rebounds "the unavoidable ice shards, if they hit"
+    // (/w/Duke_Sucellus_Speed-Runner, read 2026-12-29).
+    dealtById: WARDEN_ID,
   },
   // 20261127-014756-Duke-Sucellus_5.jsonl:11238–11350 records a hit of 93.
   // The 65 minimum is modeled. https://oldschool.runescape.wiki/w/Duke_Sucellus#Awakened

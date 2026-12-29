@@ -692,6 +692,26 @@ describe('Awakened Duke', () => {
     ]);
   });
 
+  // A ring of suffering rebounds "the unavoidable ice shards, if they hit" (/w/Duke_Sucellus_Speed-Runner).
+  it('returns the ice shards to a ring of recoil', () => {
+    const engine = createDukeRun('opening', false);
+    const front: Coordinate = [31, 51];
+    startAwakeDukeOpening(engine);
+    advanceTo(engine, 5, front);
+    engine.setEquipment({ ring: 2550 });
+    const random = mockCombatRolls(engine).mockReturnValue(0.25);
+    try {
+      advanceTo(engine, 6, front);
+    } finally {
+      random.mockRestore();
+    }
+    const shards = engine.getState().damageHistory.find(({ source, tick }) => source === 'Icicles' && tick === 6)!;
+    expect(shards.effectiveDamage).toBeGreaterThan(0);
+    expect((Reflect.get(engine, 'worldState') as WorldState).pendingHits).toContainEqual(
+      expect.objectContaining({ targetId: WARDEN_ID, recoil: true }),
+    );
+  });
+
   // Vengeance returns "his magic attack" and "his melee" (/w/Duke_Sucellus_Speed-Runner).
   it('returns the slam to Vengeance', () => {
     const engine = createDukeRun('opening', false);

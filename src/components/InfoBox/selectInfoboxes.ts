@@ -218,7 +218,7 @@ export function selectInfoboxes(state: SimulationState, settings?: InfoBoxSettin
       spriteUrl: '/assets/ui/packs/pack-vanilla/spells/lunar_spell/vengeance_other.png',
       text: '1',
       tooltipTitle: 'Vengeance',
-      tooltipDetail: 'The next hit you take reflects 75% of its damage',
+      tooltipDetail: 'The next hit you take from an NPC reflects 75% of its damage',
     });
   }
 

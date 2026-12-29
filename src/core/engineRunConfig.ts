@@ -137,11 +137,13 @@ export interface PartnerBootstrap {
 // bolts had one. Version 37 plays back only.
 // Version 39: Echo boots (28945) recoil 1 onto an NPC beside the player that damages them; an imported
 // setup could already carry them, which reflected nothing before. Version 38 plays back only.
+// Version 40: a poison or venom hit on a player lands on the tick after its counter steps, not on that tick.
+// Version 39 plays back only.
 // Simulated partners (`partners`, `partnerVersion`) came without a bump: a solo run has neither field and
 // re-simulates as before, and no recording had partners to be misread.
-// Version 40: Vengeance (`castVengeance`), the Lunar spellbook and astral runes: a player hit can spend a cast
-// and reflect 75% of itself. Version 39 plays back only.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 40;
+// Version 41: Vengeance (`castVengeance`), the Lunar spellbook and astral runes: a hit an NPC dealt can spend a
+// cast and reflect 75% of itself, and which hits recoil changed with it. Version 40 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 41;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

@@ -43,6 +43,11 @@ function spell(
   return { icon, label, category, level, runeTypes, ...(supported ? { supported: true } : {}) };
 }
 
+/** What decides whether the book draws a spell as castable: level, runes and Vengeance's cooldown. */
+export interface SpellbookCastContext extends SpellCastContext {
+  readonly vengeanceCooldownTicks?: number;
+}
+
 interface SpellbookDefinition {
   type: SpellbookType;
   iconDir: string;
@@ -72,7 +77,9 @@ export function isSpellSimulated(slot: SpellSlot): boolean {
  * Passing no cast context skips both checks, which is what callers outside a live
  * encounter want.
  */
-export function isSpellSlotEnabled(slot: SpellSlot, castContext?: SpellCastContext | null): boolean {
+export function isSpellSlotEnabled(slot: SpellSlot, castContext?: SpellbookCastContext | null): boolean {
+  // "the spell icon will be greyed out if the spell is on cooldown" (https://oldschool.runescape.wiki/w/Vengeance).
+  if (slot.label === VENGEANCE_SPELL && (castContext?.vengeanceCooldownTicks ?? 0) > 0) return false;
   if (castContext && !meetsSpellLevel(slot.label, castContext.magicLevel)) return false;
   if (slot.supported === true) {
     // A `supported` spell still has to be paid for when the engine knows its runes. Returning true
@@ -473,7 +480,7 @@ export interface SpellAvailability {
   /** The base (unboosted) Magic level. */
   baseMagicLevel?: number;
   /** Runes, staves and tomes the player can draw on. */
-  runeContext?: SpellCastContext | null;
+  runeContext?: SpellbookCastContext | null;
 }
 
 /**

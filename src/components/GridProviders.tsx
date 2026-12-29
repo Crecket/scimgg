@@ -40,7 +40,7 @@ interface GridProvidersSimulationProps {
   activeEncounterKind: string;
   activeMechanicsConfig: MechanicsConfig;
   gamePanelTabStore: GamePanelTabStore;
-  addMarker: (x: number, y: number) => void;
+  addMarker: (x: number, y: number, regionId?: number) => void;
   antiDragState: AntiDragState;
   cacheManager: CacheManager;
   encounterDebugActions: readonly DebugActionInfo[];
@@ -110,7 +110,7 @@ interface GridProvidersSimulationProps {
   npcHighlightState: NpcHighlightState;
   /** NPC outlines an encounter plugin's options call for (Leviathan Additions), drawn as the encounter's declared ones are. */
   pluginNpcHighlights: readonly SceneNpcHighlight[];
-  removeMarker: (x: number, y: number) => void;
+  removeMarker: (x: number, y: number, regionId?: number) => void;
   replay: UseSimulationWiringReturn['replay'];
   onReplayViewportStateGetterChange?: GridProps['onReplayViewportStateGetterChange'];
   onIntroTimingGetterChange?: GridProps['onIntroTimingGetterChange'];
@@ -146,8 +146,15 @@ interface GridProvidersSimulationProps {
   removeLineEdge: (ref: TileEdgeRef) => void;
   updateEdgeColor: (ref: TileEdgeRef, color: string, opacity: number) => void;
   updateEdgeLabel: (ref: TileEdgeRef, label: string | undefined) => void;
-  updateMarkerColor: (x: number, y: number, color: string, opacity: number, fillOpacity: number) => void;
-  updateMarkerLabel: (x: number, y: number, label: string | undefined) => void;
+  updateMarkerColor: (
+    x: number,
+    y: number,
+    color: string,
+    opacity: number,
+    fillOpacity: number,
+    regionId?: number,
+  ) => void;
+  updateMarkerLabel: (x: number, y: number, label: string | undefined, regionId?: number) => void;
 }
 
 interface GridProvidersSettingsProps {
@@ -447,7 +454,7 @@ export function GridProviders({
     textureLoader,
     underlayLoader,
   } = loaders;
-  const { ctrlToDrag, dragDelay, enabled: antiDragEnabled } = antiDragState;
+  const { ctrlToDrag, dragDelay, enabled: antiDragEnabled, onShiftOnly: dragOnShiftOnly } = antiDragState;
   const { lastColor: inventoryTagLastColor, removeTag, setTag, showTags, tags: inventoryTags } = inventoryTagState;
   const {
     highlights: npcHighlights,
@@ -566,9 +573,11 @@ export function GridProviders({
     () => ({
       animationSystem: animationSystem ?? undefined,
       activeGamePanelTab: effectiveGamePanelTab,
-      antiDragCtrlToDrag: ctrlToDrag,
+      // Part of the plugin, unlike the plain drag threshold, so switched off with it.
+      antiDragCtrlToDrag: antiDragEnabled && ctrlToDrag,
       antiDragDelay: dragDelay,
       antiDragEnabled,
+      dragOnShiftOnly,
       cacheManager,
       debugActions: encounterDebugActions,
       encounterDebugFlags,
@@ -643,15 +652,15 @@ export function GridProviders({
       onApplyBossHpPreset: handleApplyBossHpPreset,
       onUnequipSlot: handleUnequipSlot,
       onUnequipAmmo: handleUnequipAmmo,
-      onUnmarkTile: (tile) => removeMarker(tile[0], tile[1]),
-      onUpdateMarkerLabel: (tile, label) => updateMarkerLabel(tile[0], tile[1], label),
-      onUpdateTileColor: (tile, color, opacity, fillOpacity) =>
-        updateMarkerColor(tile[0], tile[1], color, opacity, fillOpacity),
+      onUnmarkTile: (tile, regionId) => removeMarker(tile[0], tile[1], regionId),
+      onUpdateMarkerLabel: (tile, label, regionId) => updateMarkerLabel(tile[0], tile[1], label, regionId),
+      onUpdateTileColor: (tile, color, opacity, fillOpacity, regionId) =>
+        updateMarkerColor(tile[0], tile[1], color, opacity, fillOpacity, regionId),
       onUseItem: handleUseItem,
       onDropItem: handleDropItem,
       onTakeGroundItem: handleTakeGroundItem,
       onLocInteraction: handleLocInteraction,
-      onMarkTile: (tile) => addMarker(tile[0], tile[1]),
+      onMarkTile: (tile, regionId) => addMarker(tile[0], tile[1], regionId),
       onMarkLine: (ref) => addLineEdge(ref),
       onUnmarkLine: (ref) => removeLineEdge(ref),
       onUpdateLineColor: (ref, color, opacity) => updateEdgeColor(ref, color, opacity),
@@ -715,6 +724,7 @@ export function GridProviders({
       sceneState,
       effectiveDisplayState,
       dragDelay,
+      dragOnShiftOnly,
       encounterDebugActions,
       encounterDebugFlags,
       encounterDescriptor,

@@ -923,3 +923,7 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - *A fresh head's auto style*: the autos either side of a rise switch 30 of 50 times, which a
       fresh 50/50 draw fits and the `1/5` roll does not; how the game picks a new head's style is
       not known, and the simulator draws it 50/50 ([policy](./great-olm-policy.md)).
+37. **Vengeance on the head (open)**: four normal head attacks set Vengeance off in `sub-820`, but what look like the
+    four returns all showed 0. That could be the head's immunity in that phase or the special mode's rules.
+    The simulator would return 2 to 4 for those hits. A head attack taken with Vengeance up in a normal
+    raid, before and during the Head Phase, would settle it ([Vengeance](../architecture/vengeance.md)).
