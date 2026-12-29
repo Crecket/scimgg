@@ -748,6 +748,7 @@ export class SimulationEngine {
       rollCombat: who.random,
       setProtectionPrayer: (prayer) => this.forceSetProtectionPrayer(prayer, who),
       disableProtectionPrayersUntil: (untilTick) => this.disableProtectionPrayersUntil(who, untilTick),
+      hpBeforeNecklace: (tick) => (who.necklaceHeal?.tick === tick ? who.necklaceHeal.hpBefore : undefined),
       teleport: (position, facing, options) => this.teleportPlayer(who, position, facing, options),
       forceMove: (position, options) => this.forceMovePlayer(who, position, options),
       walkTo: (position) => this.walkPlayerTo(who, position),
@@ -5074,15 +5075,15 @@ export class SimulationEngine {
     if (!this.tryPhoenixNecklace(tick, who)) this.tryRedemption(tick, who, hpBeforeStall);
   }
 
-  /** Breaks a worn Phoenix necklace for its heal, which also clears every hit still queued on its wearer; false if it holds. */
+  /** Breaks a worn Phoenix necklace for its heal; false if it holds. Hits on their way still land (maintainer). */
   private tryPhoenixNecklace(tick: number, who: PlayerRuntime): boolean {
     const player = this.actorOf(who);
     const heal = phoenixNecklaceHeal(player);
     if (heal === null) return false;
+    who.necklaceHeal = { tick, hpBefore: player.vitals.hp };
     player.vitals.hp = Math.min(player.vitals.maxHp, player.vitals.hp + heal);
     const { amulet: _broken, ...equipment } = player.equipment;
     player.equipment = equipment;
-    this.combatSystem.discardHitsOn(this.worldState, player.id);
     this.tickEvents.setTick(tick);
     this.syncVitalsToStats(who);
     return true;

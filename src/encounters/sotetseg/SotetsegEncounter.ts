@@ -689,12 +689,14 @@ export class SotetsegEncounter implements Encounter {
     if (!target) return;
     const sharing = living.filter(({ position }) => chebyshevDistance(position, target.position) <= 1);
     const share = sotetsegBallShare(living.length, sharing.length);
-    for (const { id } of sharing) {
+    for (const { id, hpBeforeNecklace } of sharing) {
+      // A Phoenix necklace's heal on that tick counts as food would.
+      const hp = Math.min(ball.hpBefore.get(id) ?? share, hpBeforeNecklace(ball.lands - 1) ?? share);
       this.hit(ctx, 'Sotetseg death ball', {
         targetId: id,
         attackKind: 'typeless',
         style: 'typeless',
-        rolledDamage: Math.min(share, ball.hpBefore.get(id) ?? share),
+        rolledDamage: Math.min(share, hp),
         accuracySucceeded: true,
         damageCap: 'none',
       });

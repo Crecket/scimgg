@@ -1049,6 +1049,55 @@ describe('the spec orders', () => {
   });
 });
 
+describe('a ball a Phoenix necklace goes off before', () => {
+  /** The user alone, at 40 hitpoints and hit for 35 on the tick `early` ticks before the ball lands. */
+  const hitBefore = (early: number) => {
+    const { engine, play, hitsOn } = fight(1, undefined, 0, null, {});
+    const world = engine['worldState'];
+    const player = world.getPlayer()!;
+    const ball = () => engine['encounter']['ball' as never] as { lands: number } | null;
+    play(() => {
+      const { currentTick } = engine.getState();
+      const lands = ball()?.lands ?? Infinity;
+      if (currentTick < lands - early) player.vitals.hp = 99;
+      if (currentTick === lands - early - 1) {
+        player.vitals.hp = 40;
+        player.equipment = { ...player.equipment, amulet: 11090 };
+        engine['combatSystem'].queuePendingHit(
+          world,
+          {
+            sourceId: 'sotetseg',
+            targetId: player.id,
+            style: 'typeless',
+            attackKind: 'typeless',
+            rolledDamage: 35,
+            maxDamage: 35,
+            accuracySucceeded: true,
+            launchTick: currentTick,
+            impactTick: currentTick + 1,
+            sourceDeathPolicy: 'persist',
+          } as never,
+          { source: world.getNpc('sotetseg')!, target: player },
+        );
+      }
+      return hitsOn('Sotetseg death ball').length > 0;
+    }, 300);
+    return { hit: hitsOn('Sotetseg death ball')[0], player };
+  };
+
+  it('is survived when the necklace heals on the tick before it lands', () => {
+    const { hit, player } = hitBefore(1);
+    // Left on 5, healed 29, and hit for the 5.
+    expect([hit.hpBefore, hit.hpAfter, player.alive]).toEqual([34, 29, true]);
+    expect(player.equipment.amulet).toBeUndefined();
+  });
+
+  it('is not when it heals any earlier, and the necklace takes nothing out of the air', () => {
+    const { hit, player } = hitBefore(3);
+    expect([hit.hpBefore, hit.hpAfter, player.alive]).toEqual([34, 0, false]);
+  });
+});
+
 describe('a ball that is tick eaten', () => {
   it('leaves the team on their corners and whoever it is for alive', () => {
     const targets = new Set<string>();

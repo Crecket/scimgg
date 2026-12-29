@@ -567,6 +567,8 @@ export interface EncounterPartyMember {
   readonly setProtectionPrayer: (prayer: PrayerType | null) => void;
   /** `disableProtectionPrayersUntil` */
   readonly disableProtectionPrayersUntil: (untilTick: number) => void;
+  /** The hitpoints a Phoenix necklace healed it from on `tick`, for a hit worked out on that tick; undefined if none did. */
+  readonly hpBeforeNecklace: (tick: number) => number | undefined;
   /** `teleportPlayer` */
   readonly teleport: EncounterContext['teleportPlayer'];
   /** `forceMovePlayer` */
