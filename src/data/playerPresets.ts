@@ -3101,7 +3101,7 @@ const NYLOCAS_MAGIC_SWITCH = [
 ];
 /** Rows 5 to 7. */
 const NYLOCAS_LAST_ROWS = [
-  null,
+  { id: 26374 }, // Zaryte crossbow, for one special attack at the boss
   null,
   null,
   null,
@@ -3116,7 +3116,7 @@ const NYLOCAS_LAST_ROWS = [
 ];
 const NYLOCAS_ARCEUUS_SUPPLIES: CombatSupplies = {
   equippedAmmo: { id: 33595 }, // Seeking dragon arrow
-  quiverAmmo: null,
+  quiverAmmo: { id: 21944 }, // Ruby dragon bolts (e), for the crossbow
   runePouch: ARCEUUS_DIVINE_RUNE_POUCH,
   blowpipe: { id: 11230 }, // Dragon dart
   selectedSpell: null,

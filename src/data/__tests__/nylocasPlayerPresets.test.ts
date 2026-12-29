@@ -48,6 +48,10 @@ describe('Nylocas loadouts', () => {
       return equipment.weapon === id || inventory.some((item) => item?.id === id);
     };
     const holders = (id: number) => NYLOCAS_ROLES.flatMap(({ role }) => (has(role, id) ? [role] : []));
+    expect(holders(26374)).toHaveLength(NYLOCAS_ROLES.length); // Zaryte crossbow
+    for (const { role } of NYLOCAS_ROLES) {
+      expect(loadoutOf(role).supplies).toMatchObject({ equippedAmmo: { id: 33595 }, quiverAmmo: { id: 21944 } });
+    }
     expect(holders(21006)).toEqual(['mage', 'freezer']); // Kodai wand
     expect(holders(11959)).toEqual(['ranger']); // Black chinchompa
     expect(holders(29084)).toEqual(['freezer', 'melee']); // Sulphur blades
