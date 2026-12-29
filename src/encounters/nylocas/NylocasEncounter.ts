@@ -60,6 +60,7 @@ import { actorVisualTarget } from '../../npcs/projectileCue';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { emitInstanceTimer, nextInstanceCycle } from '../instanceTimer';
 import { effectiveRaidScale, RAID_SCALE_KEY } from '../raidScale';
+import { NYLOCAS_ARENA } from './arena';
 import {
   NYLOCAS_BARRIER,
   NYLOCAS_BARRIER_KEY,
@@ -73,7 +74,6 @@ import {
   NYLOCAS_PLAYER_START,
   NYLOCAS_ROCKFALL_HEIGHT,
   NYLOCAS_ROCKFALL_SPOTANIM,
-  NYLOCAS_ROOM,
 } from './constants';
 import { NYLOCAS_CONTROLS, NYLOCAS_START_KEY, type NylocasStart, readNylocasStart } from './controls';
 import { NYLOCAS_MAX_PARTNERS } from './players';
@@ -90,14 +90,6 @@ const standingPillars = (): Record<NylocasPillar, Support> => ({
   SW: { hp: NYLOCAS_PILLAR_HP, fellOn: null },
   SE: { hp: NYLOCAS_PILLAR_HP, fellOn: null },
 });
-
-/** Where a player can stand: the room's floor, and the corridor on the other side of the barrier. */
-function walkableTiles(): Set<string> {
-  const tiles = new Set(NYLOCAS_ROOM_FLOOR);
-  const { minX, maxX, minY, maxY } = NYLOCAS_CORRIDOR;
-  for (let x = minX; x <= maxX; x++) for (let y = minY; y <= maxY; y++) tiles.add(`${x},${y}`);
-  return tiles;
-}
 
 /** Tiles between a player and the nearest tile of an NPC, 0 under it. */
 function distanceTo(actor: NpcActor, [x, y]: Coordinate): number {
@@ -206,12 +198,7 @@ export class NylocasEncounter implements Encounter {
   }
 
   getArenaConfig(): ArenaConfig {
-    const { minX, maxX, minY, maxY } = NYLOCAS_ROOM;
-    return {
-      bounds: { minX, maxX, minY, maxY, width: maxX - minX + 1, height: maxY - minY + 1 },
-      walkableTiles: walkableTiles(),
-      collisionMap: null,
-    };
+    return NYLOCAS_ARENA;
   }
 
   getNpcDamageSourceLabel(sourceId?: string): string {
@@ -416,6 +403,10 @@ export class NylocasEncounter implements Encounter {
     member.bindMovementUntil(ctx.tick + 2);
     if (this.startTick !== null) return;
     this.startTick = ctx.tick;
+    // Everyone else at the barrier is clicking it, so they go in on this tick too (`processPostTick`).
+    for (const { id, actor } of ctx.party) {
+      if (id !== member.id && actor.position[1] === NYLOCAS_CORRIDOR.minY) this.passing.set(id, ctx.tick);
+    }
     for (const pillar of NYLOCAS_PILLARS) ctx.spawnNpc(createNylocasPillar(pillar, ctx.tick));
     if (this.start === 'boss') {
       this.wave = NYLOCAS_WAVES.length;

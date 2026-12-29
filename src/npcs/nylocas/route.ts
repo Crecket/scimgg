@@ -1,4 +1,4 @@
-import { chebyshevDistance } from '../../core/coordinates';
+import { exactBearing } from '../../core/coordinates';
 import type { Coordinate } from '../../types/simulation';
 import {
   NYLOCAS_PILLAR_SIZE,
@@ -28,30 +28,10 @@ const BIG_GOAL: Readonly<Record<NylocasPillar, Coordinate>> = {
 };
 
 /**
- * How often one that would stop on the first tile takes the free tile beside it instead, by the lane and row or
- * column it came along. Splits and the lanes with no row of their own take `other`.
+ * How often one takes the other tile it can reach where as many stand on both: with nobody there, at a corner between two
+ * sides of the pillar, and with both taken. From 6,500 last steps to a pillar in the recorded rooms.
  */
-type Neighbour = {
-  readonly tile: Coordinate;
-  readonly other: number;
-  readonly lanes?: Readonly<Record<string, number>>;
-};
-const SMALL_NEIGHBOURS: Readonly<Record<string, Neighbour>> = {
-  '26,28': { tile: [27, 28], other: 0.4 },
-  '28,30': { tile: [28, 29], other: 0.33, lanes: { 'east-25': 0 } },
-  '37,28': { tile: [36, 28], other: 0.41, lanes: { 'east-24': 0.1, 'east-25': 0.48 } },
-  '35,30': { tile: [35, 29], other: 0.33, lanes: { 'west-24': 0.69, 'west-25': 0 } },
-  '28,19': { tile: [28, 20], other: 0.47 },
-  '26,21': { tile: [27, 21], other: 0.3, lanes: { 'west-24': 0.7 } },
-  '35,19': { tile: [35, 20], other: 0.3 },
-  '37,21': { tile: [36, 21], other: 0.45 },
-};
-const BIG_NEIGHBOURS: Readonly<Record<string, Neighbour>> = {
-  '28,19': { tile: [28, 20], other: 0.43 },
-  '34,19': { tile: [34, 20], other: 0.22 },
-  '36,21': { tile: [35, 21], other: 0.4 },
-  '26,27': { tile: [27, 27], other: 0.33 },
-};
+const OTHER_TILE = { free: 0.03, corner: 0.26, small: 0.43, big: 0.4 } as const;
 
 /** Every recorded big one from the east that heads for the north-west pillar steps up and back down here. */
 const EAST_BIG_TO_NW: Readonly<Record<string, Coordinate>> = { '32,29': [31, 30], '31,30': [30, 29] };
@@ -73,17 +53,55 @@ export function touchesPillar([x, y]: Coordinate, size: number, pillar: NylocasP
   return gapX + gapY === 1;
 }
 
-export interface NylocasRouteInput {
+/** Something that stands in the room: another Nylocas, by its south-west tile. */
+export interface Standing {
   readonly position: Coordinate;
   readonly size: number;
+}
+
+export interface NylocasRouteInput extends Standing {
   readonly pillar: NylocasPillar;
   /** The lane and row or column it came along, as `west-24`; absent for a split. */
   readonly cameAlong?: string;
+  /** The others. They walk through each other, and only avoid one another where they stop. */
+  readonly others: readonly Standing[];
   readonly random: () => number;
 }
 
-/** Its next tile on the way to the pillar: diagonally first, then straight. Null once it has arrived. */
-export function nextTileToPillar({ position, size, pillar, cameAlong, random }: NylocasRouteInput): Coordinate | null {
+const overlaps = (a: Standing, b: Standing): boolean =>
+  a.position[0] < b.position[0] + b.size &&
+  b.position[0] < a.position[0] + a.size &&
+  a.position[1] < b.position[1] + b.size &&
+  b.position[1] < a.position[1] + a.size;
+
+/** Which side of the pillar a tile beside it is on: under or over it, or next to it. */
+const isUnderOrOver = ([, y]: Coordinate, size: number, pillar: NylocasPillar): boolean => {
+  const bottom = NYLOCAS_PILLAR_TILES[pillar][1];
+  return y + size - 1 < bottom || y > bottom + NYLOCAS_PILLAR_SIZE - 1;
+};
+
+/** The other tile beside the pillar it could step to instead of `first`: on the same side of it, or around the corner. */
+function otherTile(first: Coordinate, { position, size, pillar }: NylocasRouteInput): Coordinate | null {
+  const side = isUnderOrOver(first, size, pillar);
+  let around: Coordinate | null = null;
+  for (let x = position[0] - 1; x <= position[0] + 1; x++) {
+    for (let y = position[1] - 1; y <= position[1] + 1; y++) {
+      const tile: Coordinate = [x, y];
+      if (key(tile) === key(first) || !isOpen(tile, size) || !touchesPillar(tile, size, pillar)) continue;
+      if (isUnderOrOver(tile, size, pillar) === side) return tile;
+      around ??= tile;
+    }
+  }
+  return around;
+}
+
+/**
+ * Its next tile on the way to the pillar: diagonally first, then straight. Null once it has arrived. It ends on the first
+ * tile beside the pillar if that is free, else on the other one it can reach, and on top of another only when both are
+ * taken, where fewer stand.
+ */
+export function nextTileToPillar(input: NylocasRouteInput): Coordinate | null {
+  const { position, size, pillar, cameAlong, others, random } = input;
   if (touchesPillar(position, size, pillar)) return null;
   const big = size > 1;
   if (big && pillar === 'NW' && cameAlong?.startsWith('east')) {
@@ -102,12 +120,23 @@ export function nextTileToPillar({ position, size, pillar, cameAlong, random }: 
   ];
   const next = options.find((tile) => key(tile) !== key(position) && isOpen(tile, size));
   if (!next) return null;
-  const neighbour = (big ? BIG_NEIGHBOURS : SMALL_NEIGHBOURS)[key(next)];
-  if (neighbour && touchesPillar(next, size, pillar) && chebyshevDistance(position, neighbour.tile) === 1) {
-    const chance = (cameAlong ? neighbour.lanes?.[cameAlong] : undefined) ?? neighbour.other;
-    if (random() < chance) return [...neighbour.tile];
-  }
-  return next;
+  if (!touchesPillar(next, size, pillar)) return next;
+  const other = otherTile(next, input);
+  if (!other) return next;
+  const there = (tile: Coordinate) => others.filter((one) => overlaps(one, { position: tile, size })).length;
+  const [first, second] = [there(next), there(other)];
+  // A big one, which covers half of the other tile anyway, mostly stays with its first where small ones stand.
+  if (first !== second && !(big && first > 0)) return first < second ? next : other;
+  const corner = isUnderOrOver(next, size, pillar) !== isUnderOrOver(other, size, pillar);
+  const chance = first > 0 ? OTHER_TILE[big ? 'big' : 'small'] : corner ? OTHER_TILE.corner : OTHER_TILE.free;
+  return random() < chance ? other : next;
+}
+
+/** From its middle to the pillar's: the way it looks while it stands there. */
+export function bearingToPillar([x, y]: Coordinate, size: number, pillar: NylocasPillar): number {
+  const [px, py] = NYLOCAS_PILLAR_TILES[pillar];
+  const half = (NYLOCAS_PILLAR_SIZE - size) / 2;
+  return exactBearing(px + half - x, py + half - y);
 }
 
 export function nextTileInLane([x, y]: Coordinate, lane: NylocasLane): Coordinate {

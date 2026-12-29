@@ -1110,10 +1110,13 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=40,nylocas=3': '5fdec419',
     // Version 4: the supports are in the room and can fall. A room that keeps all four goes as before.
     'engine=40,nylocas=4': '2dd14434',
+    // Version 5: walls and supports stop attacks, and the Nylocas keep off each other's tiles at a support and face it.
+    'engine=40,nylocas=5': 'e101f0cd',
   },
   'nylocas/boss': {
     'engine=40,nylocas=3': '1fd4ab3d',
     // Version 4: the supports are in the room. The fight with him is the same.
     'engine=40,nylocas=4': '9b80bdaa',
+    'engine=40,nylocas=5': '9b80bdaa',
   },
 };

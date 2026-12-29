@@ -110,8 +110,8 @@ export function nylocasFighter(
 }
 
 /**
- * Waits where it starts, off the tile the user stands on, and goes through behind the first of the others: the room is the
- * user's to start. In their place it goes in on time.
+ * Waits at the barrier, which takes it in along with the user: the room is the user's to start. One left outside goes in
+ * after them. In their place it goes in on time.
  */
 function enter({ self, party, objects, tick }: NylocasPartnerView): readonly PlayerInput[] {
   const own = self.id === PLAYER_ACTOR_ID;

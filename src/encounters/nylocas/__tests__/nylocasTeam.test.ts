@@ -12,7 +12,13 @@ import { createEmptyCombatSupplies } from '../../../types/encounterLoadout';
 import { createEmptyInventory } from '../../../types/inventory';
 import { createDefaultStats } from '../../../types/playerState';
 import type { Coordinate } from '../../../types/simulation';
-import { NYLOCAS_BARRIER_KEY, NYLOCAS_CORRIDOR, NYLOCAS_PLAYER_START } from '../constants';
+import {
+  NYLOCAS_BARRIER,
+  NYLOCAS_BARRIER_KEY,
+  NYLOCAS_CORRIDOR,
+  NYLOCAS_ENTRY_Y,
+  NYLOCAS_PLAYER_START,
+} from '../constants';
 import { NylocasEncounter } from '../NylocasEncounter';
 import { NYLOCAS_MAX_PARTNERS, nylocasPartnerStart } from '../players';
 import type { NylocasPublicState } from '../snapshot';
@@ -102,26 +108,47 @@ class Room {
 const BARRIER: PlayerInput = { kind: 'action', action: { type: 'locInteraction', key: NYLOCAS_BARRIER_KEY } };
 
 describe('the Nylocas room with a party', () => {
-  it('opens with everyone outside, on a tile of their own', () => {
+  it('opens with everyone at the barrier', () => {
     const starts = Array.from({ length: NYLOCAS_MAX_PARTNERS }, (_, index) => nylocasPartnerStart(index + 1));
-    const all = [NYLOCAS_PLAYER_START, ...starts].map(String);
-    expect(new Set(all).size).toBe(NYLOCAS_MAX_PARTNERS + 1);
-    for (const [x, y] of starts) {
-      expect(y).toBeGreaterThanOrEqual(NYLOCAS_CORRIDOR.minY);
-      expect(y).toBeLessThanOrEqual(NYLOCAS_CORRIDOR.maxY);
-      expect(x).toBeGreaterThanOrEqual(NYLOCAS_CORRIDOR.minX);
-      expect(x).toBeLessThanOrEqual(NYLOCAS_CORRIDOR.maxX);
-    }
+    for (const tile of starts) expect(NYLOCAS_BARRIER.approachTiles).toContainEqual(tile);
     const room = new Room(NYLOCAS_MAX_PARTNERS);
     room.tick();
     expect(room.engine.getState().partners?.map(({ position }) => String(position))).toEqual(starts.map(String));
   });
 
-  it('starts once, with whoever goes in first, and lets the others follow', () => {
-    const room = new Room(1);
+  it('takes everyone at the barrier in on the tick the user goes in', () => {
+    const room = new Room(NYLOCAS_MAX_PARTNERS);
     room.tick(4);
     room.enter();
+    const { playerPosition, partners, currentTick } = room.engine.getState();
+    expect([playerPosition, ...partners!.map(({ position }) => position)].map(([, y]) => y)).toEqual(
+      Array.from({ length: NYLOCAS_MAX_PARTNERS + 1 }, () => NYLOCAS_ENTRY_Y),
+    );
+    expect(room.state.startTick).toBe(currentTick);
+  });
+
+  it('takes them along as well when the user has to walk up first', () => {
+    const room = new Room(2);
+    room.place(PLAYER_ACTOR_ID, [31, 35]);
+    room.engine.applyAction({ type: 'locInteraction', key: NYLOCAS_BARRIER_KEY });
+    const rows = () => {
+      const { playerPosition, partners } = room.engine.getState();
+      return [playerPosition, ...partners!.map(({ position }) => position)].map(([, y]) => y);
+    };
+    for (let i = 0; i < 8 && room.state.startTick === null; i++) {
+      expect(rows().slice(1)).toEqual([NYLOCAS_CORRIDOR.minY, NYLOCAS_CORRIDOR.minY]);
+      room.tick();
+    }
+    expect(rows()).toEqual([NYLOCAS_ENTRY_Y, NYLOCAS_ENTRY_Y, NYLOCAS_ENTRY_Y]);
+  });
+
+  it('starts once, and lets one who was not at the barrier follow', () => {
+    const room = new Room(1);
+    room.tick(4);
+    room.place('partner:1', [32, 33]);
+    room.enter();
     const { startTick } = room.state;
+    expect(room.engine.getState().partners?.[0].position[1]).toBe(33);
     room.tell('partner:1', BARRIER);
     room.tick(4);
     expect(room.engine.getState().partners?.[0].position[1]).toBeLessThan(NYLOCAS_CORRIDOR.minY);
@@ -131,6 +158,7 @@ describe('the Nylocas room with a party', () => {
   it('sends an aggressive one only at players inside', () => {
     const room = new Room(4);
     room.tick(4);
+    for (let slot = 1; slot <= 4; slot++) room.place(`partner:${slot}`, [32, 33]);
     room.enter();
     const aggressive = room.firstNylocas(true);
     for (let i = 0; i < 20 && aggressive.combat.targetId === null; i++) room.tick();
@@ -141,7 +169,6 @@ describe('the Nylocas room with a party', () => {
     const room = new Room(1, 1);
     room.tick(4);
     room.enter();
-    room.tell('partner:1', BARRIER);
     const aggressive = room.firstNylocas(true);
     aggressive.combat.targetId = 'partner:1';
     for (let i = 0; i < 40 && room.world.getPlayerById('partner:1')?.alive; i++) {
@@ -158,6 +185,8 @@ describe('the Nylocas room with a party', () => {
     const room = new Room(2);
     room.engine.setMechanicsConfig({ infiniteHealth: false });
     room.tick(4);
+    // Left outside, out of reach.
+    for (const id of ['partner:1', 'partner:2']) room.place(id, [32, 33]);
     room.enter();
     const aggressive = room.firstNylocas(true);
     const user = room.world.getPlayerById(PLAYER_ACTOR_ID)!;

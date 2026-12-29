@@ -5,7 +5,7 @@ import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import type { SimulationEngine } from '../../../core/SimulationEngine';
 import { nylocasNpcId } from '../../../npcs/nylocas/constants';
 import { nylocasDefinition } from '../../../npcs/nylocas/nylocas';
-import { touchesPillar } from '../../../npcs/nylocas/route';
+import { bearingToPillar, touchesPillar } from '../../../npcs/nylocas/route';
 import { enqueueEnginePendingHit } from '../../../test/helpers/pendingHits';
 import { createEmptyCombatSupplies } from '../../../types/encounterLoadout';
 import { createEmptyInventory } from '../../../types/inventory';
@@ -144,6 +144,44 @@ describe('the Nylocas room', () => {
     expect(west.npcTypeId).toBe(nylocasNpcId('range', false, true));
     const [x, y] = run.engine.getState().playerPosition;
     expect(Math.max(Math.abs(west.position[0] - x), Math.abs(west.position[1] - y))).toBe(1);
+  });
+
+  it('counts the style it had when the attack was made, not when the hit lands', () => {
+    const run = new Run();
+    run.enter();
+    while (run.room.wave < 16) {
+      for (const actor of run.nylos) if (actor.alive && run.room.alive > 8) actor.spawnTick = -100;
+      run.tick();
+    }
+    const [early, late] = run.nylos.filter(({ id }) => id === run.first([31, 9]).id || id === run.nylos.at(-1)!.id);
+    run.tick(4);
+    const was = [early, late].map((nylo) => nylocasDefinition.getState(nylo)!.styles[0]);
+    const { currentTick } = run.engine.getState();
+    const launch = (target: NpcActor, style: (typeof was)[number], launchTick: number) =>
+      enqueueEnginePendingHit(run.engine, {
+        ...{ sourceId: PLAYER_ACTOR_ID, targetId: target.id, rolledDamage: 1, accuracySucceeded: true, style },
+        attackKind: ({ melee: 'melee_slash', range: 'range_arrow', magic: 'magic_fire' } as const)[style],
+        ...{ launchTick, impactTick: currentTick + 3 },
+      });
+    // One attack in its old style as it still has it, and one a tick after it took the next.
+    launch(early, was[0], currentTick);
+    launch(late, was[1], currentTick + 1);
+    const before = [early.vitals.hp, late.vitals.hp];
+    run.tick(4);
+    expect([early.vitals.hp, late.vitals.hp]).toEqual([before[0] - 1, before[1]]);
+    expect(nylocasDefinition.getState(early)!.nulledBy).toEqual([]);
+    expect(nylocasDefinition.getState(late)!.nulledBy).toEqual([PLAYER_ACTOR_ID]);
+  });
+
+  it('turns one at a pillar to the middle of it', () => {
+    const run = new Run();
+    run.enter();
+    while (run.room.wave === 0) run.tick();
+    const [nylo] = run.nylos.filter((actor) => nylocasDefinition.getState(actor)!.pillar !== null);
+    const { pillar } = nylocasDefinition.getState(nylo)!;
+    for (let i = 0; i < 30 && !touchesPillar(nylo.position, nylo.size, pillar!); i++) run.tick();
+    run.tick(2);
+    expect(nylo.facing).toBe(bearingToPillar(nylo.position, nylo.size, pillar!));
   });
 
   it('shuts out a player who uses the wrong style, for good', () => {

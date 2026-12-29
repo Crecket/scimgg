@@ -1,4 +1,6 @@
 import type { ActorId } from '../../../core/actors/types';
+import { hasLineOfSightToNpc } from '../../../core/combat/distance';
+import { getCollisionMap } from '../../../core/constants';
 import type { ParamSpecs, ParamsOf } from '../../../core/partners/params';
 import type { Tile } from '../../../core/partners/view';
 import { NYLOCAS_BURST_AGE, NYLOCAS_ROOM_FLOOR, type NylocasStyle } from '../../../npcs/nylocas/constants';
@@ -58,6 +60,8 @@ const LOOK_AHEAD = 6;
 const LATE_WAVE = 24;
 /** This close to the cap the next wave is likely to wait. */
 const FULL_SOON = 3;
+/** With no more of its health left than this a big one is finished off like a small one: the 40 fast trios then mostly took a faster melee weapon than the Scythe. */
+const HURT = 0.75;
 /** The same 40 trios opened on 62% of the big melee ones with a Scythe, and 88% of those took no second melee hit. */
 const SCYTHE_ON_BIG = 1.06;
 /** Whoever is attacking something goes on with it unless another is this much better. */
@@ -81,20 +85,38 @@ const floor: readonly Tile[] = [...NYLOCAS_ROOM_FLOOR].map((key): Tile => {
   const [x, y] = key.split(',').map(Number);
   return [x, y];
 });
-const fromFloor = new Map<string, number>();
-/** Tiles between a place and the nearest floor a player can stand on: some of the lanes are out of reach. */
-function distanceFromFloor(at: Tile, big: boolean): number {
+interface Stand {
+  readonly tile: Tile;
+  /** Tiles from it to the nearest tile of the target. */
+  readonly distance: number;
+}
+const stands = new Map<string, readonly Stand[]>();
+let standsOn: unknown;
+/** The floor with a clear line to a place. The lanes are walled, so for most of one that is only what lies straight ahead of it. */
+function standsFor(at: Tile, big: boolean): readonly Stand[] {
+  const walls = getCollisionMap();
+  if (walls !== standsOn) stands.clear();
+  standsOn = walls;
   const key = `${at[0]},${at[1]},${big}`;
-  let distance = fromFloor.get(key);
-  if (distance === undefined) {
-    distance = Math.min(...floor.map((tile) => distanceTo(at, big, tile)));
-    fromFloor.set(key, distance);
+  let clear = stands.get(key);
+  if (clear === undefined) {
+    clear = floor
+      .filter(([x, y]) => hasLineOfSightToNpc(x, y, at[0], at[1], big ? 2 : 1))
+      .map((tile) => ({ tile, distance: distanceTo(at, big, tile) }));
+    stands.set(key, clear);
   }
-  return distance;
+  return clear;
 }
 
+/** Whether a player on `from` can be in reach of it with a clear line after running for `ticks`. */
+const reachable = (at: Tile, big: boolean, attackRange: number, from: Tile, ticks: number): boolean =>
+  standsFor(at, big).some(
+    ({ tile, distance }) =>
+      distance <= attackRange && Math.max(Math.abs(tile[0] - from[0]), Math.abs(tile[1] - from[1])) <= 2 * ticks,
+  );
+
 const killChance = (nylo: SeenNylocas, { kills }: NylocasWeapon): number =>
-  nylo.big && nylo.health > 0.5 ? kills.big : kills.small;
+  nylo.big && nylo.health > HURT ? kills.big : kills.small;
 
 export function chooseAim(
   view: NylocasPartnerView,
@@ -143,8 +165,7 @@ export function chooseAim(
       for (let launch = ready; launch <= ready + LOOK_AHEAD; launch++) {
         if (styleOn(nylo, launch) !== weapon.style) continue;
         const at = forecast.tileOn(nylo, launch);
-        if (distanceFromFloor(at, nylo.big) > attackRange) continue;
-        if (distanceTo(at, nylo.big, self.tile) > attackRange + 2 * (launch - tick)) continue;
+        if (!reachable(at, nylo.big, attackRange, self.tile, launch - tick)) continue;
         let value = worth(nylo, weapon, launch);
         if (weapon.clump) {
           let reached = 1;
@@ -177,7 +198,7 @@ export function chooseAim(
           }
           value += along;
         }
-        if (weapon.sweeps && nylo.big) value *= SCYTHE_ON_BIG;
+        if (weapon.sweeps && nylo.big && nylo.health > HURT) value *= SCYTHE_ON_BIG;
         value /= attackSpeed + launch - ready;
         if (self.attackTarget === nylo.id && self.equipment.weapon === weapon.id) value *= STAY;
         if (value > most) {

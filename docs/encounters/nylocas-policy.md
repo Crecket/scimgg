@@ -10,7 +10,7 @@
 - The falling rocks are graphic 60 (`ROCKFALL`), over each player from a tick before the hit. It starts 108 up, the height from which its model lands on the floor. No recording shows them: it is the game's usual rockfall, and which of its colors this room uses is not known.
 - Nylocas still on their way to a fallen support go for a player once they are in the room, as do later ones bound for it. Splits go for one that stands.
 - An aggressive one picks a random living player inside the room and stays on them until they die. Players still outside are picked only when nobody is inside. Its ranged and magic hits land a tick after it attacks.
-- They walk through each other. In recordings some wait beside a pillar for a tile to come free.
+- They walk through each other on the way and keep off each other's tiles where they stop (facts spec). In recordings a few wait beside a pillar for a tile to come free; here none does.
 - The style from age 26 of five big ones never seen that old (18 west, 20 south, 24 south, 26 west, 30 east) is the one they had before.
 - Four pillars of waves 4 to 7, of Nylocas no room let live long enough, follow the way they were walking.
 - One glows (`TOB_NYLOCAS_SHIELDED`) each time a hit lands on it from a player who is already shut out of it. When it shows is the maintainer's report, not yet seen in a recording.
@@ -19,7 +19,7 @@
 ## Partners
 
 - The room is a party of three until the user chooses otherwise. The Mage gets a Ranger and a Melee, the Ranger a Mage and a Melee, and the Melee and the Melee Freeze a Mage and a Ranger. The raid scale on Auto follows.
-- Everyone starts on a tile of their own outside the barrier. The partners go in a tick after the first player, and never start the room. In recordings most of a team goes in on one tick.
+- The partners wait on the two tiles before the barrier, sharing them, and never start the room. Everyone standing there goes in on the tick the user does, as a team clicking the barrier does; one who is not follows.
 - The room ends when the user dies. The partners go on when one of them does, and nothing gets easier.
 - A partner's preset has food and restores in place of what it does not use, such as a Crystal halberd.
 - Against the boss every partner takes his form's weapon, as 40 fast trios mostly did: Scythe, Twisted bow or Eye of Ayak. They switch gear and overhead on the tick he changes and never foresee his next form.

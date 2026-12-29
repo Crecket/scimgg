@@ -19,10 +19,11 @@ import {
   NYLOCAS_STYLE_AGES,
   type NylocasPillar,
   type NylocasStyle,
+  nylocasLook,
   nylocasNpcId,
 } from './constants';
 import { nylocasDeathForeseen } from './foreseenDeath';
-import { nextTileInLane, nextTileToPillar, nylocasLaneAt, touchesPillar } from './route';
+import { bearingToPillar, nextTileInLane, nextTileToPillar, nylocasLaneAt, touchesPillar } from './route';
 import { thrownAt } from './throwAt';
 
 export interface NylocasState {
@@ -100,6 +101,11 @@ function chooseTarget(actor: NpcActor, context: NpcDefinitionContext) {
   return living[pick];
 }
 
+const othersInRoom = (actor: NpcActor, { world }: NpcDefinitionContext): NpcActor[] =>
+  world
+    .getAllNpcs()
+    .filter((other) => other.id !== actor.id && other.alive && nylocasLook(other.npcTypeId) !== undefined);
+
 function move({ actor, context }: Input): NpcMovementRequest[] {
   const { state } = actor;
   const age = nylocasAge(actor, context.tick);
@@ -127,6 +133,7 @@ function move({ actor, context }: Input): NpcMovementRequest[] {
       position: actor.position,
       size: actor.size,
       pillar,
+      others: othersInRoom(actor, context),
       random: context.random,
       ...(cameAlong === undefined ? {} : { cameAlong }),
     }),
@@ -171,6 +178,7 @@ function tick({ actor, config, context }: Input): EncounterTickResult {
   };
   if (state.pillar !== null) {
     if (touchesPillar(actor.position, actor.size, state.pillar)) {
+      actor.facing = bearingToPillar(actor.position, actor.size, state.pillar);
       swing();
       config.swingAtPillar(state.pillar, context.tick);
     }

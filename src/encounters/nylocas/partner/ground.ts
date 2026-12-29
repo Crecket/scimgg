@@ -6,7 +6,7 @@ import {
   NYLOCAS_BURST_REACH,
   NYLOCAS_ROOM_FLOOR,
 } from '../../../npcs/nylocas/constants';
-import { nextTileInLane, nextTileToPillar, nylocasLaneAt } from '../../../npcs/nylocas/route';
+import { nextTileInLane, nextTileToPillar, nylocasLaneAt, type Standing } from '../../../npcs/nylocas/route';
 import { distanceTo, type NylocasPartnerView, type SeenNylocas } from './view';
 
 /** Its next tile, as far as its way shows: along the lane, to its pillar, on after a player, or on as it went. */
@@ -16,13 +16,17 @@ function nextTile(
   before: Tile | null,
   players: readonly Tile[],
   fallen: NylocasPartnerView['fallen'],
+  others: readonly (Standing & { readonly id: string })[],
 ): Tile {
   const lane = nylocasLaneAt([at[0], at[1]]);
   if (lane && nylo.planned) return nextTileInLane([at[0], at[1]], lane);
   if (nylo.planned?.pillar && !fallen.includes(nylo.planned.pillar)) {
     const size = nylo.big ? 2 : 1;
     // Where it could stop on either of two tiles, the first.
-    const next = nextTileToPillar({ position: [at[0], at[1]], size, pillar: nylo.planned.pillar, random: () => 1 });
+    const next = nextTileToPillar({
+      ...{ position: [at[0], at[1]], size, pillar: nylo.planned.pillar },
+      ...{ others: others.filter(({ id }) => id !== nylo.id), random: () => 1 },
+    });
     return next ?? at;
   }
   if (nylo.planned) {
@@ -42,9 +46,13 @@ function nextTile(
 export class Forecast {
   private readonly ways = new Map<string, Tile[]>();
   private readonly players: readonly Tile[];
+  private readonly others: readonly (Standing & { readonly id: string })[];
 
   constructor(private readonly view: NylocasPartnerView) {
     this.players = [view.self, ...view.party].filter(({ alive }) => alive).map(({ tile }) => tile);
+    this.others = view.nylocas
+      .filter(({ foreseen }) => !foreseen)
+      .map(({ id, tile, big }) => ({ id, position: [tile[0], tile[1]], size: big ? 2 : 1 }));
   }
 
   tileOn(nylo: SeenNylocas, tick: number): Tile {
@@ -56,7 +64,16 @@ export class Forecast {
     const ahead = Math.max(0, tick - this.view.tick);
     while (way.length <= ahead) {
       const at = way[way.length - 1];
-      way.push(nextTile(nylo, at, way.length > 1 ? way[way.length - 2] : nylo.before, this.players, this.view.fallen));
+      way.push(
+        nextTile(
+          nylo,
+          at,
+          way.length > 1 ? way[way.length - 2] : nylo.before,
+          this.players,
+          this.view.fallen,
+          this.others,
+        ),
+      );
     }
     return way[ahead];
   }

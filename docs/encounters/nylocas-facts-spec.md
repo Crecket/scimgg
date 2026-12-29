@@ -18,7 +18,14 @@ Unless a line names another source, it was measured in 60 trio rooms from [Blert
 - Lanes: west (17, 24) and (17, 25), south (31, 9) and (32, 9), east (46, 24) and (46, 25). A big one uses (17, 24), (31, 9) or (45, 24), and wave 30's east one (46, 24).
 - From wave 16 on they change style at ages 5 and 7, and again at 26. Earlier waves and splits never do.
 - They walk 1 tile a tick from age 1. In the room, one bound for a pillar goes on diagonally and then straight, towards the pillar's middle.
+- At a pillar a small one stops on the first tile beside it if no other stands there (97%). Otherwise it takes the free tile next to that (95%), and it stands on another only where both are taken, mostly where fewer are. A big one mostly stops on its first tile even where small ones stand. This is from some 6,500 last steps.
+- While it stands there it looks at the middle of the pillar, at the exact angle (E).
 - An aggressive one stands still on its first tick in the room, takes the id of its aggressive form (8348 to 8353, against 8342 to 8347) and then goes for a player.
+
+## Walls
+
+- Invisible walls (object 85) run along both sides of each lane. One across its mouth, at x = 24 | 25, x = 38 | 39 and y = 17 | 18, stops only walking and melee. The four supports and the barrier are solid. All of it is in the cache's map square, and the room's collision is tested against it.
+- Nothing is attacked through them: all 12,755 ranged and magic attacks on a Nylocas in the recorded rooms have a clear line on that map, and no melee attack crosses the wall at a mouth.
 
 ## Splits
 
@@ -57,7 +64,7 @@ From E, start and end in client cycles from the attack, 30 to a tick. Each hit l
 
 ## Styles
 
-- Hitting one in the wrong style does no damage, and that player can no longer hurt it. The style it had when the attack was made counts ([Strategies](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605)).
+- Hitting one in the wrong style does no damage, and that player can no longer hurt it. The style it had when the attack was made counts, whatever it is when the hit lands: 475 of 508 attacks made just before a change hurt it, about as many as at any other time ([Strategies](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605)).
 - Hitpoints, small and big: 8 and 16 for up to three players, 9 and 19 for four, 11 and 22 for five. Attack speed 3, max hit 17 and 24, levels and bonuses from [Nylocas Ischyros](https://oldschool.runescape.wiki/w/Nylocas_Ischyros?oldid=15359977).
 
 ## Nylocas Vasilias
