@@ -537,6 +537,32 @@ describe('a practice jump', () => {
     expect(engine['worldState'].getNpc('sotetseg')).not.toHaveProperty('untargetable');
   });
 
+  it('ends the wait for a runner in the portal', () => {
+    const { engine, play } = fight(3, sprint, 0, null, { infiniteHealth: true, [SOTETSEG_MAZE_ROLE_KEY]: 'run' });
+    engine.setBossHp(1980);
+    play(() => mazeOf(engine) !== undefined);
+    play(() => engine.playerPosition[1] === 41);
+    engine.applyBossHpPreset(3000, 'opening');
+    engine.advanceTick([10, 25]);
+    expect(engine.playerPosition).toEqual([10, 19]);
+    engine.advanceTick([10, 25]);
+    expect(engine.playerPosition).toEqual([10, 21]);
+  });
+
+  it('takes the ball in the air with it, for the teammates too', () => {
+    const { engine } = fight(3);
+    const ballIsUp = () => engine['encounter']['ball' as never] !== null;
+    for (let n = 0; n < 200 && !ballIsUp(); n++) {
+      engine.setBossHp(3000);
+      engine.advanceTick([17, 37]);
+    }
+    expect(ballIsUp()).toBe(true);
+    for (let n = 0; n < 6; n++) engine.advanceTick([17, 37]);
+    engine.applyBossHpPreset(3000, 'opening');
+    for (let n = 0; n < 4; n++) engine.advanceTick([17, 37]);
+    expect(engine.getState().partners!.map(({ position }) => position)).not.toContainEqual([15, 37]);
+  });
+
   it('starts each maze from its own chip, in any order', () => {
     const { engine, play } = fight(4, sprint);
     const jump = (phase: string) => {
@@ -560,6 +586,52 @@ describe('a practice jump', () => {
     jump('opening');
     engine.advanceTick([15, 20]);
     expect([phaseNow(), engine['worldState'].getNpc('sotetseg')!.vitals.hp > 2700]).toEqual([1, true]);
+  });
+});
+
+describe('a kill before the teleport', () => {
+  it('calls the maze off', () => {
+    const { engine } = fight(1, undefined, 0);
+    engine.advanceTick([15, 20]);
+    engine.setBossHp(1);
+    engine.advanceTick([15, 20]);
+    const world = engine['worldState'];
+    const boss = world.getNpc('sotetseg')!;
+    expect(boss.untargetable).toBe(true);
+    // An arrow that was already on its way.
+    engine['combatSystem'].queuePendingHit(
+      world,
+      {
+        sourceId: PLAYER_ACTOR_ID,
+        targetId: boss.id,
+        style: 'range',
+        attackKind: 'ranged',
+        rolledDamage: 30,
+        maxDamage: 30,
+        accuracySucceeded: true,
+        launchTick: world.tick,
+        impactTick: world.tick + 1,
+        sourceDeathPolicy: 'persist',
+      } as never,
+      { source: world.getPlayer()!, target: boss },
+    );
+    for (let n = 0; n < 6; n++) engine.advanceTick([15, 20]);
+    expect(engine.getState().encounterOutcome.phase).toBe('victory');
+    expect([mazeOf(engine), isInShadowRealm(engine.playerPosition)]).toEqual([undefined, false]);
+  });
+});
+
+describe('a runner whose team has died', () => {
+  it('meets the tornado below', () => {
+    const { engine, play } = fight(3, sprint, 1, null, { infiniteHealth: true, [SOTETSEG_MAZE_ROLE_KEY]: 'run' });
+    engine.setBossHp(1980);
+    play(() => mazeOf(engine) !== undefined);
+    const partner = engine['worldState'].getPlayers().find(({ id }) => id !== PLAYER_ACTOR_ID)!;
+    partner.vitals.hp = 0;
+    partner.alive = false;
+    const tornado = () => engine['worldState'].getNpc(SOTETSEG_TORNADO_ID);
+    play(() => tornado() != null);
+    expect(isInShadowRealm(tornado()!.position)).toBe(true);
   });
 });
 

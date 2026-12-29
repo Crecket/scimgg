@@ -35,6 +35,8 @@ export interface SotetsegFacts {
   readonly tickEats: boolean;
   /** 1 until the first maze, 2 until the second, 3 from then on. */
   readonly phase: number;
+  /** The tick of the last practice jump, or null. */
+  readonly jumpedOn: number | null;
   /** The team opens with melee on, instead of with a bow. */
   readonly startsMelee: boolean;
   readonly maze: {
@@ -64,6 +66,7 @@ export function sotetsegFacts({ state, events, self }: PartnerTick): SotetsegFac
       .some(({ animations }) => animations.some(({ actorId }) => actorId === SOTETSEG_ID)),
     tickEats: mechanicsConfig[SOTETSEG_TICK_EAT_KEY] === true,
     phase: encounter.state.phase,
+    jumpedOn: encounter.state.jumpedOn ?? null,
     startsMelee: readSotetsegStart(mechanicsConfig[SOTETSEG_START_KEY]) !== 'range',
     maze: maze
       ? {
@@ -98,8 +101,15 @@ export function createSotetsegObserver(): (seen: PartnerObservation<SotetsegFact
   let known: readonly Tile[] = [];
   let startedOn: number | null = null;
   let hisNextAttack: number | null = SOTETSEG_FIRST_ATTACK;
+  let jumpedOn: number | null = null;
   return ({ facts, attacks: _attacks, ...view }) => {
     const { maze } = facts;
+    // A practice jump takes what was in the air with it, and starts his attacks over.
+    if (facts.jumpedOn !== null && facts.jumpedOn !== jumpedOn) {
+      shots = [];
+      hisNextAttack = facts.jumpedOn + SOTETSEG_FIRST_ATTACK;
+    }
+    jumpedOn = facts.jumpedOn;
     // A maze ends whatever was in the air.
     shots = maze
       ? []

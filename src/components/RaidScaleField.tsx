@@ -1,15 +1,14 @@
-import { chosenRaidScale, RAID_SCALE_KEY } from '../encounters/raidScale';
+import { chosenRaidScale, RAID_SCALE_AUTO, RAID_SCALE_KEY } from '../encounters/raidScale';
 import type { MechanicsConfig } from '../types/simulation';
 import { MechanicsChoiceSegments } from './MechanicsSettings';
-
-/** The row's own name for no choice, which is saved as an absent key. */
-const AUTO = 'auto';
 
 interface RaidScaleFieldProps {
   config: MechanicsConfig;
   onConfigChange: (config: MechanicsConfig) => void;
   maxScale: number;
   hint?: string;
+  /** The encounter has a default scale, so Auto is saved by name; without one it is an absent key. */
+  hasDefault?: boolean;
   /** How many players the next run starts with. */
   players: number;
   /** The scale it starts at. */
@@ -23,6 +22,7 @@ export function RaidScaleField({
   onConfigChange,
   maxScale,
   hint,
+  hasDefault = false,
   players,
   scale,
   runningScale,
@@ -39,7 +39,7 @@ export function RaidScaleField({
   const choices = Array.from({ length: maxScale }, (_, index) => {
     const size = index + 1;
     return size === 1
-      ? { value: AUTO, label: 'Auto' }
+      ? { value: RAID_SCALE_AUTO, label: 'Auto' }
       : { value: String(size), label: String(size), disabled: size < players };
   });
   return (
@@ -58,7 +58,12 @@ export function RaidScaleField({
           choices={choices}
           selected={choices[auto && !full ? 0 : scale - 1]}
           disabled={full}
-          onSelect={(value) => onConfigChange({ ...config, [RAID_SCALE_KEY]: value === AUTO ? undefined : value })}
+          onSelect={(value) =>
+            onConfigChange({
+              ...config,
+              [RAID_SCALE_KEY]: value === RAID_SCALE_AUTO && !hasDefault ? undefined : value,
+            })
+          }
         />
       </div>
       {restart}

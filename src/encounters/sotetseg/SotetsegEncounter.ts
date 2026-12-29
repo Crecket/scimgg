@@ -117,6 +117,8 @@ type Maze = SotetsegMaze & {
   /** The partners out of the user's sight: the runner, or everyone else when the user runs. */
   readonly hidden: readonly ActorId[];
   readonly isAlone: boolean;
+  /** The tornado is in the Shadow Realm, after the only player left. */
+  readonly isTornadoBelow: boolean;
   /** The tick the runner steps into the portal on, once they are in front of it. */
   readonly leavesOn: number | null;
   /** The runner is back in the arena, and the maze ends with the room's cycle. */
@@ -188,6 +190,8 @@ export class SotetsegEncounter implements Encounter {
   private mazesBegun = 0;
   private teleportOn: number | null = null;
   private maze: Maze | null = null;
+  /** The tick of the last practice jump. */
+  private jumpedOn: number | null = null;
   /** The runner of a maze that was broken off, to be brought back up on the next tick. */
   private strandedRunner: ActorId | null = null;
   /** From a maze's teleport to his first attack after it he stays turned to the entrance. */
@@ -273,6 +277,7 @@ export class SotetsegEncounter implements Encounter {
     this.mazesBegun = 0;
     this.teleportOn = null;
     this.maze = null;
+    this.jumpedOn = null;
     this.strandedRunner = null;
     this.looksAway = false;
     this.tornadoAt = 0;
@@ -324,7 +329,9 @@ export class SotetsegEncounter implements Encounter {
     const boss = ctx.world.getNpc(SOTETSEG_ID);
     const entered = SOTETSEG_PRACTICE_PHASES.find((candidate) => candidate.phase === phase);
     if (!boss?.alive || entered === undefined) return;
+    if (this.maze !== null) ctx.releasePlayerMovementBind?.();
     this.breakOffMaze(ctx);
+    this.jumpedOn = ctx.tick;
     boss.vitals.hp = Math.floor(boss.vitals.maxHp * entered.share);
     boss.formulaStats = structuredClone(SOTETSEG_STATS);
     this.mazesBegun = entered.mazesBegun;
@@ -341,6 +348,7 @@ export class SotetsegEncounter implements Encounter {
       state: {
         phase: (this.mazesBegun + 1) as 1 | 2 | 3,
         roomOffset: this.roomOffset,
+        ...(this.jumpedOn === null ? {} : { jumpedOn: this.jumpedOn }),
         ...(maze === null
           ? {}
           : {
@@ -493,7 +501,7 @@ export class SotetsegEncounter implements Encounter {
     if (defeat.npcId !== SOTETSEG_ID) return;
     this.orbs = [];
     this.ball = null;
-    // Only Practice can kill him during one.
+    // Only Practice can kill him during a maze, or once one is on its way.
     this.breakOffMaze(ctx);
     this.emitSound(ctx, 'death', SOTETSEG_TILE);
     if (ownership !== 'encounter-owned') return;
@@ -703,6 +711,7 @@ export class SotetsegEncounter implements Encounter {
       lit: null,
       hidden,
       isAlone: living.length === 1,
+      isTornadoBelow: false,
       leavesOn: null,
       isRunnerOut: false,
       pending: [],
@@ -797,11 +806,14 @@ export class SotetsegEncounter implements Encounter {
     const isPastThirdRow = followers.some(({ position }) => mazeRow(toArenaTile(position)[1]) >= 3);
     if (isPastThirdRow && !tornado) {
       this.tornadoAt = 0;
+      const isTornadoBelow = living.length === 1 && living[0] === runner && !isRunnerOut;
+      const chased = { ...(this.maze ?? maze), isTornadoBelow };
+      this.maze = chased;
       ctx.spawnNpc({
         ...createNpc({
           id: SOTETSEG_TORNADO_ID,
           npcTypeId: SOTETSEG_TORNADO_NPC_ID,
-          position: this.tornadoTile(maze, 0),
+          position: this.tornadoTile(chased, 0),
           size: 1,
           hp: 1,
           role: 'npc',
@@ -815,8 +827,8 @@ export class SotetsegEncounter implements Encounter {
   }
 
   /** It follows the others through the arena, or the only player left, who runs below. */
-  private tornadoTile({ path, isAlone }: Maze, at: number): Coordinate {
-    return isAlone ? toShadowTile(path[at]) : [...path[at]];
+  private tornadoTile({ path, isTornadoBelow }: Maze, at: number): Coordinate {
+    return isTornadoBelow ? toShadowTile(path[at]) : [...path[at]];
   }
 
   private drawRoomOffset(): number {
@@ -828,10 +840,11 @@ export class SotetsegEncounter implements Encounter {
     this.nextAttack = ctx.tick + SOTETSEG_MAZE_RECOVERY;
   }
 
-  /** Practice ends a maze with its runner still below. */
+  /** Practice ends a maze with its runner still below, or before its teleport. */
   private breakOffMaze(ctx: Pick<EncounterContext, 'world' | 'despawnNpc'>): void {
-    if (this.maze === null) return;
-    if (!this.maze.isRunnerOut) this.strandedRunner = this.maze.runnerId;
+    if (this.maze === null && this.teleportOn === null) return;
+    this.teleportOn = null;
+    if (this.maze !== null && !this.maze.isRunnerOut) this.strandedRunner = this.maze.runnerId;
     this.clearMaze(ctx);
     this.looksAway = false;
   }

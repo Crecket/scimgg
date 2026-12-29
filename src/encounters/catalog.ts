@@ -239,13 +239,15 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 3: the runner goes through the Shadow Realm, and the tornado comes only on the room's fourth tick.
   // Partners 2: they stand on the corner tiles. 3: a runner no longer waits for others it cannot see.
   // 4: the maze's two realms, and the others set off by the room's clock.
+  // 11: a kill before a maze's teleport calls it off, a jump frees its runner, and a lone survivor meets the tornado below.
+  // Partners 13: a practice jump clears the shots they had seen.
   {
     kind: 'sotetseg',
     variantKinds: [],
     slug: 'sotetseg',
     registered: true,
-    replayVersion: 10,
-    partnerReplayVersion: 12,
+    replayVersion: 11,
+    partnerReplayVersion: 13,
   },
 ];
 
