@@ -440,6 +440,8 @@ export class SpotAnimRenderer {
   private hasViewRejection = false;
   /** See {@link setHideProjectiles}. */
   private hideProjectiles = false;
+  /** See {@link setHiddenSpotAnimIds}. */
+  private hiddenSpotAnimIds: ReadonlySet<number> | null = null;
   /** See {@link setAnimationSmoothing}. */
   private animationSmoothing = false;
   /** An instance's model matrix, for the view test before its commands exist. */
@@ -535,6 +537,11 @@ export class SpotAnimRenderer {
    */
   setHideProjectiles(hidden: boolean): void {
     this.hideProjectiles = hidden;
+  }
+
+  /** The spotanims an encounter plugin leaves undrawn (`SceneDisplayEdits`), kept live as hidden projectiles are. */
+  setHiddenSpotAnimIds(ids: ReadonlySet<number> | null): void {
+    this.hiddenSpotAnimIds = ids;
   }
 
   /** Animation Smoothing, for the graphics actors play (`SpotAnimSpawnRequest.onActor`). */
@@ -1052,6 +1059,7 @@ export class SpotAnimRenderer {
     instance.hasRenderCenter = true;
     // After the render center, like view rejection: a hidden projectile still sounds from where it flies.
     if (this.hideProjectiles && instance.projectile) return;
+    if (this.hiddenSpotAnimIds?.has(instance.spotAnimId)) return;
     const sequenceHeightOffset = instance.heightOffsetMode === 'sequence' ? cacheEntry.heightOffset : 0;
     // Never offset plus disc: the sequence offset is itself what lifts a disc off the floor.
     const heightOffset =

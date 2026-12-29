@@ -9,8 +9,8 @@ export interface SceneNpcMark {
 }
 
 /**
- * What an encounter plugin changes in how the scene is drawn, and nothing else: LOCs left undrawn,
- * projectile spotanims drawn as others and hitpoints written over NPCs. Collision, line of sight, timing and the replayed state
+ * What an encounter plugin changes in how the scene is drawn, and nothing else: LOCs and
+ * spotanims left undrawn, projectile spotanims drawn as others and hitpoints written over NPCs. Collision, line of sight, timing and the replayed state
  * never read it. The plugin builds it (for example `vardorvisDisplayEdits`), so the scene needs no
  * knowledge of which encounter or plugin asked.
  */
@@ -23,6 +23,8 @@ export interface SceneDisplayEdits {
   readonly outlinedLocColor?: string;
   /** Projectile spotanim id to the spotanim drawn on its flight instead. */
   readonly projectileSpotAnims: ReadonlyMap<number, number>;
+  /** Spotanims left undrawn wherever they play; their sounds stay. */
+  readonly hiddenSpotAnimIds?: ReadonlySet<number>;
   /** NPC types whose current hitpoints are written over them while their health bar is drawn. */
   readonly hpTextNpcTypeIds: ReadonlySet<number>;
   /** The marks on this frame's NPCs, by NPC id. Asked every frame. */

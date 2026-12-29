@@ -9,7 +9,7 @@ import { enqueueEnginePendingHit } from '../../../test/helpers/pendingHits';
 import { findCustomMenuSwapIndex, parseCustomMenuSwaps, type SwappableMenuEntry } from '../../../types/customMenuSwaps';
 import { createEmptyCombatSupplies } from '../../../types/encounterLoadout';
 import { createEmptyInventory } from '../../../types/inventory';
-import { hidesDoomedNylo } from '../../../types/nyloDeathIndicators';
+import { hidesDoomedNylo, NYLO_DEATH_INDICATORS_EDITS } from '../../../types/nyloDeathIndicators';
 import { DEFAULT_NYLOER_OPTIONS, type NyloerOptions } from '../../../types/nyloer';
 import { createDefaultStats } from '../../../types/playerState';
 import type { NpcSnapshot, SimulationState } from '../../../types/simulation';
@@ -257,5 +257,9 @@ describe('Nylo Death Indicators', () => {
     }
     expect(snapshot()).toBeUndefined();
     expect(nylosOf(room.state).some(hidesDoomedNylo)).toBe(false);
+  });
+
+  it('hides the graphic of every small one that dies or bursts, and no other', () => {
+    expect([...NYLO_DEATH_INDICATORS_EDITS.hiddenSpotAnimIds].sort()).toEqual([1562, 1563, 1564, 1565, 1566, 1567]);
   });
 });

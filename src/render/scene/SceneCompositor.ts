@@ -2403,6 +2403,7 @@ export class SceneCompositor {
     const hideLocalPlayer = hidingPlugins.entityHider?.hideLocalPlayer === true;
     const hideLocalPlayer2D = hidingPlugins.entityHider?.hideLocalPlayer2D === true;
     this.spotAnimRenderer.setHideProjectiles(hidingPlugins.entityHider?.hideProjectiles === true);
+    this.spotAnimRenderer.setHiddenSpotAnimIds(options.displayEdits?.hiddenSpotAnimIds ?? null);
     this.isNpcRenderInstanceHidden = this.resolveHiddenNpcModels(simulationState.npcs, hidingPlugins);
     const pillarAdditions = enabledPillarAdditions(options.pillarAdditions);
     // Pillars an Additions plugin hides, and whatever the loaded encounter's plugin hides.

@@ -1876,6 +1876,19 @@ describe('SpotAnimRenderer view rejection', () => {
       [10, 0],
     ]);
   });
+
+  it('leaves out the spotanims a plugin hides, keeping them live', () => {
+    const renderer = new SpotAnimRenderer();
+    install(renderer);
+    spawnAt(renderer, 'graphic', [-1, -1, 0]);
+
+    renderer.setHiddenSpotAnimIds(new Set([ID]));
+    expect(drawnPositions(renderer)).toEqual([]);
+    expect(renderer.getActiveInstanceCount()).toBe(1);
+
+    renderer.setHiddenSpotAnimIds(new Set([ID + 1]));
+    expect(drawnPositions(renderer)).toEqual([[-1, -1]]);
+  });
 });
 
 describe('SpotAnimRenderer skeletal spotanims', () => {

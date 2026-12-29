@@ -1,4 +1,4 @@
-import { nylocasLook } from '../npcs/nylocas/constants';
+import { NYLOCAS_DEATH_SPOTANIMS, nylocasLook } from '../npcs/nylocas/constants';
 import type { SceneDisplayEdits } from './sceneDisplayEdits';
 
 /**
@@ -9,3 +9,9 @@ import type { SceneDisplayEdits } from './sceneDisplayEdits';
  */
 export const hidesDoomedNylo: NonNullable<SceneDisplayEdits['hidesNpc']> = (npc) =>
   (!npc.alive || npc.deathForeseen === true) && nylocasLook(npc.npcTypeId) !== undefined;
+
+/** What the plugin changes in the drawn scene. As in its `shouldDraw`, no small one's death or burst graphic is drawn. */
+export const NYLO_DEATH_INDICATORS_EDITS: Required<Pick<SceneDisplayEdits, 'hidesNpc' | 'hiddenSpotAnimIds'>> = {
+  hidesNpc: hidesDoomedNylo,
+  hiddenSpotAnimIds: new Set(Object.values(NYLOCAS_DEATH_SPOTANIMS).flatMap(({ killed, burst }) => [killed, burst])),
+};

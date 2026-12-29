@@ -168,7 +168,7 @@ import { getTutorialById } from './tutorial/content';
 import { hasOpenedTutorialPicker, markTutorialPickerOpened } from './tutorial/persistence';
 import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/runtime/useTutorialDirector';
 import { nylocasDisplayEdits } from './types/nylocasAdditions';
-import { hidesDoomedNylo } from './types/nyloDeathIndicators';
+import { NYLO_DEATH_INDICATORS_EDITS } from './types/nyloDeathIndicators';
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
 import type { SetupContextControls } from './types/setupContext';
 import { type MechanicsConfig, PrayerType } from './types/simulation';
@@ -1505,12 +1505,15 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   );
   const activeNyloer = encounterPluginOptions('nyloer', settledEncounterKind, nyloerEnabled, nyloer);
   const nyloerMarks = useNyloer(activeNyloer);
-  const hidesNpc =
-    encounterPluginOptions('nyloDeathIndicators', settledEncounterKind, nyloDeathIndicatorsEnabled, hidesDoomedNylo) ??
-    undefined;
+  const nyloDeathEdits = encounterPluginOptions(
+    'nyloDeathIndicators',
+    settledEncounterKind,
+    nyloDeathIndicatorsEnabled,
+    NYLO_DEATH_INDICATORS_EDITS,
+  );
   const nylocasEdits = useMemo(
-    () => ({ ...nylocasDisplayEdits(activeNylocasAdditions), npcMarks: nyloerMarks, hidesNpc }),
-    [activeNylocasAdditions, nyloerMarks, hidesNpc],
+    () => ({ ...nylocasDisplayEdits(activeNylocasAdditions), npcMarks: nyloerMarks, ...nyloDeathEdits }),
+    [activeNylocasAdditions, nyloerMarks, nyloDeathEdits],
   );
   const nyloerRules = activeNyloer?.roleFirst ? nyloerClickRules(nylocasRole(simulationState.mechanicsConfig)) : null;
   const playerRules = customMenuSwapsEnabled ? customMenuSwaps : null;
@@ -1518,7 +1521,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   const menuSwaps = nyloerRules && playerRules ? `${nyloerRules}\n${playerRules}` : (nyloerRules ?? playerRules);
   const displayEdits = activeWhispererAdditions
     ? whispererEdits
-    : activeNylocasAdditions || nyloerMarks || hidesNpc
+    : activeNylocasAdditions || nyloerMarks || nyloDeathEdits
       ? nylocasEdits
       : vardorvisEdits;
   // Each recorded half is built once per recording, so its lists keep their identity through playback
