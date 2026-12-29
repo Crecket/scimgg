@@ -759,6 +759,35 @@ describe('where each Melee fights', () => {
     expect(whereThereIsRoom(post, [38, 40], { ...boxedIn, taken: [...behind, ...north, ...east] }).side).toBe('w');
   });
 
+  it('is still its own side while only the user is in the way there', () => {
+    const post = dealPosts('s', ids).get('partner:1')!;
+    for (const user of [
+      [35, 38],
+      [35, 40],
+    ] as const) {
+      expect(whereThereIsRoom(post, null, { taken: [], user, others: [user] })).toBe(post);
+    }
+  });
+
+  it('is as dealt after the user has run round him, and one trade away after half of that', () => {
+    const [n, e, s, w]: Tile[] = [
+      [34, 40],
+      [39, 35],
+      [34, 30],
+      [29, 35],
+    ];
+    const up = XARPUS_LEAD_IN_TICKS;
+    const sidesAfter = (walks: Options['walks']) => {
+      const { minds, play } = staged('mmm', 3, { walks: { 1: s, ...walks } });
+      play(up + 24);
+      return minds.map(({ views }) => views.at(-1)!.post!.side).join('');
+    };
+    const dealt = sidesAfter({});
+    expect([...dealt].sort().join('')).toBe('enw');
+    expect(sidesAfter({ [up + 1]: e, [up + 6]: n, [up + 11]: w, [up + 16]: s })).toBe(dealt);
+    expect(sidesAfter({ [up + 4]: e, [up + 10]: n })).toBe(dealt.replace('n', 's'));
+  });
+
   it('is never his outer corner, and on the marked row while that has room', () => {
     const { minds, engine, play } = staged('mm', 3);
     const steps = { onTheRow: 0, off: 0, corner: 0 };

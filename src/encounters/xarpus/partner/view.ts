@@ -206,6 +206,8 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
   /** Whoever has shot at him stays a Ranged after changing to the Scythe, also when practice jumps back to his spits. */
   const shooting = new Set<ActorId>();
   const drops = new Map<number, Tile>();
+  /** The sides as first dealt, and as they are with the user where they have gone since. */
+  let deal: ReadonlyMap<ActorId, Post> | null = null;
   let posts: ReadonlyMap<ActorId, Post> | null = null;
   /** The side this one was dealt, and the one its line has brought it to since. */
   let dealt: Post | null = null;
@@ -219,7 +221,7 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
   const newFight = () => {
     [feeding, roseOn, screechedOn, acid, turn, before, owed] = [false, null, null, [], 0, [], []];
     drops.clear();
-    [posts, dealt, cameTo, firstAim, made, last] = [null, null, null, null, 0, null];
+    [deal, posts, dealt, cameTo, firstAim, made, last] = [null, null, null, null, null, 0, null];
   };
 
   return ({ facts, attacks, ...view }) => {
@@ -272,11 +274,14 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
     const userTile = players.find(({ id }) => id === PLAYER_ACTOR_ID)?.tile;
     if (facts.stage === 2 && aims(tick)) firstAim ??= tick;
     if (userTile !== undefined) {
-      posts ??= dealPosts(
+      deal ??= dealPosts(
         sideOf(userTile),
         order.filter((id) => !shooting.has(id)),
       );
-      if (firstAim === null || tick <= firstAim + SETTLED_AFTER) posts = tradePosts(posts, sideOf(userTile));
+      // Once he is up, only where they are as he aims counts, not the sides they run past. Always from the first deal, so
+      // that a way round him moves nobody but whoever had the side it ends on.
+      const settling = firstAim === null || tick <= firstAim + SETTLED_AFTER;
+      if (posts === null || (settling && (roseOn === null || aims(tick)))) posts = tradePosts(deal, sideOf(userTile));
     }
     const now = shooting.has(self.id) ? null : (posts?.get(self.id) ?? null);
     // A side it has only just been given has no line yet.

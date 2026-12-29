@@ -237,13 +237,15 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 8: in the stare everyone stands still on a tile their next swing can go from, and crosses over ahead of a turn only for
   // a swing on it or the tick after.
   // 9: a Melee's row of pools cuts his corners, and with none of it left it goes over to a side with room.
+  // 10: only pools make a Melee leave its row, not the user beside it, and sides are traded by where the user is as he
+  // aims, from the first deal.
   {
     kind: 'xarpus',
     variantKinds: [],
     slug: 'xarpus',
     registered: true,
     replayVersion: 2,
-    partnerReplayVersion: 9,
+    partnerReplayVersion: 10,
   },
 ];
 

@@ -342,7 +342,8 @@ flies and what it does.
 - **A side each.** [Recorded teams](../encounters/xarpus-facts-spec.md#where-a-team-stands) spread out round him. The user
   has the side they are on, the first Melee the one across, and the next two those either side of the user. A fourth shares
   the one across and goes the other way along it. Nobody has to say so: each works out the same from the party's order. If
-  the user is on another side by his fourth spit, whoever had it takes the one they left, and after that nobody moves: a
+  the user is on another side as he aims, up to his fourth spit, whoever was dealt it takes the user's first one; sides
+  they only run past do not count. After that nobody moves: a
   user who goes round later has only followed their own pools.
 - **Two rhythms.** As he gets up each Melee lowers his Defence with a special attack or two before it stays on the Scythe
   (`openings.ts`), as [recorded teams](../encounters/xarpus-facts-spec.md#how-a-team-opens) do: the first the maul and the
@@ -353,7 +354,7 @@ flies and what it does.
   tile again until it is a pool and then takes the one beside it, always the same way along. Once the line is round his corner
   it fights from the next side (`followLine`), as [recorded fives](../encounters/xarpus-facts-spec.md#five-beside-him) do.
 - **Room.** With no tile of its row left near it that it can step back to, a Melee goes over to the nearest side with room
-  for one, right after a swing (`whereThereIsRoom`), and rather to one nobody is on. Late in a long fight there may be none.
+  for one, right after a swing (`whereThereIsRoom`), and rather to one nobody is on. Only pools count for that: the user near its row does not send it away. Late in a long fight there may be none.
 - **No more steps than that.** Between two spits a Melee steps back and comes in again, and stands still beside him, as
   [recorded players](../encounters/xarpus-facts-spec.md#where-a-team-stands) do. It only moves along his side for a tile it cannot
   step back from in time, or to make room for another.

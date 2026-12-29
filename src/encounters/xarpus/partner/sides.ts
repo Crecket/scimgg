@@ -62,7 +62,7 @@ export function dealPosts(userSide: Side, melees: readonly ActorId[]): ReadonlyM
   return posts;
 }
 
-/** The user has gone to another side: whoever had it takes the one they left, and nobody else moves. */
+/** `posts` with the user on `userSide`: whoever had it takes the one they were dealt, and nobody else moves. */
 export function tradePosts(posts: ReadonlyMap<ActorId, Post>, userSide: Side): ReadonlyMap<ActorId, Post> {
   const left = posts.get(PLAYER_ACTOR_ID);
   if (left === undefined || left.side === userSide) return posts;
@@ -149,16 +149,16 @@ export function whereThereIsRoom(post: Post, last: Tile | null, { taken, user, o
   // One run from a clear tile beside him, and not behind other pools.
   const beside = CLOSE_TILES.filter((tile) => !isOneOf(tile, taken));
   const out = new Walk(beside.length > 0 ? beside : CLOSE_TILES, taken);
-  const free = ROW.filter(
-    (tile) => !isOneOf(tile, taken) && out.from(tile) <= ONE_RUN && (user === null || distance(user, tile) >= SPACE),
-  );
+  const clear = ROW.filter((tile) => !isOneOf(tile, taken) && out.from(tile) <= ONE_RUN);
   const reached = last === null ? 0 : downTheLine(last, post);
   const from = Math.abs(reached) < NEXT_SIDE ? reached : 0;
   const ahead = (tile: Tile, on: Post, at: number): boolean => {
     const down = downTheLine(tile, on) - at;
     return down >= -ROOM_BEHIND && down <= ROOM_AHEAD;
   };
-  if (free.some((tile) => ahead(tile, post, from))) return post;
+  // The user near its row is no reason to leave it: they walk on, and pools stay.
+  if (clear.some((tile) => ahead(tile, post, from))) return post;
+  const free = clear.filter((tile) => user === null || distance(user, tile) >= SPACE);
   let best = post;
   let least = Number.POSITIVE_INFINITY;
   for (const quarters of [0, 1, 3, 2]) {
