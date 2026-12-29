@@ -3061,9 +3061,10 @@ EQUIPMENT_PRESETS.xarpus = {
 };
 
 /**
- * One set per role, for the waves only: what each role wore and attacked with in 40 trios with a boss spawn by 2:57.6 on
- * https://blert.io (2026-12-29), within the user's own setups. Gear for the boss or another room is left out. The Ancient
- * sceptre and Zorya's tome most of them used attack as if unarmed here: the Kodai wand and the Eye of Ayak stand in.
+ * One set per role, for the waves and the boss after them, each with a full melee, ranged and magic switch. The gear and its
+ * order are the user's own setups, checked against what each role wore and attacked with in 40 trios with a boss spawn by
+ * 2:57.6 on https://blert.io (2026-12-29); items for other rooms are left out. The Ancient sceptre and Zorya's tome most of
+ * them used attack as if unarmed here: the Kodai wand and the Eye of Ayak stand in.
  */
 const NYLOCAS_VOID: EncounterPreset['equipment'] = {
   head: 11664, // Void ranger helm
@@ -3073,6 +3074,31 @@ const NYLOCAS_VOID: EncounterPreset['equipment'] = {
   boots: 31097, // Avernic treads (max)
   ring: 28307, // Ultor ring
 };
+/** Slots 1 to 8. The free one is for the off-hand a two-handed weapon drops. */
+const NYLOCAS_MELEE_SWITCH = [
+  { id: 22325 }, // Scythe of Vitur
+  { id: 29801 }, // Amulet of rancour
+  { id: 30753 }, // Oathplate chest
+  { id: 28254 }, // Sanguine torva full helm
+  { id: 21295 }, // Infernal cape
+  { id: 22981 }, // Ferocious gloves
+  { id: 30756 }, // Oathplate legs
+  null,
+];
+/** Slots 9 to 12 of a role that starts in the magic set, over the same void. */
+const NYLOCAS_RANGED_SWITCH = [
+  { id: 20997 }, // Twisted bow
+  { id: 33639 }, // Necklace of rupture
+  { id: 8842 }, // Void knight gloves
+  { id: 12926 }, // Toxic blowpipe
+];
+/** Slots 9 to 12 of the others. */
+const NYLOCAS_MAGIC_SWITCH = [
+  { id: 31113 }, // Eye of Ayak
+  { id: 12002 }, // Occult necklace
+  { id: 31106 }, // Confliction gauntlets
+  { id: 25818 }, // Book of the Dead
+];
 /** Rows 5 to 7. */
 const NYLOCAS_LAST_ROWS = [
   null,
@@ -3119,47 +3145,26 @@ EQUIPMENT_PRESETS.nylocas = {
     name: 'Mage',
     equipment: NYLOCAS_MAGIC_WORN,
     inventory: parseInventoryFromSetup([
-      { id: 20997 }, // Twisted bow
-      { id: 8842 }, // Void knight gloves
-      { id: 22325 }, // Scythe of Vitur
-      { id: 29801 }, // Amulet of rancour
-      { id: 33639 }, // Necklace of rupture
-      null, // the off-hand, under a two-handed weapon
-      { id: 22981 }, // Ferocious gloves
-      null,
+      ...NYLOCAS_MELEE_SWITCH,
+      ...NYLOCAS_RANGED_SWITCH,
       { id: 21006 }, // Kodai wand
-      { id: 12926 }, // Toxic blowpipe
       { id: 13652 }, // Dragon claws
+      { id: 11804 }, // Bandos godsword
       { id: 27641 }, // Saturated heart
-      null,
-      null,
-      null,
-      null,
       ...NYLOCAS_LAST_ROWS,
     ]),
     supplies: NYLOCAS_ANCIENT_SUPPLIES,
   },
-  // A trio has no Melee Freeze, and only five were in the larger parties looked at: mostly the user's own setup.
   melee_freeze: {
     name: 'Melee Freeze',
     equipment: NYLOCAS_MAGIC_WORN,
     inventory: parseInventoryFromSetup([
-      { id: 29084 }, // Sulphur blades
-      { id: 30753 }, // Oathplate chest
-      { id: 28254 }, // Sanguine torva full helm
-      { id: 21295 }, // Infernal cape
-      { id: 22981 }, // Ferocious gloves
-      { id: 30756 }, // Oathplate legs
-      { id: 29801 }, // Amulet of rancour
-      null, // the off-hand, under a two-handed weapon
-      { id: 22325 }, // Scythe of Vitur
+      ...NYLOCAS_MELEE_SWITCH,
+      ...NYLOCAS_RANGED_SWITCH,
       { id: 21006 }, // Kodai wand
-      { id: 12926 }, // Toxic blowpipe
+      { id: 13652 }, // Dragon claws
+      { id: 29084 }, // Sulphur blades
       { id: 27641 }, // Saturated heart
-      null,
-      null,
-      null,
-      null,
       ...NYLOCAS_LAST_ROWS,
     ]),
     supplies: NYLOCAS_ANCIENT_SUPPLIES,
@@ -3173,22 +3178,12 @@ EQUIPMENT_PRESETS.nylocas = {
       hands: 8842, // Void knight gloves
     },
     inventory: parseInventoryFromSetup([
+      ...NYLOCAS_MELEE_SWITCH,
+      ...NYLOCAS_MAGIC_SWITCH,
       { id: 12926 }, // Toxic blowpipe
       { id: 11959 }, // Black chinchompa
-      { id: 22325 }, // Scythe of Vitur
-      { id: 29801 }, // Amulet of rancour
-      { id: 31113 }, // Eye of Ayak
       { id: 13652 }, // Dragon claws
-      { id: 22981 }, // Ferocious gloves
-      null,
-      { id: 25818 }, // Book of the Dead
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
+      { id: 23987 }, // Crystal halberd
       ...NYLOCAS_LAST_ROWS,
     ]),
     supplies: NYLOCAS_ARCEUUS_SUPPLIES,
@@ -3207,22 +3202,20 @@ EQUIPMENT_PRESETS.nylocas = {
       ring: 28307, // Ultor ring
     },
     inventory: parseInventoryFromSetup([
-      { id: 22325 }, // Scythe of Vitur
-      { id: 31113 }, // Eye of Ayak
+      // The ranged switch, each piece where the other roles keep its melee counterpart.
       { id: 20997 }, // Twisted bow
-      { id: 28955 }, // Blessed Dizana's quiver
-      { id: 12926 }, // Toxic blowpipe
-      null,
       { id: 33639 }, // Necklace of rupture
+      { id: 13072 }, // Elite void top
+      { id: 11664 }, // Void ranger helm
+      { id: 28955 }, // Blessed Dizana's quiver
+      { id: 8842 }, // Void knight gloves
+      { id: 13073 }, // Elite void robe
       null,
-      { id: 25818 }, // Book of the Dead
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
+      ...NYLOCAS_MAGIC_SWITCH,
+      { id: 22325 }, // Scythe of Vitur
+      { id: 12926 }, // Toxic blowpipe
+      { id: 13652 }, // Dragon claws
+      { id: 23987 }, // Crystal halberd
       ...NYLOCAS_LAST_ROWS,
     ]),
     supplies: NYLOCAS_ARCEUUS_SUPPLIES,
