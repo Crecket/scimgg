@@ -1,4 +1,5 @@
 import type { EncounterLoadout } from '../../types/encounterLoadout';
+import type { MechanicsConfig } from '../../types/simulation';
 import type { PlayerInput } from '../playerInput';
 import type { GearSet, PartnerController } from './controller';
 import { observeTick, type PartnerObservation, type PartnerTick } from './observation';
@@ -47,8 +48,17 @@ export interface PartnerSupport {
   readonly kind: string;
   /** The most partners that can join one fight, beside the user's character. */
   readonly maxPartners: number;
+  /**
+   * Who joins a run on this setup while the user has chosen nobody, not even to play alone; absent, nobody does. Roles
+   * on their default options.
+   */
+  readonly defaultPartners?: DefaultPartners;
   readonly roles: readonly PartnerRole[];
 }
+
+type DefaultPartners = (
+  mechanics: Readonly<Partial<MechanicsConfig>>,
+) => readonly { readonly slot: number; readonly roleId: string }[];
 
 /** The role `id` of `support`. Throws when it has none. */
 export function partnerRole(support: PartnerSupport, id: string): PartnerRole {
@@ -95,14 +105,16 @@ export function partnerStrategy<
 export function definePartnerSupport<Facts, View extends PartnerView>(support: {
   readonly kind: string;
   readonly maxPartners: number;
+  readonly defaultPartners?: DefaultPartners;
   readonly facts: (tick: PartnerTick) => Facts;
   readonly createObserver: () => (seen: PartnerObservation<Facts>) => View;
   readonly roles: readonly PartnerStrategy<View>[];
 }): PartnerSupport {
-  const { kind, maxPartners, facts, createObserver } = support;
+  const { kind, maxPartners, defaultPartners, facts, createObserver } = support;
   return {
     kind,
     maxPartners,
+    ...(defaultPartners ? { defaultPartners } : {}),
     roles: support.roles.map((role) => ({
       ...role,
       create: (params, options) => {

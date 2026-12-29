@@ -4,6 +4,7 @@ import { ReplayRecorder } from '../../../core/ReplayRecorder';
 import { VOID_FLARE_NPC_ID } from '../../../encounters/yamaP3/constants';
 import { yamaSnapshot } from '../../../test/helpers/encounterSnapshot';
 import { legacySolRecording } from '../../../test/helpers/legacyEncounterRecordings';
+import type { SceneNpcMark } from '../../../types/sceneDisplayEdits';
 import type { DamageHistoryEntry, NpcSnapshot, NpcState, SimulationState } from '../../../types/simulation';
 import { PrayerType } from '../../../types/simulation';
 import { DEFAULT_TZHAAR_HP_TRACKER_OPTIONS, type TzhaarHpTrackerOptions } from '../../../types/tzhaarHpTracker';
@@ -2318,6 +2319,42 @@ describe('NPC Attack Timer Metronome bars', () => {
     const [bar] = npcBars([moving], 4, 0.5);
 
     expect(bar.screenX).toBe(432);
+  });
+});
+
+describe('plugin labels on NPCs', () => {
+  it('writes them on the ground at the middle of the NPC, those on one tile one below another in the order given', () => {
+    const renderer = new UIOverlayRenderer();
+    const npcs = [
+      createNpcSnapshot({ id: 'old', size: 1, position: [20, 25] }),
+      createNpcSnapshot({ id: 'new', size: 2, position: [20, 25] }),
+      createNpcSnapshot({ id: 'apart', size: 2, position: [30, 25] }),
+      createNpcSnapshot({ id: 'outlined', size: 1, position: [30, 25] }),
+    ];
+    const heights = { hitsplatHeight: 1, healthBarHeight: 2, baseHeight: 0.5 };
+    renderer.setNpcOverlayHeights(new Map(npcs.map((npc) => [npc.id, heights])));
+    const queue = createQueue();
+    const label = (text: string) => ({ label: { text, color: '#00ffff' } });
+    renderer.buildNpcLabels(
+      queue,
+      createMockProjection(),
+      npcs,
+      new Map<string, SceneNpcMark>([
+        ['new', label('s8')],
+        ['old', label('7')],
+        ['apart', label('6')],
+        ['outlined', { outlineColor: '#ffffff' }],
+        ['gone', label('5')],
+      ]),
+    );
+
+    const y = 26 * 32 - 0.5 * 100 + 3;
+    expect(queue.overheadTexts?.map(({ text, screenX, screenY }) => [text, screenX, screenY])).toEqual([
+      ['s8', 21 * 32, y],
+      ['7', 21 * 32, y + 12],
+      ['6', 31 * 32, y],
+    ]);
+    expect(queue.overheadTexts?.[0]).toMatchObject({ textColor: '#00ffff', fontSize: 16 });
   });
 });
 

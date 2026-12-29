@@ -44,6 +44,7 @@ import {
   type NylocasAdditionsOptions,
   parseNylocasAdditionsOptions,
 } from '../types/nylocasAdditions';
+import { DEFAULT_NYLOER_OPTIONS, type NyloerOptions, parseNyloerOptions } from '../types/nyloer';
 import {
   DEFAULT_PILLAR_ADDITIONS_OPTIONS,
   type PillarAdditionsOptions,
@@ -316,7 +317,8 @@ export interface PersistedSettings {
    */
   modifiersPerEncounter: Record<string, EncounterModifierSelection>;
   /**
-   * The simulated partners chosen per encounter kind, one entry per filled slot; a kind with none is played solo.
+   * The simulated partners chosen per encounter kind, one entry per filled slot. An empty list is solo; a kind with none
+   * saved takes the encounter's default party (`partnersToStartWith`), which most have none of.
    * Read through `offeredPartners`, which drops what the encounter no longer offers.
    */
   partnersPerEncounter: Record<string, readonly PartnerChoice[]>;
@@ -581,6 +583,9 @@ export interface PersistedSettings {
   /** Nylocas Additions plugin: ToB QoL's object hiding for the Nylocas room. Presentation only. */
   nylocasAdditionsEnabled: boolean;
   nylocasAdditions: NylocasAdditionsOptions;
+  nyloDeathIndicatorsEnabled: boolean;
+  nyloerEnabled: boolean;
+  nyloer: NyloerOptions;
   /** Vardorvis Additions plugin: DT2 Boss Utilities' pillar hiding and Vardorvis Projectiles' swap, at Vardorvis. Presentation only. */
   vardorvisAdditionsEnabled: boolean;
   /** Its options: pillars, head projectiles and ground clutter. */
@@ -898,8 +903,11 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   colosseumAdditions: DEFAULT_PILLAR_ADDITIONS_OPTIONS,
   leviathanAdditionsEnabled: true,
   leviathanAdditions: DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS,
-  nylocasAdditionsEnabled: false,
+  nylocasAdditionsEnabled: true,
   nylocasAdditions: DEFAULT_NYLOCAS_ADDITIONS_OPTIONS,
+  nyloDeathIndicatorsEnabled: true,
+  nyloerEnabled: true,
+  nyloer: DEFAULT_NYLOER_OPTIONS,
   vardorvisAdditionsEnabled: false,
   vardorvisAdditions: DEFAULT_VARDORVIS_ADDITIONS_OPTIONS,
   whispererAdditionsEnabled: false,
@@ -1441,6 +1449,9 @@ const PersistedSettingsShape = {
   leviathanAdditions: z.unknown().transform(parseLeviathanAdditionsOptions),
   nylocasAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.nylocasAdditionsEnabled),
   nylocasAdditions: z.unknown().transform(parseNylocasAdditionsOptions),
+  nyloDeathIndicatorsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.nyloDeathIndicatorsEnabled),
+  nyloerEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.nyloerEnabled),
+  nyloer: z.unknown().transform(parseNyloerOptions),
   vardorvisAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditionsEnabled),
   vardorvisAdditions: z.unknown().transform(parseVardorvisAdditionsOptions),
   whispererAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.whispererAdditionsEnabled),

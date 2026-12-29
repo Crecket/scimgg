@@ -1,0 +1,164 @@
+import { canUseAction } from '../../../core/itemActions';
+import { COMBAT_PARAMS, combatController, type PartnerController } from '../../../core/partners/controller';
+import { walkTo } from '../../../core/partners/inputs';
+import type { ParamSpecs, ParamsOf } from '../../../core/partners/params';
+import { supplySlot } from '../../../core/partners/supplies';
+import type { Tile } from '../../../core/partners/view';
+import type { PlayableAction, PlayerInput } from '../../../core/playerInput';
+import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
+import type { NylocasLane, NylocasStyle } from '../../../npcs/nylocas/constants';
+import { PrayerType } from '../../../types/simulation';
+import { instanceTimerAt } from '../../instanceTimer';
+import { NYLOCAS_BARRIER, NYLOCAS_BARRIER_KEY, NYLOCAS_CORRIDOR } from '../constants';
+import { NYLOCAS_WAVES } from '../waves';
+import { gearFor, weaponsOf } from './gear';
+import { Forecast, nylocasGround } from './ground';
+import { type Aim, chooseAim, TARGET_PARAMS } from './targets';
+import { distanceTo, type NylocasPartnerView, styleOn } from './view';
+
+/** What every role does: goes in after the user, kills by worth, prays against what is on it, and looks after itself. */
+
+export const NYLOCAS_PARAMS = { ...COMBAT_PARAMS, ...TARGET_PARAMS } as const satisfies ParamSpecs;
+type NylocasParams = ParamsOf<typeof NYLOCAS_PARAMS>;
+
+export interface NylocasRolePlan {
+  /** The styles that are its own in a party of this many. It helps with the others. */
+  readonly styles: (players: number) => readonly NylocasStyle[];
+  /** Its autocast reaches a clump. */
+  readonly casts: boolean;
+}
+
+const BOOSTS = {
+  melee: PrayerType.Piety,
+  range: PrayerType.Rigour,
+  magic: PrayerType.Augury,
+} as const satisfies Record<NylocasStyle, PrayerType>;
+const PROTECTION = {
+  melee: PrayerType.ProtectMelee,
+  range: PrayerType.ProtectRange,
+  magic: PrayerType.ProtectMagic,
+} as const satisfies Record<NylocasStyle, PrayerType>;
+
+/** Just inside each lane. */
+const POSTS: Readonly<Record<NylocasLane, Tile>> = { west: [27, 24], south: [31, 20], east: [36, 24] };
+const MIDDLE: Tile = [31, 24];
+
+export function nylocasFighter(
+  { styles, casts }: NylocasRolePlan,
+  params: NylocasParams,
+): PartnerController<NylocasPartnerView> {
+  // Worked out once for each view: every part of the plan asks for them.
+  let seen: { readonly view: NylocasPartnerView; readonly forecast: Forecast; readonly aim: Aim | null } | null = null;
+  const plan = (view: NylocasPartnerView) => {
+    if (seen?.view !== view) {
+      const forecast = new Forecast(view);
+      const aim = chooseAim(view, forecast, weaponsOf(view.self, casts), stylesIn(view), params);
+      seen = { view, forecast, aim };
+    }
+    return seen;
+  };
+  const stylesIn = ({ party }: NylocasPartnerView) => styles(party.length + 1);
+  const fight = combatController<NylocasPartnerView>(
+    {
+      target: (view) => plan(view).aim?.targetId ?? null,
+      gear: (view) => {
+        const { aim } = plan(view);
+        return aim ? gearFor(aim.weapon, view.self) : { worn: {}, attack: view.self };
+      },
+      protect,
+      boost: (view) => BOOSTS[plan(view).aim!.weapon.style],
+      prepare: (view) => prepare(view, stylesIn(view), params),
+      movement: (view) => {
+        const { forecast, aim } = plan(view);
+        const target = view.nylocas.find(({ id }) => id === aim?.targetId);
+        return nylocasGround(view, {
+          forecast,
+          post: postFor(view, stylesIn(view)),
+          mayAttack: (tick) => !target || styleOn(target, tick) === aim?.weapon.style,
+        });
+      },
+    },
+    params,
+  );
+  return {
+    decide(view) {
+      if (!view.self.alive || !view.self.next.inputs) return [];
+      return view.self.tile[1] >= NYLOCAS_CORRIDOR.minY ? enter(view) : fight.decide(view);
+    },
+  };
+}
+
+/**
+ * Waits where it starts, off the tile the user stands on, and goes through behind the first of the others: the room is the
+ * user's to start. In their place it goes in on time.
+ */
+function enter({ self, party, objects, tick }: NylocasPartnerView): readonly PlayerInput[] {
+  const own = self.id === PLAYER_ACTOR_ID;
+  if (!own && !party.some(({ tile }) => tile[1] < NYLOCAS_CORRIDOR.minY)) return [];
+  const spots = NYLOCAS_BARRIER.approachTiles ?? [];
+  const spot = spots.find(([x]) => x === self.tile[0]) ?? spots.at(-1)!;
+  if (self.tile[1] !== spot[1] || self.tile[0] !== spot[0]) return walkTo([spot[0], spot[1]], self);
+  return (!own || instanceTimerAt(tick) === 0) && objects.includes(NYLOCAS_BARRIER_KEY)
+    ? [{ kind: 'action', action: { type: 'locInteraction', key: NYLOCAS_BARRIER_KEY } }]
+    : [];
+}
+
+/** Where the next one of its own styles comes in. */
+function postFor({ wave }: NylocasPartnerView, styles: readonly NylocasStyle[]): Tile {
+  for (const spawns of NYLOCAS_WAVES.slice(wave)) {
+    const own = spawns.find((spawn) => styles.includes(spawn.styles[0]));
+    if (own) return POSTS[own.lane];
+  }
+  return MIDDLE;
+}
+
+/** How close an aggressive one has to be for its next attack to be worth praying against. */
+const THREAT_REACH = 3;
+
+/** The style of whichever aggressive one is likeliest to hit it next, or none: prayer is short in a long room. */
+function protect({ nylocas, self, tick }: NylocasPartnerView): PrayerType | null {
+  let worst = 0;
+  let prayer: PrayerType | null = null;
+  for (const nylo of nylocas) {
+    if (!nylo.aggressive || !nylo.clickable || distanceTo(nylo.tile, nylo.big, self.tile) > THREAT_REACH) continue;
+    const onSelf = nylo.attacked === self.id ? 4 : nylo.attacked === null ? 2 : 0;
+    const threat = onSelf * (nylo.big ? 1.5 : 1);
+    if (threat <= worst) continue;
+    worst = threat;
+    prayer = PROTECTION[styleOn(nylo, tick + 1)];
+  }
+  return prayer;
+}
+
+/** What raises each style's skill, by its doses with the fewest first. */
+const POTIONS = {
+  range: { skill: 'ranged', doses: [23742, 23739, 23736, 23733] }, // Divine ranging potion
+  melee: { skill: 'strength', doses: [23694, 23691, 23688, 23685] }, // Divine super combat potion
+  magic: { skill: 'magic', doses: [27641] }, // Saturated heart
+} as const satisfies Record<NylocasStyle, { skill: string; doses: readonly number[] }>;
+
+/** Its legs and the boosts of its own styles: one a tick, and none on a tick it drinks a restore. */
+function prepare(
+  { self, tick }: NylocasPartnerView,
+  styles: readonly NylocasStyle[],
+  params: NylocasParams,
+): PlayableAction[] {
+  const run: PlayableAction[] = !self.running && self.runEnergy > 0 ? [{ type: 'runToggle' }] : [];
+  const restores = self.prayerPoints <= params.restoreAtPrayer && supplySlot(self, 'prayer', tick + 1) !== null;
+  // A divine potion takes 10 hitpoints.
+  if (restores || self.hp <= params.eatAtHp + 10) return run;
+  for (const style of styles) {
+    const { skill, doses } = POTIONS[style];
+    const { current, max } = self.stats[skill];
+    if (current > max) continue;
+    if (
+      style === 'magic'
+        ? self.timers.saturatedHeartCooldownTicks > 0
+        : !canUseAction(self.itemCooldowns, 'potion', tick + 1)
+    )
+      continue;
+    const slot = self.inventory.findIndex((item) => item !== null && (doses as readonly number[]).includes(item.id));
+    if (slot !== -1) return [...run, { type: 'itemAction', inventoryIndex: slot }];
+  }
+  return run;
+}

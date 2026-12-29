@@ -2398,6 +2398,7 @@ export class SceneCompositor {
     const hidingPlugins: NpcHidingPlugins = {
       entityHider: options.entityHider ?? null,
       tzhaarHpTracker: options.tzhaarHpTracker ?? null,
+      hidesNpc: options.displayEdits?.hidesNpc,
     };
     const hideLocalPlayer = hidingPlugins.entityHider?.hideLocalPlayer === true;
     const hideLocalPlayer2D = hidingPlugins.entityHider?.hideLocalPlayer2D === true;
@@ -2602,6 +2603,18 @@ export class SceneCompositor {
     }
     if (hidingPlugins.tzhaarHpTracker && hidingPlugins.tzhaarHpTracker.highlightStyle !== 'none') {
       this.buildTzhaarHighlights(queue, projection, hidingPlugins.tzhaarHpTracker, markableNpcs, is2D);
+    }
+    const npcMarks = options.displayEdits?.npcMarks?.(simulationState);
+    if (npcMarks?.size) {
+      this.drawNpcHighlights(
+        queue,
+        projection,
+        markableNpcs.flatMap((npc) => {
+          const color = npcMarks.get(npc.id)?.outlineColor;
+          return color ? [{ npc, mode: 'tile' as const, color }] : [];
+        }),
+        is2D,
+      );
     }
     if (!is2D) {
       this.cues.update(
@@ -2993,6 +3006,16 @@ export class SceneCompositor {
         projection,
         presentedNpcs.filter((npc) => hpTextNpcTypeIds.has(npc.npcTypeId) && withBar.has(npcHealthBarKey(npc.id))),
         DEFAULT_TZHAAR_HP_TRACKER_OPTIONS,
+        this.npcInterpFraction,
+        simulationState.currentTick,
+      );
+    }
+    if (npcMarks?.size) {
+      this.uiOverlayRenderer.buildNpcLabels(
+        queue,
+        projection,
+        markableNpcs,
+        npcMarks,
         this.npcInterpFraction,
         simulationState.currentTick,
       );
@@ -4957,7 +4980,7 @@ export class SceneCompositor {
   /**
    * The hiding plugins' verdict on this frame's NPC models, by render id (the encounter's primary NPC
    * under its alias). Also what makes their clickboxes unpickable. Undefined, allocating nothing,
-   * while neither plugin is on.
+   * while none is on.
    */
   private resolveHiddenNpcModels(
     npcs: readonly NpcSnapshot[],

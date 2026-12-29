@@ -2586,7 +2586,10 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
 
   const primaryNpc = simulationState.npcs.find((n) => n.role === 'boss') ?? simulationState.npcs[0];
   const primaryNpcActorId = primaryNpc?.id;
-  const npcHidingPlugins = useMemo(() => ({ entityHider, tzhaarHpTracker }), [entityHider, tzhaarHpTracker]);
+  const npcHidingPlugins = useMemo(
+    () => ({ entityHider, tzhaarHpTracker, hidesNpc: displayEdits?.hidesNpc }),
+    [entityHider, tzhaarHpTracker, displayEdits?.hidesNpc],
+  );
   // The one primary-NPC verdict both model-less fallbacks share: the coarse ray box and the no-ray menu.
   const fallbackPrimaryNpc = primaryNpcForFallbackPick(primaryNpc, simulationState.currentTick, npcHidingPlugins);
 

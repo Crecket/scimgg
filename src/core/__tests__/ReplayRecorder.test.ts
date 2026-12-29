@@ -23,6 +23,7 @@ import { createEmptyCombatSupplies } from '../../types/encounterLoadout';
 import { createEmptyStats as createEmptyEquipmentStats } from '../../types/equipmentStats';
 import { createEmptyInventory } from '../../types/inventory';
 import type { NpcHighlightEntry } from '../../types/npcHighlight';
+import { DEFAULT_NYLOER_OPTIONS } from '../../types/nyloer';
 import {
   createDefaultRunEnergy,
   createDefaultSpecialAttack,
@@ -796,6 +797,22 @@ describe('ReplayRecorder loaded plugin settings', () => {
       ...settings,
       nylocasAdditionsEnabled: false,
       nylocasAdditions: { hidePillars: true, drawPillars: true, hideWebs: true, hideWalls: false },
+    });
+  });
+
+  it('keeps the plugins of a recording from before Nyloer and Nylo Death Indicators, with both off', () => {
+    const plugins = validPlugins();
+    const { nyloDeathIndicatorsEnabled: _indicators, nyloerEnabled: _enabled, nyloer, ...settings } = plugins.settings;
+    const recorder = new ReplayRecorder();
+
+    recorder.load(recordingWith({ ...plugins, settings }));
+
+    expect(nyloer).toEqual(DEFAULT_NYLOER_OPTIONS);
+    expect(recorder.getOverlays()?.plugins?.settings).toEqual({
+      ...settings,
+      nyloDeathIndicatorsEnabled: false,
+      nyloerEnabled: false,
+      nyloer: DEFAULT_NYLOER_OPTIONS,
     });
   });
 

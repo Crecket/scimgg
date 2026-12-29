@@ -110,6 +110,7 @@ function createMockEngineSnapshot(): EngineSnapshot {
     getPlayerNextAttackTick: () => -1,
     getPlayerAttackSpeed: () => 4,
     getNpcAttackTimer: () => null,
+    isNpcDeathForeseen: () => false,
     getIntroActive: () => false,
   };
 }

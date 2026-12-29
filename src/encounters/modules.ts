@@ -75,6 +75,9 @@ import {
 } from './nylocas/constants';
 import { NYLOCAS_CONTROLS } from './nylocas/controls';
 import { NylocasEncounter } from './nylocas/NylocasEncounter';
+import { nylocasPartners } from './nylocas/partner';
+import { nylocasPartnerStart } from './nylocas/players';
+import { NYLOCAS_ROLE_PRESETS, nylocasRole } from './nylocas/roles';
 import { effectiveRaidScale } from './raidScale';
 import { LEGACY_SLUG_TO_KIND } from './slugs';
 import { SOL_MAP_SQUARE, SOL_PLAYER_START } from './solHeredit/constants';
@@ -713,6 +716,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       // The floor is made of scenery, which the cache bake does not see as ground.
       collision: { mode: 'custom' },
       locInteractions: [NYLOCAS_BARRIER],
+      defaultPreset: (mechanics) => NYLOCAS_ROLE_PRESETS[nylocasRole(mechanics)],
       isWorkInProgress: true,
       credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
       victory: {
@@ -723,6 +727,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       },
     },
     controls: NYLOCAS_CONTROLS,
+    partners: { support: nylocasPartners, startTile: nylocasPartnerStart },
   },
 ];
 

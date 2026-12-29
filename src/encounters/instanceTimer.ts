@@ -14,12 +14,22 @@ export function nextInstanceCycle(tick: number): number {
   return tick + ((INSTANCE_CYCLE_TICKS + 1 - (tick % INSTANCE_CYCLE_TICKS)) % INSTANCE_CYCLE_TICKS);
 }
 
+/**
+ * ToB QoL's colors for the Nylocas and Xarpus rooms, green on the tick to go in on and red on the others
+ * (BSD-2-Clause, `RoomSceneOverlay.drawInstanceTimer`):
+ * https://github.com/damencs/tob-qol/blob/1dcf317412e5ecabfc8f2f337539d5db3c153e01/src/main/java/com/tobqol/rooms/RoomSceneOverlay.java
+ */
+const GO_COLOR = '#00ff00';
+const WAIT_COLOR = '#ff0000';
+
 /** Shows the timer over a player's head for this tick. */
 export function emitInstanceTimer(tickEvents: TickEvents, playerId: ActorId, tick: number): void {
+  const shown = instanceTimerAt(tick);
   tickEvents.emit({
     type: 'overhead_text',
     anchor: { kind: 'actor', actorId: playerId },
-    overheadText: String(instanceTimerAt(tick)),
+    overheadText: String(shown),
+    overheadTextColor: shown === 0 ? GO_COLOR : WAIT_COLOR,
     durationCycles: 30,
   });
 }

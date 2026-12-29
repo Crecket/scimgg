@@ -14,12 +14,14 @@ import {
   NYLOCAS_BURST_AGE,
   NYLOCAS_HP_BY_SCALE,
   NYLOCAS_MAX_HIT,
+  NYLOCAS_ROOM_FLOOR,
   NYLOCAS_STATS,
   NYLOCAS_STYLE_AGES,
   type NylocasPillar,
   type NylocasStyle,
   nylocasNpcId,
 } from './constants';
+import { nylocasDeathForeseen } from './foreseenDeath';
 import { nextTileInLane, nextTileToPillar, nylocasLaneAt, touchesPillar } from './route';
 
 export interface NylocasState {
@@ -39,7 +41,12 @@ export interface NylocasState {
   readonly nulledBy: ActorId[];
 }
 
-type Input = NpcDefinitionInput<NylocasState, undefined>;
+export interface NylocasConfig {
+  /** A partner's own stream for rolls at it, so that none moves the user's fight; undefined for the user. */
+  readonly partnerRolls: (id: ActorId) => (() => number) | undefined;
+}
+
+type Input = NpcDefinitionInput<NylocasState, NylocasConfig>;
 const NO_ACTION: EncounterTickResult = { environmentalDamages: [] };
 
 export function nylocasAge(actor: Pick<NpcActor, 'spawnTick'>, tick: number): number {
@@ -67,8 +74,10 @@ function stepTo(actor: NpcActor, tile: Coordinate | null): NpcMovementRequest[] 
 function chooseTarget(actor: NpcActor, context: NpcDefinitionContext) {
   const current = actor.combat.targetId === null ? undefined : context.world.getPlayerById(actor.combat.targetId);
   if (current?.alive) return current;
-  const living = context.world.getPlayers().filter((player) => player.alive);
-  // Policy: whom it picks in a team is not known.
+  const alive = context.world.getPlayers().filter((player) => player.alive);
+  const inside = alive.filter(({ position }) => NYLOCAS_ROOM_FLOOR.has(`${position[0]},${position[1]}`));
+  // Policy: whom it picks in a team is not known. Whoever is still outside is out of its reach.
+  const living = inside.length > 0 ? inside : alive;
   const pick =
     living.length < 2
       ? 0
@@ -137,7 +146,7 @@ function attackPlan(style: NylocasStyle, big: boolean): AttackPlan {
   };
 }
 
-function tick({ actor, context }: Input): EncounterTickResult {
+function tick({ actor, config, context }: Input): EncounterTickResult {
   const { state } = actor;
   const age = nylocasAge(actor, context.tick);
   if (state.inLane || age >= NYLOCAS_BURST_AGE - 1 || !canNpcActThisTurn(actor, context.tick)) return NO_ACTION;
@@ -159,24 +168,25 @@ function tick({ actor, context }: Input): EncounterTickResult {
   if (!target || !canReceiveNewAttack(target)) return NO_ACTION;
   const plan = attackPlan(nylocasStyleAt(state, age), state.big);
   if (!canNpcAttack(actor, target, plan)) return NO_ACTION;
+  const rolls = config.partnerRolls(target.id);
   const attack = resolveAttackRequest({
     attacker: actor,
     target,
     plan,
-    random: context.random,
-    labelled: contextAttackDecisions(context),
+    ...(rolls ? { random: rolls } : { random: context.random, labelled: contextAttackDecisions(context) }),
   });
   if (!attack) return NO_ACTION;
   swing();
   return { environmentalDamages: [], npcAttacks: [attack] };
 }
 
-export const nylocasDefinition = createNpcDefinition<NylocasState, undefined>({
+export const nylocasDefinition = createNpcDefinition<NylocasState, NylocasConfig>({
   id: 'nylocas',
   deathPolicy: 'queued',
   deathAnimationAfterStepTicks: 0,
   move,
   tick,
+  foreseesDeath: ({ actor, context }) => nylocasDeathForeseen(actor, context),
 });
 
 export interface NylocasOptions
@@ -204,6 +214,7 @@ export function createNylocas({ id, position, spawnTick, raidScale, ...identity 
     facing: 0,
     history: new Map(),
     spawnTick,
+    spawnWave: { number: identity.wave, ...(identity.split ? { split: true as const } : {}) },
     vitals: { hp, maxHp: hp },
     formulaStats: structuredClone(NYLOCAS_STATS[size]),
     // Policy: they walk through each other. Recorded ones sometimes wait for one another beside a pillar.

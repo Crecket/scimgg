@@ -2,7 +2,7 @@
 
 A simulated partner is a character the computer plays in an encounter, through the player's own controls. Yama's
 base fight has two, a mage and a melee, one at a time beside the user. The Great Olm has a Head Runner and a Melee Hand
-player, up to three in any mix. Xarpus has a Melee and a Ranged, up to four in any mix. Verzik has a Melee, up to four of it. This page covers the partner itself:
+player, up to three in any mix. Xarpus has a Melee and a Ranged, up to four in any mix. Verzik has a Melee, up to four of it. The Nylocas room has a Mage, a Melee Freeze, a Ranger and a Melee, up to four in any mix, and opens with two of them unless the user chooses otherwise. This page covers the partner itself:
 what it knows, how it decides, how to give an encounter its own, and how a role is proven without a screen.
 
 Choose partners in the [encounter configurer](encounter-configurer.md#simulated-partners), through **Loadout**
@@ -110,6 +110,7 @@ What `definePartnerSupport` takes:
 | Part | What it says |
 |---|---|
 | `kind`, `maxPartners` | The encounter, and how many partners fit beside the user's character |
+| `defaultPartners(mechanics)` | Optional: who joins a run on that setup while the user has chosen nobody, not even to play alone. Without it a fight opens solo |
 | `facts(tick)` | What one tick shows of the encounter's mechanics, or a practiced player knows of all of them |
 | `createObserver()` | What to remember between ticks, and the view the roles read. If a practice jump can replace the fight, what it remembers of the old one has to go (`newFight` in Olm's `view.ts`) |
 | `roles` | `partnerStrategy({ id, label, loadout, options, params, switchesTo, create })` for each way to play it |
@@ -405,6 +406,28 @@ The rules both the fight and the partners go by are in `verzik/hazards.ts`.
 - **Two on one tile** see the same and would go on as one. The first by id keeps its course and the other makes room.
 - **The green ball** is taken alone by whoever lives through it, and otherwise passed on, to a partner sooner than the user.
 
+## Four roles among many targets
+
+The Nylocas room (`src/encounters/nylocas/partner/`) has dozens of targets that change style, and each role has a style of its own. All four share one set of tactics.
+
+| File | What it knows |
+|---|---|
+| `view.ts` | Each Nylocas with its age, what its bar last showed, the attacks on their way to it and who can no longer hurt it |
+| `targets.ts` | What to attack next, and with which weapon |
+| `ground.ts` | Where each one will be, where the bursts reach, and where a role waits |
+| `gear.ts` | What each weapon is good for, and the gear that goes with it |
+| `tactics.ts` | Going in, prayers, supplies |
+| `roles.ts` | Which styles are a role's own |
+
+- **A target is worth what killing it takes off the room.** For every weapon it carries and every Nylocas, a role weighs what the kill is worth (an aggressive one most, then a small one, then a big one, less the closer it is to bursting) by the chance to kill and the ticks it costs. An attack already on its way lowers it, and so does another role's style. A barrage or a chinchompa adds up everything in its 3x3, so the inner corner of a pillar wins by itself.
+- **What a practiced player knows by heart** is which one comes when, with which styles and for which pillar: it is the same in every room. A split's pillar and style over time are rolled, so a role takes a split as it looks. Whom an aggressive one goes for is read from its attacks.
+- **Styles** are checked for the tick the attack leaves on, not the tick of the click (`mayAttack`).
+- **Gear is found, not listed.** A role reads its weapons and armor from what it carries, and leaves a style alone that it has no weapon for. So it has no `switchesTo`, and a changed preset needs no change here. A new weapon needs a row in `gear.ts`.
+- **Going in.** The partners wait at the barrier and go through as soon as they see someone inside, a tick after the user.
+- **The Melee Freeze** has the melee and the magic ones, and only the magic ones in a party of five.
+
+`nylocasPartner.test.ts` plays whole rooms with each role in the user's place.
+
 ## Beside the user
 
 What another character does is only ever what it looks like from outside (`view.party`), so a partner cannot
@@ -430,7 +453,7 @@ know where the user steps next. Yama's rules are where that matters:
 Neither of Yama's roles uses a special attack or Death Charge, and neither of Xarpus's lowers his Defence. That is the
 roles' choice: the engine lets a partner do both. A thrall is the only thing it refuses a partner (`isPartnerControl`).
 Verzik's uses neither, though recorded duos fit in a claw special or two and a thrall each. Olm's roles use no special attack either, so none opens a phase by clenching the Melee Hand on purpose, as recorded teams
-with an Elder maul do.
+with an Elder maul do. The Nylocas roles use no special attack and no Dinh's bulwark.
 
 ## Playing, judging and tuning
 

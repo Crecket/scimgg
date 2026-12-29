@@ -704,6 +704,8 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     kind: 'nylocas',
     // Facing south, from the entrance. Simulator policy.
     defaultCamera: { yaw: 180, pitch: -58, zoom: 220 },
+    // Nyloer outlines the role's own; a tag on every type would outline them all.
+    noDefaultNpcHighlights: true,
     presentation: {
       title: 'Nylocas',
       section: 'Raids',

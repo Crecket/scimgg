@@ -20,6 +20,7 @@ import type {
 } from '../../core/encounters/types';
 import { emitEncounterVisual } from '../../core/events/encounterVisual';
 import { NpcDefinitionCollection } from '../../core/npcs';
+import { PLAYER_ACTOR_ID } from '../../core/players/playerIds';
 import { mulberry32 } from '../../core/rng';
 import {
   NYLOCAS_BURST_AGE,
@@ -54,6 +55,8 @@ import {
   NYLOCAS_ROOM,
 } from './constants';
 import { NYLOCAS_CONTROLS } from './controls';
+import { NYLOCAS_MAX_PARTNERS } from './players';
+import { NYLOCAS_ROLE_KEY } from './roles';
 import { NYLOCAS_CYCLE, NYLOCAS_WAVE_DELAYS, NYLOCAS_WAVES, nylocasCap } from './waves';
 
 const seedsSchema = z.object({ encounterSeed: z.number().int().min(0).max(0xffffffff) }).strict();
@@ -80,9 +83,13 @@ function distanceTo(actor: NpcActor, [x, y]: Coordinate): number {
  */
 export class NylocasEncounter implements Encounter {
   readonly kind = NYLOCAS_KIND;
-  readonly runStartMechanicsKeys = [RAID_SCALE_KEY];
+  readonly maxPartners = NYLOCAS_MAX_PARTNERS;
+  readonly runStartMechanicsKeys = [NYLOCAS_ROLE_KEY, RAID_SCALE_KEY];
 
-  private readonly definitions = new NpcDefinitionCollection([nylocasDefinition.register(undefined)]);
+  private readonly definitions = new NpcDefinitionCollection([
+    nylocasDefinition.register({ partnerRolls: (id) => this.partnerRolls.get(id) }),
+  ]);
+  private partnerRolls: ReadonlyMap<ActorId, () => number> = new Map();
   private raidScale = 1;
   private encounterSeed: number;
   private random: () => number;
@@ -259,6 +266,9 @@ export class NylocasEncounter implements Encounter {
   }
 
   processNpcTick(actor: NpcActor, ctx: EncounterContext): EncounterTickResult {
+    this.partnerRolls = new Map(
+      ctx.party.filter(({ id }) => id !== PLAYER_ACTOR_ID).map(({ id, rollCombat }) => [id, rollCombat]),
+    );
     return this.definitions.tick(actor, {
       ...ctx,
       random: this.random,

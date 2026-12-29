@@ -18,6 +18,7 @@ import { SETTINGS_SEARCH_ENTRIES } from '../../settingsSearch/entries';
 import { pluginSearchId } from '../../settingsSearch/ids';
 import { DEFAULT_COMPACT_ORBS_ORDER } from '../../types/compactOrbs';
 import { DEFAULT_HIGHLIGHT_MENU_ENTRIES } from '../../types/npcHighlight';
+import { DEFAULT_NYLOER_OPTIONS } from '../../types/nyloer';
 import { DEFAULT_TILE_INDICATOR_CONFIG } from '../../types/tileIndicators';
 import { DEFAULT_TILE_MARKER_WIDTH } from '../../types/tileMarkers';
 import { deleteSetting } from '../../util/storage';
@@ -253,6 +254,12 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   onNylocasAdditionsToggle: noop,
   nylocasAdditions: PERSISTED_SETTINGS_DEFAULTS.nylocasAdditions,
   onNylocasAdditionsChange: noop,
+  nyloDeathIndicatorsEnabled: PERSISTED_SETTINGS_DEFAULTS.nyloDeathIndicatorsEnabled,
+  onNyloDeathIndicatorsToggle: noop,
+  nyloerEnabled: PERSISTED_SETTINGS_DEFAULTS.nyloerEnabled,
+  onNyloerToggle: noop,
+  nyloer: PERSISTED_SETTINGS_DEFAULTS.nyloer,
+  onNyloerChange: noop,
   vardorvisAdditionsEnabled: PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditionsEnabled,
   onVardorvisAdditionsToggle: noop,
   vardorvisAdditions: PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditions,
@@ -978,6 +985,32 @@ describe('PluginsPanel Leviathan Additions', () => {
       [{ ...defaults, pathfinderArea: 'off' }],
       [{ ...defaults, pathfinderColor: '#00ff00' }],
     ]);
+  });
+});
+
+describe('PluginsPanel Nyloer', () => {
+  it('offers the boss spawns, and the wave and ticks only for a wave of your own', () => {
+    const onNyloerChange = vi.fn();
+    const props = { ...baseProps, encounterKind: 'nylocas', onNyloerChange };
+    const { container, rerender } = render(<PluginsPanel {...props} />);
+    const row = within(expandPluginRow(container, 'Nyloer'));
+
+    const darken = row.getByRole('combobox', { name: 'Darken older Nylos' });
+    expect(darken).toHaveDisplayValue('Boss at 2:55.2 (wave 28)');
+    expect(row.queryByRole('spinbutton', { name: 'Up to wave:' })).toBeNull();
+    fireEvent.change(darken, { target: { value: 'custom' } });
+    const custom = { ...DEFAULT_NYLOER_OPTIONS, darkenFor: 'custom' } as const;
+    expect(onNyloerChange).toHaveBeenLastCalledWith(custom);
+
+    rerender(<PluginsPanel {...props} nyloer={custom} />);
+    fireEvent.change(row.getByRole('spinbutton', { name: 'Up to wave:' }), { target: { value: '30' } });
+    expect(onNyloerChange).toHaveBeenLastCalledWith({ ...custom, darkenWave: 30 });
+    onNyloerChange.mockClear();
+    fireEvent.change(row.getByRole('spinbutton', { name: 'Up to wave:' }), { target: { value: '32' } });
+    expect(onNyloerChange).not.toHaveBeenCalled();
+    fireEvent.click(row.getByRole('checkbox', { name: "Left-click your role's first" }));
+    expect(onNyloerChange).toHaveBeenLastCalledWith({ ...custom, roleFirst: false });
+    expect(row.getByRole('button', { name: 'Rebind Nyloer: Darken now' })).toBeEnabled();
   });
 });
 

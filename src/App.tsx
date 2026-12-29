@@ -94,6 +94,8 @@ import { INFERNO_KIND } from './encounters/inferno/constants';
 import { infernoSetupQuery } from './encounters/inferno/setupLink';
 import { leviathanMarkers } from './encounters/leviathan/markers';
 import { encounterControlsForKind, partnersForKind } from './encounters/modules';
+import { nyloerClickRules } from './encounters/nylocas/nyloer';
+import { nylocasRole } from './encounters/nylocas/roles';
 import { EncounterRunPrompt, encounterModifierPresentation } from './encounters/practiceChrome';
 import { encounterRegistry } from './encounters/registry';
 import { composeRouteQuery, encounterRouteMechanics, hasEncounterRouteQuery } from './encounters/routeQuery';
@@ -122,6 +124,7 @@ import { useLineMarkers } from './hooks/useLineMarkers';
 import { useLiveSetting } from './hooks/useLiveSetting';
 import { useMobileEntry } from './hooks/useMobileEntry';
 import { useNpcHighlights } from './hooks/useNpcHighlights';
+import { useNyloer } from './hooks/useNyloer';
 import {
   type PersistedSettings,
   resolveAntialias,
@@ -165,6 +168,7 @@ import { getTutorialById } from './tutorial/content';
 import { hasOpenedTutorialPicker, markTutorialPickerOpened } from './tutorial/persistence';
 import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/runtime/useTutorialDirector';
 import { nylocasDisplayEdits } from './types/nylocasAdditions';
+import { hidesDoomedNylo } from './types/nyloDeathIndicators';
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
 import type { SetupContextControls } from './types/setupContext';
 import { type MechanicsConfig, PrayerType } from './types/simulation';
@@ -1399,6 +1403,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     leviathanAdditions,
     nylocasAdditionsEnabled,
     nylocasAdditions,
+    nyloDeathIndicatorsEnabled,
+    nyloerEnabled,
+    nyloer,
     vardorvisAdditionsEnabled,
     vardorvisAdditions,
     whispererAdditionsEnabled,
@@ -1496,10 +1503,23 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     nylocasAdditionsEnabled,
     nylocasAdditions,
   );
+  const activeNyloer = encounterPluginOptions('nyloer', settledEncounterKind, nyloerEnabled, nyloer);
+  const nyloerMarks = useNyloer(activeNyloer);
+  const hidesNpc =
+    encounterPluginOptions('nyloDeathIndicators', settledEncounterKind, nyloDeathIndicatorsEnabled, hidesDoomedNylo) ??
+    undefined;
+  const nylocasEdits = useMemo(
+    () => ({ ...nylocasDisplayEdits(activeNylocasAdditions), npcMarks: nyloerMarks, hidesNpc }),
+    [activeNylocasAdditions, nyloerMarks, hidesNpc],
+  );
+  const nyloerRules = activeNyloer?.roleFirst ? nyloerClickRules(nylocasRole(simulationState.mechanicsConfig)) : null;
+  const playerRules = customMenuSwapsEnabled ? customMenuSwaps : null;
+  // The player's own rules come last, so they win.
+  const menuSwaps = nyloerRules && playerRules ? `${nyloerRules}\n${playerRules}` : (nyloerRules ?? playerRules);
   const displayEdits = activeWhispererAdditions
     ? whispererEdits
-    : activeNylocasAdditions
-      ? nylocasDisplayEdits(activeNylocasAdditions)
+    : activeNylocasAdditions || nyloerMarks || hidesNpc
+      ? nylocasEdits
       : vardorvisEdits;
   // Each recorded half is built once per recording, so its lists keep their identity through playback
   // while the viewer's hooks go on returning new wrappers.
@@ -3682,8 +3702,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             overheadTextPlugins={overheadTextPlugins ?? undefined}
                             pillarAdditions={pillarAdditions}
                             displayEdits={displayEdits}
-                            customMenuSwapsEnabled={customMenuSwapsEnabled}
-                            customMenuSwaps={customMenuSwaps}
+                            customMenuSwapsEnabled={menuSwaps !== null}
+                            customMenuSwaps={menuSwaps ?? ''}
                             npcHighlightColorMenuEntries={shownNpcHighlightState.colorMenuEntries}
                             xpDropsEnabled={xpDropState.enabled}
                             onXpDropsToggle={xpDropState.toggleEnabled}
@@ -4123,6 +4143,14 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onNylocasAdditionsToggle={() => updatePluginSetting('nylocasAdditionsEnabled', !nylocasAdditionsEnabled)}
             nylocasAdditions={nylocasAdditions}
             onNylocasAdditionsChange={(options) => updatePluginSetting('nylocasAdditions', options)}
+            nyloDeathIndicatorsEnabled={nyloDeathIndicatorsEnabled}
+            onNyloDeathIndicatorsToggle={() =>
+              updatePluginSetting('nyloDeathIndicatorsEnabled', !nyloDeathIndicatorsEnabled)
+            }
+            nyloerEnabled={nyloerEnabled}
+            onNyloerToggle={() => updatePluginSetting('nyloerEnabled', !nyloerEnabled)}
+            nyloer={nyloer}
+            onNyloerChange={(options) => updatePluginSetting('nyloer', options)}
             vardorvisAdditionsEnabled={vardorvisAdditionsEnabled}
             onVardorvisAdditionsToggle={() =>
               updatePluginSetting('vardorvisAdditionsEnabled', !vardorvisAdditionsEnabled)

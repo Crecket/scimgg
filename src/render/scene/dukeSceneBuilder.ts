@@ -251,6 +251,7 @@ export class DukeSceneCompositor extends SceneCompositor {
         {
           entityHider: options.entityHider ?? null,
           tzhaarHpTracker: options.tzhaarHpTracker ?? null,
+          hidesNpc: options.displayEdits?.hidesNpc,
         },
         'player',
       );

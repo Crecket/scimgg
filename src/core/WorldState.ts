@@ -278,6 +278,8 @@ export interface EngineSnapshot {
    * Null falls back to that generic clock.
    */
   getNpcAttackTimer(npcId: string): NpcAttackTimer | null;
+  /** Whether the attacks already made on this NPC will kill it; false for a definition that does not say. */
+  isNpcDeathForeseen(npcId: string): boolean;
   getIntroActive(): boolean;
   /** What the queued prayer clicks will do once the tick drains them (`SimulationEngine`). */
   resolvePendingPrayerInput(): PrayerInputOutcome;
@@ -393,6 +395,8 @@ export function toSimulationState(world: WorldState, engineSnapshot: EngineSnaps
       ...(npc.modelVariant ? { modelVariant: npc.modelVariant } : {}),
       ...(npc.healthBarVitals ? { healthBarVitals: npc.healthBarVitals } : {}),
       ...(npc.healthBarWhenUntargetable ? { healthBarWhenUntargetable: true } : {}),
+      ...(npc.spawnWave === undefined ? {} : { spawnWave: npc.spawnWave }),
+      ...(engineSnapshot.isNpcDeathForeseen(npc.id) ? { deathForeseen: true } : {}),
       ...(npc.spawnOrigin === undefined ? {} : { spawnOrigin: npc.spawnOrigin }),
       ...(npc.deathCause === undefined ? {} : { deathCause: npc.deathCause }),
       ...(npc.alive || npc.deathAnimationTick === undefined ? {} : { deathAnimationTick: npc.deathAnimationTick }),

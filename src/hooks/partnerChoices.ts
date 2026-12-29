@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { EngineRunBootstrap } from '../core/engineRunConfig';
 import { partnersForKind } from '../encounters/modules';
 import { type PartnerRequest, requestedPartners } from '../encounters/partnerRoster';
+import type { MechanicsConfig } from '../types/simulation';
 
 /** A simulated partner as the setup saves it: a slot, who plays in it, and options changed from the role's defaults. */
 export type PartnerChoice = Pick<PartnerRequest, 'slot' | 'roleId' | 'options'>;
@@ -25,6 +26,19 @@ export function offeredPartners(kind: string, choices: readonly PartnerChoice[] 
     bySlot.set(slot, { slot, roleId, ...(changed.length > 0 ? { options: Object.fromEntries(changed) } : {}) });
   }
   return [...bySlot.values()].sort((a, b) => a.slot - b.slot);
+}
+
+/** Whether `kind` starts with partners until the user chooses their own, playing alone among the choices. */
+export const hasDefaultPartners = (kind: string): boolean =>
+  partnersForKind(kind)?.support.defaultPartners !== undefined;
+
+/** Who joins a run of `kind` on `mechanics`: the saved `choices`, or the encounter's default party while there are none. */
+export function partnersToStartWith(
+  kind: string,
+  choices: readonly PartnerChoice[] | undefined,
+  mechanics: Readonly<Partial<MechanicsConfig>>,
+): readonly PartnerChoice[] {
+  return offeredPartners(kind, choices ?? partnersForKind(kind)?.support.defaultPartners?.(mechanics));
 }
 
 /** Whether the run `bootstrap` describes has exactly `choices` (as {@link offeredPartners} gives them) in it. */
@@ -58,7 +72,7 @@ const RecordSchema = z.record(z.string(), z.unknown());
 /**
  * Each kind's saved partners from stored data, keeping whatever has the right shape. Whether the
  * encounter still offers one is the reader's {@link offeredPartners}, so a role missing from this build
- * is not erased from the save.
+ * is not erased from the save. An empty list is kept: it is the choice to play alone.
  */
 export function parsePartnersPerEncounter(value: unknown): Record<string, readonly PartnerChoice[]> {
   const kinds = RecordSchema.safeParse(value);
@@ -76,7 +90,7 @@ export function parsePartnersPerEncounter(value: unknown): Record<string, readon
       );
       return [{ slot, roleId, ...(switches.length > 0 ? { options: Object.fromEntries(switches) } : {}) }];
     });
-    if (choices.length > 0) result[kind] = choices;
+    if (choices.length > 0 || stored.length === 0) result[kind] = choices;
   }
   return result;
 }

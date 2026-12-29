@@ -9,6 +9,7 @@ import {
 } from '../../core/events/types';
 import { PLAYER_ACTOR_ID } from '../../core/players/playerIds';
 import type { EncounterPluginKey } from '../../data/encounterPlugins';
+import type { SceneNpcMark } from '../../types/sceneDisplayEdits';
 import type { NpcSnapshot, PartnerState, SimulationState } from '../../types/simulation';
 import { PrayerType } from '../../types/simulation';
 import { type TzhaarHpTrackerOptions, tzhaarHpLocationFor, tzhaarHpTextColor } from '../../types/tzhaarHpTracker';
@@ -1281,6 +1282,49 @@ export class UIOverlayRenderer {
         fontSize: UIOverlayRenderer.OSRS_OVERHEAD_TEXT_FONT_SIZE,
         key: `npc-hp-${npc.id}`,
       });
+    }
+  }
+
+  /**
+   * A plugin's words on NPCs ({@link SceneNpcMark.label}), at the middle of each one's tiles on the ground.
+   * Those on one south-west tile are written at the first one's point, one line lower for each before it
+   * (Nyloer's stacking, EIKOOT/nyloer `NyloerOverlay.java` at 9b400ec733fb).
+   */
+  buildNpcLabels(
+    queue: RenderQueue,
+    projection: Projection2D,
+    npcs: readonly NpcSnapshot[],
+    marks: ReadonlyMap<string, SceneNpcMark>,
+    interpFraction = 0,
+    currentTick = 0,
+  ): void {
+    const byId = new Map(npcs.map((npc) => [npc.id, npc]));
+    const stacks = new Map<string, { readonly x: number; readonly y: number; count: number }>();
+    for (const [id, { label }] of marks) {
+      const npc = byId.get(id);
+      if (!npc || !label) continue;
+      const stackKey = `${npc.position[0]},${npc.position[1]}`;
+      let stack = stacks.get(stackKey);
+      if (!stack) {
+        const { cx, cy } = this.interpolatedNpcCenter(npc, interpFraction, currentTick);
+        const level =
+          this.npcOverlayHeights.get(id)?.baseHeight ??
+          -getTerrainHeightInterpolated(this.terrainHeights, cx, cy) / 128;
+        const point = projection.tileToScreen({ x: cx, y: cy, level });
+        if (!point) continue;
+        stack = { x: point.x, y: point.y, count: 0 };
+        stacks.set(stackKey, stack);
+      }
+      queue.overheadTexts ??= [];
+      queue.overheadTexts.push({
+        screenX: stack.x,
+        screenY: stack.y + stack.count * HP_TEXT_STACK_LINE_HEIGHT + OVERHEAD_TEXT_DESCENT,
+        text: label.text,
+        textColor: label.color,
+        fontSize: UIOverlayRenderer.OSRS_OVERHEAD_TEXT_FONT_SIZE,
+        key: `npc-label-${id}`,
+      });
+      stack.count += 1;
     }
   }
 

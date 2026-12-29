@@ -10,7 +10,8 @@ import type { SimulationState } from '../types/simulation';
  * a live engine's is not. Comparing either produces a guaranteed mismatch and would abort every
  * takeover. `crawlMovement` is likewise presentation history (the renderer's crawl interpolation),
  * not authoritative movement.
- * NPC health bar overrides and visibility affect display only; combat uses the actor's vitals.
+ * NPC health bar overrides and visibility affect display only; combat uses the actor's vitals. So do an
+ * NPC's wave number and its foreseen death, which plugins alone read.
  */
 const IGNORED_STATE_KEYS: ReadonlySet<string> = new Set([
   'eventLog',
@@ -22,6 +23,8 @@ const IGNORED_STATE_KEYS: ReadonlySet<string> = new Set([
   'chargeBar',
   'modelVariant',
   'alwaysShowHealthBar',
+  'spawnWave',
+  'deathForeseen',
 ]);
 
 /** A partner's display name comes from its role as this build has it, and renaming a role changes no fight. */

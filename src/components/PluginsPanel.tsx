@@ -52,6 +52,14 @@ import {
 } from '../types/npcHighlight';
 import { DEFAULT_NYLOCAS_ADDITIONS_OPTIONS, type NylocasAdditionsOptions } from '../types/nylocasAdditions';
 import {
+  DEFAULT_NYLOER_OPTIONS,
+  NYLOER_DARKEN_CHOICES,
+  NYLOER_DARKEN_OFFSET_RANGE,
+  NYLOER_DARKEN_WAVE_RANGE,
+  NYLOER_OUTLINES,
+  type NyloerOptions,
+} from '../types/nyloer';
+import {
   DEFAULT_PILLAR_ADDITIONS_OPTIONS,
   PILLAR_MARKER_STYLES,
   type PillarAdditionsOptions,
@@ -415,6 +423,12 @@ interface PluginsPanelProps {
   onNylocasAdditionsToggle: () => void;
   nylocasAdditions: NylocasAdditionsOptions;
   onNylocasAdditionsChange: (options: NylocasAdditionsOptions) => void;
+  nyloDeathIndicatorsEnabled: boolean;
+  onNyloDeathIndicatorsToggle: () => void;
+  nyloerEnabled: boolean;
+  onNyloerToggle: () => void;
+  nyloer: NyloerOptions;
+  onNyloerChange: (options: NyloerOptions) => void;
   vardorvisAdditionsEnabled: boolean;
   onVardorvisAdditionsToggle: () => void;
   vardorvisAdditions: VardorvisAdditionsOptions;
@@ -1115,6 +1129,102 @@ function NylocasAdditionsSettings({
   );
 }
 
+/** Nyloer's options and its key. The role is the room's own setting. */
+function NyloerSettings({
+  options,
+  onChange,
+  keybindingsReadOnly,
+}: {
+  options: NyloerOptions;
+  onChange: (options: NyloerOptions) => void;
+  keybindingsReadOnly: boolean;
+}) {
+  const row = (key: keyof NyloerOptions) => ({
+    isModified: options[key] !== DEFAULT_NYLOER_OPTIONS[key],
+    onReset: () => onChange({ ...options, [key]: DEFAULT_NYLOER_OPTIONS[key] }),
+  });
+  const checkbox = (key: 'waveNumbers' | 'outlineAggressive' | 'roleFirst', label: string) => (
+    <SettingRow searchId={pluginSearchId('nyloer', label)} {...row(key)}>
+      <OsrsCheckbox
+        label={label}
+        checked={options[key]}
+        onChange={() => onChange({ ...options, [key]: !options[key] })}
+      />
+    </SettingRow>
+  );
+  const select = <K extends 'darkenFor' | 'outline'>(
+    key: K,
+    label: string,
+    choices: ReadonlyArray<{ readonly value: NyloerOptions[K]; readonly label: string }>,
+  ) => (
+    <SettingRow searchId={null} {...row(key)}>
+      <select
+        value={options[key]}
+        onChange={(event) => {
+          const value = choices.find((choice) => choice.value === event.target.value)?.value;
+          if (value) onChange({ ...options, [key]: value });
+        }}
+        className="select-input"
+        aria-label={label}
+      >
+        {choices.map((choice) => (
+          <option key={choice.value} value={choice.value}>
+            {choice.label}
+          </option>
+        ))}
+      </select>
+    </SettingRow>
+  );
+  const numberRow = (
+    key: 'darkenWave' | 'darkenOffset',
+    label: string,
+    { min, max }: { readonly min: number; readonly max: number },
+  ) => (
+    <SettingRow searchId={null} {...row(key)}>
+      <div className="plugin-setting-row">
+        <label className="plugin-setting-label" htmlFor={`nyloer-${key}`}>
+          {label}:
+        </label>
+        <OsrsNumberInput
+          id={`nyloer-${key}`}
+          min={min}
+          max={max}
+          value={options[key]}
+          onMouseDown={blockNonLeftClick}
+          onChange={(event) => {
+            const next = parseInt(event.target.value, 10);
+            if (!Number.isNaN(next) && next >= min && next <= max) onChange({ ...options, [key]: next });
+          }}
+        />
+      </div>
+    </SettingRow>
+  );
+  return (
+    <>
+      {checkbox('waveNumbers', 'Nylo numbers')}
+      <div className="plugin-group" data-search-id={pluginSearchId('nyloer', 'Darken older Nylos')}>
+        <div className="plugin-group-label">Darken older Nylos</div>
+        {select('darkenFor', 'Darken older Nylos', NYLOER_DARKEN_CHOICES)}
+        {options.darkenFor === 'custom' && (
+          <>
+            {numberRow('darkenWave', 'Up to wave', NYLOER_DARKEN_WAVE_RANGE)}
+            {numberRow('darkenOffset', 'Plus ticks', NYLOER_DARKEN_OFFSET_RANGE)}
+          </>
+        )}
+      </div>
+      <div className="plugin-group" data-search-id={pluginSearchId('nyloer', 'Outline Nylos')}>
+        <div className="plugin-group-label">Outline Nylos</div>
+        {select('outline', 'Outline Nylos', NYLOER_OUTLINES)}
+      </div>
+      {checkbox('outlineAggressive', 'Outline aggressive')}
+      {checkbox('roleFirst', "Left-click your role's first")}
+      <div data-search-id={pluginSearchId('nyloer', 'Darken now')}>
+        <KeybindingsContent group={PLUGIN_KEYBINDS.nyloerDarken.group} readOnly={keybindingsReadOnly} />
+      </div>
+    </>
+  );
+}
+
 /** Vardorvis Additions' options: each changes only what is drawn. */
 function VardorvisAdditionsSettings({
   options,
@@ -1432,6 +1542,12 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onNylocasAdditionsToggle,
   nylocasAdditions,
   onNylocasAdditionsChange,
+  nyloDeathIndicatorsEnabled,
+  onNyloDeathIndicatorsToggle,
+  nyloerEnabled,
+  onNyloerToggle,
+  nyloer,
+  onNyloerChange,
   vardorvisAdditionsEnabled,
   onVardorvisAdditionsToggle,
   vardorvisAdditions,
@@ -1485,7 +1601,9 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   const showColosseumAdditions = isEncounterPluginShown('colosseumAdditions', encounterKind);
   const showSetTimer = !!setTimer && isEncounterPluginShown('setTimer', encounterKind);
   const showLeviathanAdditions = isEncounterPluginShown('leviathanAdditions', encounterKind);
+  const showNyloDeathIndicators = isEncounterPluginShown('nyloDeathIndicators', encounterKind);
   const showNylocasAdditions = isEncounterPluginShown('nylocasAdditions', encounterKind);
+  const showNyloer = isEncounterPluginShown('nyloer', encounterKind);
   const showVardorvisAdditions = isEncounterPluginShown('vardorvisAdditions', encounterKind);
   const showWhispererAdditions = isEncounterPluginShown('whispererAdditions', encounterKind);
   const showAnnoyanceMute = isEncounterPluginShown('annoyanceMute', encounterKind);
@@ -1661,6 +1779,18 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               </PluginRow>
             )}
 
+            {showNyloDeathIndicators && (
+              <PluginRow
+                label="Nylo Death Indicators"
+                pluginKey="nyloDeathIndicators"
+                scope={ENCOUNTER_PLUGINS.nyloDeathIndicators.label}
+                isOn={nyloDeathIndicatorsEnabled}
+                onToggle={onNyloDeathIndicatorsToggle}
+                expanded={expandedPlugins.nyloDeathIndicators}
+                onToggleExpand={() => toggleExpand('nyloDeathIndicators')}
+              />
+            )}
+
             {showNylocasAdditions && (
               <PluginRow
                 label="Nylocas Additions"
@@ -1672,6 +1802,20 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 onToggleExpand={() => toggleExpand('nylocasAdditions')}
               >
                 <NylocasAdditionsSettings options={nylocasAdditions} onChange={onNylocasAdditionsChange} />
+              </PluginRow>
+            )}
+
+            {showNyloer && (
+              <PluginRow
+                label="Nyloer"
+                pluginKey="nyloer"
+                scope={ENCOUNTER_PLUGINS.nyloer.label}
+                isOn={nyloerEnabled}
+                onToggle={onNyloerToggle}
+                expanded={expandedPlugins.nyloer}
+                onToggleExpand={() => toggleExpand('nyloer')}
+              >
+                <NyloerSettings options={nyloer} onChange={onNyloerChange} keybindingsReadOnly={replaying} />
               </PluginRow>
             )}
 

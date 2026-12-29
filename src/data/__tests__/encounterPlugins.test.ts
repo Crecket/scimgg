@@ -19,7 +19,7 @@ describe('isEncounterPluginShown', () => {
     expect(shownIn('vardorvis')).toEqual(['vardorvisAdditions']);
     expect(shownIn('whisperer')).toEqual(['whispererAdditions']);
     expect(shownIn('verzik')).toEqual(['tobMistakes']);
-    expect(shownIn('nylocas')).toEqual(['nylocasAdditions']);
+    expect(shownIn('nylocas')).toEqual(['nyloDeathIndicators', 'nylocasAdditions', 'nyloer']);
     expect(shownIn('xarpus')).toEqual(['annoyanceMute']);
     expect(shownIn('yama_p3')).toEqual([]);
     expect(shownIn('lobby')).toEqual([]);

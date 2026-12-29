@@ -40,7 +40,7 @@ import {
 } from '../types/simulation';
 import { log } from '../util/Logger';
 import { cloneInventory } from '../util/loadoutUtils';
-import { offeredPartners, type PartnerChoice, runsWithPartners } from './partnerChoices';
+import { hasDefaultPartners, type PartnerChoice, partnersToStartWith, runsWithPartners } from './partnerChoices';
 import type { UseReplayReturn } from './useReplay';
 import type { SceneState } from './useSimulationWiring';
 
@@ -89,7 +89,10 @@ export interface EncounterSetupView {
   readonly startingHp: number | undefined;
   /** The simulated partners a run starts with; none in a tutorial, which is always solo. */
   readonly partners: readonly PartnerChoice[];
-  /** Mechanics (account unlocks aside) and starting hitpoints equal the defaults, with no saved modifiers or partners. */
+  /**
+   * Mechanics (account unlocks aside) and starting hitpoints equal the defaults, with no saved modifiers and no partners
+   * chosen.
+   */
   readonly isDefault: boolean;
 }
 
@@ -215,7 +218,7 @@ export interface UseEncounterManagerReturn {
     fromReplay?: boolean,
   ) => SimulationEngine | null;
   saveEncounterStartingHp: (encounterKind: string, hitpoints: number) => void;
-  /** Save who fights beside the player in `encounterKind`; none is solo. The next run starts with them. */
+  /** Save who fights beside the player in `encounterKind`, solo included. The next run starts with them. */
   saveEncounterPartners: (encounterKind: string, partners: readonly PartnerChoice[]) => void;
   /**
    * Reset `encounterKind`'s saved mechanics, modifiers, starting hitpoints and partners to the defaults
@@ -458,8 +461,12 @@ export function useEncounterManager({
   );
 
   const getSetupPartners = useCallback(
-    (encounterKind: string, setup: TutorialSetup | null): readonly PartnerChoice[] =>
-      setup ? [] : offeredPartners(encounterKind, partnersPerEncounter[encounterKind]),
+    (
+      encounterKind: string,
+      setup: TutorialSetup | null,
+      mechanics: Readonly<Partial<MechanicsConfig>>,
+    ): readonly PartnerChoice[] =>
+      setup ? [] : partnersToStartWith(encounterKind, partnersPerEncounter[encounterKind], mechanics),
     [partnersPerEncounter],
   );
 
@@ -481,7 +488,10 @@ export function useEncounterManager({
       const defaults = mergeMechanicsConfig(getEncounterDefaultMechanicsConfig(encounterKind));
       const modifiers = getSetupModifiers(encounterKind, setup);
       const startingHp = getSetupStartingHp(encounterKind, setup);
-      const partners = getSetupPartners(encounterKind, setup);
+      const partners = getSetupPartners(encounterKind, setup, mechanics);
+      const partnersAreDefault = hasDefaultPartners(encounterKind)
+        ? partnersPerEncounter[encounterKind] === undefined
+        : partners.length === 0;
       const descriptor = encounterRegistry.getDescriptorForKind(encounterKind);
       const variant = descriptor?.variants?.find((entry) => entry.encounterKind === encounterKind);
       const mechanicsAreDefault = [...new Set([...Object.keys(mechanics), ...Object.keys(defaults)])].every(
@@ -499,7 +509,7 @@ export function useEncounterManager({
         startingHp,
         partners,
         isDefault:
-          mechanicsAreDefault && !modifiersSaved && startingHp === variant?.startingHitpoints && partners.length === 0,
+          mechanicsAreDefault && !modifiersSaved && startingHp === variant?.startingHitpoints && partnersAreDefault,
       };
     },
     [
@@ -509,6 +519,7 @@ export function useEncounterManager({
       getSetupStartingHp,
       getSetupPartners,
       modifiersPerEncounter,
+      partnersPerEncounter,
     ],
   );
 
@@ -626,8 +637,8 @@ export function useEncounterManager({
 
       const descriptor = encounterRegistry.getDescriptorForKind(encounterKind);
       const startHp = getSetupStartingHp(encounterKind, opts.tutorial);
-      const partners = getSetupPartners(encounterKind, opts.tutorial);
       const mechanics = { ...getSetupMechanicsOverrides(encounterKind, opts.tutorial), ...opts.mechanics };
+      const partners = getSetupPartners(encounterKind, opts.tutorial, mechanics);
       // The default follows the mechanics this run starts with, an entry's own included.
       const modifiers: RunModifiers =
         opts.modifiers !== undefined
@@ -828,7 +839,12 @@ export function useEncounterManager({
   const saveEncounterPartners = useCallback(
     (encounterKind: string, partners: readonly PartnerChoice[]) => {
       updatePartnersPerEncounter(
-        withEntry(partnersPerEncounter, encounterKind, partners.length > 0 ? partners : undefined),
+        withEntry(
+          partnersPerEncounter,
+          encounterKind,
+          // Playing alone is a choice to keep only where partners would join otherwise.
+          partners.length > 0 || hasDefaultPartners(encounterKind) ? partners : undefined,
+        ),
       );
     },
     [partnersPerEncounter, updatePartnersPerEncounter],
@@ -946,12 +962,13 @@ export function useEncounterManager({
       const kind = scene.encounterKind;
       const setup = tutorialFor(kind);
       // The same setup a fresh entry resolves, at the mechanics the restarted run starts with.
-      const modifiers = resolveRunModifiers(kind, setup, { ...getSetupMechanics(kind, setup), ...runMechanics });
+      const mechanics = getSetupMechanics(kind, setup);
+      const modifiers = resolveRunModifiers(kind, setup, { ...mechanics, ...runMechanics });
       const { bootstrap, completionOwnership } = current.getRunConfig();
       if (
         !fromReplay &&
         builtWithModifiers(bootstrap?.encounterConfig, kind, modifiers) &&
-        runsWithPartners(bootstrap, kind, getSetupPartners(kind, setup))
+        runsWithPartners(bootstrap, kind, getSetupPartners(kind, setup, mechanics))
       ) {
         return null;
       }

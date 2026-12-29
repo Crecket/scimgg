@@ -106,6 +106,11 @@ export interface NpcDefinitionSpec<State extends object, Config> {
    * untouched, so the generic clock reads as "never attacks" for it.
    */
   readonly attackTimer?: (input: NpcDefinitionInput<State, Config>) => NpcAttackTimer | null;
+  /**
+   * Read-only: whether the attacks already made on this living NPC will kill it, as far as players can
+   * tell in the game (`NpcSnapshot.deathForeseen`). Only plugins read it.
+   */
+  readonly foreseesDeath?: (input: NpcDefinitionInput<State, Config>) => boolean;
 }
 
 export interface NpcDefinition<State extends object, Config> {
@@ -136,4 +141,5 @@ export interface NpcDefinitionRegistration {
   postTick(actor: NpcActor, context: NpcDefinitionContext): EnvironmentalDamage[];
   resolveLocalEffects(actor: NpcActor, context: NpcDefinitionContext): EnvironmentalDamage[];
   attackTimer(actor: NpcActor, context: NpcDefinitionContext): NpcAttackTimer | null;
+  foreseesDeath(actor: NpcActor, context: NpcDefinitionContext): boolean;
 }

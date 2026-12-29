@@ -107,6 +107,10 @@ export function createNpcDefinition<State extends object, Config>(
           const input = getInput(actor, context);
           return input ? (spec.attackTimer?.(input) ?? null) : null;
         },
+        foreseesDeath: (actor, context) => {
+          const input = getInput(actor, context);
+          return input !== null && spec.foreseesDeath?.(input) === true;
+        },
       };
     },
   };

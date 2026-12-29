@@ -1,4 +1,11 @@
-import type { Coordinate, NpcCrawlMovement, NpcLeapMovement, NpcRole, TickNumber } from '../../types/simulation';
+import type {
+  Coordinate,
+  NpcCrawlMovement,
+  NpcLeapMovement,
+  NpcRole,
+  NpcSpawnWave,
+  TickNumber,
+} from '../../types/simulation';
 import type { NpcDeathPolicy, NpcDeathRecord } from '../npcDeath';
 import type { ActorBase } from './ActorBase';
 import type { ActorId, ActorVitals, NpcCombatState, NpcFormulaStats } from './types';
@@ -194,6 +201,8 @@ export interface NpcActor<State extends object = object> extends ActorBase {
    * (cursor, menus, attacks) is unchanged.
    */
   healthBarWhenUntargetable?: boolean;
+  /** The wave it is numbered with, for plugins that write it on the NPC. Display only. */
+  readonly spawnWave?: NpcSpawnWave;
   /**
    * `'practice'` when a practice aid (an encounter command) spawned this NPC; absent for the
    * fight's own spawns. Mechanic toggles gate only the fight's own: see {@link isPracticeSpawn}.

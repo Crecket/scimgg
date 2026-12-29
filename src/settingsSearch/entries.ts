@@ -861,6 +861,11 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     availability: 'During Zuk',
   }),
 
+  plugin('nyloDeathIndicators', 'Nylo Death Indicators', {
+    ...AT_NYLOCAS,
+    keywords: ['nylocas', 'nylo', 'tob', 'theatre of blood', 'hide dead', 'dying', 'infernostats'],
+  }),
+
   plugin('nylocasAdditions', 'Nylocas Additions', {
     ...AT_NYLOCAS,
     keywords: ['nylocas', 'nylo', 'tob', 'theatre of blood', 'tob qol', 'hide objects', 'hide pillars', 'hide webs'],
@@ -884,6 +889,42 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     ...AT_NYLOCAS,
     description: "Stops drawing the low walls around the room's floor.",
     keywords: ['walls', 'hide objects', 'tob qol'],
+  }),
+
+  plugin('nyloer', 'Nyloer', {
+    ...AT_NYLOCAS,
+    keywords: ['nylocas', 'nylo', 'tob', 'theatre of blood', 'wave numbers', 'splits', 'dim', 'darker wave'],
+  }),
+  pluginOption('nyloer', 'Nyloer', 'Nylo numbers', {
+    ...AT_NYLOCAS,
+    description: 'Writes the wave a Nylo came with on it, in the color of its style. An s marks a split.',
+    keywords: ['splits', 'nyloer numbers'],
+  }),
+  pluginOption('nyloer', 'Nyloer', 'Darken older Nylos', {
+    ...AT_NYLOCAS,
+    description: 'Darkens the Nylos that will be gone by the boss spawn you aim for.',
+    keywords: ['dim', 'darker', 'darker wave', 'boss spawn', 'wave 28', '2:48', '2:50', '2:52', '2:55'],
+  }),
+  pluginOption('nyloer', 'Nyloer', 'Outline Nylos', {
+    ...AT_NYLOCAS,
+    description: "Outlines the tiles of the Nylos in your role's styles, or of the big ones.",
+    keywords: ['outline', 'highlight', 'role', 'big nylos', 'tile highlight'],
+  }),
+  pluginOption('nyloer', 'Nyloer', 'Outline aggressive', {
+    ...AT_NYLOCAS,
+    description: 'Outlines the tiles of the aggressive Nylos in red.',
+    keywords: ['aggressive', 'aggros', 'aggro', 'red outline'],
+  }),
+  pluginOption('nyloer', 'Nyloer', "Left-click your role's first", {
+    ...AT_NYLOCAS,
+    description: "A click on a pile attacks a Nylo in your role's style first, and a small one before a big one.",
+    keywords: ['menu swap', 'left click', 'role swapper', 'priority'],
+  }),
+  pluginOption('nyloer', 'Nyloer', 'Darken now', {
+    ...AT_NYLOCAS,
+    resultTitle: 'Darken Nylos now',
+    description: 'The key that darkens every Nylo in the room at once.',
+    keywords: ['darken now', 'make darker', 'nyloer key', 'dim now'],
   }),
 
   plugin('vardorvisAdditions', 'Vardorvis Additions', {

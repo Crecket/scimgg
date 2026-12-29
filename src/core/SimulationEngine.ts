@@ -5763,6 +5763,11 @@ export class SimulationEngine {
     return this.npcDefinitions.attackTimer(npc, this.buildNpcDefinitionContext());
   }
 
+  public isNpcDeathForeseen(npcId: string): boolean {
+    const npc = this.worldState.getNpc(npcId);
+    return npc?.alive === true && this.npcDefinitions.foreseesDeath(npc, this.buildNpcDefinitionContext());
+  }
+
   /**
    * What a character can do on the next tick, as far as this one settles it: an action lock leaves
    * nothing, a stun its food, gear and prayers, a bind everything but steps. What the next tick itself

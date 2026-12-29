@@ -314,6 +314,29 @@ const ReplayPluginSettingValuesSchema = z
       .object({ hidePillars: z.boolean(), drawPillars: z.boolean(), hideWebs: z.boolean(), hideWalls: z.boolean() })
       .strict()
       .default({ hidePillars: true, drawPillars: true, hideWebs: true, hideWalls: false }),
+    // Defaulted: recordings from before these two carry plugin settings without them.
+    nyloDeathIndicatorsEnabled: z.boolean().default(false),
+    nyloerEnabled: z.boolean().default(false),
+    nyloer: z
+      .object({
+        waveNumbers: z.boolean(),
+        darkenFor: z.enum(['off', '2:48.0', '2:50.4', '2:52.8', '2:55.2', 'custom']),
+        darkenWave: z.number().int().min(1).max(31),
+        darkenOffset: z.number().int().min(0).max(40),
+        outline: z.enum(['role', 'big', 'off']),
+        outlineAggressive: z.boolean(),
+        roleFirst: z.boolean(),
+      })
+      .strict()
+      .default({
+        waveNumbers: true,
+        darkenFor: '2:55.2',
+        darkenWave: 28,
+        darkenOffset: 0,
+        outline: 'role',
+        outlineAggressive: true,
+        roleFirst: true,
+      }),
     vardorvisAdditionsEnabled: z.boolean(),
     vardorvisAdditions: z
       .object({

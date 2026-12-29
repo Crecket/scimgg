@@ -3,8 +3,30 @@
 - The run opens outside the barrier. Clicking it goes in at once, without the game's start menu. The timer shows the tick on which a click counts, so clicking on 0 is a perfect entry.
 - The run ends in victory when the boss would drop in. He is not in the simulator yet.
 - Pillars cannot fall. Nylocas swing at them, for no damage.
-- An aggressive one picks a random living player and stays on them. Its ranged and magic hits land a tick after it attacks, with no projectile.
+- An aggressive one picks a random living player inside the room and stays on them until they die. Players still outside are picked only when nobody is inside. Its ranged and magic hits land a tick after it attacks, with no projectile.
 - They walk through each other. In recordings some wait beside a pillar for a tile to come free.
 - The style from age 26 of five big ones never seen that old (18 west, 20 south, 24 south, 26 west, 30 east) is the one they had before.
 - Four pillars of waves 4 to 7, of Nylocas no room let live long enough, follow the way they were walking.
 - A thrall hurts one of any style, and never shuts its owner out.
+
+## Partners
+
+- The room is a party of three until the user chooses otherwise. The Mage gets a Ranger and a Melee, the Ranger a Mage and a Melee, and the Melee and the Melee Freeze a Mage and a Ranger. The raid scale on Auto follows.
+- Everyone starts on a tile of their own outside the barrier. The partners go in a tick after the first player, and never start the room. In recordings most of a team goes in on one tick.
+- The room ends when the user dies. The partners go on when one of them does, and nothing gets easier.
+- A partner's preset has food and restores in place of what it does not use: special attack weapons and gear for the boss.
+- In a party of five the Melee Freeze plays as a second freezer, with the Melee Freeze's gear.
+- What a target is worth to a partner, and how often each weapon kills one, are tuned in this engine and not taken from a source.
+- A scythe's sweep does not show whom it shut out, so a partner takes everything of another style beside whoever swung it as shut out for them.
+
+## Display options
+
+Three encounter plugins are under "Nylocas" in the Plugins panel, all on by default. They change only what is drawn and what a left click takes: no rule or replayed state reads them, and a replay shows the recorder's choice.
+
+- **Nylo Death Indicators** stops drawing a Nylocas, and offering it to a click, once the hits on their way will kill it. The user's and the partners' count, a thrall's do not. Like the plugin it follows, it leaves out scythe hits and any other melee attack that hits several, and counts a barrage or a chinchompa only when that kills all it can hurt. A hit in the wrong style, one from a player who is shut out, and one that lands as it bursts count for nothing. Policy: a Nylocas that dies without that goes when it dies, not after its death animation.
+- **Nylocas Additions** hides the pillars, webs and walls.
+- **Nyloer** writes each one's wave on it, `s` before a split's, in the color of its style. A split carries the number of the next wave, or of the wave that comes on its own tick.
+  - **Darken older Nylos** (boss at 2:55.2) darkens all that came up to a wave and a number of ticks after it, from that tick on: wave 26 for a boss at 2:48.0, 27 for 2:50.4, 27 and 4 ticks for 2:52.8, 28 for 2:55.2. "Custom wave" takes any other. **Darken now**, a key with no default, does it by hand up to the last cycle start.
+  - **Outline Nylos** (your role's) outlines the tiles of those in the role's styles, or of the big ones; **Outline aggressive** (on) outlines those in red. Policy: the plugin has the outlines off. So that only these stand out, the room does not add its Nylocas to NPC Highlights by itself.
+  - **Left-click your role's first** (on) takes, of a pile, the role's own style first and a small one before a big one, in the plugin's order for each role. The Melee Freeze has the plugin's custom order: melee, then mage. The player's own Custom Menu Swaps rules win.
+  - In a replay moved to a point where the chosen wave has all gone, the darkening goes by wave number, so the splits that came in the ticks after that wave stay bright.

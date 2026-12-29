@@ -484,6 +484,71 @@ describe('useEncounterManager', () => {
     });
   });
 
+  describe('a default party', () => {
+    const NYLOCAS = 'nylocas';
+    const RANGER = { slot: 1, roleId: 'nylocas-ranger' };
+    const MAGE = { slot: 1, roleId: 'nylocas-mage' };
+    const MELEE = { slot: 2, roleId: 'nylocas-melee' };
+    const asRole = (nylocasRole: string) => ({ mechanicsConfigPerEncounter: { [NYLOCAS]: { nylocasRole } } });
+    const setupWith = (overrides: Partial<UseEncounterManagerParams>) =>
+      renderHook(useEncounterManager, { initialProps: createProps(overrides) }).result.current.getSavedSetup(NYLOCAS);
+    const roster = (engine: SimulationEngine) =>
+      engine.getRunConfig().bootstrap?.partners?.map(({ slot, roleId }) => ({ slot, roleId }));
+
+    it('joins while nothing is saved, by the role in the setup or the link, and never over a choice', () => {
+      expect(setupWith({}).partners).toEqual([MAGE, MELEE]);
+      expect(setupWith({}).isDefault).toBe(true);
+      expect(setupWith(asRole('mage')).partners).toEqual([RANGER, MELEE]);
+      expect(roster(enterAndCaptureEngine(NYLOCAS))).toEqual([MAGE, MELEE]);
+      expect(roster(enterAndCaptureEngine(NYLOCAS, {}, undefined, undefined, { nylocasRole: 'mage' }))).toEqual([
+        RANGER,
+        MELEE,
+      ]);
+      const chosen = { partnersPerEncounter: { [NYLOCAS]: [MAGE] } };
+      expect(setupWith({ ...asRole('mage'), ...chosen }).partners).toEqual([MAGE]);
+      expect(setupWith(chosen).isDefault).toBe(false);
+    });
+
+    it('stays away once the user has chosen to play alone', () => {
+      const alone = { partnersPerEncounter: { [NYLOCAS]: [] } };
+      expect(setupWith(alone).partners).toEqual([]);
+      expect(setupWith(alone).isDefault).toBe(false);
+      expect(roster(enterAndCaptureEngine(NYLOCAS, alone))).toBeUndefined();
+
+      const updatePartnersPerEncounter = vi.fn();
+      const { result } = renderHook(useEncounterManager, { initialProps: createProps({ updatePartnersPerEncounter }) });
+      act(() => result.current.saveEncounterPartners(NYLOCAS, []));
+      expect(updatePartnersPerEncounter).toHaveBeenLastCalledWith(alone.partnersPerEncounter);
+    });
+
+    it('is back after a reset, and undoing that brings the choice back', () => {
+      const updatePartnersPerEncounter = vi.fn();
+      const partnersPerEncounter = { [NYLOCAS]: [] };
+      const { result } = renderHook(useEncounterManager, {
+        initialProps: createProps({ partnersPerEncounter, updatePartnersPerEncounter }),
+      });
+      let undo: () => void = () => {};
+      act(() => {
+        undo = result.current.resetSavedSetup(NYLOCAS);
+      });
+      expect(updatePartnersPerEncounter).toHaveBeenLastCalledWith({});
+      act(() => undo());
+      expect(updatePartnersPerEncounter).toHaveBeenLastCalledWith(partnersPerEncounter);
+    });
+
+    it('changes a run in progress only when it is restarted', () => {
+      const running = enterAndCaptureEngine(NYLOCAS);
+      const restartAs = (role: string) => {
+        const { result } = renderHook(useEncounterManager, { initialProps: createProps(asRole(role)) });
+        act(() => result.current.setSceneState({ kind: 'encounter', encounterKind: NYLOCAS }));
+        return result.current.createRestartEngine(running);
+      };
+      expect(restartAs('ranger')).toBeNull();
+      expect(roster(restartAs('mage')!)).toEqual([RANGER, MELEE]);
+      expect(roster(running)).toEqual([MAGE, MELEE]);
+    });
+  });
+
   describe('raid scale', () => {
     const saved = (mechanics: Partial<MechanicsConfig>, updateMechanicsConfigPerEncounter = vi.fn()) => {
       const { result } = renderHook(useEncounterManager, {

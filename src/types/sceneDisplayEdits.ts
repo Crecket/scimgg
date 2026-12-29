@@ -1,3 +1,13 @@
+import type { NpcSnapshot, SimulationState } from './simulation';
+
+/** What a plugin draws on one NPC. An NPC no plugin lets be drawn gets none of it. */
+export interface SceneNpcMark {
+  /** Written at its feet; on NPCs that share a tile, one below another in the order given. */
+  readonly label?: { readonly text: string; readonly color: string };
+  /** Outlines the tiles under its model, in `#rrggbb`. */
+  readonly outlineColor?: string;
+}
+
 /**
  * What an encounter plugin changes in how the scene is drawn, and nothing else: LOCs left undrawn,
  * projectile spotanims drawn as others and hitpoints written over NPCs. Collision, line of sight, timing and the replayed state
@@ -15,6 +25,10 @@ export interface SceneDisplayEdits {
   readonly projectileSpotAnims: ReadonlyMap<number, number>;
   /** NPC types whose current hitpoints are written over them while their health bar is drawn. */
   readonly hpTextNpcTypeIds: ReadonlySet<number>;
+  /** The marks on this frame's NPCs, by NPC id. Asked every frame. */
+  readonly npcMarks?: (state: SimulationState) => ReadonlyMap<string, SceneNpcMark>;
+  /** Whether an NPC is left undrawn, its bars, splats and marks with it, and cannot be clicked. */
+  readonly hidesNpc?: (npc: Pick<NpcSnapshot, 'npcTypeId' | 'alive' | 'deathForeseen'>) => boolean;
 }
 
 const NO_IDS: ReadonlySet<number> = new Set();

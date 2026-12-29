@@ -337,6 +337,12 @@ export interface NpcLeapMovement {
   readonly startTick: number;
 }
 
+/** `split`: it came out of another NPC, not with the wave itself. */
+export interface NpcSpawnWave {
+  readonly number: number;
+  readonly split?: true;
+}
+
 export interface NpcSnapshot {
   id: string;
   npcTypeId: number;
@@ -402,6 +408,10 @@ export interface NpcSnapshot {
   healthBarVitals?: { readonly hp: number; readonly maxHp: number };
   /** Hits show its health bar even while it is untargetable (see `NpcActor`). */
   healthBarWhenUntargetable?: boolean;
+  /** The wave it is numbered with (see `NpcActor.spawnWave`). */
+  spawnWave?: NpcSpawnWave;
+  /** The attacks already made on it will kill it (`NpcDefinitionSpec.foreseesDeath`). For display only. */
+  deathForeseen?: true;
   /** `'practice'` when a practice aid spawned it; mechanic toggles do not hide those. */
   spawnOrigin?: NpcSpawnOrigin;
   /**

@@ -363,3 +363,20 @@ describe('RoboSpear tile pack', () => {
     expect(preset.markers.filter((m) => m.color === '#37D0D3')).toHaveLength(17);
   });
 });
+
+describe('Nylocas tile-marker preset', () => {
+  it('is on by default, and exports the four supplied corner tiles', () => {
+    const preset = getPresetsForEncounter('nylocas').find(({ id }) => id === 'nylocas_tiles');
+    expect(preset?.defaultActive).toBe(true);
+    const points: RuneLiteGroundMarkerPoint[] = JSON.parse(
+      exportRuneLiteMarkers(preset?.markers ?? [], 'nylocas') ?? '[]',
+    );
+    expect(points.map(({ regionX, regionY }) => `${regionX},${regionY}`).sort()).toEqual([
+      '28,20',
+      '28,29',
+      '35,20',
+      '35,29',
+    ]);
+    for (const point of points) expect(point).toMatchObject({ regionId: 13122, color: '#83686868' });
+  });
+});

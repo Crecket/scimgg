@@ -88,6 +88,10 @@ export class NpcDefinitionCollection {
   attackTimer(actor: NpcActor, context: NpcDefinitionContext): NpcAttackTimer | null {
     return this.registrations.get(actor.definition?.id ?? '')?.attackTimer(actor, context) ?? null;
   }
+
+  foreseesDeath(actor: NpcActor, context: NpcDefinitionContext): boolean {
+    return this.registrations.get(actor.definition?.id ?? '')?.foreseesDeath(actor, context) ?? false;
+  }
 }
 
 export class DuplicateNpcDefinitionError extends Error {

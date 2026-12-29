@@ -15,8 +15,12 @@ export const ENCOUNTER_PLUGINS = {
   infernoAdditions: { encounters: ['inferno'], label: 'Inferno' },
   // Only the Leviathan's tornado and pathfinder (types/leviathanAdditions.ts).
   leviathanAdditions: { encounters: ['leviathan'], label: 'Leviathan' },
+  // Only the room's own NPCs (types/nyloDeathIndicators.ts).
+  nyloDeathIndicators: { encounters: ['nylocas'], label: 'Nylocas' },
   // Only the room's pillars, webs and walls (types/nylocasAdditions.ts).
   nylocasAdditions: { encounters: ['nylocas'], label: 'Nylocas' },
+  // Only the room's own NPCs (encounters/nylocas/nyloer.ts).
+  nyloer: { encounters: ['nylocas'], label: 'Nylocas' },
   tobMistakes: { encounters: ['verzik'], label: 'Verzik Vitur' },
   // Its NPC list covers the Inferno's waves and Zuk, and the Colosseum's warband (types/tzhaarHpTracker.ts).
   tzhaarHpTracker: { encounters: ['inferno', 'sol_heredit'], label: 'Inferno, Colosseum' },

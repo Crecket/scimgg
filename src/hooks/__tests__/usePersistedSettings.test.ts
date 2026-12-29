@@ -295,6 +295,9 @@ const MALFORMED_SETTINGS = {
   leviathanAdditions: { tornadoMarker: 'hull', tornadoColor: 'yellow', pathfinderArea: 1 },
   nylocasAdditionsEnabled: 'yes',
   nylocasAdditions: { hidePillars: 'true' },
+  nyloDeathIndicatorsEnabled: 'yes',
+  nyloerEnabled: 'yes',
+  nyloer: { waveNumbers: 1, darkenFor: '3:00', darkenWave: 40, darkenOffset: -1, outline: true },
   vardorvisAdditionsEnabled: 'yes',
   vardorvisAdditions: { hidePillars: 'true', headProjectileStyle: 'zuk' },
   whispererAdditionsEnabled: 'yes',
@@ -513,9 +516,11 @@ describe('usePersistedSettings exhaustive untrusted boundary', () => {
             ],
             inferno: { slot: 1, roleId: 'mage' },
             great_olm: [],
+            xarpus: [{ slot: 1, roleId: '' }],
           },
         }).partnersPerEncounter,
-      ).toEqual({ yama_p3: kept });
+        // An empty list is the choice to play alone; one left empty by what was dropped is not.
+      ).toEqual({ yama_p3: kept, great_olm: [] });
     });
 
     it('is idempotent, and a Blasphemy III saved at the current version stays explicit', () => {

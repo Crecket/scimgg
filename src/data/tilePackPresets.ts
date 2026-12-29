@@ -1517,6 +1517,21 @@ const DOOM_DOUBLE_PARK: TilePackPreset = {
   ],
 };
 
+// User-supplied export (region 13122, the room's own square), with the exact alpha byte of its #83686868.
+const NYLOCAS_TILES: TilePackPreset = {
+  id: 'nylocas_tiles',
+  name: 'Barrage and chin tiles',
+  description: 'Hit a Nylocas on one of these tiles and it reaches both sides of the pillar corner',
+  encounterKind: 'nylocas',
+  defaultActive: true,
+  markers: [
+    [28, 29],
+    [35, 29],
+    [28, 20],
+    [35, 20],
+  ].map(([x, y]) => ({ x, y, color: '#686868', opacity: 0x83 / 0xff })),
+};
+
 const PRESETS_BY_ENCOUNTER = new Map<string, TilePackPreset[]>();
 
 function registerPresets(presets: TilePackPreset[]): void {
@@ -1540,6 +1555,7 @@ registerPresets([BANDOS_ALTAR_DOOR_MIDDLE_ROW, BANDOS_ALTAR_DOOR]);
 registerPresets([VERZIK_TILES]);
 registerPresets([DOOM_DEEP_DELVE, DOOM_DOUBLE_PARK]);
 registerPresets([XARPUS_TILES]);
+registerPresets([NYLOCAS_TILES]);
 
 /**
  * A variant kind answers with its parent's packs: Yama's contracts are the same arena and the

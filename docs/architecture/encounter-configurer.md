@@ -483,7 +483,8 @@ The simulator controls each partner, a player character that fights beside the u
 while the base fight's choice stays saved for the way back. The registry supplies the capacity, roles and
 behaviors. No encounter-specific UI is needed.
 
-- **Solo** is the default. **Add simulated partner** fills the first empty slot directly if there's only
+- **Solo** is the default, except where the encounter names a default party (`defaultPartners`, the Nylocas room). There a
+  setup with nothing saved shows that party and follows the setup, so another role in the room brings other partners. **Add simulated partner** fills the first empty slot directly if there's only
   one role. Otherwise it opens a list of roles with their starting gear and `about` lines. Opening or
   cancelling the list changes nothing. Choosing a role fills the first empty slot.
 - **Lineup.** In fights with room for several partners, adding returns to a row of standing figures,
@@ -508,6 +509,8 @@ behaviors. No encounter-specific UI is needed.
   they only apply to the user beside the aids themselves.
 - **Saved** as a list of slots per kind, `{ slot, roleId, options? }`, with only the options changed from
   their defaults.
+  An empty list is the choice to play alone, and is saved only where a default party would join otherwise. With no entry
+  the default party joins (`partnersToStartWith`), and Reset to defaults removes the entry.
   Loading keeps every well-formed entry. `offeredPartners` (`src/hooks/partnerChoices.ts`) then reads it
   against the registry, so a slot or role that is gone is skipped and an option that is gone is ignored.
   Another role keeps the options it shares with the last one.
@@ -527,8 +530,8 @@ Settings search does not index it, as it indexes no control of this panel.
 
 ### Raid scale
 
-`RaidScaleField` follows the partners for encounters that declare `maxRaidScale` (7 for the Great Olm, 5 for Verzik
-and Xarpus). **Auto** follows the party size and takes the place of 1. A number sets a minimum. The numbers
+`RaidScaleField` follows the partners for encounters that declare `maxRaidScale` (7 for the Great Olm, 5 for Verzik,
+Xarpus and the Nylocas room). **Auto** follows the party size and takes the place of 1. A number sets a minimum. The numbers
 stay in place; those below the party size are dimmed and unavailable. At maximum size the whole row is
 read-only and shows the maximum scale, without changing the saved choice. The hint stays below the row,
 with the encounter's `raidScaleHint` on its own line when present. The field is not in Practice.

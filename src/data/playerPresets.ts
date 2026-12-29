@@ -3060,35 +3060,172 @@ EQUIPMENT_PRESETS.xarpus = {
   naked: NO_EQUIPMENT_FALLBACK,
 };
 
+/**
+ * One set per role, for the waves only: what each role wore and attacked with in 40 trios with a boss spawn by 2:57.6 on
+ * https://blert.io (2026-12-29), within the user's own setups. Gear for the boss or another room is left out. The Ancient
+ * sceptre and Zorya's tome most of them used attack as if unarmed here: the Kodai wand and the Eye of Ayak stand in.
+ */
+const NYLOCAS_VOID: EncounterPreset['equipment'] = {
+  head: 11664, // Void ranger helm
+  cape: 28955, // Blessed Dizana's quiver
+  body: 13072, // Elite void top
+  legs: 13073, // Elite void robe
+  boots: 31097, // Avernic treads (max)
+  ring: 28307, // Ultor ring
+};
+/** Rows 5 to 7. */
+const NYLOCAS_LAST_ROWS = [
+  null,
+  null,
+  null,
+  null,
+  { id: 13441 }, // Anglerfish
+  { id: 13441 },
+  { id: 3024 }, // Super restore(4)
+  { id: 23733 }, // Divine ranging potion(4)
+  { id: 4417 }, // Guthix rest(4)
+  { id: 30875 }, // Surge potion(4)
+  { id: 23685 }, // Divine super combat potion(4)
+  { id: 27281 }, // Divine rune pouch
+];
+const NYLOCAS_ARCEUUS_SUPPLIES: CombatSupplies = {
+  equippedAmmo: { id: 33595 }, // Seeking dragon arrow
+  quiverAmmo: null,
+  runePouch: ARCEUUS_DIVINE_RUNE_POUCH,
+  blowpipe: { id: 11230 }, // Dragon dart
+  selectedSpell: null,
+  spellbook: 'arceuus',
+};
+const NYLOCAS_ANCIENT_SUPPLIES: CombatSupplies = {
+  ...NYLOCAS_ARCEUUS_SUPPLIES,
+  runePouch: {
+    kind: 'divine',
+    slots: [{ id: COMBINATION_RUNE.mist }, { id: RUNE.death }, { id: RUNE.blood }, { id: RUNE.soul }],
+  },
+  selectedSpell: 'Ice Barrage',
+  spellbook: 'ancient',
+};
+/** Worn by both roles that freeze. */
+const NYLOCAS_MAGIC_WORN: EncounterPreset['equipment'] = {
+  ...NYLOCAS_VOID,
+  amulet: 12002, // Occult necklace
+  weapon: 31113, // Eye of Ayak
+  shield: 27251, // Elidinis' ward (f)
+  hands: 31106, // Confliction gauntlets
+};
+
 EQUIPMENT_PRESETS.nylocas = {
-  // One set for all three styles: the Xarpus Scythe set (Theatre of Blood Strategies, cited there), with the Eye of Ayak
-  // and the blowpipe as the one-way switches the Blert trio guide gives every role, and claws as the only special:
-  // https://blert.io/guides/tob/nylocas/trio. Sets for each role come with the roles.
-  max_scythe: {
-    name: 'Max (Scythe)',
-    equipment: { ...EQUIPMENT_PRESETS.xarpus.max_scythe.equipment },
+  mage: {
+    name: 'Mage',
+    equipment: NYLOCAS_MAGIC_WORN,
     inventory: parseInventoryFromSetup([
-      { id: 13652 }, // Dragon claws
-      { id: 23685 }, // Divine super combat potion(4)
-      { id: 12625 }, // Stamina potion(4)
+      { id: 20997 }, // Twisted bow
+      { id: 8842 }, // Void knight gloves
+      { id: 22325 }, // Scythe of Vitur
+      { id: 29801 }, // Amulet of rancour
+      { id: 33639 }, // Necklace of rupture
+      null, // the off-hand, under a two-handed weapon
+      { id: 22981 }, // Ferocious gloves
+      null,
+      { id: 21006 }, // Kodai wand
       { id: 12926 }, // Toxic blowpipe
-      { id: 6685 }, // Saradomin brew(4)
-      { id: 6685 },
-      { id: 3024 }, // Super restore(4)
-      { id: 31113 }, // Eye of Ayak (charged)
-      ...Array.from({ length: 3 }, () => [{ id: 6685 }, { id: 6685 }, { id: 3024 }, { id: 3024 }]).flat(),
-      ...Array.from({ length: 6 }, () => ({ id: 13441 })), // Anglerfish
-      { id: 25818 }, // Book of the Dead
-      { id: 27281 }, // Divine rune pouch
+      { id: 13652 }, // Dragon claws
+      { id: 27641 }, // Saturated heart
+      null,
+      null,
+      null,
+      null,
+      ...NYLOCAS_LAST_ROWS,
     ]),
-    supplies: {
-      equippedAmmo: { id: 22947 }, // Rada's blessing 4
-      quiverAmmo: null,
-      runePouch: ARCEUUS_DIVINE_RUNE_POUCH,
-      blowpipe: { id: 11230 }, // Dragon dart
-      selectedSpell: null,
-      spellbook: 'arceuus',
+    supplies: NYLOCAS_ANCIENT_SUPPLIES,
+  },
+  // A trio has no Melee Freeze, and only five were in the larger parties looked at: mostly the user's own setup.
+  melee_freeze: {
+    name: 'Melee Freeze',
+    equipment: NYLOCAS_MAGIC_WORN,
+    inventory: parseInventoryFromSetup([
+      { id: 29084 }, // Sulphur blades
+      { id: 30753 }, // Oathplate chest
+      { id: 28254 }, // Sanguine torva full helm
+      { id: 21295 }, // Infernal cape
+      { id: 22981 }, // Ferocious gloves
+      { id: 30756 }, // Oathplate legs
+      { id: 29801 }, // Amulet of rancour
+      null, // the off-hand, under a two-handed weapon
+      { id: 22325 }, // Scythe of Vitur
+      { id: 21006 }, // Kodai wand
+      { id: 12926 }, // Toxic blowpipe
+      { id: 27641 }, // Saturated heart
+      null,
+      null,
+      null,
+      null,
+      ...NYLOCAS_LAST_ROWS,
+    ]),
+    supplies: NYLOCAS_ANCIENT_SUPPLIES,
+  },
+  ranger: {
+    name: 'Ranger',
+    equipment: {
+      ...NYLOCAS_VOID,
+      amulet: 33639, // Necklace of rupture
+      weapon: 20997, // Twisted bow
+      hands: 8842, // Void knight gloves
     },
+    inventory: parseInventoryFromSetup([
+      { id: 12926 }, // Toxic blowpipe
+      { id: 11959 }, // Black chinchompa
+      { id: 22325 }, // Scythe of Vitur
+      { id: 29801 }, // Amulet of rancour
+      { id: 31113 }, // Eye of Ayak
+      { id: 13652 }, // Dragon claws
+      { id: 22981 }, // Ferocious gloves
+      null,
+      { id: 25818 }, // Book of the Dead
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      ...NYLOCAS_LAST_ROWS,
+    ]),
+    supplies: NYLOCAS_ARCEUUS_SUPPLIES,
+  },
+  melee: {
+    name: 'Melee',
+    equipment: {
+      head: 28254, // Sanguine torva full helm
+      cape: 21295, // Infernal cape
+      amulet: 29801, // Amulet of rancour
+      weapon: 29084, // Sulphur blades
+      body: 30753, // Oathplate chest
+      legs: 30756, // Oathplate legs
+      hands: 22981, // Ferocious gloves
+      boots: 31097, // Avernic treads (max)
+      ring: 28307, // Ultor ring
+    },
+    inventory: parseInventoryFromSetup([
+      { id: 22325 }, // Scythe of Vitur
+      { id: 31113 }, // Eye of Ayak
+      { id: 20997 }, // Twisted bow
+      { id: 28955 }, // Blessed Dizana's quiver
+      { id: 12926 }, // Toxic blowpipe
+      null,
+      { id: 33639 }, // Necklace of rupture
+      null,
+      { id: 25818 }, // Book of the Dead
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      ...NYLOCAS_LAST_ROWS,
+    ]),
+    supplies: NYLOCAS_ARCEUUS_SUPPLIES,
   },
   naked: NO_EQUIPMENT_FALLBACK,
 };

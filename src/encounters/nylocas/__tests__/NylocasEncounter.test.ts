@@ -82,10 +82,11 @@ describe('the Nylocas room', () => {
     for (let i = 0; i < 8; i++) {
       run.tick();
       for (const event of run.engine.getLastTickEvents()) {
-        if (isCoreEvent(event, 'overhead_text')) shown.push(event.overheadText);
+        if (isCoreEvent(event, 'overhead_text')) shown.push(`${event.overheadText} ${event.overheadTextColor}`);
       }
     }
-    expect(shown).toEqual(['1', '2', '3', '0', '1', '2', '3', '0']);
+    const cycle = ['1 #ff0000', '2 #ff0000', '3 #ff0000', '0 #00ff00'];
+    expect(shown).toEqual([...cycle, ...cycle]);
     expect(run.nylos).toEqual([]);
     run.enter();
     expect(run.engine.getState().playerPosition).toEqual([31, 30]);

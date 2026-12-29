@@ -134,6 +134,37 @@ describe('SceneCompositor NPC hiding plugins', () => {
     hitsplatType: 'damage',
   });
 
+  it('leaves an NPC an encounter plugin hides undrawn, unmarked and unclickable, and marks the others', () => {
+    const renderAll = vi.spyOn(scene['npcInstanceManager'], 'renderAll');
+    vi.spyOn(scene['npcInstanceManager'], 'getAllHitTestData').mockReturnValue([
+      { actorId: 'doomed', hitTestData },
+      { actorId: 'well', hitTestData },
+    ]);
+    const mark = { label: { text: 's12', color: '#00ff00' }, outlineColor: '#ff0101' };
+
+    const queue = build([npc('doomed', { deathForeseen: true }), npc('well')], {
+      displayEdits: {
+        ...NO_SCENE_DISPLAY_EDITS,
+        hidesNpc: ({ deathForeseen }) => deathForeseen === true,
+        npcMarks: () =>
+          new Map([
+            ['doomed', mark],
+            ['well', mark],
+          ]),
+      },
+    });
+
+    const isHidden = renderAll.mock.calls[0]?.[1];
+    expect([isHidden?.('doomed', MAGER, false), isHidden?.('well', MAGER, false)]).toEqual([true, false]);
+    expect(scene.getAllNpcHitTestData().map(({ actorId }) => actorId)).toEqual(['well']);
+    expect(queue.overheadTexts?.map(({ key, text }) => [key, text])).toEqual([['npc-label-well', 's12']]);
+    expect(
+      queue.commands
+        .flatMap((command) => ('meshId' in command ? [command.meshId] : []))
+        .filter((id) => /highlight/.test(id)),
+    ).toEqual(['npc-highlight-tile-well-0']);
+  });
+
   it("leaves Hide NPCs' models undrawn and unclickable, but the NPCs fighting you drawn", () => {
     const renderAll = vi.spyOn(scene['npcInstanceManager'], 'renderAll');
     vi.spyOn(scene['npcInstanceManager'], 'getAllHitTestData').mockReturnValue([

@@ -1,4 +1,5 @@
 import { type EntityHiderOptions, isNpcDrawnByEntityHider } from '../../types/entityHider';
+import type { SceneDisplayEdits } from '../../types/sceneDisplayEdits';
 import type { NpcSnapshot } from '../../types/simulation';
 import { isHiddenByTzhaarHideDead, type TzhaarHpTrackerOptions } from '../../types/tzhaarHpTracker';
 
@@ -11,16 +12,19 @@ export interface NpcHidingPlugins {
   readonly entityHider: EntityHiderOptions | null;
   /** Null while TzHaar HP Tracker is off. */
   readonly tzhaarHpTracker: TzhaarHpTrackerOptions | null;
+  /** The loaded encounter's plugin's own rule. It takes every layer, plugin marks included. */
+  readonly hidesNpc?: SceneDisplayEdits['hidesNpc'];
 }
 
-type NpcVisibilityFacts = Pick<NpcSnapshot, 'npcTypeId' | 'alive' | 'hp' | 'combatTargetId'>;
+type NpcVisibilityFacts = Pick<NpcSnapshot, 'npcTypeId' | 'alive' | 'hp' | 'combatTargetId' | 'deathForeseen'>;
 
 export function hasNpcHidingPlugin(plugins: NpcHidingPlugins): boolean {
-  return plugins.entityHider !== null || plugins.tzhaarHpTracker !== null;
+  return plugins.entityHider !== null || plugins.tzhaarHpTracker !== null || plugins.hidesNpc !== undefined;
 }
 
 /** The NPC's model, which also takes its clickbox with it. */
 export function isNpcModelHidden(npc: NpcVisibilityFacts, plugins: NpcHidingPlugins, localPlayerId: string): boolean {
+  if (plugins.hidesNpc?.(npc)) return true;
   if (plugins.tzhaarHpTracker && isHiddenByTzhaarHideDead(npc, plugins.tzhaarHpTracker)) return true;
   return plugins.entityHider !== null && !isNpcDrawnByEntityHider(npc, plugins.entityHider, false, localPlayerId);
 }
@@ -35,10 +39,11 @@ export function isNpc2DHidden(npc: NpcVisibilityFacts, plugins: NpcHidingPlugins
 }
 
 /**
- * Plugin marks on the NPC (NPC Highlights, TzHaar's highlight and HP). Only Entity Hider's 2D rule
- * hides them: TzHaar's own overlay goes on marking an NPC its Hide dead stopped drawing.
+ * Plugin marks on the NPC (NPC Highlights, TzHaar's highlight and HP). Of the general plugins only Entity
+ * Hider's 2D rule hides them: TzHaar's own overlay goes on marking an NPC its Hide dead stopped drawing.
  */
 export function isNpcOverlayHidden(npc: NpcVisibilityFacts, plugins: NpcHidingPlugins, localPlayerId: string): boolean {
+  if (plugins.hidesNpc?.(npc)) return true;
   return plugins.entityHider !== null && !isNpcDrawnByEntityHider(npc, plugins.entityHider, true, localPlayerId);
 }
 

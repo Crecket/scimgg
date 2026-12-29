@@ -235,7 +235,14 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     replayVersion: 2,
     partnerReplayVersion: 1,
   },
-  { kind: 'nylocas', variantKinds: [], slug: 'nylocas', registered: true, replayVersion: 1 },
+  {
+    kind: 'nylocas',
+    variantKinds: [],
+    slug: 'nylocas',
+    registered: true,
+    replayVersion: 1,
+    partnerReplayVersion: 1,
+  },
 ];
 
 const ENTRY_BY_KIND: ReadonlyMap<string, EncounterCatalogEntry> = new Map(

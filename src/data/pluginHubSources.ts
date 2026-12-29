@@ -31,7 +31,9 @@ export const PLUGIN_HUB_SOURCES: { readonly [K in PluginKey]?: readonly PluginHu
   annoyanceMute: [{ name: 'Annoyance Mute', author: 'Brooklyn', slug: 'annoyance-mute' }],
   colosseumAdditions: [TZHAAR_COLO_ADDITIONS],
   infernoAdditions: [TZHAAR_COLO_ADDITIONS],
+  nyloDeathIndicators: [{ name: 'Nylo Death Indicators', author: 'InfernoStats', slug: 'nylo-death-indicators' }],
   nylocasAdditions: [{ name: 'ToB QoL', author: 'Damen', slug: 'tob-qol' }],
+  nyloer: [{ name: 'Nyloer', author: 'EIKOOT', slug: 'nyloer' }],
   tobMistakes: [{ name: 'Tob Mistake Tracker', author: 'Questing Pet', slug: 'tob-mistake-tracker' }],
   tzhaarHpTracker: [{ name: 'Tzhaar/Colo Hp Tracker', author: 'Buchus, Supalosa and Bop', slug: 'tzhaar-hp-tracker' }],
   vardorvisAdditions: [

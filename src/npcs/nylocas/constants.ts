@@ -21,6 +21,25 @@ export function nylocasNpcId(style: NylocasStyle, big: boolean, aggressive: bool
   return (big ? BIG : SMALL)[style] + (aggressive ? AGGRESSIVE_ID_OFFSET : 0);
 }
 
+export interface NylocasLook {
+  readonly style: NylocasStyle;
+  readonly big: boolean;
+  readonly aggressive: boolean;
+}
+
+const LOOKS: ReadonlyMap<number, NylocasLook> = new Map(
+  NYLOCAS_STYLES.flatMap((style) =>
+    [false, true].flatMap((big) =>
+      [false, true].map((aggressive) => [nylocasNpcId(style, big, aggressive), { style, big, aggressive }] as const),
+    ),
+  ),
+);
+
+/** What an NPC type id says about a Nylocas, or undefined for any other NPC. */
+export function nylocasLook(npcTypeId: number): NylocasLook | undefined {
+  return LOOKS.get(npcTypeId);
+}
+
 export const NYLOCAS_SEQS: Readonly<
   Record<NylocasStyle, { idle: number; attack: number; death: number; explode: number }>
 > = {
