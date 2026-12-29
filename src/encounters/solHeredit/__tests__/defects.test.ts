@@ -374,7 +374,13 @@ describe('triple attack protection timing', () => {
       .getNpcDefinitions()
       .resolveLocalEffects(sol, { ...context, tick: hitTick, random: () => 0 });
     expect(damages).toEqual([
-      { source: 'SolTripleAttack', baseDamage: 0, attackType: 'typeless', playerPosition: [...player.position] },
+      {
+        source: 'SolTripleAttack',
+        dealtById: sol.id,
+        baseDamage: 0,
+        attackType: 'typeless',
+        playerPosition: [...player.position],
+      },
     ]);
     expect(damages[0]).not.toHaveProperty('disablesProtectionPrayersForTicks');
   });
