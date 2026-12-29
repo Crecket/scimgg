@@ -233,13 +233,14 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // Everyone crosses over before he turns, and may cut under him.
   // 5: a Melee's pools go on one by one along their row, and it follows them round his corner to the next side.
   // 6: one who trades sides with the user stays there, and a cut under him is planned for one tick only.
+  // 7: a Melee comes straight back to the tile it swings from next, and stands still on one that will do.
   {
     kind: 'xarpus',
     variantKinds: [],
     slug: 'xarpus',
     registered: true,
     replayVersion: 2,
-    partnerReplayVersion: 6,
+    partnerReplayVersion: 7,
   },
 ];
 

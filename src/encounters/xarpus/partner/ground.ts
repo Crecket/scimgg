@@ -144,10 +144,18 @@ export function standsClose(
   const taken = [...pools, ...acid.map(({ tile }) => tile)];
   const clear = closeTilesLeft(taken, user);
   // Its own middle is for the swings he aims on, and near its line is where it is back from there in time.
-  const next = spits.find(({ drop, onSwing }) => drop !== null && !onSwing)?.drop ?? null;
+  const coming = spits.filter(({ aimsOn }) => aimsOn > tick + 1);
+  const next = coming.find(({ drop, onSwing }) => drop !== null && !onSwing)?.drop ?? null;
   const spare = post === null || turnsOn !== null ? clear : clear.filter((tile) => !sameTile(tile, post.middle));
   const near = next === null ? [] : spare.filter((tile) => distance(tile, next) <= WADES_AHEAD);
-  const left = [near, spare, clear].find((tiles) => tiles.length > 0) ?? [];
+  // Before a swing he aims on it comes back straight to that tile and waits there, as long as it is no pool.
+  const early = post !== null && coming[0]?.onSwing === true ? clear.filter((tile) => sameTile(tile, post.middle)) : [];
+  // On a tile that will do, with nobody else on it, it stands still.
+  const stays =
+    turnsOn === null && !view.party.some(({ alive, tile }) => alive && sameTile(tile, self.tile))
+      ? near.filter((tile) => sameTile(tile, self.tile))
+      : [];
+  const left = [early, stays, near, spare, clear].find((tiles) => tiles.length > 0) ?? [];
   // With every tile beside him covered, a swing from a pool still does him far more harm than it does.
   const from = left.length > 0 ? left : closeTilesLeft([], user);
   // Once he stares, those it could swing from when its next swing is ready.
