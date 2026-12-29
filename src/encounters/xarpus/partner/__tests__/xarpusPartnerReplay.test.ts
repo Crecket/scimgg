@@ -84,7 +84,7 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
     },
   },
   'one who dies': {
-    ...{ start: 'base', team: 'm', ticks: 300, frail: true, seed: 4 },
+    ...{ start: 'base', team: 'm', ticks: 300, frail: true, seed: 13 },
     handoffs: (states) => {
       const died = firstWhere(states, (state) => !partnersIn(state)[0].alive);
       return [died - 1, died];
@@ -102,6 +102,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,xarpus=2,partners=3': '01f6a428',
     'engine=40,xarpus=2,partners=4': '21592523',
     'engine=40,xarpus=2,partners=5': 'cc767d44',
+    'engine=40,xarpus=2,partners=6': 'cc767d44',
   },
   'four, while he spits': {
     'engine=39,xarpus=2,partners=1': 'f77ab7f9',
@@ -111,6 +112,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,xarpus=2,partners=3': '1d556652',
     'engine=40,xarpus=2,partners=4': 'a5725d1d',
     'engine=40,xarpus=2,partners=5': 'dcf554ba',
+    'engine=40,xarpus=2,partners=6': 'dcf554ba',
   },
   'one of each, while he stares': {
     'engine=39,xarpus=2,partners=1': '8ad1ba57',
@@ -120,6 +122,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,xarpus=2,partners=3': 'c5d9c5e1',
     'engine=40,xarpus=2,partners=4': 'e4495dc3',
     'engine=40,xarpus=2,partners=5': 'e4495dc3',
+    'engine=40,xarpus=2,partners=6': 'e4495dc3',
   },
   'one who dies': {
     'engine=39,xarpus=2,partners=1': '3573605a',
@@ -129,6 +132,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,xarpus=2,partners=3': '3573605a',
     'engine=40,xarpus=2,partners=4': 'dd830f80',
     'engine=40,xarpus=2,partners=5': 'd6f4ab7b',
+    'engine=40,xarpus=2,partners=6': '3b25bd75',
   },
 };
 

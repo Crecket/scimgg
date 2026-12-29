@@ -72,8 +72,8 @@ export function xarpusGround(
       const damage = tick < from || tick > until ? null : splashDamage(away, isOneOf(tile, pools));
       if (damage !== null && !paid) hit(damage[1]);
     }
-    // One tick of them is what a short cut costs. Under him already, it has had its one.
-    const cut = cutsUnder && (tick === now + 1 || !isUnder(self.tile));
+    // One tick of them is what a short cut costs: the next it could step in for. Under him already, it has had its one.
+    const cut = cutsUnder && (tick === now + 1 || (tick === now + 2 && !isUnder(self.tile)));
     if (droppingsFrom !== null && tick >= droppingsFrom && isUnder(held) && !cut) {
       hits += XARPUS_GUANO_DAMAGE.length;
       maxDamage += DROPPINGS;

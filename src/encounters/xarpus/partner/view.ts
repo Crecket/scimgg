@@ -22,7 +22,7 @@ import type { XarpusQuadrant } from '../snapshot';
 import { chooseDrop, isDropLeft } from './drops';
 import { CLOSE_TILES, distance, isOneOf, ring } from './floor';
 import { openingOf, RALOS, SPECIAL_ENERGY, WEAPONS, type Weapon } from './openings';
-import { dealPosts, followLine, nextInLine, type Post, sideOf, tradePosts } from './sides';
+import { dealPosts, followLine, nextInLine, type Post, sideOf, startsLine, tradePosts } from './sides';
 
 /** What one tick of the fight shows, or a practiced player knows of every one. */
 export interface XarpusFacts {
@@ -42,9 +42,12 @@ export interface XarpusFacts {
   readonly splatters: boolean;
   /** The tick of the last practice jump, which replaced the fight before everyone's eyes. */
   readonly jumpedOn: number | null;
-  /** The partners who fight with a weapon that shoots, as it is seen in their hands. A Melee only throws the Ralos. */
+  /** The partners who fight with a weapon that shoots, as it is seen in their hands. */
   readonly shooting: readonly ActorId[];
 }
+
+/** A Melee only throws the Ralos. */
+const shoots = (weapon: number | undefined): boolean => weapon !== RALOS && getFormulaStyle(weapon) === 'ranged';
 
 /**
  * Reads the fight for a partner. What it leaves out: whether one or two splatters come and where a random one goes,
@@ -83,9 +86,7 @@ export function xarpusFacts({ state, events }: PartnerTick): XarpusFacts {
       .map(({ targetId }) => targetId),
     splatters: mechanicsConfig[XARPUS_BOUNCES_KEY] !== false,
     jumpedOn: cueCutBeforeTick ?? null,
-    shooting: (state.partners ?? [])
-      .filter(({ equipment: { weapon } }) => weapon !== RALOS && getFormulaStyle(weapon) === 'ranged')
-      .map(({ id }) => id),
+    shooting: (state.partners ?? []).filter(({ equipment }) => shoots(equipment.weapon)).map(({ id }) => id),
   };
 }
 
@@ -197,6 +198,9 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
   const shooting = new Set<ActorId>();
   const drops = new Map<number, Tile>();
   let posts: ReadonlyMap<ActorId, Post> | null = null;
+  /** The side this one was dealt, and the one its line has brought it to since. */
+  let dealt: Post | null = null;
+  let cameTo: Post | null = null;
   /** The tile of its own line it last stood on as he aimed. */
   let last: Tile | null = null;
   let firstAim: number | null = null;
@@ -206,7 +210,7 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
   const newFight = () => {
     [feeding, roseOn, screechedOn, acid, turn, before, owed] = [false, null, null, [], 0, [], []];
     drops.clear();
-    [posts, firstAim, made, last] = [null, null, 0, null];
+    [posts, dealt, cameTo, firstAim, made, last] = [null, null, null, null, 0, null];
   };
 
   return ({ facts, attacks, ...view }) => {
@@ -215,6 +219,8 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
     jumpedOn = facts.jumpedOn;
     const players: readonly Standing[] = [self, ...party];
     for (const id of facts.shooting) shooting.add(id);
+    // One who plays the user's own character is not among the partners.
+    if (shoots(self.equipment.weapon)) shooting.add(self.id);
 
     if (feeding && npcs.some(({ id }) => id === XARPUS_ID)) roseOn = tick;
     feeding = npcs.some(({ id }) => id === XARPUS_FEEDING_ID);
@@ -248,14 +254,12 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
       }
     }
     const held = before.find(({ id }) => id === self.id)?.tile;
-    if (facts.stage === 2 && aims(tick) && held !== undefined && ring(held) > 3) last = held;
     owed = owed.filter(({ until }) => until > tick);
     before = players;
 
     for (const on of drops.keys()) if (on <= tick) drops.delete(on);
     // Whoever plays the user's own character is a partner to nobody, but looks after itself in the same way.
     const user = self.id === PLAYER_ACTOR_ID ? null : (players.find(({ id }) => id === PLAYER_ACTOR_ID) ?? null);
-    const shoots = shooting.has(self.id);
     const userTile = players.find(({ id }) => id === PLAYER_ACTOR_ID)?.tile;
     if (facts.stage === 2 && aims(tick)) firstAim ??= tick;
     if (userTile !== undefined) {
@@ -265,8 +269,17 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
       );
       if (firstAim === null || tick <= firstAim + SETTLED_AFTER) posts = tradePosts(posts, sideOf(userTile));
     }
-    const dealt = shoots ? null : (posts?.get(self.id) ?? null);
-    const post = dealt && followLine(dealt, last);
+    const now = shooting.has(self.id) ? null : (posts?.get(self.id) ?? null);
+    // A side it has only just been given has no line yet.
+    if (now?.side !== dealt?.side) [cameTo, last] = [now, null];
+    dealt = now;
+    const steppedBack = facts.stage === 2 && aims(tick) && held !== undefined && ring(held) > 3;
+    // On the way to a side it has just been given, it is not on its line yet.
+    if (cameTo !== null && steppedBack && (last !== null || startsLine(held, cameTo))) {
+      last = held;
+      cameTo = followLine(cameTo, held);
+    }
+    const post = cameTo;
     // Only as he gets up: by the time he stares a team has long spent its special attacks.
     const opens = post !== null && (feeding || roseOn !== null) && self.special.energy >= SPECIAL_ENERGY;
     const partners = order.filter((id) => id !== PLAYER_ACTOR_ID && !shooting.has(id));
