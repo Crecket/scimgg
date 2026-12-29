@@ -1148,22 +1148,6 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=41,xarpus=2': '22a3480d',
   },
   'sotetseg/opening': {
-    'engine=39,sotetseg=1': '4cf61bc2',
-    'engine=39,sotetseg=2': '7e493ecc',
-    'engine=39,sotetseg=3': '324a6330',
-    'engine=39,sotetseg=4': '324a6330',
-    'engine=41,sotetseg=5': '93c9114e',
-    'engine=41,sotetseg=6': '93c9114e',
-    'engine=41,sotetseg=7': '93c9114e',
-    'engine=41,sotetseg=8': '93c9114e',
-    'engine=41,sotetseg=9': '93c9114e',
-    // The ball does its recorded damage: 70 alone, rather than 80.
-    'engine=41,sotetseg=10': '3faf0fb8',
-    // Version 11: practice jumps, a kill before a teleport and a lone survivor's tornado. This run has none: the same run.
-    'engine=41,sotetseg=11': '3faf0fb8',
-    // Version 12: the runner's damage clock, the tornado and how his shots look. This run has no maze: the same run.
-    'engine=41,sotetseg=12': '3faf0fb8',
-    // Version 13: the tornado's hit. This run has no maze: the same run.
-    'engine=41,sotetseg=13': '3faf0fb8',
+    'engine=41,sotetseg=1': '3faf0fb8',
   },
 };

@@ -235,21 +235,13 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     replayVersion: 2,
     partnerReplayVersion: 1,
   },
-  // 2: his orbs and what they split into fly for as long as recorded, and a run starts at the entrance.
-  // 3: the runner goes through the Shadow Realm, and the tornado comes only on the room's fourth tick.
-  // Partners 2: they stand on the corner tiles. 3: a runner no longer waits for others it cannot see.
-  // 4: the maze's two realms, and the others set off by the room's clock.
-  // 11: a kill before a maze's teleport calls it off, a jump frees its runner, and a lone survivor meets the tornado below.
-  // 12: a recorded solo room's tornado, runner damage clock and shots.
-  // 13: the tornado hits everyone on its tiles for 45 and starts its path over.
-  // Partners 13: a practice jump clears the shots they had seen.
   {
     kind: 'sotetseg',
     variantKinds: [],
     slug: 'sotetseg',
     registered: true,
-    replayVersion: 13,
-    partnerReplayVersion: 13,
+    replayVersion: 1,
+    partnerReplayVersion: 1,
   },
 ];
 
