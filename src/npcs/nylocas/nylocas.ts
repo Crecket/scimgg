@@ -1,0 +1,252 @@
+import type { NpcActor } from '../../core/actors/NpcActor';
+import type { ActorId } from '../../core/actors/types';
+import { isNpcActionReady, scheduleNpcAction } from '../../core/combat/npcActionClock';
+import { type AttackPlan, canNpcAttack, resolveAttackRequest } from '../../core/combat/npcAttackRequest';
+import { contextAttackDecisions, contextDecisions } from '../../core/decisionRandom';
+import type { EncounterTickResult, NpcMovementRequest } from '../../core/encounters/types';
+import { emitEncounterVisual } from '../../core/events/encounterVisual';
+import { standardNpcCombatMove } from '../../core/npcCombatMovement';
+import { canNpcActThisTurn, canReceiveNewAttack } from '../../core/npcDeath';
+import { createNpcDefinition, type NpcDefinitionContext, type NpcDefinitionInput } from '../../core/npcs';
+import type { Coordinate } from '../../types/simulation';
+import {
+  NYLOCAS_ATTACK_SPEED,
+  NYLOCAS_BURST_AGE,
+  NYLOCAS_HP_BY_SCALE,
+  NYLOCAS_MAX_HIT,
+  NYLOCAS_STATS,
+  NYLOCAS_STYLE_AGES,
+  type NylocasPillar,
+  type NylocasStyle,
+  nylocasNpcId,
+} from './constants';
+import { nextTileInLane, nextTileToPillar, nylocasLaneAt, touchesPillar } from './route';
+
+export interface NylocasState {
+  /** The number Nyloer shows: its wave, or for a split the wave that comes next. */
+  readonly wave: number;
+  readonly split: boolean;
+  readonly big: boolean;
+  /** From each of `NYLOCAS_STYLE_AGES` on. */
+  readonly styles: readonly NylocasStyle[];
+  /** Null for one that goes for a player. */
+  readonly pillar: NylocasPillar | null;
+  /** The lane and row or column it came along, as `west-24`. */
+  readonly cameAlong?: string;
+  inLane: boolean;
+  aggressive: boolean;
+  /** Players who attacked it in the wrong style, and can no longer hurt it. */
+  readonly nulledBy: ActorId[];
+}
+
+type Input = NpcDefinitionInput<NylocasState, undefined>;
+const NO_ACTION: EncounterTickResult = { environmentalDamages: [] };
+
+export function nylocasAge(actor: Pick<NpcActor, 'spawnTick'>, tick: number): number {
+  return tick - (actor.spawnTick ?? tick);
+}
+
+export function nylocasStyleAt(state: Pick<NylocasState, 'styles'>, age: number): NylocasStyle {
+  let style = state.styles[0];
+  NYLOCAS_STYLE_AGES.forEach((from, i) => {
+    if (age >= from) style = state.styles[i];
+  });
+  return style;
+}
+
+function wear(actor: NpcActor, state: NylocasState, age: number): void {
+  const style = nylocasStyleAt(state, age);
+  actor.npcTypeId = nylocasNpcId(style, state.big, state.aggressive);
+  actor.combat.attackStyle = style;
+}
+
+function stepTo(actor: NpcActor, tile: Coordinate | null): NpcMovementRequest[] {
+  return tile === null ? [] : [{ npcId: actor.id, path: [tile] }];
+}
+
+function chooseTarget(actor: NpcActor, context: NpcDefinitionContext) {
+  const current = actor.combat.targetId === null ? undefined : context.world.getPlayerById(actor.combat.targetId);
+  if (current?.alive) return current;
+  const living = context.world.getPlayers().filter((player) => player.alive);
+  // Policy: whom it picks in a team is not known.
+  const pick =
+    living.length < 2
+      ? 0
+      : contextDecisions(context).int(
+          { site: 'nylocas.target', tick: context.tick, actorId: actor.id },
+          0,
+          living.length - 1,
+        );
+  actor.combat.targetId = living[pick]?.id ?? null;
+  return living[pick];
+}
+
+function move({ actor, context }: Input): NpcMovementRequest[] {
+  const { state } = actor;
+  const age = nylocasAge(actor, context.tick);
+  if (canNpcActThisTurn(actor, context.tick)) wear(actor, state, age);
+  if (age >= NYLOCAS_BURST_AGE) return [];
+  if (state.inLane) {
+    const lane = nylocasLaneAt(actor.position);
+    if (lane) return stepTo(actor, nextTileInLane(actor.position, lane));
+    state.inLane = false;
+    if (state.pillar === null) {
+      // It stands still for the tick it turns.
+      state.aggressive = true;
+      wear(actor, state, age);
+      return [];
+    }
+  }
+  if (state.pillar === null) {
+    if (!chooseTarget(actor, context)) return [];
+    return standardNpcCombatMove(actor, context);
+  }
+  const { pillar, cameAlong } = state;
+  return stepTo(
+    actor,
+    nextTileToPillar({
+      position: actor.position,
+      size: actor.size,
+      pillar,
+      random: context.random,
+      ...(cameAlong === undefined ? {} : { cameAlong }),
+    }),
+  );
+}
+
+function attackPlan(style: NylocasStyle, big: boolean): AttackPlan {
+  const maxHit = NYLOCAS_MAX_HIT[big ? 'big' : 'small'];
+  // Policy: the tick a ranged or magic hit lands is not known. Both are thrown from beside the player.
+  if (style !== 'melee') {
+    return {
+      formulaStyle: style === 'range' ? 'ranged' : 'magic',
+      damageType: style,
+      attackKind: style === 'range' ? 'range_arrow' : 'magic_fire',
+      impactDelayTicks: 1,
+      maxHit,
+      sourceDeathPolicy: 'persist',
+    };
+  }
+  return {
+    formulaStyle: 'melee_stab',
+    damageType: 'melee',
+    attackKind: 'melee_stab',
+    impactDelayTicks: 0,
+    maxHit,
+    sourceDeathPolicy: 'cancel-before-impact',
+  };
+}
+
+function tick({ actor, context }: Input): EncounterTickResult {
+  const { state } = actor;
+  const age = nylocasAge(actor, context.tick);
+  if (state.inLane || age >= NYLOCAS_BURST_AGE - 1 || !canNpcActThisTurn(actor, context.tick)) return NO_ACTION;
+  if (!isNpcActionReady(actor.combat, context.tick)) return NO_ACTION;
+  const swing = () => {
+    emitEncounterVisual(context.tickEvents, {
+      animations: [{ actorId: actor.id, clipId: 'attack', delayCycles: 0 }],
+      projectiles: [],
+      graphics: [],
+    });
+    actor.combat.lastAttackTick = context.tick;
+    scheduleNpcAction(actor.combat, context.tick, NYLOCAS_ATTACK_SPEED);
+  };
+  if (state.pillar !== null) {
+    if (touchesPillar(actor.position, actor.size, state.pillar)) swing();
+    return NO_ACTION;
+  }
+  const target = state.aggressive ? chooseTarget(actor, context) : undefined;
+  if (!target || !canReceiveNewAttack(target)) return NO_ACTION;
+  const plan = attackPlan(nylocasStyleAt(state, age), state.big);
+  if (!canNpcAttack(actor, target, plan)) return NO_ACTION;
+  const attack = resolveAttackRequest({
+    attacker: actor,
+    target,
+    plan,
+    random: context.random,
+    labelled: contextAttackDecisions(context),
+  });
+  if (!attack) return NO_ACTION;
+  swing();
+  return { environmentalDamages: [], npcAttacks: [attack] };
+}
+
+export const nylocasDefinition = createNpcDefinition<NylocasState, undefined>({
+  id: 'nylocas',
+  deathPolicy: 'queued',
+  deathAnimationAfterStepTicks: 0,
+  move,
+  tick,
+});
+
+export interface NylocasOptions
+  extends Pick<NylocasState, 'wave' | 'split' | 'big' | 'styles' | 'pillar' | 'cameAlong'> {
+  readonly id: ActorId;
+  readonly position: Coordinate;
+  readonly spawnTick: number;
+  readonly raidScale: number;
+}
+
+export function createNylocas({ id, position, spawnTick, raidScale, ...identity }: NylocasOptions) {
+  const size = identity.big ? 'big' : 'small';
+  const hp = NYLOCAS_HP_BY_SCALE[raidScale - 1][size];
+  const state: NylocasState = { ...identity, inLane: !identity.split, aggressive: false, nulledBy: [] };
+  const actor: NpcActor = {
+    id,
+    archetypeId: 'Nylocas',
+    npcTypeId: nylocasNpcId(identity.styles[0], identity.big, false),
+    kind: 'npc',
+    role: 'minion',
+    size: identity.big ? 2 : 1,
+    alive: true,
+    position: [...position],
+    previousPosition: [...position],
+    facing: 0,
+    history: new Map(),
+    spawnTick,
+    vitals: { hp, maxHp: hp },
+    formulaStats: structuredClone(NYLOCAS_STATS[size]),
+    // Policy: they walk through each other. Recorded ones sometimes wait for one another beside a pillar.
+    passThruNpcs: true,
+    blocksNpcMovement: false,
+    stepsIntoDeath: true,
+    combat: {
+      attackSpeed: NYLOCAS_ATTACK_SPEED,
+      attackRange: 1,
+      attackStyle: identity.styles[0],
+      targetId: null,
+      nextActionTick: 0,
+      lastAttackTick: null,
+      animations: { idle: null, walk: null, run: null, attack: null, death: null },
+    },
+  };
+  return nylocasDefinition.createActor(actor, state);
+}
+
+/** Where the two splits of a big one appear, from the last tile it stood on. */
+export function nylocasSplitTiles([x, y]: Coordinate): readonly [Coordinate, Coordinate] {
+  if (x < 25)
+    return [
+      [x + 1, y],
+      [x + 2, y + 1],
+    ];
+  if (x === 25)
+    return [
+      [x + 1, y],
+      [x + 1, y + 1],
+    ];
+  if (x > 37)
+    return [
+      [x - 1, y],
+      [x, y + 1],
+    ];
+  if (x === 37)
+    return [
+      [x, y],
+      [x, y + 1],
+    ];
+  return [
+    [x, y],
+    [x + 1, y + 1],
+  ];
+}

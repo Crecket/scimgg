@@ -6,6 +6,7 @@
  * `npm run check:cache-runtime` (`CACHE_RUNTIME_TRIMMED_DIR=dist/osrs-cache` checks a built artifact).
  */
 // biome-ignore-all lint/complexity/useLiteralKeys: the check reads private engine and renderer state, which TypeScript allows only through bracket access.
+
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -68,6 +69,7 @@ import { PATHFINDER_ID } from '../src/encounters/leviathan/pathfinder';
 import { TORNADO_ID } from '../src/encounters/leviathan/tornado';
 import { LOBBY_BOSS_NPCS } from '../src/encounters/lobby/metadata';
 import { encounterControlsForKind, encounterEnablesIntro, resolveEncounterEntry } from '../src/encounters/modules';
+import { NYLOCAS_BARRIER_KEY, NYLOCAS_KIND } from '../src/encounters/nylocas/constants';
 import { encounterDefaultCamera, encounterPresentationModuleForKind } from '../src/encounters/presentationModules';
 import { ALL_ENCOUNTER_KINDS, encounterRegistry } from '../src/encounters/registry';
 import { createSimulationEngineForNewRun } from '../src/encounters/simulationEngineFactory';
@@ -106,6 +108,7 @@ import {
 } from '../src/encounters/xarpus/constants';
 import { COLOSSEUM_SPOTANIMS } from '../src/npcs/colosseum/constants';
 import { DUKE_NPC_ID, WARDEN_ID } from '../src/npcs/duke/duke';
+import { NYLOCAS_STYLES, nylocasNpcId } from '../src/npcs/nylocas/constants';
 import { OLM_CRYSTAL_BOMB_LOC_ID, OLM_FIRE_WALL_NPC_ID, OLM_HEAD_ACTOR_ID } from '../src/npcs/olm/constants';
 import { ODD_FIGURE_NPC_ID, WHISPERER_ID, WHISPERER_NPC_ID } from '../src/npcs/whisperer/whisperer';
 import type { AnimationSequence } from '../src/render/core/animation';
@@ -205,6 +208,8 @@ const ENCOUNTER_DYNAMIC_COVERAGE: Readonly<Record<string, readonly string[]>> = 
   [DOOM_KIND]: [...fightAndDeath(DOOM_KIND), 'doom delve 8 phases'],
   // Every form, the acid pools as cache LOCs, the droppings, the stare's answer and the death.
   [XARPUS_KIND]: ['xarpus acid, stare and death'],
+  // Both sizes in every style, the aggressive ones too, their bursts and splits.
+  [NYLOCAS_KIND]: ['nylocas waves'],
 };
 
 const recorder = new ArchiveReadRecorder();
@@ -523,6 +528,7 @@ it('serves every archive, config entry and texture the production runtime asks t
     await runEncounterStartups();
     await runDuke();
     await runXarpus();
+    await runNylocas();
     await runOlmDouse();
     await runDoomDeepDelve();
     await runLeviathanEnrage();
@@ -644,6 +650,11 @@ async function runEncounterStartups(): Promise<void> {
         engine.applyAction({ type: 'locInteraction', key: OLM_BARRIER_KEY });
         engine.advanceTick([...approach]);
         play(session, 20);
+      }
+      if (kind === NYLOCAS_KIND) {
+        // The room is empty until someone passes the barrier; the first wave comes within 7 ticks.
+        engine.applyAction({ type: 'locInteraction', key: NYLOCAS_BARRIER_KEY });
+        play(session, 12);
       }
       if (kind === 'lobby') {
         for (const boss of LOBBY_BOSS_NPCS) {
@@ -1945,6 +1956,31 @@ async function runDuke(): Promise<void> {
       engine.setBossHp(0);
       play(session, 20);
       scenario.require(engine.getState().encounterOutcome.phase === 'victory', 'the fight resolved after Duke died');
+    } finally {
+      scene.dispose?.();
+    }
+  });
+}
+
+/** The Nylocas room through the barrier, with nobody fighting back: every form walks in, attacks and bursts. */
+async function runNylocas(): Promise<void> {
+  await runner.run('encounter dynamics', 'nylocas waves', async (scenario) => {
+    const session = await openArmed(NYLOCAS_KIND);
+    const { engine, scene, compositor } = session;
+    try {
+      compositor.setEventAudioPlayer(new EventAudioPlayer(soundReadingEngine, {}));
+      engine.applyAction({ type: 'locInteraction', key: NYLOCAS_BARRIER_KEY });
+      const forms = new Set<number>();
+      for (let tick = 0; tick < 260; tick++) {
+        play(session, 1);
+        for (const npc of engine.getState().npcs) forms.add(npc.npcTypeId);
+      }
+      for (const style of NYLOCAS_STYLES)
+        for (const big of [false, true])
+          for (const aggressive of [false, true]) {
+            const id = nylocasNpcId(style, big, aggressive);
+            scenario.require(forms.has(id), `form ${id} appeared`);
+          }
     } finally {
       scene.dispose?.();
     }

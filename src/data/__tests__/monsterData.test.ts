@@ -87,6 +87,18 @@ const WITHOUT_MONSTER_DATA: Readonly<Record<number, string>> = {
  */
 const AWAITING_MONSTER_DATA_SYNC: Readonly<Record<number, string>> = {
   8340: 'Xarpus, Normal Mode (XARPUS_STATS in encounters/xarpus/constants.ts)',
+  8342: 'Nylocas (NYLOCAS_STATS in npcs/nylocas/constants.ts)',
+  8343: 'Nylocas (NYLOCAS_STATS in npcs/nylocas/constants.ts)',
+  8344: 'Nylocas (NYLOCAS_STATS in npcs/nylocas/constants.ts)',
+  8345: 'Nylocas (NYLOCAS_STATS in npcs/nylocas/constants.ts)',
+  8346: 'Nylocas (NYLOCAS_STATS in npcs/nylocas/constants.ts)',
+  8347: 'Nylocas (NYLOCAS_STATS in npcs/nylocas/constants.ts)',
+  8348: 'Nylocas (NYLOCAS_STATS in npcs/nylocas/constants.ts)',
+  8349: 'Nylocas (NYLOCAS_STATS in npcs/nylocas/constants.ts)',
+  8350: 'Nylocas (NYLOCAS_STATS in npcs/nylocas/constants.ts)',
+  8351: 'Nylocas (NYLOCAS_STATS in npcs/nylocas/constants.ts)',
+  8352: 'Nylocas (NYLOCAS_STATS in npcs/nylocas/constants.ts)',
+  8353: 'Nylocas (NYLOCAS_STATS in npcs/nylocas/constants.ts)',
   8372: 'Verzik Vitur, Normal Mode Phase 2 (PHASE_TWO_STATS in encounters/verzik/PhaseTwoCombat.ts)',
   8374: 'Verzik Vitur, Normal Mode Phase 3 (PHASE_THREE_STATS in encounters/verzik/phaseThree.ts)',
   8381: 'Nylocas Ischyros (VERZIK_NYLOCAS_STATS in npcs/verzik/actors.ts)',

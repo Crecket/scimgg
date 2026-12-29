@@ -3060,6 +3060,39 @@ EQUIPMENT_PRESETS.xarpus = {
   naked: NO_EQUIPMENT_FALLBACK,
 };
 
+EQUIPMENT_PRESETS.nylocas = {
+  // One set for all three styles: the Xarpus Scythe set (Theatre of Blood Strategies, cited there), with the Eye of Ayak
+  // and the blowpipe as the one-way switches the Blert trio guide gives every role, and claws as the only special:
+  // https://blert.io/guides/tob/nylocas/trio. Sets for each role come with the roles.
+  max_scythe: {
+    name: 'Max (Scythe)',
+    equipment: { ...EQUIPMENT_PRESETS.xarpus.max_scythe.equipment },
+    inventory: parseInventoryFromSetup([
+      { id: 13652 }, // Dragon claws
+      { id: 23685 }, // Divine super combat potion(4)
+      { id: 12625 }, // Stamina potion(4)
+      { id: 12926 }, // Toxic blowpipe
+      { id: 6685 }, // Saradomin brew(4)
+      { id: 6685 },
+      { id: 3024 }, // Super restore(4)
+      { id: 31113 }, // Eye of Ayak (charged)
+      ...Array.from({ length: 3 }, () => [{ id: 6685 }, { id: 6685 }, { id: 3024 }, { id: 3024 }]).flat(),
+      ...Array.from({ length: 6 }, () => ({ id: 13441 })), // Anglerfish
+      { id: 25818 }, // Book of the Dead
+      { id: 27281 }, // Divine rune pouch
+    ]),
+    supplies: {
+      equippedAmmo: { id: 22947 }, // Rada's blessing 4
+      quiverAmmo: null,
+      runePouch: ARCEUUS_DIVINE_RUNE_POUCH,
+      blowpipe: { id: 11230 }, // Dragon dart
+      selectedSpell: null,
+      spellbook: 'arceuus',
+    },
+  },
+  naked: NO_EQUIPMENT_FALLBACK,
+};
+
 // Derive every real set's requirements from the items it uses (see itemRequirements.ts),
 // so a set is only selectable when the player can wield/wear all of its gear. The
 // No-Equipment fallback stays requirement-free by design.

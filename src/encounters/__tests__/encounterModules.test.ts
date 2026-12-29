@@ -89,6 +89,7 @@ const BASE_KINDS = [
   'wardens',
   'doom',
   'xarpus',
+  'nylocas',
 ] as const;
 const BETA_ENCOUNTERS = [
   { kind: 'great_olm', displayName: 'Great Olm', actorId: 'lobby-npc-8' },
@@ -144,7 +145,17 @@ describe('encounter registration invariants', () => {
     const beta = ENCOUNTER_CORE_MODULES.flatMap((module) =>
       module.descriptor.isWorkInProgress ? [module.kind] : [],
     ).sort();
-    expect(beta).toEqual(['doom', 'great_olm', 'leviathan', 'verzik', 'wardens', 'whisperer', 'xarpus', 'zulrah']);
+    expect(beta).toEqual([
+      'doom',
+      'great_olm',
+      'leviathan',
+      'nylocas',
+      'verzik',
+      'wardens',
+      'whisperer',
+      'xarpus',
+      'zulrah',
+    ]);
     for (const variant of encounterRegistry.getDescriptor(YAMA_BASE_KIND)?.variants ?? []) {
       expect(variant.isWorkInProgress, variant.encounterKind).toBeUndefined();
     }
@@ -296,6 +307,7 @@ describe('encounter registration invariants', () => {
     expect(kinds.filter((kind) => encounterRegistry.getDescriptorForKind(kind)?.locInteractions)).toEqual([
       'great_olm',
       'bandos',
+      'nylocas',
     ]);
     for (const kind of kinds) {
       const live = encounterRegistry.create(kind).getLocInteractionTargets?.() ?? [];
@@ -1118,6 +1130,7 @@ describe('encounter catalog invariants', () => {
         ['wardens', 'wardens'],
         ['doom', 'doom'],
         ['xarpus', 'xarpus'],
+        ['nylocas', 'nylocas'],
       ]),
     );
   });
@@ -1272,6 +1285,7 @@ describe('encounter catalog invariants', () => {
       'great_olm',
       'inferno',
       'leviathan',
+      'nylocas',
       'sol_heredit',
       'vardorvis',
       'verzik',

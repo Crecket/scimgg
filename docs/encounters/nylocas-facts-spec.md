@@ -1,0 +1,42 @@
+# Nylocas room: facts
+
+Normal Mode of the Theatre of Blood's third room, its waves only. The simulator's own choices are in [nylocas-policy.md](./nylocas-policy.md), what is not known in [nylocas-open-questions.md](./nylocas-open-questions.md).
+
+Unless a line names another source, it was measured in 60 trio rooms from [Blert](https://blert.io): 40 with a boss spawn by 2:57.6 and 20 at 3:24 or later. Tiles are south-west tiles in map square (51, 66), level 1. Room tick 0 is the tick the first player goes in, and a Nylocas's age is the ticks since it appeared. Three of the rooms are fixtures of `recordedRooms.test.ts`, which kills the same Nylocas on the same ticks and compares every spawn, number and removal.
+
+## Clock
+
+- The instance runs on a cycle of 4 ticks. Waves come only on the first tick of a cycle, and the first one on the second such tick after going in: room tick 4 from a perfect entry, 5 to 7 from a late one.
+- Ticks from each wave to the next, 1 to 30: 4 4 4 4 16 4 12 4 12 8 8 8 8 8 8 4 12 8 12 16 8 12 8 8 8 4 8 4 4 4. Nyloer ([EIKOOT/nyloer](https://github.com/EIKOOT/nyloer), BSD-2-Clause) and Blert's plugin have the same.
+- A wave waits 4 ticks more while at least 12 Nylocas are left, or 24 once wave 20 is out. Everything not removed yet counts, dying ones included, and a big one counts once.
+- The boss drops in on the fifth cycle start after the last one is gone.
+
+## Waves
+
+`src/encounters/nylocas/waves.ts` has every Nylocas of every wave: lane, tile, size, styles and what it goes for. All of it was the same in every room.
+
+- Lanes: west (17, 24) and (17, 25), south (31, 9) and (32, 9), east (46, 24) and (46, 25). A big one uses (17, 24), (31, 9) or (45, 24), and wave 30's east one (46, 24).
+- From wave 16 on they change style at ages 5 and 7, and again at 26. Earlier waves and splits never do.
+- They walk 1 tile a tick from age 1. In the room, one bound for a pillar goes on diagonally and then straight, towards the pillar's middle.
+- An aggressive one stands still on its first tick in the room, takes the id of its aggressive form (8348 to 8353, against 8342 to 8347) and then goes for a player.
+
+## Splits
+
+Two small ones appear on the tick a big one is gone, each in any of the three styles with equal odds. From the big one's last tile they appear at (0, 0) and (1, 1). In the west lane both are a tile further east, and in the east lane a tile further west. At the two lane mouths, x = 25 and x = 37, they share the column that is inside.
+
+They are never aggressive and go for any of the four pillars. Nyloer gives them the number of the next wave, or that of a wave that spawns on the same tick.
+
+## End of life
+
+- One nobody kills bursts at age 52, for 15 to 18 (small) or 19 to 21 (big) on everyone who ended the tick before within 2 tiles. A small one is gone on that tick, a big one 3 ticks later.
+- A killed one still takes its step on the tick after the one it reaches 0 hitpoints on. A small one is gone a tick after that step, a big one 6. With another hit behind the killing one both come a tick sooner.
+
+## Styles
+
+- Hitting one in the wrong style does no damage, and that player can no longer hurt it. The style it had when the attack was made counts ([Strategies](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605)).
+- Hitpoints, small and big: 8 and 16 for up to three players, 9 and 19 for four, 11 and 22 for five. Attack speed 3, max hit 17 and 24, levels and bonuses from [Nylocas Ischyros](https://oldschool.runescape.wiki/w/Nylocas_Ischyros?oldid=15359977).
+
+## Room
+
+- Players stand on level 1. The floor is made of scenery, so its 134 tiles are listed in `src/npcs/nylocas/constants.ts`, read from the cache's collision flags. The lanes are closed to players.
+- The barrier is object 32755 at (31, 31), with the option Pass. Teams stand on y = 30 on tick 0.

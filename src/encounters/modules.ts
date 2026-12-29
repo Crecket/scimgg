@@ -66,6 +66,15 @@ import { LEVIATHAN_MAP_SQUARE } from './leviathan/constants';
 import { LEVIATHAN_CONTROLS } from './leviathan/controls';
 import { LeviathanEncounter } from './leviathan/LeviathanEncounter';
 import { LOBBY_ARRIVAL_TILE, LobbyEncounter } from './lobby/LobbyEncounter';
+import {
+  NYLOCAS_BARRIER,
+  NYLOCAS_KIND,
+  NYLOCAS_MAP_LEVEL,
+  NYLOCAS_MAP_SQUARE,
+  NYLOCAS_PLAYER_START,
+} from './nylocas/constants';
+import { NYLOCAS_CONTROLS } from './nylocas/controls';
+import { NylocasEncounter } from './nylocas/NylocasEncounter';
 import { effectiveRaidScale } from './raidScale';
 import { LEGACY_SLUG_TO_KIND } from './slugs';
 import { SOL_MAP_SQUARE, SOL_PLAYER_START } from './solHeredit/constants';
@@ -689,6 +698,31 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       if (!('command' in opening)) return xarpusPhaseInfo(readXarpusStart(opening.mechanics[XARPUS_START_KEY])).opening;
       return opening.command.encounter === 'xarpus' ? xarpusPhaseInfo(opening.command.phase).opening : null;
     },
+  },
+  {
+    kind: NYLOCAS_KIND,
+    factory: () => new NylocasEncounter(),
+    descriptor: {
+      kind: NYLOCAS_KIND,
+      displayName: 'Nylocas',
+      description: 'Clear the 31 waves of the Nylocas room in Normal Mode.',
+      mapSquare: NYLOCAS_MAP_SQUARE,
+      mapLevel: NYLOCAS_MAP_LEVEL,
+      playerStart: [...NYLOCAS_PLAYER_START],
+      loadsMapLocs: true,
+      // The floor is made of scenery, which the cache bake does not see as ground.
+      collision: { mode: 'custom' },
+      locInteractions: [NYLOCAS_BARRIER],
+      isWorkInProgress: true,
+      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
+      victory: {
+        eyebrow: 'Triumphant',
+        title: 'VICTORY',
+        narrative: 'WAVES CLEARED',
+        accent: 'gold',
+      },
+    },
+    controls: NYLOCAS_CONTROLS,
   },
 ];
 

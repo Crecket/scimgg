@@ -1102,4 +1102,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=39,xarpus=2': '22a3480d',
     'engine=40,xarpus=2': '22a3480d',
   },
+  'nylocas/opening-waves': {
+    'engine=40,nylocas=1': 'ff9d4b16',
+  },
 };

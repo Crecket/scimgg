@@ -299,6 +299,8 @@ export interface NpcActor<State extends object = object> extends ActorBase {
    * `DEATH_ANIMATION_AFTER_STEP_TICKS`. See `npcDeath.ts`.
    */
   deathAnimationAfterStepTicks?: number;
+  /** Takes its step on the tick its death is processed too, and only then stops. Nylocas do (docs/encounters/nylocas-facts-spec.md). */
+  stepsIntoDeath?: true;
   /** This life's death, from the first transition to 0 HP until revival. Mutate through `npcDeath.ts`. */
   death?: NpcDeathRecord;
   /** Advanced by every scripted revival, so hits queued against an earlier life never land. Absent is 0. */

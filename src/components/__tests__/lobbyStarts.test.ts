@@ -382,12 +382,12 @@ describe('searchLobbyStarts', () => {
     ['zul-andra', ['zulrah']],
     ['zulandra', ['zulrah']],
     // Shared by several starts, so it names none of them.
-    ['wave', ['sol_heredit', 'inferno']],
+    ['wave', ['sol_heredit', 'inferno', 'nylocas']],
     ['contract', ['yama_p3']],
     ['rotation', ['zulrah']],
     // Described by a contract, not its name.
     ['purifying sigil top', ['yama_p3']],
-    ['raids', ['great_olm', 'verzik', 'wardens', 'xarpus']],
+    ['raids', ['great_olm', 'verzik', 'wardens', 'xarpus', 'nylocas']],
     ['graardor', ['bandos']],
     ["tumeken's warden", ['wardens']],
     ['wardens', ['wardens']],
@@ -417,7 +417,7 @@ describe('searchLobbyStarts', () => {
 
   it('puts names before starts, and starts before descriptions', () => {
     expect(find('sol')[0]).toBe('sol_heredit: Wave 12');
-    expect(find('blood')).toEqual(['verzik', 'xarpus', 'yama_p3: Bloodied Blows']);
+    expect(find('blood')).toEqual(['verzik', 'xarpus', 'nylocas', 'yama_p3: Bloodied Blows']);
     expect(find('full')).toEqual(['vardorvis: Full', 'duke', 'leviathan']);
     // One letter could still become any start.
     expect(find('v')).toEqual(['vardorvis', 'verzik', 'doom', 'yama_p3', 'duke', 'whisperer']);

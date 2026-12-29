@@ -39,6 +39,7 @@ import { DOOM_NPC_ID } from '../npcs/doom/actors';
 import { DUKE_NPC_ID } from '../npcs/duke/duke';
 import { ZUK_NPC_ID, ZUK_SEQS } from '../npcs/inferno/constants';
 import { LEVIATHAN_NPC_ID } from '../npcs/leviathan/leviathan';
+import { nylocasNpcId } from '../npcs/nylocas/constants';
 import { OLM_HEAD_NPC_ID, OLM_LOC_FIGURE } from '../npcs/olm/constants';
 import { VARDORVIS_NPC_ID } from '../npcs/vardorvis/vardorvis';
 import { WHISPERER_NPC_ID } from '../npcs/whisperer/whisperer';
@@ -696,6 +697,24 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
         npcTypeId: XARPUS_FEEDING_NPC_ID,
         idleSeqId: XARPUS_SEQS.feeding,
         framing: { yaw: -32, pitch: -33, focusHeight: 0.71, span: 0.78, minHorizontalSpan: 0.54 },
+      },
+    },
+  },
+  {
+    kind: 'nylocas',
+    // Facing south, from the entrance. Simulator policy.
+    defaultCamera: { yaw: 180, pitch: -58, zoom: 220 },
+    presentation: {
+      title: 'Nylocas',
+      section: 'Raids',
+      tagline: 'Theatre of Blood · Normal Mode',
+      setupContext: 'Nylocas',
+      entryName: 'Nylocas',
+      blurb: 'Clear all 31 waves in the colours they come in.',
+      wikiUrl: 'https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies',
+      portrait: {
+        npcTypeId: nylocasNpcId('magic', true, false),
+        framing: { yaw: -32, pitch: -20, focusHeight: 0.5, span: 1 },
       },
     },
   },

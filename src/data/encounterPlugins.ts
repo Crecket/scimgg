@@ -41,6 +41,7 @@ const ENCOUNTER_PLUGIN_SECTION_NAMES: Readonly<Record<string, string>> = {
   whisperer: 'Whisperer',
   verzik: 'Verzik Vitur',
   xarpus: 'Xarpus',
+  nylocas: 'Nylocas',
 };
 
 /** Whether `plugin` applies in the loaded encounter (a variant counts as its base encounter). */

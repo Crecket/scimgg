@@ -2435,6 +2435,13 @@ export class SimulationEngine {
       }
       if (!isCurrentActorInstance(this.worldState, npc)) return;
     }
+    if (npc.stepsIntoDeath && npc.death?.status === 'started' && npc.death.processTick === tick) {
+      this.worldState.occupancy.reconcile(this.worldState.actors.values());
+      for (const request of this.npcDefinitions.move(npc, this.buildNpcDefinitionContext())) {
+        this.applyNpcMovement(npc, request, npcMovements);
+      }
+      this.recordActorHistory(npc.history, tick, npc.position);
+    }
     if (isNpcDeathReleaseDue(npc, tick)) {
       // A windup it committed to before dying still launches on its death-animation tick (Jal-Ak, Q t3860).
       for (const attack of this.npcDefinitions.releaseOnDeathAnimation(npc, this.buildNpcDefinitionContext())) {

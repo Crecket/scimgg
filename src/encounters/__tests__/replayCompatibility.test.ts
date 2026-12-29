@@ -49,6 +49,7 @@ import { LEVIATHAN_START_PHASE_KEY } from '../leviathan/controls';
 import { PATHFINDER_NPC_ID } from '../leviathan/pathfinder';
 import { SPECIAL_MESSAGES } from '../leviathan/specials';
 import { TORNADO_DAMAGE_SOURCE, TORNADO_NPC_ID, TORNADO_SPAWN_HP, tornadoSpawnTile } from '../leviathan/tornado';
+import { NYLOCAS_BARRIER_KEY } from '../nylocas/constants';
 import {
   createSimulationEngineForNewRun,
   createSimulationEngineFromRunConfig,
@@ -1439,6 +1440,22 @@ const SCENARIOS: readonly Scenario[] = [
     verify: ({ hits }) => {
       expect(hits.some(({ source }) => source === 'Xarpus retaliation')).toBe(true);
       expect(hits.some(({ targetId }) => targetId === XARPUS_ID)).toBe(true);
+    },
+  },
+  {
+    // In through the barrier on a cycle, then the first waves: a kill in the right style and the aggressive one's hits.
+    id: 'nylocas/opening-waves',
+    kind: 'nylocas',
+    mechanics: { infiniteHealth: true },
+    seeds: { encounterSeed: 0x6c0e0001 },
+    combatSeed: 0x6d0e0001,
+    startPosition: [31, 32],
+    equipment: {},
+    ticks: 80,
+    script: { 4: { actions: [clickLoc(NYLOCAS_BARRIER_KEY)] }, 20: { walk: [31, 25] } },
+    verify: ({ states, hits }) => {
+      expect(states[79].npcs.length).toBeGreaterThanOrEqual(8);
+      expect(hits.some(({ targetId }) => targetId === 'player')).toBe(true);
     },
   },
   {

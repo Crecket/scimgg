@@ -22,6 +22,7 @@ import { GREAT_OLM_RENDER_CONFIG } from './greatOlm/renderConfig';
 import { INFERNO_RENDER_CONFIG } from './inferno/renderConfig';
 import { LEVIATHAN_RENDER_CONFIG } from './leviathan/renderConfig';
 import { LOBBY_BOSS_NPCS } from './lobby/metadata';
+import { NYLOCAS_RENDER_CONFIG } from './nylocas/renderConfig';
 import { SOL_HEREDIT_RENDER_CONFIG } from './solHeredit/renderConfig';
 import { VARDORVIS_RENDER_CONFIG } from './vardorvis/renderConfig';
 import { VERZIK_RENDER_CONFIG } from './verzik/renderConfig';
@@ -52,6 +53,7 @@ export const ENCOUNTER_RENDER_CONFIGS: ReadonlyMap<string, AuthoredEncounterRend
   ['verzik', VERZIK_RENDER_CONFIG],
   [WARDENS_KIND, WARDENS_RENDER_CONFIG],
   ['xarpus', XARPUS_RENDER_CONFIG],
+  ['nylocas', NYLOCAS_RENDER_CONFIG],
 ]);
 
 /**

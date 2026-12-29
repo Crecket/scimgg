@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import type { NpcActor } from '../../../core/actors/NpcActor';
+import { isCoreEvent } from '../../../core/events/types';
+import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
+import type { SimulationEngine } from '../../../core/SimulationEngine';
+import { nylocasNpcId } from '../../../npcs/nylocas/constants';
+import { nylocasDefinition } from '../../../npcs/nylocas/nylocas';
+import { touchesPillar } from '../../../npcs/nylocas/route';
+import { enqueueEnginePendingHit } from '../../../test/helpers/pendingHits';
+import { createEmptyCombatSupplies } from '../../../types/encounterLoadout';
+import { createEmptyInventory } from '../../../types/inventory';
+import { createDefaultStats } from '../../../types/playerState';
+import type { Coordinate } from '../../../types/simulation';
+import { createSimulationEngineForNewRun } from '../../simulationEngineFactory';
+import { NYLOCAS_BARRIER_KEY } from '../constants';
+import type { NylocasPublicState } from '../snapshot';
+import { NYLOCAS_WAVES } from '../waves';
+
+class Run {
+  readonly engine: SimulationEngine = createSimulationEngineForNewRun({
+    encounterConfig: { kind: 'nylocas', mechanics: { infiniteHealth: true } },
+    enableIntro: false,
+    stats: createDefaultStats(),
+    inventory: createEmptyInventory(),
+    equipment: {},
+    combatSupplies: createEmptyCombatSupplies(),
+    attackStylePerCategory: {},
+    combatSeed: 7,
+  });
+
+  get room(): NylocasPublicState {
+    const { encounter } = this.engine.getState();
+    if (encounter.kind !== 'nylocas') throw new Error('expected the Nylocas room');
+    return encounter.state;
+  }
+
+  get nylos(): NpcActor[] {
+    return this.engine['worldState'].getAllNpcs().filter((actor) => nylocasDefinition.isActor(actor));
+  }
+
+  tick(count = 1): void {
+    for (let i = 0; i < count; i++) this.engine.advanceTick(this.engine.getState().playerPosition);
+  }
+
+  /** Goes in on the first tick of a cycle that is `late` ticks behind. */
+  enter(late = 0): number {
+    while (this.engine.getState().currentTick % 4 !== late) this.tick();
+    this.engine.applyAction({ type: 'locInteraction', key: NYLOCAS_BARRIER_KEY });
+    this.tick();
+    const { startTick } = this.room;
+    if (startTick === null) throw new Error('nobody went in');
+    return startTick;
+  }
+
+  /** The first Nylocas of wave 1 from this lane. */
+  first(tile: Coordinate): NpcActor {
+    const found = this.nylos.find(({ position }) => position[0] === tile[0] && position[1] === tile[1]);
+    if (!found) throw new Error(`nothing on ${tile}`);
+    return found;
+  }
+
+  hit(target: NpcActor, style: 'melee' | 'range' | 'magic', damage: number): void {
+    const { currentTick } = this.engine.getState();
+    enqueueEnginePendingHit(this.engine, {
+      sourceId: PLAYER_ACTOR_ID,
+      targetId: target.id,
+      rolledDamage: damage,
+      accuracySucceeded: true,
+      style,
+      attackKind: ({ melee: 'melee_slash', range: 'range_arrow', magic: 'magic_fire' } as const)[style],
+      launchTick: currentTick,
+      impactTick: currentTick + 1,
+    });
+    this.tick(2);
+  }
+}
+
+describe('the Nylocas room', () => {
+  it('waits outside, showing the timer, until someone passes the barrier', () => {
+    const run = new Run();
+    const shown: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      run.tick();
+      for (const event of run.engine.getLastTickEvents()) {
+        if (isCoreEvent(event, 'overhead_text')) shown.push(event.overheadText);
+      }
+    }
+    expect(shown).toEqual(['1', '2', '3', '0', '1', '2', '3', '0']);
+    expect(run.nylos).toEqual([]);
+    run.enter();
+    expect(run.engine.getState().playerPosition).toEqual([31, 30]);
+  });
+
+  it.each([
+    [0, 4],
+    [1, 7],
+    [2, 6],
+    [3, 5],
+  ])('brings wave 1 after an entry clicked while the timer shows %i on room tick %i', (late, first) => {
+    const run = new Run();
+    run.enter(late);
+    let ticks = 0;
+    while (run.room.wave === 0) {
+      run.tick();
+      ticks++;
+    }
+    expect(ticks).toBe(first);
+  });
+
+  it('changes a wave 16 Nylocas at ages 5, 7 and 26', () => {
+    const run = new Run();
+    run.enter();
+    while (run.room.wave < 16) {
+      for (const actor of run.nylos) if (actor.alive && run.room.alive > 8) actor.spawnTick = -100;
+      run.tick();
+    }
+    const nylo = run.first([31, 9]);
+    const seen: number[] = [nylo.npcTypeId];
+    for (let age = 1; age <= 26; age++) {
+      run.tick();
+      if (nylo.npcTypeId !== seen[seen.length - 1]) seen.push(age, nylo.npcTypeId);
+    }
+    const id = (style: 'melee' | 'range' | 'magic') => nylocasNpcId(style, false, false);
+    expect(seen).toEqual([id('melee'), 5, id('magic'), 7, id('range'), 26, id('magic')]);
+  });
+
+  it('sends wave 1 to its pillars, and the aggressive one to the player', () => {
+    const run = new Run();
+    run.enter();
+    run.tick(4);
+    const [west, south, east] = [run.first([17, 24]), run.first([32, 9]), run.first([46, 25])];
+    run.tick(30);
+    expect(touchesPillar(south.position, 1, 'NE')).toBe(true);
+    expect(touchesPillar(east.position, 1, 'NW')).toBe(true);
+    expect(west.npcTypeId).toBe(nylocasNpcId('range', false, true));
+    const [x, y] = run.engine.getState().playerPosition;
+    expect(Math.max(Math.abs(west.position[0] - x), Math.abs(west.position[1] - y))).toBe(1);
+  });
+
+  it('shuts out a player who uses the wrong style, for good', () => {
+    const run = new Run();
+    run.enter();
+    run.tick(4);
+    const south = run.first([32, 9]);
+    run.hit(south, 'melee', 3);
+    expect(south.vitals.hp).toBe(8);
+    run.hit(south, 'magic', 3);
+    expect(south.vitals.hp).toBe(8);
+    const west = run.nylos.find(({ npcTypeId }) => npcTypeId === nylocasNpcId('range', false, false))!;
+    run.hit(west, 'range', 3);
+    expect(west.vitals.hp).toBe(5);
+  });
+
+  it('bursts on whoever is within 2 tiles at age 52', () => {
+    const run = new Run();
+    run.enter();
+    run.tick(4);
+    // The aggressive one stands beside the player.
+    run.tick(51);
+    const bursts = () => run.engine.getState().damageHistory.filter(({ source }) => source === 'Nylocas explosion');
+    expect(bursts()).toEqual([]);
+    run.tick();
+    expect(bursts()).toHaveLength(1);
+    expect(bursts()[0].baseDamage).toBeGreaterThanOrEqual(15);
+    expect(bursts()[0].baseDamage).toBeLessThanOrEqual(18);
+  });
+
+  it('has the 31 waves of the game', () => {
+    expect(NYLOCAS_WAVES).toHaveLength(31);
+    expect(NYLOCAS_WAVES.flat()).toHaveLength(120);
+  });
+});
