@@ -66,6 +66,11 @@ const HURT = 0.75;
 const SCYTHE_ON_BIG = 1.06;
 /** Whoever is attacking something goes on with it unless another is this much better. */
 const STAY = 1.15;
+/**
+ * How many ticks a hit on something else may keep it from its target. With 1 the Melee loses 10% of its ticks and hits melee
+ * ones with 69% of its attacks, against 15% and 68% in the 40 fast trios. With 2 only half of them are.
+ */
+const FILL_SLACK = 1;
 /** What one more in a clump that is not in the attack's style costs: this character can never hurt it again. */
 const SHUT_OUT_COST = 0.2;
 
@@ -74,8 +79,24 @@ export interface Aim {
   readonly weapon: NylocasWeapon;
   /** The way a pair stands, for a swing at one to take both: 0 for east to west, 1 for north to south. */
   readonly pair?: Axis;
+  /** Where to be for what it wants most, which it may hit something else before. */
+  readonly near: Tile;
 }
 type Axis = 0 | 1;
+
+/** An attack it could make, and when. */
+interface Option {
+  readonly aim: Omit<Aim, 'near'>;
+  readonly nylo: SeenNylocas;
+  /** Where its target is by then. */
+  readonly at: Tile;
+  readonly launch: number;
+  readonly attackSpeed: number;
+  /** Worth for each tick it takes, the wait included. */
+  readonly value: number;
+  /** Whether it could still be made after running for `ticks` from where it stands now. */
+  readonly within: (ticks: number) => boolean;
+}
 
 /** Whether a swing from `tile` at a small one on `at` takes the one beside it along. */
 export const takesPair = (tile: Tile, at: Tile, pair: Axis): boolean =>
@@ -157,8 +178,7 @@ export function chooseAim(
     return (kind / 100) * help * spare * fresh * spared * killChance(nylo, weapon);
   };
 
-  let best: Aim | null = null;
-  let most = 0;
+  const options: Option[] = [];
   for (const weapon of weapons) {
     const { attackRange, attackSpeed } = attackOf(weapon, self);
     for (const nylo of open) {
@@ -201,13 +221,33 @@ export function chooseAim(
         if (weapon.sweeps && nylo.big && nylo.health > HURT) value *= SCYTHE_ON_BIG;
         value /= attackSpeed + launch - ready;
         if (self.attackTarget === nylo.id && self.equipment.weapon === weapon.id) value *= STAY;
-        if (value > most) {
-          most = value;
-          best = { targetId: nylo.id, weapon, ...(pair !== undefined && { pair }) };
+        if (value > 0) {
+          options.push({
+            aim: { targetId: nylo.id, weapon, ...(pair !== undefined && { pair }) },
+            ...{ nylo, at, launch, attackSpeed, value },
+            within: (ticks) => reachable(at, nylo.big, attackRange, self.tile, ticks),
+          });
         }
         break;
       }
     }
   }
-  return best;
+  const best = mostWorth(options);
+  if (best === null) return null;
+  // Until its target is there it hits whatever else it can, in any style, but for what a teammate is about to attack.
+  const fill = mostWorth(
+    options.filter(
+      ({ nylo, launch, attackSpeed }) =>
+        !turns.get(nylo.id)!.next &&
+        // One that bursts by itself is not worth a delay.
+        launch + attackSpeed <= best.launch + (nylo.expires && !crowded ? 0 : FILL_SLACK) &&
+        best.within(best.launch + FILL_SLACK - launch),
+    ),
+  );
+  // Whoever can shoot it from here stays. Going back to a post in between is running for nothing.
+  const stays = best.aim.weapon.style !== 'melee' && best.within(0);
+  return { ...(fill ?? best).aim, near: stays ? self.tile : best.at };
 }
+
+const mostWorth = (options: readonly Option[]): Option | null =>
+  options.reduce<Option | null>((most, option) => (most === null || option.value > most.value ? option : most), null);

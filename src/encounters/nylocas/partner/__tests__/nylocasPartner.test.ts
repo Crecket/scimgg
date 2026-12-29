@@ -397,17 +397,19 @@ describe('whom to attack', () => {
     ...{ id: 31113, style: 'magic', kills: { small: 0.75, big: 0.5 } },
     attack: { attackRange: 8, attackSpeed: 3, meleeReach: 'cardinal' },
   };
+  const selfOn = (tile: readonly [number, number], weapon: NylocasWeapon) =>
+    ({
+      ...{ id: 'partner:1', tile, alive: true, nextAttackTick: 0, attackTarget: null },
+      ...{ equipment: { weapon: weapon.id }, inventory: [], attackRange: weapon.attack.attackRange },
+      ...{ attackSpeed: weapon.attack.attackSpeed, meleeReach: 'cardinal' },
+    }) as unknown as NylocasPartnerView['self'];
   const aimWith = (
     nylocas: readonly SeenNylocas[],
     weapons: readonly NylocasWeapon[],
     change: Partial<NylocasPartnerView> = {},
   ) => {
     const [weapon] = weapons;
-    const self = {
-      ...{ id: 'partner:1', tile: [32, 24], alive: true, nextAttackTick: 0, attackTarget: null },
-      ...{ equipment: { weapon: weapon.id }, inventory: [], attackRange: weapon.attack.attackRange },
-      ...{ attackSpeed: weapon.attack.attackSpeed, meleeReach: 'cardinal' },
-    };
+    const self = selfOn([32, 24], weapon);
     const view = {
       tick: 100,
       wave: 10,
@@ -462,6 +464,33 @@ describe('whom to attack', () => {
     expect(aim([nylo('dead', [32, 23], { style: 'range', foreseen: true })], BLOWPIPE)).toBeNull();
   });
 
+  it('hits something of another style on the way to its target, and then goes on to that', () => {
+    const blades: NylocasWeapon = {
+      ...{ id: 29084, style: 'melee', kills: { small: 0.91, big: 0.67 } },
+      attack: { attackRange: 1, attackSpeed: 4, meleeReach: 'cardinal' },
+    };
+    const team = { party: [{ id: PLAYER_ACTOR_ID, tile: [30, 20], alive: true }] } as const;
+    const roles = { 'partner:1': 'melee', [PLAYER_ACTOR_ID]: 'ranger' } as const;
+    // Three ticks' run away.
+    const own = nylo('own', [30, 28], { style: 'melee', aggressive: true });
+    const theirs = nylo('theirs', [33, 26], { style: 'range' });
+    const nearer = nylo('nearer', [30, 21], { style: 'range' });
+    const chosen = (nylocas: readonly SeenNylocas[], self: readonly [number, number] = [36, 24]) => {
+      const aimed = aimWith(nylocas, [blades, BLOWPIPE], { ...team, roles, self: selfOn(self, blades) });
+      return [aimed?.targetId, aimed?.near];
+    };
+    expect(chosen([own, nearer, theirs])).toEqual(['theirs', [30, 28]]);
+    // Theirs is what the teammate goes for next.
+    expect(chosen([own, theirs])).toEqual(['own', [30, 28]]);
+    expect(chosen([own, nearer, theirs], [31, 28])).toEqual(['own', [30, 28]]);
+  });
+
+  it('stays where it is while it can shoot what it wants from there', () => {
+    const far = nylo('far', [28, 24], { style: 'range' });
+    expect(aimWith([far], [BLOWPIPE])?.near).toEqual([32, 24]);
+    expect(aimWith([nylo('further', [26, 21], { style: 'range' })], [BLOWPIPE])?.near).toEqual([26, 21]);
+  });
+
   it('leaves a small one that bursts in time by itself for a newer one', () => {
     const old = nylo('old', [32, 26], { style: 'range', expires: true });
     expect(aim([old, nylo('new', [32, 20], { style: 'range' })], BLOWPIPE)).toBe('new');
@@ -470,11 +499,13 @@ describe('whom to attack', () => {
 
   it('takes old ones too when the room is about to hold back a wave', () => {
     const old = nylo('old', [32, 26], { style: 'range', expires: true });
-    const newer = nylo('new', [32, 14], { style: 'range' });
+    const newer = nylo('new', [32, 16], { style: 'range' });
     const others = Array.from({ length: 21 }, (_, i) => nylo(`other${i}`, [20, 20]));
     expect(aim([old, newer], BLOWPIPE, { wave: 29 })).toBe('new');
     expect(aim([old, newer, ...others], BLOWPIPE, { wave: 29 })).toBe('old');
     expect(aim([old, newer, ...others], BLOWPIPE, { wave: 31 })).toBe('new');
+    // Three ticks' run away: the old one costs nothing.
+    expect(aim([old, nylo('new', [32, 14], { style: 'range' })], BLOWPIPE, { wave: 29 })).toBe('old');
   });
 
   it('swings a Scythe at a pair, from the side that reaches both', () => {

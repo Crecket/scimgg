@@ -92,7 +92,7 @@ export function nylocasFighter(
         const target = view.nylocas.find(({ id }) => id === aim?.targetId);
         return nylocasGround(view, {
           forecast,
-          post: postFor(view, stylesIn(view)),
+          post: aim?.near ?? postFor(view, stylesIn(view)),
           mayAttack: (tick) => !target || styleOn(target, tick) === aim?.weapon.style,
           suits: (tile, tick) =>
             !target || aim?.pair === undefined || takesPair(tile, forecast.tileOn(target, tick), aim.pair),
