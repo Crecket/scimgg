@@ -1093,10 +1093,21 @@ describe('PluginsPanel Sotetseg Additions', () => {
     const style = within(row).getByRole('combobox', { name: 'Projectile style' }) as HTMLSelectElement;
     expect(Array.from(style.options, (option) => option.textContent)).toEqual(['Default', 'Inferno', 'CoX', 'ToA']);
     fireEvent.change(style, { target: { value: 'toa' } });
-    fireEvent.click(checkboxByLabel(row, 'Replace death ball'));
+    const labels = [
+      'Replace death ball',
+      'Death ball alarm',
+      'Hide walls',
+      'Hide white screen',
+      'Hide Shadow Realm rocks',
+    ];
+    for (const label of labels) fireEvent.click(checkboxByLabel(row, label));
     expect(onChange.mock.calls).toEqual([
       [{ ...defaults, projectileStyle: 'toa' }],
       [{ ...defaults, replaceDeathBall: false }],
+      [{ ...defaults, deathBallAlarm: true }],
+      [{ ...defaults, hideWalls: false }],
+      [{ ...defaults, hideWhiteScreen: true }],
+      [{ ...defaults, hideShadowRealmRocks: true }],
     ]);
     rerender(
       <PluginsPanel

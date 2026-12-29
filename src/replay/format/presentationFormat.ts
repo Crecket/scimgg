@@ -333,9 +333,20 @@ const ReplayPluginSettingValuesSchema = z
       .object({
         projectileStyle: z.enum(['default', 'inferno', 'cox', 'toa']),
         replaceDeathBall: z.boolean(),
+        hideWalls: z.boolean(),
+        hideWhiteScreen: z.boolean(),
+        hideShadowRealmRocks: z.boolean(),
+        deathBallAlarm: z.boolean(),
       })
       .strict()
-      .default({ projectileStyle: 'inferno', replaceDeathBall: true }),
+      .default({
+        projectileStyle: 'inferno',
+        replaceDeathBall: true,
+        hideWalls: true,
+        hideWhiteScreen: false,
+        hideShadowRealmRocks: false,
+        deathBallAlarm: false,
+      }),
     attackTimerMetronomeEnabled: z.boolean(),
     attackTimerMetronomeShowBar: z.boolean(),
     attackTimerMetronomeShowTicks: z.boolean(),

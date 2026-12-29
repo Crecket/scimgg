@@ -107,6 +107,7 @@ export class AudioEngine {
   private metronomeVolumeValue = 1.0;
   private focusSuspended = false;
   private mutedSounds: ReadonlySet<number> | null = null;
+  private replacedSounds: ReadonlyMap<number, number> | null = null;
   private playListeners: Array<(event: SoundPlayEvent) => void> = [];
   private playEventSeq = 0;
   private playEventHistory: SoundPlayEvent[] = [];
@@ -283,7 +284,17 @@ export class AudioEngine {
     this.mutedSounds = soundIds;
   }
 
+  /** Plays another sound for each of these, at full volume wherever it comes from; null replaces none. */
+  setReplacedSounds(soundIds: ReadonlyMap<number, number> | null): void {
+    this.replacedSounds = soundIds;
+  }
+
   play(soundId: number, options?: SoundPlayOptions, trigger?: string): void {
+    const replacement = this.replacedSounds?.get(soundId);
+    if (replacement !== undefined) {
+      this.play(replacement, { ...options, volume: 1, channel: 'sfx' }, trigger);
+      return;
+    }
     if (this.disposed || this.playbackPaused) return;
     // Checked again when a sound still loading arrives: a fight sound landing in a suspension is dropped.
     if (this.fightSuspended && !options?.interfaceSound) return;

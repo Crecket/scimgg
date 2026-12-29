@@ -131,6 +131,8 @@ export const SOTETSEG_SOUNDS = {
   death: { id: 3286, range: 15 },
 } as const;
 export type SotetsegSound = keyof typeof SOTETSEG_SOUNDS;
+/** The Barbarian Assault horn, which Sotetseg Additions can play for the ball's sound. */
+export const SOTETSEG_ALARM_SOUND_ID = 3302;
 
 // https://oldschool.runescape.wiki/w/Sotetseg?oldid=15366015, Normal Mode
 export const SOTETSEG_STATS: NpcFormulaStats = {

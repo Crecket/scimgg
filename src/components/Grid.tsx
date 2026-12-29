@@ -3542,7 +3542,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                     />
                   )}
 
-                  {onInterfaceClick && (
+                  {onInterfaceClick && !displayEdits?.hideInterfaceOverlay && (
                     <EncounterInterfaceOverlaySlot
                       snapshot={simulationState.encounter}
                       currentTick={simulationState.currentTick}

@@ -15,7 +15,7 @@ export const ENCOUNTER_PLUGINS = {
   infernoAdditions: { encounters: ['inferno'], label: 'Inferno' },
   // Only the Leviathan's tornado and pathfinder (types/leviathanAdditions.ts).
   leviathanAdditions: { encounters: ['leviathan'], label: 'Leviathan' },
-  // Only his orbs and death ball (types/sotetsegAdditions.ts).
+  // Only his projectiles, his ball's sound, his room's LOCs and his maze's light (types/sotetsegAdditions.ts).
   sotetsegAdditions: { encounters: ['sotetseg'], label: 'Sotetseg' },
   tobMistakes: { encounters: ['verzik'], label: 'Verzik Vitur' },
   // Its NPC list covers the Inferno's waves and Zuk, and the Colosseum's warband (types/tzhaarHpTracker.ts).

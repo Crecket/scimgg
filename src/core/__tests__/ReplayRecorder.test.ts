@@ -789,7 +789,14 @@ describe('ReplayRecorder loaded plugin settings', () => {
       whispererAdditionsEnabled: false,
       whispererAdditions: { pillarHitpoints: true, projectileStyle: 'cox' },
       sotetsegAdditionsEnabled: false,
-      sotetsegAdditions: { projectileStyle: 'inferno', replaceDeathBall: true },
+      sotetsegAdditions: {
+        projectileStyle: 'inferno',
+        replaceDeathBall: true,
+        hideWalls: true,
+        hideWhiteScreen: false,
+        hideShadowRealmRocks: false,
+        deathBallAlarm: false,
+      },
     });
   });
 

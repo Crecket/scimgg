@@ -167,7 +167,7 @@ import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/run
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
 import type { SetupContextControls } from './types/setupContext';
 import { type MechanicsConfig, PrayerType } from './types/simulation';
-import { sotetsegDisplayEdits } from './types/sotetsegAdditions';
+import { sotetsegDisplayEdits, sotetsegReplacedSounds } from './types/sotetsegAdditions';
 import type { TileGridStyle } from './types/tileGrid';
 import { DEFAULT_TILE_MARKER_WIDTH } from './types/tileMarkers';
 import { vardorvisDisplayEdits } from './types/vardorvisAdditions';
@@ -1499,6 +1499,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     sotetsegAdditions,
   );
   const sotetsegEdits = useMemo(() => sotetsegDisplayEdits(activeSotetsegAdditions), [activeSotetsegAdditions]);
+  const replacedSounds = sotetsegReplacedSounds(activeSotetsegAdditions);
+  useEffect(() => {
+    audioEngine.setReplacedSounds(replacedSounds);
+    return () => audioEngine.setReplacedSounds(null);
+  }, [audioEngine, replacedSounds]);
   const displayEdits = activeWhispererAdditions
     ? whispererEdits
     : activeSotetsegAdditions

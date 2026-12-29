@@ -1133,6 +1133,50 @@ function VardorvisAdditionsSettings({
   );
 }
 
+function SotetsegAdditionsSettings({
+  options,
+  onChange,
+}: {
+  options: SotetsegAdditionsOptions;
+  onChange: (options: SotetsegAdditionsOptions) => void;
+}) {
+  const defaults = DEFAULT_SOTETSEG_ADDITIONS_OPTIONS;
+  const checkbox = (
+    key: Exclude<keyof SotetsegAdditionsOptions, 'projectileStyle'>,
+    label: string,
+    disabled = false,
+  ) => (
+    <SettingRow
+      isModified={options[key] !== defaults[key]}
+      onReset={() => onChange({ ...options, [key]: defaults[key] })}
+      searchId={pluginSearchId('sotetsegAdditions', label)}
+    >
+      <OsrsCheckbox
+        label={label}
+        checked={options[key]}
+        disabled={disabled}
+        onChange={() => onChange({ ...options, [key]: !options[key] })}
+      />
+    </SettingRow>
+  );
+  return (
+    <>
+      <ProjectileStyleSetting
+        pluginKey="sotetsegAdditions"
+        choices={SOTETSEG_PROJECTILE_STYLES}
+        value={options.projectileStyle}
+        defaultValue={defaults.projectileStyle}
+        onChange={(projectileStyle) => onChange({ ...options, projectileStyle })}
+      />
+      {checkbox('replaceDeathBall', 'Replace death ball', !hasSotetsegDeathBall(options.projectileStyle))}
+      {checkbox('deathBallAlarm', 'Death ball alarm')}
+      {checkbox('hideWalls', 'Hide walls')}
+      {checkbox('hideWhiteScreen', 'Hide white screen')}
+      {checkbox('hideShadowRealmRocks', 'Hide Shadow Realm rocks')}
+    </>
+  );
+}
+
 function CompactOrbsLayoutGlyph({ layout }: { layout: CompactOrbsLayout }) {
   const dots: readonly (readonly [number, number])[] =
     layout === 'vertical'
@@ -1644,37 +1688,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 expanded={expandedPlugins.sotetsegAdditions}
                 onToggleExpand={() => toggleExpand('sotetsegAdditions')}
               >
-                <ProjectileStyleSetting
-                  pluginKey="sotetsegAdditions"
-                  choices={SOTETSEG_PROJECTILE_STYLES}
-                  value={sotetsegAdditions.projectileStyle}
-                  defaultValue={DEFAULT_SOTETSEG_ADDITIONS_OPTIONS.projectileStyle}
-                  onChange={(projectileStyle) => onSotetsegAdditionsChange({ ...sotetsegAdditions, projectileStyle })}
-                />
-                <SettingRow
-                  isModified={
-                    sotetsegAdditions.replaceDeathBall !== DEFAULT_SOTETSEG_ADDITIONS_OPTIONS.replaceDeathBall
-                  }
-                  onReset={() =>
-                    onSotetsegAdditionsChange({
-                      ...sotetsegAdditions,
-                      replaceDeathBall: DEFAULT_SOTETSEG_ADDITIONS_OPTIONS.replaceDeathBall,
-                    })
-                  }
-                  searchId={pluginSearchId('sotetsegAdditions', 'Replace death ball')}
-                >
-                  <OsrsCheckbox
-                    label="Replace death ball"
-                    checked={sotetsegAdditions.replaceDeathBall}
-                    disabled={!hasSotetsegDeathBall(sotetsegAdditions.projectileStyle)}
-                    onChange={() =>
-                      onSotetsegAdditionsChange({
-                        ...sotetsegAdditions,
-                        replaceDeathBall: !sotetsegAdditions.replaceDeathBall,
-                      })
-                    }
-                  />
-                </SettingRow>
+                <SotetsegAdditionsSettings options={sotetsegAdditions} onChange={onSotetsegAdditionsChange} />
               </PluginRow>
             )}
 

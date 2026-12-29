@@ -804,6 +804,26 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     description: 'Draws his death ball in the Inferno or ToA style too. CoX has none, so it keeps his own.',
     keywords: ['death ball', 'zuk ball', 'big ball', 'red ball'],
   }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Death ball alarm', {
+    ...AT_SOTETSEG,
+    description: 'Plays the Barbarian Assault horn when he shoots his death ball, in place of its own sound.',
+    keywords: ['death ball sound', 'ball warning', 'horn', 'big ball', 'tob qol'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Hide walls', {
+    ...AT_SOTETSEG,
+    description: 'Stops drawing the curved wall around him. It still blocks movement.',
+    keywords: ['boss wall remover', 'sotetseg wall', 'invisible walls'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Hide white screen', {
+    ...AT_SOTETSEG,
+    description: 'Leaves out the white light as his maze begins.',
+    keywords: ['white flash', 'maze flash', 'white light', 'tob qol'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Hide Shadow Realm rocks', {
+    ...AT_SOTETSEG,
+    description: "Stops drawing the rocks around the runner's maze in the Shadow Realm.",
+    keywords: ['underworld rocks', 'maze rocks', 'shadow realm', 'tob qol'],
+  }),
   plugin('tobMistakes', 'ToB Mistake Tracker', {
     availability: 'At Verzik Vitur',
     whenUnavailable: { reason: 'Available at Verzik Vitur.' },

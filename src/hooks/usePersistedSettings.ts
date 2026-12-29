@@ -585,7 +585,7 @@ export interface PersistedSettings {
   /** Whisperer Additions plugin: DT2 Boss Utilities' projectile swap for her volley. Presentation only. */
   whispererAdditionsEnabled: boolean;
   whispererAdditions: WhispererAdditionsOptions;
-  /** Sotetseg Additions plugin: ToB QoL's swap for his orbs and death ball. Presentation only. */
+  /** Sotetseg Additions plugin: ToB QoL's options for him and Boss Wall Remover's. Presentation only. */
   sotetsegAdditionsEnabled: boolean;
   sotetsegAdditions: SotetsegAdditionsOptions;
   /**

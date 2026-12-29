@@ -6,6 +6,7 @@ import {
   parseSotetsegAdditionsOptions,
   type SotetsegAdditionsOptions,
   sotetsegDisplayEdits,
+  sotetsegReplacedSounds,
 } from '../sotetsegAdditions';
 
 const swaps = (options: Partial<SotetsegAdditionsOptions>) =>
@@ -36,8 +37,40 @@ describe('Sotetseg Additions', () => {
     expect(swaps({ replaceDeathBall: false })).toEqual({ 1607: 1378, 1606: 1380 });
   });
 
+  it('hides the walls, the rocks and the white light, each on its own option', () => {
+    const edits = (options: Partial<SotetsegAdditionsOptions>) => {
+      const { hiddenLocIds, hideInterfaceOverlay } = sotetsegDisplayEdits({
+        ...DEFAULT_SOTETSEG_ADDITIONS_OPTIONS,
+        hideWalls: false,
+        ...options,
+      });
+      return [[...hiddenLocIds].sort(), hideInterfaceOverlay];
+    };
+    expect(edits({})).toEqual([[], false]);
+    expect(edits({ hideShadowRealmRocks: true })).toEqual([[33063, 33064, 33065], false]);
+    expect(edits({ hideWhiteScreen: true })).toEqual([[], true]);
+    // Boss Wall Remover's list for his room (BSD-2, Need-Femboy/SoteWallRemover 3a2cc5ff, `Bosses.java`).
+    const walls = [33044, ...Array.from({ length: 14 }, (_, i) => 33046 + i)];
+    expect(edits({ hideWalls: true })).toEqual([walls, false]);
+    expect(edits({ hideWalls: true, hideShadowRealmRocks: true })).toEqual([[...walls, 33063, 33064, 33065], false]);
+  });
+
+  it("plays the horn for the ball's sound only while the alarm is on", () => {
+    expect(sotetsegReplacedSounds(null)).toBeNull();
+    expect(sotetsegReplacedSounds(DEFAULT_SOTETSEG_ADDITIONS_OPTIONS)).toBeNull();
+    const alarmed = sotetsegReplacedSounds({ ...DEFAULT_SOTETSEG_ADDITIONS_OPTIONS, deathBallAlarm: true });
+    expect([...(alarmed ?? [])]).toEqual([[3994, 3302]]);
+  });
+
   it('keeps valid stored options and defaults missing or invalid ones', () => {
-    const stored = { projectileStyle: 'default', replaceDeathBall: false };
+    const stored = {
+      projectileStyle: 'default',
+      replaceDeathBall: false,
+      hideWalls: false,
+      hideWhiteScreen: true,
+      hideShadowRealmRocks: true,
+      deathBallAlarm: true,
+    };
     expect(parseSotetsegAdditionsOptions(stored)).toEqual(stored);
     // The ToB style is his own orbs.
     for (const invalid of [{ projectileStyle: 'tob', replaceDeathBall: 'no' }, null, 'cox']) {

@@ -94,6 +94,23 @@ describe('AudioEngine', () => {
     expect(mockSource.start).toHaveBeenCalledTimes(2);
   });
 
+  it('plays the replacement of a replaced sound, and the sound itself again once cleared', async () => {
+    mockContext.decodeAudioData.mockResolvedValue({ duration: 1, length: 1, numberOfChannels: 1 } as AudioBuffer);
+    const engine = new AudioEngine(undefined, decodeOnly);
+    await Promise.all([engine.loadSound(3994), engine.loadSound(3302)]);
+    const played: number[] = [];
+    engine.onSoundPlayed(({ soundId }) => played.push(soundId));
+
+    engine.setReplacedSounds(new Map([[3994, 3302]]));
+    // Heard with the area sounds off, as it is an alarm.
+    engine.setAreaVolume(0);
+    engine.play(3994, { volume: 0.1, channel: 'area' }, 'ball');
+    engine.setAreaVolume(1);
+    engine.setReplacedSounds(null);
+    engine.play(3994, { channel: 'area' }, 'ball');
+    expect(played).toEqual([3302, 3994]);
+  });
+
   it('requests nothing and stays quiet without a sound source', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
