@@ -4495,17 +4495,26 @@ describe('Awakened Leviathan enrage rubble', () => {
       [0, 1],
       [0, -1],
     ];
+    const platform = [...platformTiles()];
+    // A way out is a way in, so one walk from START answers for every tile that leaves the same rocks.
+    const reachedFromStart = new Map<string, ReadonlySet<string>>();
+    const walk = (rocks: readonly string[]) => {
+      const open = new Set(platform);
+      for (const tile of rocks) open.delete(tile);
+      const reached = new Set([START.join(',')].filter((tile) => open.has(tile)));
+      for (const tile of reached) {
+        const [x, y] = tile.split(',').map(Number);
+        for (const [dx, dy] of cardinal) if (open.has(`${x + dx},${y + dy}`)) reached.add(`${x + dx},${y + dy}`);
+      }
+      return reached;
+    };
     for (const seed of SEEDS) {
-      for (const start of platformTiles()) {
-        const player = start.split(',').map(Number) as Coordinate;
-        const open = platformTiles();
-        for (const [x, y] of enrageRubble(seed, player)) open.delete(`${x},${y}`);
-        const reached = new Set([start]);
-        for (const tile of reached) {
-          const [x, y] = tile.split(',').map(Number);
-          for (const [dx, dy] of cardinal) if (open.has(`${x + dx},${y + dy}`)) reached.add(`${x + dx},${y + dy}`);
-        }
-        expect(reached.has(`${START[0]},${START[1]}`), start).toBe(true);
+      for (const start of platform) {
+        const rocks = keys(enrageRubble(seed, start.split(',').map(Number) as Coordinate));
+        const layout = rocks.join(' ');
+        const reached = reachedFromStart.get(layout) ?? walk(rocks);
+        reachedFromStart.set(layout, reached);
+        if (!reached.has(start)) expect.fail(`${seed}: ${start} is shut in`);
       }
     }
   });
