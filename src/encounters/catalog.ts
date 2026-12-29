@@ -236,13 +236,14 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 7: a Melee comes straight back to the tile it swings from next, and stands still on one that will do.
   // 8: in the stare everyone stands still on a tile their next swing can go from, and crosses over ahead of a turn only for
   // a swing on it or the tick after.
+  // 9: a Melee's row of pools cuts his corners, and with none of it left it goes over to a side with room.
   {
     kind: 'xarpus',
     variantKinds: [],
     slug: 'xarpus',
     registered: true,
     replayVersion: 2,
-    partnerReplayVersion: 8,
+    partnerReplayVersion: 9,
   },
 ];
 

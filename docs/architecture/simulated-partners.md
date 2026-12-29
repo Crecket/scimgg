@@ -349,9 +349,11 @@ flies and what it does.
   Ralos, the second only the maul, the third the maul and the godsword, the fourth a Scythe swing and the Ralos. That is
   also what keeps them from all swinging on one tick. A fight that starts later has no opening.
 - **Back for every spit.** A Melee steps back each time he aims, two tiles behind where it swings from, whoever the spit is
-  for: players do not count the turns, or trust a splatter to miss them. Its pools make a line along its side. It uses a
+  for: players do not count the turns, or trust a splatter to miss them. Its pools make a line along its side, which cuts his corners. It uses a
   tile again until it is a pool and then takes the one beside it, always the same way along. Once the line is round his corner
   it fights from the next side (`followLine`), as [recorded fives](../encounters/xarpus-facts-spec.md#five-beside-him) do.
+- **Room.** With no tile of its row left near it that it can step back to, a Melee goes over to the nearest side with room
+  for one, right after a swing (`whereThereIsRoom`), and rather to one nobody is on. Late in a long fight there may be none.
 - **No more steps than that.** Between two spits a Melee steps back and comes in again, and stands still beside him, as
   [recorded players](../encounters/xarpus-facts-spec.md#where-a-team-stands) do. It only moves along his side for a tile it cannot
   step back from in time, or to make room for another.

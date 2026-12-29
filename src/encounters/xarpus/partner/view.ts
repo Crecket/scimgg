@@ -22,7 +22,16 @@ import type { XarpusQuadrant } from '../snapshot';
 import { chooseDrop, isDropLeft } from './drops';
 import { CLOSE_TILES, distance, isOneOf, ring } from './floor';
 import { openingOf, RALOS, SPECIAL_ENERGY, WEAPONS, type Weapon } from './openings';
-import { dealPosts, followLine, nextInLine, type Post, sideOf, startsLine, tradePosts } from './sides';
+import {
+  dealPosts,
+  followLine,
+  nextInLine,
+  type Post,
+  sideOf,
+  startsLine,
+  tradePosts,
+  whereThereIsRoom,
+} from './sides';
 
 /** What one tick of the fight shows, or a practiced player knows of every one. */
 export interface XarpusFacts {
@@ -278,6 +287,15 @@ export function createXarpusObserver(): (seen: PartnerObservation<XarpusFacts>) 
     if (cameTo !== null && steppedBack && (last !== null || startsLine(held, cameTo))) {
       last = held;
       cameTo = followLine(cameTo, held);
+    }
+    // It goes over right after a swing, with all the time there is until the next.
+    if (cameTo !== null && facts.stage === 2 && self.nextAttackTick - tick >= self.attackSpeed - 1) {
+      const roomy = whereThereIsRoom(cameTo, last, {
+        taken: [...facts.pools, ...acid.map(({ tile }) => tile)],
+        user: user?.tile ?? null,
+        others: party.filter(({ alive }) => alive).map(({ tile }) => tile),
+      });
+      if (roomy !== cameTo) [cameTo, last] = [roomy, null];
     }
     const post = cameTo;
     // Only as he gets up: by the time he stares a team has long spent its special attacks.

@@ -30,7 +30,7 @@ import { CLOSE_TILES, distance, isOneOf, ring, Walk } from '../floor';
 import { standsClose, xarpusGround } from '../ground';
 import { xarpusMelee } from '../melee';
 import { xarpusRanged } from '../ranged';
-import { dealPosts, followLine, nextInLine, type Post, sideOf, tradePosts } from '../sides';
+import { dealPosts, followLine, nextInLine, type Post, sideOf, tradePosts, whereThereIsRoom } from '../sides';
 import { createXarpusObserver, type XarpusFacts, type XarpusPartnerView, xarpusFacts } from '../view';
 import { weaponStats } from './weaponStats';
 
@@ -716,7 +716,10 @@ describe('where each Melee fights', () => {
     // The same tile until it is a pool, and then the one beside it, though those behind are clear again.
     expect(next([37, 40], [])).toEqual([37, 40]);
     expect(next([37, 40], [[37, 40]])).toEqual([38, 40]);
+    // His corner is cut: over the tile inside the outermost one.
+    expect(next([38, 40], [[38, 40]])).toEqual([38, 39]);
     expect(followLine(post, [38, 40])).toBe(post);
+    expect(followLine(post, [38, 39])).toBe(post);
     expect(followLine(post, [39, 39])).toMatchObject({ side: 'e', way: 1, middle: [37, 35] });
     expect(followLine(dealPosts('s', ids).get('partner:4')!, [29, 39])).toMatchObject({ side: 'w', way: -1 });
     // A tile of a side it has given up, and all the way round him.
@@ -730,6 +733,54 @@ describe('where each Melee fights', () => {
     ])
       now = followLine(now, [x, y]);
     expect(now.side).toBe('n');
+  });
+
+  it('is another side once there are pools on both hands, rather one that nobody is on', () => {
+    const post = dealPosts('s', ids).get('partner:1')!;
+    const corner: Tile = [38, 39];
+    const north = [30, 31, 32, 33, 34, 35, 36, 37, 38].map((x): Tile => [x, 40]);
+    const east = [31, 32, 33, 34, 35, 36, 37, 38, 39].map((y): Tile => [39, y]);
+    const [user, southerner]: Tile[] = [
+      [27, 28],
+      [34, 32],
+    ];
+    const boxedIn = { taken: [corner, ...north, ...east], user, others: [user, southerner] };
+    expect(whereThereIsRoom(post, corner, { ...boxedIn, taken: [corner, ...north] })).toBe(post);
+    expect(whereThereIsRoom(post, corner, boxedIn).side).toBe('w');
+    expect(whereThereIsRoom(post, corner, { ...boxedIn, others: [[31, 35]] }).side).not.toBe('n');
+    // A tile that lies behind pools is no room.
+    const behind: Tile[] = [
+      [37, 37],
+      [37, 38],
+      [38, 37],
+      [36, 38],
+      [37, 36],
+    ];
+    expect(whereThereIsRoom(post, [38, 40], { ...boxedIn, taken: [...behind, ...north, ...east] }).side).toBe('w');
+  });
+
+  it('is never his outer corner, and on the marked row while that has room', () => {
+    const { minds, engine, play } = staged('mm', 3);
+    const steps = { onTheRow: 0, off: 0, corner: 0 };
+    play(130, () => {
+      for (const [index, { id, position }] of engine.getState().partners!.entries()) {
+        const { spits } = minds[index].views.at(-2) ?? minds[index].views.at(-1)!;
+        const spit = spits.find(({ aimsOn }) => aimsOn === engine.currentTick + 1);
+        const swung = engine
+          .getLastTickEvents()
+          .some((event) => event.type === 'attack_started' && event.sourceId === id);
+        if (spit === undefined || swung) continue;
+        const [far, near] = [Math.abs(position[0] - XARPUS_CENTER[0]), Math.abs(position[1] - XARPUS_CENTER[1])].sort(
+          (a, b) => b - a,
+        );
+        if (far === 5 && near === 5) steps.corner += 1;
+        else if ((far === 5 && near < 5) || (far === 4 && near === 4)) steps.onTheRow += 1;
+        else steps.off += 1;
+      }
+    });
+    expect(steps.corner).toBe(0);
+    expect(steps.onTheRow).toBeGreaterThan(35);
+    expect(steps.off / steps.onTheRow).toBeLessThan(0.1);
   });
 
   it('is the side the user left, for whoever had the one they go to, also after its next spits', () => {
