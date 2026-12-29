@@ -616,7 +616,10 @@ export class LeviathanEncounter implements Encounter {
       // Before the pathfinder, which takes the corner the rubble leaves clear. A fight that has its own keeps it.
       if (!wasEnraged && this.blockers.size < ENRAGE_RUBBLE_MIN) {
         const player = ctx.world.getPlayer()?.position ?? START_TILE;
-        addSpitRubble(enrageRubble(this.seed, player), this.blockers, this.spitBlockers);
+        // Rocks still falling that will stay count as standing: they land beside the lines a tick or two later.
+        const falling = this.debris.filter(({ permanent }) => permanent).map(({ tile }) => coordToStr(tile));
+        const standing = new Set([...this.blockers, ...falling]);
+        addSpitRubble(enrageRubble(this.seed, player, standing), this.blockers, this.spitBlockers);
         setArenaConfig(buildArena(this.blockers), getArenaAllowUnboundedFallback());
       }
       this.startEnrage(ctx, 0);

@@ -4510,7 +4510,7 @@ describe('Awakened Leviathan enrage rubble', () => {
     }
   });
 
-  it('comes with an Enrage pick, clear of the player and once, beside the rubble already there', () => {
+  it('comes with an Enrage pick, clear of the player and once', () => {
     const player: Coordinate = [28, 29];
     const engine = createRun('opening', 7, player);
     runTo(engine, 2, player);
@@ -4521,5 +4521,81 @@ describe('Awakened Leviathan enrage rubble', () => {
     expect(getArenaConfig().walkableTiles?.has(expected[0])).toBe(false);
     engine.applyBossHpPreset(ENRAGE_HP);
     expect(rubble(engine).blockers).toEqual(expected);
+  });
+
+  /** The platform tiles a player on `start` can walk to with `blocked` down. */
+  const reachable = (start: Coordinate, blocked: Iterable<string>) => {
+    const open = platformTiles();
+    for (const tile of blocked) open.delete(tile);
+    const reached = new Set([start.join(',')]);
+    for (const tile of reached) {
+      const [x, y] = tile.split(',').map(Number);
+      for (const next of [`${x + 1},${y}`, `${x - 1},${y}`, `${x},${y + 1}`, `${x},${y - 1}`])
+        if (open.has(next)) reached.add(next);
+    }
+    return reached.size;
+  };
+
+  it('never shuts the player in with the rubble already there', () => {
+    let kept = 0;
+    for (const seed of [7]) {
+      for (const centre of platformTiles()) {
+        const [cx, cy] = centre.split(',').map(Number);
+        const plus = [centre, `${cx + 1},${cy}`, `${cx - 1},${cy}`, `${cx},${cy + 1}`, `${cx},${cy - 1}`];
+        const standing = new Set(plus.filter((tile) => platformTiles().has(tile)));
+        for (const [dx, dy] of [
+          [1, -2],
+          [0, -2],
+          [-1, -2],
+          [2, 0],
+          [-2, 0],
+          [0, 2],
+        ]) {
+          const player: Coordinate = [cx + dx, cy + dy];
+          if (!platformTiles().has(player.join(','))) continue;
+          const alone = keys(enrageRubble(seed, player));
+          const rocks = keys(enrageRubble(seed, player, standing));
+          const before = reachable(player, standing);
+          expect(reachable(player, [...standing, ...rocks]), `${seed}: ${centre} ${player}`).toBeGreaterThanOrEqual(
+            before / 2,
+          );
+          if (rocks.length < alone.length) kept += 1;
+          else expect(rocks).toEqual(alone);
+        }
+      }
+    }
+    expect(kept).toBeGreaterThan(0);
+  });
+
+  it('adds to a roar’s rubble on an Enrage pick, leaving the player a way out', () => {
+    const engine = createRun('opening', 7, [40, 29]);
+    while (rubble(engine).blockers.length === 0) {
+      if (engine.currentTick > 200) throw new Error('No roar rubble');
+      engine.advanceTick([40, 29]);
+    }
+    for (let i = 0; i < 6; i++) engine.advanceTick([41, 27]);
+    const player = engine.getState().playerPosition;
+    expect(player).toEqual([41, 27]);
+    const before = rubble(engine);
+    expect(before.blockers).toContain('40,29');
+    expect(reachable(player, [...before.blockers, ...keys(enrageRubble(7, player))])).toBeLessThan(10);
+
+    engine.applyBossHpPreset(ENRAGE_HP);
+    const after = rubble(engine);
+    expect(after.blockers).toEqual(expect.arrayContaining(before.blockers));
+    expect(after.blockers.length).toBeGreaterThan(ENRAGE_RUBBLE_MIN);
+    expect(reachable(player, after.blockers)).toBeGreaterThan(100);
+  });
+
+  it('adds no rocks to a fight with as many as a recorded enrage', () => {
+    for (const count of [ENRAGE_RUBBLE_MIN - 1, ENRAGE_RUBBLE_MIN]) {
+      const encounter = new LeviathanEncounter(7);
+      const engine = new SimulationEngine({ encounter, startPos: START, combatSeed: 42 });
+      const standing = keys(enrageRubble(7, START)).slice(0, count);
+      const internals = withPrivate<{ blockers: Set<string> }>(encounter, 'blockers');
+      internals.blockers = new Set(standing);
+      engine.applyBossHpPreset(ENRAGE_HP);
+      expect(rubble(engine).blockers.length > count, String(count)).toBe(count < ENRAGE_RUBBLE_MIN);
+    }
   });
 });

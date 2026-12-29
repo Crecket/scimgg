@@ -1,6 +1,7 @@
 import { chebyshevDistance, coordToStr } from '../../core/coordinates';
 import { mulberry32 } from '../../core/rng';
 import type { Coordinate } from '../../types/simulation';
+import { platformTiles } from './arena';
 
 /**
  * The rubble an enraged start or an "Enrage" pick opens with, as six Smoke Blasts dodged along the built-in tile pack's
@@ -121,15 +122,54 @@ const LAYOUT_SALT = 0x5255_4242;
 
 /**
  * The run's rubble, the rocks between the marks drawn from its seed, less the rocks on or beside `player`: a start or
- * pick there is neither inside a rock nor shut in behind a row of them (Policy).
+ * pick there is neither inside a rock nor shut in behind a row of them (Policy). `standing` is the rubble already there,
+ * which can close the gaps the lines leave: a rock is then left out if it would cut the player off from most of the
+ * platform they can reach now.
  */
-export function enrageRubble(seed: number, player: Coordinate): Coordinate[] {
+export function enrageRubble(
+  seed: number,
+  player: Coordinate,
+  standing: ReadonlySet<string> = new Set(),
+): Coordinate[] {
   const random = mulberry32(seed ^ LAYOUT_SALT);
-  return BOULDER_LINES.flatMap(({ marked, between, extraRocks }) => {
+  const rocks = BOULDER_LINES.flatMap(({ marked, between, extraRocks }) => {
     const open = [...between];
     const extra = Array.from({ length: extraRocks }, () => open.splice(Math.floor(random() * open.length), 1)[0]);
     return [...marked, ...extra];
   }).filter((tile) => chebyshevDistance(tile, player) > 1);
+
+  // On an empty platform the lines shut nobody in, wherever they stand.
+  if (standing.size === 0) return rocks;
+  const needed = reachableTiles(player, standing) / 2;
+  const blocked = new Set([...standing, ...rocks.map(coordToStr)]);
+  if (reachableTiles(player, blocked) >= needed) return rocks;
+  const placed = new Set(standing);
+  return rocks.filter((tile) => {
+    const key = coordToStr(tile);
+    if (placed.has(key)) return true;
+    placed.add(key);
+    if (reachableTiles(player, placed) >= needed) return true;
+    placed.delete(key);
+    return false;
+  });
+}
+
+/** How many platform tiles a player on `from` can walk to. A diagonal step needs both tiles beside it open (`buildArena`), so straight steps find them all. */
+function reachableTiles(from: Coordinate, blocked: ReadonlySet<string>): number {
+  const unvisited = platformTiles();
+  for (const key of blocked) unvisited.delete(key);
+  unvisited.delete(coordToStr(from));
+  const reached = [from];
+  for (const [x, y] of reached) {
+    const beside: Coordinate[] = [
+      [x + 1, y],
+      [x - 1, y],
+      [x, y + 1],
+      [x, y - 1],
+    ];
+    for (const tile of beside) if (unvisited.delete(coordToStr(tile))) reached.push(tile);
+  }
+  return reached.length;
 }
 
 /** Adds `rubble` to the blockers, drawn unturned as every recorded spit's is. */
