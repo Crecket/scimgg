@@ -836,6 +836,41 @@ describe('where each Melee fights', () => {
     WHOLE_FIGHT_MS,
   );
 
+  it(
+    'is reached without a step more than it takes: out and in for a spit, and straight to the tile of the next swing',
+    () => {
+      const { minds, engine, play } = staged('mmm', 5);
+      const trails: Tile[][] = minds.map(() => []);
+      play(110, () => {
+        for (const [index, { position }] of engine.getState().partners!.entries()) {
+          trails[index][engine.currentTick] = [position[0], position[1]];
+        }
+      });
+      let [twice, more, waited, late] = [0, 0, 0, 0];
+      for (const [index, { views }] of minds.entries()) {
+        const trail = trails[index];
+        // From the third spit on, when the special attacks are over.
+        for (const { tick, spits, pools, post } of views.filter((view) => view.tick > XARPUS_LEAD_IN_TICKS + 16)) {
+          const [now, next] = spits;
+          if (now?.aimsOn !== tick + 1 || next === undefined || trail[tick + 4] === undefined || now.onSwing) continue;
+          if (!next.onSwing) {
+            const moves = [1, 2, 3, 4].filter((after) => !sameTile(trail[tick + after], trail[tick + after - 1]));
+            if (moves.length <= 2) twice += 1;
+            else more += 1;
+          } else if (!isOneOf(post!.middle, pools) && sameTile(trail[tick + 4], post!.middle)) {
+            if (sameTile(trail[tick + 2], post!.middle)) waited += 1;
+            else late += 1;
+          }
+        }
+      }
+      expect(twice).toBeGreaterThan(25);
+      expect(more / twice).toBeLessThan(0.15);
+      expect(waited).toBeGreaterThan(2);
+      expect(late).toBeLessThanOrEqual(waited / 2);
+    },
+    WHOLE_FIGHT_MS,
+  );
+
   it('is back out of his spit in time rather than on a pool it cannot afford', () => {
     const { minds, play } = staged('m', 1);
     play(30);

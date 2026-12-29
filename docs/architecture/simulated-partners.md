@@ -352,8 +352,12 @@ flies and what it does.
   for: players do not count the turns, or trust a splatter to miss them. Its pools make a line along its side. It uses a
   tile again until it is a pool and then takes the one beside it, always the same way along. Once the line is round his corner
   it fights from the next side (`followLine`), as [recorded fives](../encounters/xarpus-facts-spec.md#five-beside-him) do.
+- **No more steps than that.** Between two spits a Melee steps back and comes in again, and stands still beside him, as
+  [recorded players](../encounters/xarpus-facts-spec.md#where-a-team-stands) do. It only moves along his side for a tile it cannot
+  step back from in time, or to make room for another.
 - **Swinging every five ticks.** He aims every four, so every twentieth tick a swing goes just as he reads the tiles, and
-  stepping back would make it late. For those a Melee uses the middle tile of its side, and for nothing else. Once a pool is
+  stepping back would make it late. For those a Melee uses the middle tile of its side, and for nothing else. While that is clear it comes back to it straight from
+  the step back before, and stands there until the swing. Once a pool is
   there it waits on the tile behind, attacks on the tick it would step back on, is dragged onto the pool by the attack
   itself, and is off again on the next. That is one hit each time, and now and then a splash as it waits, taken while its
   hitpoints allow (`hpAfterWading`).
