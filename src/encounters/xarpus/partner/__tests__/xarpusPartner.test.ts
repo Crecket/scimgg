@@ -11,6 +11,7 @@ import { viewWith } from '../../../../core/partners/__tests__/partnerFixtures';
 import type { PartnerCertification } from '../../../../core/partners/judge';
 import { observeTick, type PartnerTick } from '../../../../core/partners/observation';
 import type { PartnerControllerInstance } from '../../../../core/partners/partner';
+import { runPartner } from '../../../../core/partners/run';
 import { sameTile, type Tile } from '../../../../core/partners/view';
 import type { PlayerInput } from '../../../../core/playerInput';
 import { PLAYER_ACTOR_ID } from '../../../../core/players/playerIds';
@@ -715,10 +716,44 @@ describe('where each Melee fights', () => {
     // The same tile until it is a pool, and then the one beside it, though those behind are clear again.
     expect(next([37, 40], [])).toEqual([37, 40]);
     expect(next([37, 40], [[37, 40]])).toEqual([38, 40]);
-    expect(followLine(post, null)).toBe(post);
     expect(followLine(post, [38, 40])).toBe(post);
     expect(followLine(post, [39, 39])).toMatchObject({ side: 'e', way: 1, middle: [37, 35] });
     expect(followLine(dealPosts('s', ids).get('partner:4')!, [29, 39])).toMatchObject({ side: 'w', way: -1 });
+    // A tile of a side it has given up, and all the way round him.
+    expect(followLine(post, [39, 35])).toBe(post);
+    let now = post;
+    for (const [x, y] of [
+      [39, 39],
+      [38, 30],
+      [29, 31],
+      [30, 40],
+    ])
+      now = followLine(now, [x, y]);
+    expect(now.side).toBe('n');
+  });
+
+  it('is the side the user left, for whoever had the one they go to, also after its next spits', () => {
+    const sides: Readonly<Record<string, Tile>> = { n: [34, 38], e: [37, 35], s: [34, 32], w: [31, 35] };
+    for (const [from, to] of ['ne', 'es', 'sw', 'wn', 'en', 'ws']) {
+      const { minds, play } = staged('mmm', 3, { walks: { 1: sides[from], [XARPUS_LEAD_IN_TICKS + 9]: sides[to] } });
+      play(XARPUS_LEAD_IN_TICKS + 32);
+      const held = minds.map(({ views }) => views.at(-1)!.post!.side);
+      expect([...held, to].sort().join(''), `${from} to ${to}`).toBe('ensw');
+    }
+  });
+
+  it('is on the outer ring for a Ranged who plays the user', () => {
+    const { character, views } = mind('r');
+    const engine = createPartnerEngine({
+      ...{ certification: xarpusCertification, roleId: xarpusRanged.id, seed: 2, itemStats: weaponStats },
+      mechanics: { infiniteHealth: true },
+    });
+    runPartner({
+      ...{ engine, character, certification: xarpusCertification, role: { roleId: xarpusRanged.id }, maxTicks: 100 },
+    });
+    expect(views.every(({ post }) => post === null)).toBe(true);
+    const rings = views.slice(XARPUS_LEAD_IN_TICKS).map(({ self }) => ring(self.tile));
+    expect(rings.filter((at) => at === 7).length / rings.length).toBeGreaterThan(0.7);
   });
 
   it('is nowhere that its next swing would drag it onto a pool from', () => {
@@ -883,6 +918,7 @@ describe('how they fight once he stares', () => {
       return xarpusGround(now, standsClose(now, { hpAfterWading: 15, eatAtHp: 50 })).outcome(tick, under, still(under));
     };
     expect(on(90, [34, 38], view.tick + 2)).toBeNull();
+    expect(on(90, [34, 38], view.tick + 3)).toMatchObject({ hits: 2 });
     expect(on(60, [34, 38], view.tick + 2)).toMatchObject({ hits: 2 });
     expect(on(90, under, view.tick + 2)).toMatchObject({ hits: 2 });
   });

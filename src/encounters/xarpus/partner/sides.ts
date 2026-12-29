@@ -96,15 +96,20 @@ function downTheLine(tile: Tile, { side, way }: Post): number {
 /** Past his corner. */
 const NEXT_SIDE = LINE_RING + 1;
 
+/** Whether a tile is on the side `post` fights on, and so could be where its line begins. */
+export const startsLine = (tile: Tile, post: Post): boolean => Math.abs(downTheLine(tile, post)) < NEXT_SIDE;
+
+/** A row goes on a tile or two at a time, so a tile farther down than this is of a side it has since given up. */
+const OFF_ITS_LINE = NEXT_SIDE + 3;
+
 /**
- * Where `post` has come to by the last tile of its line: once that is round his corner it swings from the next side,
- * whoever is there. A tile of a side it has since given up says nothing.
+ * Where `post` goes on from the tile it has just stood on: once that is round his corner it swings from the next side,
+ * whoever is there.
  */
-export function followLine(post: Post, last: Tile | null): Post {
-  let now = post;
-  while (last !== null && downTheLine(last, now) >= NEXT_SIDE)
-    now = postOn(turned(now.side, now.way === 1 ? 1 : 3), now.way);
-  return now;
+export function followLine(post: Post, stoodOn: Tile): Post {
+  const down = downTheLine(stoodOn, post);
+  if (down < NEXT_SIDE || down >= OFF_ITS_LINE) return post;
+  return postOn(turned(post.side, post.way === 1 ? 1 : 3), post.way);
 }
 
 const ONE_RUN = 2;
