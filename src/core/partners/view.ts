@@ -23,7 +23,10 @@ export interface AttackInFlight {
 /** The spell and item timers the game shows: how long an effect lasts and when it can be used again. */
 export type ShownTimers = Pick<
   CombatTimers,
-  'markOfDarknessActiveTicks' | 'markOfDarknessCooldownTicks' | 'saturatedHeartCooldownTicks'
+  | 'markOfDarknessActiveTicks'
+  | 'markOfDarknessCooldownTicks'
+  | 'saturatedHeartCooldownTicks'
+  | 'surgePotionCooldownTicks'
 > & {
   /** Ticks left of each potion that works over time, 0 without it. */
   readonly overloadTicks: number;
@@ -61,6 +64,8 @@ export interface PartnerSelf {
   readonly running: boolean;
   /** What the run orb shows, 0 to 100. */
   readonly runEnergy: number;
+  /** The special attack orb: its energy, 0 to 100, and whether the next attack is to be one. */
+  readonly special: { readonly energy: number; readonly active: boolean };
   readonly next: NextTick;
   /** The ground click still in force, or null. */
   readonly walkTarget: Tile | null;

@@ -28,6 +28,8 @@ export interface CharacterState {
       | 'activeEffects'
       | 'isRunEnabled'
       | 'runEnergy'
+      | 'specialAttack'
+      | 'isSpecialAttackActive'
       | 'attackTarget'
       | 'attackInteractionActive'
     >
@@ -129,12 +131,14 @@ function selfOf(character: CharacterState, inFlight: readonly AttackInFlight[]):
       markOfDarknessActiveTicks: timers.markOfDarknessActiveTicks,
       markOfDarknessCooldownTicks: timers.markOfDarknessCooldownTicks,
       saturatedHeartCooldownTicks: timers.saturatedHeartCooldownTicks,
+      surgePotionCooldownTicks: timers.surgePotionCooldownTicks,
       overloadTicks: effectTicks('overload'),
       prayerEnhanceTicks: effectTicks('prayer_enhance'),
       staminaTicks: effectTicks('stamina'),
     },
     running: actor.isRunEnabled && actor.runEnergy.energy > 0,
     runEnergy: Math.floor((100 * actor.runEnergy.energy) / RUN_ENERGY_MAX),
+    special: { energy: actor.specialAttack.energy, active: actor.isSpecialAttackActive },
     next: { ...character.next },
     walkTarget: walkTarget === null ? null : copy(walkTarget),
     attackTarget: actor.attackTarget,

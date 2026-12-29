@@ -47,7 +47,7 @@ changed, which must not move one decision (`src/encounters/yamaP3/partner/__test
 `src/encounters/greatOlm/partners/__tests__/olmHeadRunner.test.ts`).
 
 Scenery a character could use now is in `view.objects`, by the key its `locInteraction` takes (Olm's barrier). Its own
-run energy and potion timers are in `view.self`.
+run energy, special attack energy and potion timers are in `view.self`.
 
 ## Adding one to an encounter
 
@@ -454,7 +454,7 @@ know where the user steps next. Yama's rules are where that matters:
 Neither of Yama's roles uses a special attack or Death Charge, and neither of Xarpus's lowers his Defence. That is the
 roles' choice: the engine lets a partner do both. A thrall is the only thing it refuses a partner (`isPartnerControl`).
 Verzik's uses neither, though recorded duos fit in a claw special or two and a thrall each. Olm's roles use no special attack either, so none opens a phase by clenching the Melee Hand on purpose, as recorded teams
-with an Elder maul do. The Nylocas roles use no special attack and no Dinh's bulwark.
+with an Elder maul do. The Nylocas roles use special attacks on the boss only, and no Dinh's bulwark.
 
 ## Playing, judging and tuning
 

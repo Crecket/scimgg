@@ -186,6 +186,27 @@ describe('fighting', () => {
       },
       WHOLE_ROOM_MS,
     );
+
+    it('opens on the boss with a special attack, and has one crossbow shot after a surge potion', () => {
+      const mechanics = { [NYLOCAS_START_KEY]: 'boss' };
+      const { engine, tick } = party(['mage', 'melee'], { user: 'ranger', mechanics, itemStats });
+      const specials = new Map<string, number[]>();
+      for (let i = 0; i < 450 && engine.getState().encounterOutcome.phase !== 'victory'; i++) {
+        tick();
+        for (const event of engine.getLastTickEvents()) {
+          if (!isCoreEvent(event, 'attack_started') || event.targetId !== VASILIAS_ID) continue;
+          // Neither the godsword, the claws nor the crossbow is ever swung or fired without its special attack.
+          expect([11804, 13652, 26374].includes(event.weaponId ?? 0)).toBe(event.usingSpecialAttack === true);
+          if (event.usingSpecialAttack)
+            specials.set(event.sourceId, [...(specials.get(event.sourceId) ?? []), event.weaponId!]);
+        }
+      }
+      expect([...specials.values()].sort()).toEqual([
+        [11804, 26374],
+        [13652, 26374],
+        [13652, 26374],
+      ]);
+    });
   });
 
   it('keep up with the boss: his style, the right overhead, and nothing on the tick he changes', () => {

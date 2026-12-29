@@ -25,6 +25,11 @@ export interface NylocasWeapon {
   readonly casts?: true;
 }
 
+/** One that is only taken in hand for its special attack. */
+export interface SpecialWeapon extends Pick<NylocasWeapon, 'id' | 'style' | 'attack'> {
+  readonly energy: number;
+}
+
 const reach = (attackRange: number, attackSpeed: number): GearSet['attack'] => ({
   ...{ attackRange, attackSpeed, meleeReach: 'cardinal' },
 });
@@ -36,6 +41,13 @@ const WEAPONS: readonly NylocasWeapon[] = [
   { id: 21006, style: 'magic', attack: reach(10, 5), kills: { small: 0.8, big: 0.6 }, clump: true, casts: true }, // Kodai wand
   { id: 29084, style: 'melee', attack: reach(1, 4), kills: { small: 0.91, big: 0.67 } }, // Sulphur blades
   { id: 22325, style: 'melee', attack: reach(1, 5), kills: { small: 0.79, big: 0.83 }, sweeps: true }, // Scythe of Vitur
+];
+
+/** For the boss, the best of a style first. */
+const SPECIALS: readonly SpecialWeapon[] = [
+  { id: 11804, style: 'melee', attack: reach(1, 6), energy: 50 }, // Bandos godsword
+  { id: 13652, style: 'melee', attack: reach(1, 4), energy: 50 }, // Dragon claws
+  { id: 26374, style: 'range', attack: reach(8, 5), energy: 75 }, // Zaryte crossbow
 ];
 
 /** For each slot the best piece first. A slot with none of them keeps what is on. */
@@ -62,13 +74,16 @@ const carries = ({ equipment, inventory }: Carried, id: number): boolean =>
 export const weaponsOf = (self: Carried, casts: boolean): readonly NylocasWeapon[] =>
   WEAPONS.filter((weapon) => (casts || !weapon.casts) && carries(self, weapon.id));
 
+export const specialOf = (self: Carried, style: NylocasStyle): SpecialWeapon | undefined =>
+  SPECIALS.find((weapon) => weapon.style === style && carries(self, weapon.id));
+
 /** Once on, a weapon attacks as the game shows it does: `attack` is what to expect of one still to be taken in hand. */
-export const attackOf = (weapon: NylocasWeapon, self: PartnerSelf): GearSet['attack'] =>
+export const attackOf = (weapon: Pick<NylocasWeapon, 'id' | 'attack'>, self: PartnerSelf): GearSet['attack'] =>
   self.equipment.weapon === weapon.id
     ? { attackRange: self.attackRange, attackSpeed: self.attackSpeed, meleeReach: self.meleeReach }
     : weapon.attack;
 
-export function gearFor(weapon: NylocasWeapon, self: PartnerSelf): GearSet {
+export function gearFor(weapon: Pick<NylocasWeapon, 'id' | 'style' | 'attack'>, self: PartnerSelf): GearSet {
   const pieces = Object.entries(PIECES[weapon.style]).flatMap(([slot, ids]) => {
     const id = ids.find((piece) => carries(self, piece));
     return id === undefined ? [] : [[slot, id]];
@@ -82,8 +97,7 @@ const ANGLERFISH = 13441;
 const FREE_SLOTS = 2;
 
 /**
- * A role's preset, with food and restores where it is empty or holds what no partner uses, a special attack weapon or
- * gear for the boss.
+ * A role's preset, with food and restores where it is empty or holds what no partner uses, such as a Crystal halberd.
  */
 export function nylocasLoadout({ equipment, inventory, supplies }: EncounterPreset): EncounterLoadout {
   let left = FREE_SLOTS;
@@ -93,7 +107,7 @@ export function nylocasLoadout({ equipment, inventory, supplies }: EncounterPres
     inventory: inventory.map((item) => {
       const used =
         item !== null &&
-        (WEAPONS.some(({ id }) => id === item.id) ||
+        ([...WEAPONS, ...SPECIALS].some(({ id }) => id === item.id) ||
           ALL_PIECES.has(item.id) ||
           isRunePouchItem(item.id) ||
           getItemAction(item.id) !== undefined);

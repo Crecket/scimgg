@@ -11,7 +11,7 @@ import { PrayerType } from '../../../types/simulation';
 import { instanceTimerAt } from '../../instanceTimer';
 import { NYLOCAS_BARRIER, NYLOCAS_BARRIER_KEY, NYLOCAS_CORRIDOR } from '../constants';
 import { NYLOCAS_WAVES } from '../waves';
-import { aimAtBoss, bossGround } from './boss';
+import { aimAtBoss, type BossAim, bossGround, specialClicks, surgeClicks } from './boss';
 import { gearFor, weaponsOf } from './gear';
 import { Forecast, nylocasGround } from './ground';
 import { type Aim, chooseAim, TARGET_PARAMS, takesPair } from './targets';
@@ -49,28 +49,43 @@ export function nylocasFighter(
   params: NylocasParams,
 ): PartnerController<NylocasPartnerView> {
   // Worked out once for each view: every part of the plan asks for them.
-  let seen: { readonly view: NylocasPartnerView; readonly forecast: Forecast; readonly aim: Aim | null } | null = null;
+  let seen: {
+    readonly view: NylocasPartnerView;
+    readonly forecast: Forecast;
+    readonly aim: Aim | null;
+    readonly bossAim: BossAim | null;
+  } | null = null;
   const plan = (view: NylocasPartnerView) => {
     if (seen?.view !== view) {
       const forecast = new Forecast(view);
       const weapons = weaponsOf(view.self, casts);
-      const aim = view.cleared ? aimAtBoss(view, weapons) : chooseAim(view, forecast, weapons, stylesIn(view), params);
-      seen = { view, forecast, aim };
+      seen = {
+        ...{ view, forecast },
+        aim: view.cleared ? null : chooseAim(view, forecast, weapons, stylesIn(view), params),
+        bossAim: view.cleared ? aimAtBoss(view, weapons) : null,
+      };
     }
     return seen;
   };
   // The boss takes every style in turn.
   const stylesIn = ({ party, cleared }: NylocasPartnerView) => (cleared ? NYLOCAS_STYLES : styles(party.length + 1));
+  const aimOf = (view: NylocasPartnerView) => plan(view).bossAim ?? plan(view).aim;
   const fight = combatController<NylocasPartnerView>(
     {
-      target: (view) => plan(view).aim?.targetId ?? null,
+      target: (view) => aimOf(view)?.targetId ?? null,
       gear: (view) => {
-        const { aim } = plan(view);
+        const aim = aimOf(view);
         return aim ? gearFor(aim.weapon, view.self) : { worn: {}, attack: view.self };
       },
       protect,
-      boost: (view) => BOOSTS[plan(view).aim!.weapon.style],
-      prepare: (view) => prepare(view, stylesIn(view), params),
+      boost: (view) => BOOSTS[aimOf(view)!.weapon.style],
+      prepare: (view) => {
+        const clicks = prepare(view, stylesIn(view), params);
+        if (!view.cleared) return clicks;
+        // One potion a tick.
+        const drinks = clicks.some(({ type }) => type === 'itemAction');
+        return [...clicks, ...specialClicks(view, plan(view).bossAim), ...(drinks ? [] : surgeClicks(view))];
+      },
       movement: (view) => {
         if (view.cleared) return bossGround(view);
         const { forecast, aim } = plan(view);
