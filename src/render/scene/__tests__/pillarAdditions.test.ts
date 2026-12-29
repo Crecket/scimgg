@@ -151,6 +151,11 @@ describe('SceneCompositor Inferno and Colosseum Additions', () => {
     expect(fill.mock.calls.filter(([, , , , , prefix]) => String(prefix).startsWith('pillar-tile-fill'))).toEqual([]);
 
     outline.mockClear();
+    build(null, { ...vardorvisDisplayEdits(hidden), outlinedLocColor: '#c8c8c8' });
+    expect(outlines()).toEqual([]);
+    expect(outline.mock.calls.map(([, , , , hsl]) => hsl)).toContain(internals.hexToPackedHsl('#c8c8c8'));
+
+    outline.mockClear();
     build(null, vardorvisDisplayEdits({ ...hidden, drawPillars: false }));
     build(null, vardorvisDisplayEdits({ ...hidden, hidePillars: false }));
     expect(outlines()).toEqual([]);

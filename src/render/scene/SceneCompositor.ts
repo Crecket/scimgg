@@ -2582,7 +2582,9 @@ export class SceneCompositor {
       }
       const outlinedLocIds = options.displayEdits?.outlinedLocIds;
       if (outlinedLocIds && outlinedLocIds.size > 0) {
-        this.buildPillarTileMarkers(queue, outlinedLocIds, OUTLINED_LOC_MARK);
+        const color = options.displayEdits?.outlinedLocColor;
+        const mark = color === undefined ? OUTLINED_LOC_MARK : { ...OUTLINED_LOC_MARK, pillarTileColor: color };
+        this.buildPillarTileMarkers(queue, outlinedLocIds, mark);
       }
     }
     this.renderEncounterNpc2D(queue, projection, simulationState);

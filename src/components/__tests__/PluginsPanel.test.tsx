@@ -249,6 +249,10 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   onLeviathanAdditionsToggle: noop,
   leviathanAdditions: PERSISTED_SETTINGS_DEFAULTS.leviathanAdditions,
   onLeviathanAdditionsChange: noop,
+  nylocasAdditionsEnabled: PERSISTED_SETTINGS_DEFAULTS.nylocasAdditionsEnabled,
+  onNylocasAdditionsToggle: noop,
+  nylocasAdditions: PERSISTED_SETTINGS_DEFAULTS.nylocasAdditions,
+  onNylocasAdditionsChange: noop,
   vardorvisAdditionsEnabled: PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditionsEnabled,
   onVardorvisAdditionsToggle: noop,
   vardorvisAdditions: PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditions,
@@ -2275,6 +2279,7 @@ describe('PluginsPanel settings-search anchors', () => {
     );
     collect(render(<PluginsPanel {...baseProps} encounterKind="sol_heredit" fixedLayout />).container);
     collect(render(<PluginsPanel {...baseProps} encounterKind="leviathan" />).container);
+    collect(render(<PluginsPanel {...baseProps} encounterKind="nylocas" />).container);
     collect(render(<PluginsPanel {...baseProps} encounterKind="vardorvis" />).container);
     collect(render(<PluginsPanel {...baseProps} encounterKind="whisperer" />).container);
     collect(render(<PluginsPanel {...baseProps} encounterKind="verzik" />).container);

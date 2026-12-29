@@ -489,6 +489,8 @@ describe('projectReplayOverlays', () => {
         pathfinderArea: 'off',
         pathfinderColor: '#040506',
       },
+      nylocasAdditionsEnabled: true,
+      nylocasAdditions: { hidePillars: false, drawPillars: false, hideWebs: false, hideWalls: true },
       vardorvisAdditionsEnabled: true,
       vardorvisAdditions: {
         hidePillars: true,

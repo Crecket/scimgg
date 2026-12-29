@@ -293,6 +293,8 @@ const MALFORMED_SETTINGS = {
   colosseumAdditions: 'pillars',
   leviathanAdditionsEnabled: 'yes',
   leviathanAdditions: { tornadoMarker: 'hull', tornadoColor: 'yellow', pathfinderArea: 1 },
+  nylocasAdditionsEnabled: 'yes',
+  nylocasAdditions: { hidePillars: 'true' },
   vardorvisAdditionsEnabled: 'yes',
   vardorvisAdditions: { hidePillars: 'true', headProjectileStyle: 'zuk' },
   whispererAdditionsEnabled: 'yes',

@@ -20,6 +20,7 @@ export const PLUGIN_DESCRIPTIONS = {
   colosseumAdditions: "Marks the tiles under the Colosseum's pillars, and can hide them.",
   infernoAdditions: "Marks the tiles under the Inferno's pillars, and can hide them.",
   leviathanAdditions: "Outlines the Leviathan's tornado and the area around its abyssal pathfinder.",
+  nylocasAdditions: "Hides the Nylocas room's pillars, webs and walls.",
   tobMistakes: 'Shows overhead messages for Theatre of Blood mistakes like bounces, webs and tornado hits.',
   tzhaarHpTracker: "Writes each monster's hitpoints over it and marks it alive or dead.",
   setTimer: "Times Zuk's sets by hand.",

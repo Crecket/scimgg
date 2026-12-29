@@ -50,6 +50,7 @@ import {
   type NpcHighlightEntry,
   type NpcHighlightMode,
 } from '../types/npcHighlight';
+import { DEFAULT_NYLOCAS_ADDITIONS_OPTIONS, type NylocasAdditionsOptions } from '../types/nylocasAdditions';
 import {
   DEFAULT_PILLAR_ADDITIONS_OPTIONS,
   PILLAR_MARKER_STYLES,
@@ -410,6 +411,10 @@ interface PluginsPanelProps {
   onLeviathanAdditionsToggle: () => void;
   leviathanAdditions: LeviathanAdditionsOptions;
   onLeviathanAdditionsChange: (options: LeviathanAdditionsOptions) => void;
+  nylocasAdditionsEnabled: boolean;
+  onNylocasAdditionsToggle: () => void;
+  nylocasAdditions: NylocasAdditionsOptions;
+  onNylocasAdditionsChange: (options: NylocasAdditionsOptions) => void;
   vardorvisAdditionsEnabled: boolean;
   onVardorvisAdditionsToggle: () => void;
   vardorvisAdditions: VardorvisAdditionsOptions;
@@ -1078,6 +1083,38 @@ function VisualTicksSettings({
   );
 }
 
+/** Nylocas Additions' options: each changes only what is drawn. */
+function NylocasAdditionsSettings({
+  options,
+  onChange,
+}: {
+  options: NylocasAdditionsOptions;
+  onChange: (options: NylocasAdditionsOptions) => void;
+}) {
+  const checkbox = (key: keyof NylocasAdditionsOptions, label: string, disabled = false) => (
+    <SettingRow
+      isModified={options[key] !== DEFAULT_NYLOCAS_ADDITIONS_OPTIONS[key]}
+      onReset={() => onChange({ ...options, [key]: DEFAULT_NYLOCAS_ADDITIONS_OPTIONS[key] })}
+      searchId={pluginSearchId('nylocasAdditions', label)}
+    >
+      <OsrsCheckbox
+        label={label}
+        checked={options[key]}
+        disabled={disabled}
+        onChange={() => onChange({ ...options, [key]: !options[key] })}
+      />
+    </SettingRow>
+  );
+  return (
+    <>
+      {checkbox('hidePillars', 'Hide pillars')}
+      {checkbox('drawPillars', 'Draw pillars', !options.hidePillars)}
+      {checkbox('hideWebs', 'Hide webs')}
+      {checkbox('hideWalls', 'Hide walls')}
+    </>
+  );
+}
+
 /** Vardorvis Additions' options: each changes only what is drawn. */
 function VardorvisAdditionsSettings({
   options,
@@ -1391,6 +1428,10 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onLeviathanAdditionsToggle,
   leviathanAdditions,
   onLeviathanAdditionsChange,
+  nylocasAdditionsEnabled,
+  onNylocasAdditionsToggle,
+  nylocasAdditions,
+  onNylocasAdditionsChange,
   vardorvisAdditionsEnabled,
   onVardorvisAdditionsToggle,
   vardorvisAdditions,
@@ -1444,6 +1485,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   const showColosseumAdditions = isEncounterPluginShown('colosseumAdditions', encounterKind);
   const showSetTimer = !!setTimer && isEncounterPluginShown('setTimer', encounterKind);
   const showLeviathanAdditions = isEncounterPluginShown('leviathanAdditions', encounterKind);
+  const showNylocasAdditions = isEncounterPluginShown('nylocasAdditions', encounterKind);
   const showVardorvisAdditions = isEncounterPluginShown('vardorvisAdditions', encounterKind);
   const showWhispererAdditions = isEncounterPluginShown('whispererAdditions', encounterKind);
   const showAnnoyanceMute = isEncounterPluginShown('annoyanceMute', encounterKind);
@@ -1454,6 +1496,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
     showColosseumAdditions ||
     showSetTimer ||
     showLeviathanAdditions ||
+    showNylocasAdditions ||
     showVardorvisAdditions ||
     showWhispererAdditions ||
     showTobMistakes ||
@@ -1615,6 +1658,20 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 onToggleExpand={() => toggleExpand('leviathanAdditions')}
               >
                 <LeviathanAdditionsSettings options={leviathanAdditions} onChange={onLeviathanAdditionsChange} />
+              </PluginRow>
+            )}
+
+            {showNylocasAdditions && (
+              <PluginRow
+                label="Nylocas Additions"
+                pluginKey="nylocasAdditions"
+                scope={ENCOUNTER_PLUGINS.nylocasAdditions.label}
+                isOn={nylocasAdditionsEnabled}
+                onToggle={onNylocasAdditionsToggle}
+                expanded={expandedPlugins.nylocasAdditions}
+                onToggleExpand={() => toggleExpand('nylocasAdditions')}
+              >
+                <NylocasAdditionsSettings options={nylocasAdditions} onChange={onNylocasAdditionsChange} />
               </PluginRow>
             )}
 

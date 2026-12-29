@@ -121,6 +121,10 @@ const AT_VARDORVIS = {
   whenUnavailable: { reason: 'Available at Vardorvis.' },
   availability: 'At Vardorvis',
 } as const;
+const AT_NYLOCAS = {
+  whenUnavailable: { reason: 'Available at the Nylocas.' },
+  availability: 'At the Nylocas',
+} as const;
 const AT_WHISPERER = {
   whenUnavailable: { reason: 'Available at the Whisperer.' },
   availability: 'At the Whisperer',
@@ -855,6 +859,31 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     description: 'The keys that advance, reset and reveal the set timer.',
     keywords: ['set timer keys', 'zuk timer keys', 'advance timer', 'reset timer', 'show actual', 'rebind'],
     availability: 'During Zuk',
+  }),
+
+  plugin('nylocasAdditions', 'Nylocas Additions', {
+    ...AT_NYLOCAS,
+    keywords: ['nylocas', 'nylo', 'tob', 'theatre of blood', 'tob qol', 'hide objects', 'hide pillars', 'hide webs'],
+  }),
+  pluginOption('nylocasAdditions', 'Nylocas Additions', 'Hide pillars', {
+    ...AT_NYLOCAS,
+    description: "Stops drawing the room's four pillars. They still block movement and line of sight.",
+    keywords: ['hide pillars', 'invisible pillars', 'supports', 'hide objects', 'tob qol'],
+  }),
+  pluginOption('nylocasAdditions', 'Nylocas Additions', 'Draw pillars', {
+    ...AT_NYLOCAS,
+    description: 'Outlines the tiles under the four pillars while the pillars are hidden.',
+    keywords: ['draw pillars', 'pillar tiles', 'pillar outline', 'pillar location'],
+  }),
+  pluginOption('nylocasAdditions', 'Nylocas Additions', 'Hide webs', {
+    ...AT_NYLOCAS,
+    description: 'Stops drawing the webs that hang around the room.',
+    keywords: ['spectator webs', 'cobwebs', 'hide objects', 'tob qol'],
+  }),
+  pluginOption('nylocasAdditions', 'Nylocas Additions', 'Hide walls', {
+    ...AT_NYLOCAS,
+    description: "Stops drawing the low walls around the room's floor.",
+    keywords: ['walls', 'hide objects', 'tob qol'],
   }),
 
   plugin('vardorvisAdditions', 'Vardorvis Additions', {

@@ -164,6 +164,7 @@ import { HOME, WAVE_CUE_TILES } from './training/content/yama/learnerPath';
 import { getTutorialById } from './tutorial/content';
 import { hasOpenedTutorialPicker, markTutorialPickerOpened } from './tutorial/persistence';
 import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/runtime/useTutorialDirector';
+import { nylocasDisplayEdits } from './types/nylocasAdditions';
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
 import type { SetupContextControls } from './types/setupContext';
 import { type MechanicsConfig, PrayerType } from './types/simulation';
@@ -1396,6 +1397,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     colosseumAdditions,
     leviathanAdditionsEnabled,
     leviathanAdditions,
+    nylocasAdditionsEnabled,
+    nylocasAdditions,
     vardorvisAdditionsEnabled,
     vardorvisAdditions,
     whispererAdditionsEnabled,
@@ -1487,7 +1490,17 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     whispererAdditions,
   );
   const whispererEdits = useMemo(() => whispererDisplayEdits(activeWhispererAdditions), [activeWhispererAdditions]);
-  const displayEdits = activeWhispererAdditions ? whispererEdits : vardorvisEdits;
+  const activeNylocasAdditions = encounterPluginOptions(
+    'nylocasAdditions',
+    settledEncounterKind,
+    nylocasAdditionsEnabled,
+    nylocasAdditions,
+  );
+  const displayEdits = activeWhispererAdditions
+    ? whispererEdits
+    : activeNylocasAdditions
+      ? nylocasDisplayEdits(activeNylocasAdditions)
+      : vardorvisEdits;
   // Each recorded half is built once per recording, so its lists keep their identity through playback
   // while the viewer's hooks go on returning new wrappers.
   const recordedNpcHighlights = useMemo(
@@ -4106,6 +4119,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             }
             leviathanAdditions={leviathanAdditions}
             onLeviathanAdditionsChange={(options) => updatePluginSetting('leviathanAdditions', options)}
+            nylocasAdditionsEnabled={nylocasAdditionsEnabled}
+            onNylocasAdditionsToggle={() => updatePluginSetting('nylocasAdditionsEnabled', !nylocasAdditionsEnabled)}
+            nylocasAdditions={nylocasAdditions}
+            onNylocasAdditionsChange={(options) => updatePluginSetting('nylocasAdditions', options)}
             vardorvisAdditionsEnabled={vardorvisAdditionsEnabled}
             onVardorvisAdditionsToggle={() =>
               updatePluginSetting('vardorvisAdditionsEnabled', !vardorvisAdditionsEnabled)

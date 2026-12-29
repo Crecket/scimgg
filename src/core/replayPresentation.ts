@@ -374,6 +374,8 @@ export const REPLAY_PLUGIN_SETTING_KEYS = [
   'colosseumAdditions',
   'leviathanAdditionsEnabled',
   'leviathanAdditions',
+  'nylocasAdditionsEnabled',
+  'nylocasAdditions',
   'vardorvisAdditionsEnabled',
   'vardorvisAdditions',
   'whispererAdditionsEnabled',

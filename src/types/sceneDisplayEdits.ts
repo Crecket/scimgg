@@ -9,6 +9,8 @@ export interface SceneDisplayEdits {
   readonly hiddenLocIds: ReadonlySet<number>;
   /** LOC ids whose footprints are outlined on the floor, drawn or not (`SceneCompositor`). */
   readonly outlinedLocIds: ReadonlySet<number>;
+  /** Their outline's `#rrggbb` color. Omitted, the pillar Additions plugins' own dark one. */
+  readonly outlinedLocColor?: string;
   /** Projectile spotanim id to the spotanim drawn on its flight instead. */
   readonly projectileSpotAnims: ReadonlyMap<number, number>;
   /** NPC types whose current hitpoints are written over them while their health bar is drawn. */

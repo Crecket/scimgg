@@ -785,6 +785,20 @@ describe('ReplayRecorder loaded plugin settings', () => {
     });
   });
 
+  it('keeps the plugins of a recording from before Nylocas Additions, with that plugin off', () => {
+    const plugins = validPlugins();
+    const { nylocasAdditionsEnabled: _enabled, nylocasAdditions: _options, ...settings } = plugins.settings;
+    const recorder = new ReplayRecorder();
+
+    recorder.load(recordingWith({ ...plugins, settings }));
+
+    expect(recorder.getOverlays()?.plugins?.settings).toEqual({
+      ...settings,
+      nylocasAdditionsEnabled: false,
+      nylocasAdditions: { hidePillars: true, drawPillars: true, hideWebs: true, hideWalls: false },
+    });
+  });
+
   it('never clones a dropped group, whatever it holds', () => {
     const warn = vi.spyOn(log, 'warn').mockImplementation(() => {});
     try {

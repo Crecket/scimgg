@@ -40,6 +40,11 @@ import {
   parseLeviathanAdditionsOptions,
 } from '../types/leviathanAdditions';
 import {
+  DEFAULT_NYLOCAS_ADDITIONS_OPTIONS,
+  type NylocasAdditionsOptions,
+  parseNylocasAdditionsOptions,
+} from '../types/nylocasAdditions';
+import {
   DEFAULT_PILLAR_ADDITIONS_OPTIONS,
   type PillarAdditionsOptions,
   parsePillarAdditionsOptions,
@@ -573,6 +578,9 @@ export interface PersistedSettings {
   /** Leviathan Additions plugin: the tornado's and the pathfinder's outlines. Presentation only. */
   leviathanAdditionsEnabled: boolean;
   leviathanAdditions: LeviathanAdditionsOptions;
+  /** Nylocas Additions plugin: ToB QoL's object hiding for the Nylocas room. Presentation only. */
+  nylocasAdditionsEnabled: boolean;
+  nylocasAdditions: NylocasAdditionsOptions;
   /** Vardorvis Additions plugin: DT2 Boss Utilities' pillar hiding and Vardorvis Projectiles' swap, at Vardorvis. Presentation only. */
   vardorvisAdditionsEnabled: boolean;
   /** Its options: pillars, head projectiles and ground clutter. */
@@ -890,6 +898,8 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   colosseumAdditions: DEFAULT_PILLAR_ADDITIONS_OPTIONS,
   leviathanAdditionsEnabled: true,
   leviathanAdditions: DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS,
+  nylocasAdditionsEnabled: false,
+  nylocasAdditions: DEFAULT_NYLOCAS_ADDITIONS_OPTIONS,
   vardorvisAdditionsEnabled: false,
   vardorvisAdditions: DEFAULT_VARDORVIS_ADDITIONS_OPTIONS,
   whispererAdditionsEnabled: false,
@@ -1429,6 +1439,8 @@ const PersistedSettingsShape = {
   colosseumAdditions: z.unknown().transform(parsePillarAdditionsOptions),
   leviathanAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.leviathanAdditionsEnabled),
   leviathanAdditions: z.unknown().transform(parseLeviathanAdditionsOptions),
+  nylocasAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.nylocasAdditionsEnabled),
+  nylocasAdditions: z.unknown().transform(parseNylocasAdditionsOptions),
   vardorvisAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditionsEnabled),
   vardorvisAdditions: z.unknown().transform(parseVardorvisAdditionsOptions),
   whispererAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.whispererAdditionsEnabled),

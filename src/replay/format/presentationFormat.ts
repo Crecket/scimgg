@@ -308,6 +308,12 @@ const ReplayPluginSettingValuesSchema = z
         pathfinderColor: ReplayPluginColorSchema,
       })
       .strict(),
+    // Defaulted: recordings from before Nylocas Additions carry plugin settings without these.
+    nylocasAdditionsEnabled: z.boolean().default(false),
+    nylocasAdditions: z
+      .object({ hidePillars: z.boolean(), drawPillars: z.boolean(), hideWebs: z.boolean(), hideWalls: z.boolean() })
+      .strict()
+      .default({ hidePillars: true, drawPillars: true, hideWebs: true, hideWalls: false }),
     vardorvisAdditionsEnabled: z.boolean(),
     vardorvisAdditions: z
       .object({
