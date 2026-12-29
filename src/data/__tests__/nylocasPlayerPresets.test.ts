@@ -42,12 +42,13 @@ describe('Nylocas loadouts', () => {
     }
   });
 
-  it('keeps the crossbow in slot 8, and the Mage a free slot beside the blowpipe for the ward', () => {
-    for (const { role } of NYLOCAS_ROLES) expect(loadoutOf(role).inventory[7]?.id, role).toBe(26374);
-    const { equipment, inventory } = loadoutOf('mage');
-    expect(inventory[8]?.id).toBe(12926);
-    expect(inventory.indexOf(null)).toBe(9);
-    expect([equipment.amulet, inventory.some((item) => item?.id === 12002)]).toEqual([33639, false]);
+  it('keeps the crossbow in slot 8, slot 10 free for a dropped off-hand, and no Occult necklace', () => {
+    for (const { role } of NYLOCAS_ROLES) {
+      const { equipment, inventory } = loadoutOf(role);
+      expect([inventory[7]?.id, inventory.indexOf(null)], role).toEqual([26374, 9]);
+      expect([equipment.amulet, ...inventory.map((item) => item?.id)], role).not.toContain(12002);
+    }
+    for (const role of ['mage', 'freezer'] as const) expect(loadoutOf(role).inventory[8]?.id).toBe(12926);
   });
 
   it('gives each role its own tools', () => {

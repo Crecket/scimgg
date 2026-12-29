@@ -3085,21 +3085,27 @@ const NYLOCAS_MELEE_SWITCH = [
   { id: 30756 }, // Oathplate legs
   { id: 26374 }, // Zaryte crossbow, for one special attack at the boss
 ];
-/** Slots 9 to 12 of a role that starts in the magic set, over the same void. */
+/**
+ * Slots 9 to 14 of a role that starts in the magic set, over the same void: the user's own layout. Taking the blowpipe drops
+ * the Eye of Ayak into slot 9 and the ward into slot 10, with the gloves in slot 13, so the way back is three clicks close
+ * together.
+ */
 const NYLOCAS_RANGED_SWITCH = [
-  { id: 20997 }, // Twisted bow
-  { id: 33639 }, // Necklace of rupture
-  { id: 8842 }, // Void knight gloves
   { id: 12926 }, // Toxic blowpipe
+  null,
+  { id: 20997 }, // Twisted bow
+  { id: 13652 }, // Dragon claws
+  { id: 8842 }, // Void knight gloves
+  { id: 21006 }, // Kodai wand
 ];
-/** Slots 9 to 12 of the others. */
+/** Slots 9 to 12 of the others. The free one takes the off-hand a two-handed weapon drops. */
 const NYLOCAS_MAGIC_SWITCH = [
   { id: 31113 }, // Eye of Ayak
-  { id: 12002 }, // Occult necklace
+  null,
   { id: 31106 }, // Confliction gauntlets
   { id: 25818 }, // Book of the Dead
 ];
-/** Rows 5 to 7. The first free slot takes the off-hand a two-handed weapon drops. */
+/** Rows 5 to 7. */
 const NYLOCAS_LAST_ROWS = [
   null,
   null,
@@ -3131,10 +3137,10 @@ const NYLOCAS_ANCIENT_SUPPLIES: CombatSupplies = {
   selectedSpell: 'Ice Barrage',
   spellbook: 'ancient',
 };
-/** Worn by both roles that freeze. */
+/** Worn by both roles that freeze. The ranged necklace stays on for magic. */
 const NYLOCAS_MAGIC_WORN: EncounterPreset['equipment'] = {
   ...NYLOCAS_VOID,
-  amulet: 12002, // Occult necklace
+  amulet: 33639, // Necklace of rupture
   weapon: 31113, // Eye of Ayak
   shield: 27251, // Elidinis' ward (f)
   hands: 31106, // Confliction gauntlets
@@ -3143,17 +3149,10 @@ const NYLOCAS_MAGIC_WORN: EncounterPreset['equipment'] = {
 EQUIPMENT_PRESETS.nylocas = {
   mage: {
     name: 'Mage',
-    // The user's own layout. The ranged necklace stays on for magic. Taking the blowpipe drops the Eye of Ayak into slot 9 and
-    // the ward into slot 10, with the gloves in slot 13, so the way back is three clicks close together.
-    equipment: { ...NYLOCAS_MAGIC_WORN, amulet: 33639 }, // Necklace of rupture
+    equipment: NYLOCAS_MAGIC_WORN,
     inventory: parseInventoryFromSetup([
       ...NYLOCAS_MELEE_SWITCH,
-      { id: 12926 }, // Toxic blowpipe
-      null,
-      { id: 20997 }, // Twisted bow
-      { id: 13652 }, // Dragon claws
-      { id: 8842 }, // Void knight gloves
-      { id: 21006 }, // Kodai wand
+      ...NYLOCAS_RANGED_SWITCH,
       { id: 11804 }, // Bandos godsword
       null,
       null,
@@ -3177,8 +3176,6 @@ EQUIPMENT_PRESETS.nylocas = {
     inventory: parseInventoryFromSetup([
       ...NYLOCAS_MELEE_SWITCH,
       ...NYLOCAS_RANGED_SWITCH,
-      { id: 21006 }, // Kodai wand
-      { id: 13652 }, // Dragon claws
       { id: 29084 }, // Sulphur blades
       { id: 27641 }, // Saturated heart
       ...NYLOCAS_LAST_ROWS,
