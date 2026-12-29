@@ -79,7 +79,7 @@ import { INFERNO_START_WAVE_KEY } from './inferno/controls';
 import { LEVIATHAN_CENTER, START_TILE as LEVIATHAN_START_TILE } from './leviathan/arena';
 import { LEVIATHAN_SEQS } from './leviathan/constants';
 import { LEVIATHAN_START_PHASE_KEY } from './leviathan/controls';
-import { PATHFINDER_CORNERS } from './leviathan/pathfinder';
+import { ENRAGED_START_TILE as LEVIATHAN_ENRAGED_START_TILE } from './leviathan/pathfinder';
 import { WARDEN_STANDING_NPC_ID } from './lobby/metadata';
 import { ENCOUNTER_CORE_MODULES, encounterKindsOf } from './modules';
 import { COLOSSEUM_START_WAVE_KEY } from './solHeredit/controls';
@@ -516,7 +516,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
     setupCameras: [
       {
         mechanics: { [LEVIATHAN_START_PHASE_KEY]: 'enrage' },
-        camera: { yaw: orbitYawToward(PATHFINDER_CORNERS[0], LEVIATHAN_CENTER), pitch: -45, zoom: 260 },
+        camera: { yaw: orbitYawToward(LEVIATHAN_ENRAGED_START_TILE, LEVIATHAN_CENTER), pitch: -45, zoom: 260 },
       },
     ],
     presentation: {

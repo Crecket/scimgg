@@ -88,6 +88,7 @@ import {
   leviathanStartHp,
   resolveLeviathanSpecials,
 } from './controls';
+import { addSpitRubble, ENRAGE_RUBBLE_MIN, enrageRubble } from './enrageRubble';
 import {
   beamDelayCycles,
   bearingTo,
@@ -98,12 +99,12 @@ import {
   orbCycles,
 } from './lightningBarrage';
 import {
+  ENRAGED_START_TILE,
   isEnrageDebrisTick,
   isInLivePathfinderArea,
   LeviathanPathfinder,
   orbPiercesPrayer,
   PATHFINDER_ARRIVAL_DELAYS_CYCLES,
-  PATHFINDER_CORNERS,
   PATHFINDER_ID,
   PATHFINDER_OUTSIDE_PRAYER_SHARE,
   PATHFINDER_RANGED_MINIMUM_PERCENT,
@@ -406,6 +407,8 @@ export class LeviathanEncounter implements Encounter {
   private blockers = new Set<string>();
   /** Visual only: the blockers a Smoke Blast spit left, drawn unturned where a roar's rubble is turned at random. */
   private spitBlockers = new Set<string>();
+  /** Where the player opens the run, which an enraged start's rubble keeps clear of. */
+  private openingTile: Coordinate = START_TILE;
   /** Visual only: the clip that follows on the next tick unless a new action replaces it. */
   private followUp: { readonly tick: number; readonly clipId: string } | null = null;
   /** The tick the roar's chip hit lands on. */
@@ -444,10 +447,13 @@ export class LeviathanEncounter implements Encounter {
     this.debrisRandom = mulberry32(seed ^ DEBRIS_STREAM_SALT);
   }
 
-  /** The entrance, or for an enraged start the corner the pathfinder spawns on (Policy, open question 10). */
+  /**
+   * The entrance, or for an enraged start the corner its rubble has the pathfinder spawn on (`ENRAGED_START_TILE`; Policy,
+   * open question 10).
+   */
   getDefaultPlayerStart(mechanics: Readonly<Partial<MechanicsConfig>>): Coordinate {
     const enraged = leviathanStartHp(mechanics[LEVIATHAN_START_PHASE_KEY]) <= ENRAGE_HP;
-    return [...(enraged ? PATHFINDER_CORNERS[0] : START_TILE)];
+    return [...(enraged ? ENRAGED_START_TILE : START_TILE)];
   }
 
   getIntroConfig(): null {
@@ -488,6 +494,7 @@ export class LeviathanEncounter implements Encounter {
     this.debris = [];
     this.blockers = new Set();
     this.spitBlockers = new Set();
+    if (this.enraged) addSpitRubble(enrageRubble(this.seed, this.openingTile), this.blockers, this.spitBlockers);
     this.followUp = null;
     this.chipTick = Number.NEGATIVE_INFINITY;
     this.crumbleTick = Number.NEGATIVE_INFINITY;
@@ -531,17 +538,23 @@ export class LeviathanEncounter implements Encounter {
     this.specials = resolveLeviathanSpecials(mechanics);
     this.readTornadoSwitch(mechanics, ctx);
     const hp = leviathanStartHp(mechanics[LEVIATHAN_START_PHASE_KEY]);
+    if (!ctx.world.getNpc(LEVIATHAN_ID)) {
+      // The run's first call, before `createNpcs`: an enraged start's rubble must stand as the engine reads the arena.
+      this.startHp = hp;
+      this.openingTile = ctx.world.getPlayer()?.position ?? this.getDefaultPlayerStart(mechanics);
+      this.clearFight();
+      return;
+    }
     if (hp === this.startHp) return;
     this.startHp = hp;
-    // A tick-zero edit of the run's setup (the boss is up only then; the first call comes before `createNpcs`) also
-    // moves the player to the new phase's start, as a fresh run would open; a run's own start stays put.
-    if (ctx.world.getNpc(LEVIATHAN_ID)) {
-      this.tornado.despawn(ctx);
-      this.pathfinder.despawn(ctx);
-      ctx.despawnNpc(LEVIATHAN_ID);
-      ctx.spawnNpc(this.createStartLeviathan());
-      ctx.placePlayer(this.getDefaultPlayerStart(mechanics));
-    }
+    // A tick-zero edit of the run's setup also moves the player to the new phase's start, as a fresh run would open; a
+    // run's own start stays put.
+    this.openingTile = this.getDefaultPlayerStart(mechanics);
+    this.tornado.despawn(ctx);
+    this.pathfinder.despawn(ctx);
+    ctx.despawnNpc(LEVIATHAN_ID);
+    ctx.spawnNpc(this.createStartLeviathan());
+    ctx.placePlayer(this.openingTile);
   }
 
   /** Switched off, the tornado goes with its pending hit and pause, and may spawn again once switched back on. */
@@ -578,6 +591,7 @@ export class LeviathanEncounter implements Encounter {
   enterBossHpPhase(hp: number, ctx: Pick<EncounterContext, 'tick' | 'world' | 'spawnNpc' | 'despawnNpc'>): void {
     const leviathan = ctx.world.getNpc(LEVIATHAN_ID);
     if (!leviathan?.alive) return;
+    const wasEnraged = this.enraged;
     this.enraged = hp <= ENRAGE_HP;
     this.phase = { kind: 'waiting' };
     // A phase jump ends a stun with its pending wound and 25% reset, and drops a special under way with what it
@@ -602,6 +616,12 @@ export class LeviathanEncounter implements Encounter {
     this.enrageTick = null;
     this.enrageRoarTick = null;
     if (this.enraged) {
+      // Before the pathfinder, which takes the corner the rubble leaves clear. A fight that has its own keeps it.
+      if (!wasEnraged && this.blockers.size < ENRAGE_RUBBLE_MIN) {
+        const player = ctx.world.getPlayer()?.position ?? START_TILE;
+        addSpitRubble(enrageRubble(this.seed, player), this.blockers, this.spitBlockers);
+        setArenaConfig(buildArena(this.blockers), getArenaAllowUnboundedFallback());
+      }
       this.startEnrage(ctx, 0);
       this.pathfinder.spawnIfDue(ctx);
     }
