@@ -566,6 +566,12 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
     availability: 'Resizable layouts, with Transparent chatbox on',
     layouts: ['resizable'],
   }),
+  setting('setting', ['Interface', 'Left-side chatbox scrollbar'], {
+    whenUnavailable: DESKTOP_ONLY,
+    description: "Puts the chatbox's scrollbar left of the messages.",
+    keywords: ['chat scrollbar', 'scroll bar', 'scroll', 'left', 'chat', 'chatbox'],
+    layouts: ['fixed', 'resizable'],
+  }),
   setting('section', ['Interface', 'Game window'], {
     whenUnavailable: DESKTOP_ONLY,
     description: 'The size of the game view, and popping it out into its own window.',
