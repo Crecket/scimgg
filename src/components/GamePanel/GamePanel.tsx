@@ -861,14 +861,22 @@ export const GamePanel: React.FC<GamePanelProps> = ({
     reportPanelPresentation({ filters: ownFilters, modes: ownModes });
   }, [reportPanelPresentation, ownFilters, ownModes]);
   const activeTab = controlledActiveTab ?? replayActiveTab ?? uncontrolledActiveTab;
+  /**
+   * Finishes a slot press still held in the mounted content, much as releasing it there would. The
+   * player's own tab switches and panel closes call it first, while the content can still act. Anything
+   * else that replaces the content drops the press: a teardown, a replay, a tab set from outside the
+   * panel, or quick-prayer setup opening over the prayer book.
+   */
+  const heldPressRef = useRef<(() => void) | null>(null);
   const setActiveTab = useCallback(
     (tab: GamePanelTab) => {
+      if (tab !== activeTab && !navigationFollowsReplay) heldPressRef.current?.();
       if (controlledActiveTab === undefined && replayActiveTab === undefined) {
         setUncontrolledActiveTab(tab);
       }
       onActiveTabChange?.(tab);
     },
-    [controlledActiveTab, onActiveTabChange, replayActiveTab],
+    [activeTab, controlledActiveTab, navigationFollowsReplay, onActiveTabChange, replayActiveTab],
   );
 
   // Selecting a tab by any route (keyboard, tutorial, replay) shows its panel, as a
@@ -954,6 +962,7 @@ export const GamePanel: React.FC<GamePanelProps> = ({
         mobileTabChangeSourceRef.current = source;
         setActiveTab(next.tab);
       }
+      if (!next.open) heldPressRef.current?.();
       setMobilePanelOpen(next.open);
       setMobilePanelFromHotkey(next.fromHotkey);
     },
@@ -1035,6 +1044,7 @@ export const GamePanel: React.FC<GamePanelProps> = ({
     (tab: GamePanelTab, canClose: boolean) => {
       if (navigationFollowsReplay) return;
       if (tab === activeTab && canClose) {
+        heldPressRef.current?.();
         setModernPanelOpen((open) => !open);
       } else {
         showTab(tab);
@@ -1063,7 +1073,11 @@ export const GamePanel: React.FC<GamePanelProps> = ({
           {
             action: prayerReordering ? 'Disable' : 'Enable',
             target: 'prayer reordering',
-            onClick: () => setPrayerReordering((v) => !v),
+            // The filter screen's own button is hidden while reordering, so it could not be closed.
+            onClick: () => {
+              setPrayerReordering((v) => !v);
+              setPrayerFilterViewOpen(false);
+            },
           },
           {
             action: prayerFiltering ? 'Disable' : 'Enable',
@@ -1081,7 +1095,10 @@ export const GamePanel: React.FC<GamePanelProps> = ({
           {
             action: spellReordering ? 'Disable' : 'Enable',
             target: 'spellbook reordering',
-            onClick: () => setSpellReordering((v) => !v),
+            onClick: () => {
+              setSpellReordering((v) => !v);
+              setSpellFilterViewOpen(false);
+            },
           },
           {
             // The client's tab op (clientscript 907): "Enable spell filtering" / "Disable spell filtering".
@@ -1115,6 +1132,7 @@ export const GamePanel: React.FC<GamePanelProps> = ({
             antiDragCtrlToDrag={antiDragCtrlToDrag}
             onUntagItem={onUntagItem}
             onPickInventoryTagColor={onPickInventoryTagColor}
+            heldPressRef={heldPressRef}
           />
         );
       case 'combat':
@@ -1170,6 +1188,7 @@ export const GamePanel: React.FC<GamePanelProps> = ({
             dragOnShiftOnly={dragOnShiftOnly}
             antiDragDelay={antiDragDelay}
             antiDragCtrlToDrag={antiDragCtrlToDrag}
+            heldPressRef={heldPressRef}
           />
         );
       case 'prayer':
@@ -1210,6 +1229,7 @@ export const GamePanel: React.FC<GamePanelProps> = ({
             dragOnShiftOnly={dragOnShiftOnly}
             antiDragDelay={antiDragDelay}
             antiDragCtrlToDrag={antiDragCtrlToDrag}
+            heldPressRef={heldPressRef}
           />
         );
       case 'equipment':
