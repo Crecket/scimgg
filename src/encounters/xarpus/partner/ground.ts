@@ -7,6 +7,7 @@ import { splashDamage } from '../rules';
 import type { XarpusQuadrant } from '../snapshot';
 import { BACK_RING, closeTilesLeft } from './drops';
 import { distance, isOneOf, ring, Walk } from './floor';
+import { isOuterCorner } from './sides';
 import type { XarpusPartnerView } from './view';
 
 const POOL = XARPUS_ACID_DAMAGE[1];
@@ -83,8 +84,8 @@ export function xarpusGround(
     if (dragged && !sameTile(held, post.behind)) {
       missed = 1;
     } else if ((post !== null || spit?.at.includes(self.id)) && takenOn !== null && !sameTile(held, takenOn)) {
-      // For a Melee his own corners are no step back.
-      missed = post !== null && ring(held) < 3 ? 4 : poolIsInTheWay(held, user);
+      // For a Melee his own corners are no step back, and the outer ones are a tile too far.
+      missed = post !== null && (ring(held) < 3 || isOuterCorner(held)) ? 4 : poolIsInTheWay(held, user);
     } else if (user !== null && turnsOn === null && tick <= now + 2 && sameTile(held, user)) {
       // Two on one tile look like one, and a player who cannot see themselves cannot play. Once he stares it costs swings.
       missed = 1;

@@ -3,7 +3,7 @@ import { sameTile, type Tile } from '../../../core/partners/view';
 import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import { XARPUS_OPEN_TILES } from '../arena';
 import { XARPUS_CENTER } from '../constants';
-import { distance, isOneOf, ring, Walk } from './floor';
+import { CLOSE_TILES, distance, isOneOf, ring, Walk } from './floor';
 
 /**
  * Who fights on which side of him, and where a Melee takes his spits there: in a line of pools two tiles behind the
@@ -93,6 +93,17 @@ function downTheLine(tile: Tile, { side, way }: Post): number {
   return ahead > LINE_LENGTH / 2 ? ahead - LINE_LENGTH : ahead;
 }
 
+/** The square corner of the row's ring, which nobody steps back to: the row goes over the tile inside it. */
+export const isOuterCorner = ([x, y]: Tile): boolean =>
+  Math.abs(x - CENTER_X) === LINE_RING && Math.abs(y - CENTER_Y) === LINE_RING;
+
+/** How far a tile is from the row, which cuts his corners: there it goes over the tile inside the outer one, and never that. */
+function offTheRow([x, y]: Tile): number {
+  const [away, aside] = [Math.abs(x - CENTER_X), Math.abs(y - CENTER_Y)];
+  if (away === aside) return away === LINE_RING - 1 ? 0 : Number.POSITIVE_INFINITY;
+  return Math.abs(Math.max(away, aside) - LINE_RING);
+}
+
 /** Past his corner. */
 const NEXT_SIDE = LINE_RING + 1;
 
@@ -113,6 +124,57 @@ export function followLine(post: Post, stoodOn: Tile): Post {
 }
 
 const ONE_RUN = 2;
+const ROW: readonly Tile[] = XARPUS_OPEN_TILES.map(([x, y]): Tile => [x, y]).filter((tile) => offTheRow(tile) === 0);
+/** Tiles of the row it looks ahead over, and back. */
+const ROOM_AHEAD = 3;
+const ROOM_BEHIND = 1;
+/** A side is worth going to for this many tiles. */
+const ENOUGH_ROOM = 3;
+/** Someone who is there already, in quarters of the way round him. */
+const SHARES_IT = 1;
+
+export interface RowFloor {
+  /** Pools, and tiles that acid is on its way to. */
+  readonly taken: readonly Tile[];
+  readonly user: Tile | null;
+  /** Everyone else alive, the user too. */
+  readonly others: readonly Tile[];
+}
+
+/**
+ * Where `post` goes on once its row is full where it stands, or `post` itself while it is not: the nearest side with room
+ * for a row, rather one nobody is on. Without it a Melee that has pools on both hands stays between them.
+ */
+export function whereThereIsRoom(post: Post, last: Tile | null, { taken, user, others }: RowFloor): Post {
+  // One run from a clear tile beside him, and not behind other pools.
+  const beside = CLOSE_TILES.filter((tile) => !isOneOf(tile, taken));
+  const out = new Walk(beside.length > 0 ? beside : CLOSE_TILES, taken);
+  const free = ROW.filter(
+    (tile) => !isOneOf(tile, taken) && out.from(tile) <= ONE_RUN && (user === null || distance(user, tile) >= SPACE),
+  );
+  const reached = last === null ? 0 : downTheLine(last, post);
+  const from = Math.abs(reached) < NEXT_SIDE ? reached : 0;
+  const ahead = (tile: Tile, on: Post, at: number): boolean => {
+    const down = downTheLine(tile, on) - at;
+    return down >= -ROOM_BEHIND && down <= ROOM_AHEAD;
+  };
+  if (free.some((tile) => ahead(tile, post, from))) return post;
+  let best = post;
+  let least = Number.POSITIVE_INFINITY;
+  for (const quarters of [0, 1, 3, 2]) {
+    const side = turned(post.side, quarters);
+    const shared = others.some((other) => sideOf(other) === side) ? SHARES_IT : 0;
+    for (const way of [post.way, post.way === 1 ? -1 : 1] as const) {
+      const there = postOn(side, way);
+      const room = free.filter((tile) => ahead(tile, there, 0)).length;
+      if (room === 0) continue;
+      const cost = Math.min(quarters, 4 - quarters) + shared + 2 * Math.max(0, ENOUGH_ROOM - room);
+      if (cost < least) [least, best] = [cost, there];
+    }
+  }
+  return best;
+}
+
 /** A pool in front of the row is in its own way, and one behind it takes a tick more to come back from. */
 const OFF_THE_ROW = 6;
 /** Back over its own line. */
@@ -181,7 +243,7 @@ export function nextInLine({
     if (ring(tile) <= BESIDE || isOneOf(tile, taken)) continue;
     if (user !== null && distance(user, tile) < SPACE) continue;
     const down = downTheLine(tile, post) - from;
-    let cost = Math.abs(down) + (down < 0 ? BEHIND : 0) + OFF_THE_ROW * Math.abs(ring(tile) - LINE_RING);
+    let cost = Math.abs(down) + (down < 0 ? BEHIND : 0) + OFF_THE_ROW * offTheRow(tile);
     cost += 6 * Math.max(0, back.from(tile) - ONE_RUN) + Math.max(0, out.from(tile) - ONE_RUN);
     const onto = draggedTo(tile);
     if (sameTile(onto, post.middle) || isOneOf(onto, taken)) cost += swingsNext ? DRAGS_A_SWING : DRAGS_ONTO_ACID;
