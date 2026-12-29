@@ -87,17 +87,45 @@ export function normalizeEncounterLoadout(raw: unknown): EncounterLoadout {
   });
 }
 
+/** A set's worn items and inventory as text: the slots' ids alone, which every version of the storage keeps. */
+export function gearFingerprint({ equipment, inventory }: Pick<EncounterLoadout, 'equipment' | 'inventory'>): string {
+  const worn = Object.entries(equipment)
+    .filter(([, id]) => id !== undefined)
+    .map(([slot, id]) => `${slot}${id}`)
+    .sort();
+  let hash = 0x811c9dc5;
+  for (const char of [...worn, ...inventory.map((slot) => slot?.id ?? '')].join())
+    hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+  return (hash >>> 0).toString(16);
+}
+
+/**
+ * Fingerprints of sets a preview offered and a later one corrected, per encounter. Someone who still has one saved
+ * never chose it over the corrected set, so it counts as nothing saved. When correcting such a set, add its old one.
+ */
+const SUPERSEDED_SETS: Readonly<Record<string, readonly string[]>> = {
+  nylocas: [
+    '99a5f639',
+    ...['a55b12e6', '3b483a4', '5499fea8', 'a90a8533'],
+    ...['18468e57', '9a749646', '1c0d88fc', '9513f77e'],
+  ],
+};
+
 export function normalizeLoadoutMap(rawMap: unknown): NormalizedLoadoutMap {
   const parsedMap = recordSchema.safeParse(rawMap);
   if (!parsedMap.success) return { map: {}, repaired: false };
 
   const map: EncounterLoadoutMap = {};
+  let dropped = false;
   for (const [encounterKind, rawValue] of Object.entries(parsedMap.data)) {
     const parsedValue = recordSchema.safeParse(rawValue);
     if (!parsedValue.success) continue;
-    map[encounterKind] = normalizeEncounterLoadout(parsedValue.data);
+    const loadout = normalizeEncounterLoadout(parsedValue.data);
+    if (SUPERSEDED_SETS[encounterKind]?.includes(gearFingerprint(loadout))) dropped = true;
+    else map[encounterKind] = loadout;
   }
-  return consolidateRetiredLoadouts(map);
+  const consolidated = consolidateRetiredLoadouts(map);
+  return { map: consolidated.map, repaired: consolidated.repaired || dropped };
 }
 
 /**

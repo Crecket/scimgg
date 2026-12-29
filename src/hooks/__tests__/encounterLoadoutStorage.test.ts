@@ -84,4 +84,16 @@ describe('retired-kind loadout consolidation', () => {
     expect(second.repaired).toBe(false);
     expect(second.map).toEqual(first.map);
   });
+
+  it('forgets a saved Nylocas set that has since been corrected, and keeps an edited or a current one', () => {
+    const { mage } = EQUIPMENT_PRESETS.nylocas;
+    // The Mage's set before every role got a Zaryte crossbow.
+    const earlier = { ...mage, inventory: mage.inventory.map((slot) => (slot?.id === 26374 ? null : slot)) };
+    expect(normalizeLoadoutMap({ nylocas: earlier })).toEqual({ map: {}, repaired: true });
+
+    const edited = { ...earlier, equipment: { ...earlier.equipment, ring: 25975 } };
+    expect(normalizeLoadoutMap({ nylocas: edited }).map.nylocas?.equipment.ring).toBe(25975);
+    for (const preset of Object.values(EQUIPMENT_PRESETS.nylocas))
+      expect(normalizeLoadoutMap({ nylocas: preset }).map.nylocas?.equipment).toEqual(preset.equipment);
+  });
 });
