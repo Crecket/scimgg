@@ -796,7 +796,7 @@ describe('ReplayRecorder loaded plugin settings', () => {
     expect(recorder.getOverlays()?.plugins?.settings).toEqual({
       ...settings,
       nylocasAdditionsEnabled: false,
-      nylocasAdditions: { hidePillars: true, drawPillars: true, hideWebs: true, hideWalls: false },
+      nylocasAdditions: { hidePillars: true, drawPillars: true, hideWebs: true, hideWalls: false, recolorMenu: false },
     });
   });
 

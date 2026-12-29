@@ -1125,6 +1125,7 @@ function NylocasAdditionsSettings({
       {checkbox('drawPillars', 'Draw pillars', !options.hidePillars)}
       {checkbox('hideWebs', 'Hide webs')}
       {checkbox('hideWalls', 'Hide walls')}
+      {checkbox('recolorMenu', 'Recolor menu')}
     </>
   );
 }

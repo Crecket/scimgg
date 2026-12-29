@@ -311,9 +311,16 @@ const ReplayPluginSettingValuesSchema = z
     // Defaulted: recordings from before Nylocas Additions carry plugin settings without these.
     nylocasAdditionsEnabled: z.boolean().default(false),
     nylocasAdditions: z
-      .object({ hidePillars: z.boolean(), drawPillars: z.boolean(), hideWebs: z.boolean(), hideWalls: z.boolean() })
+      .object({
+        hidePillars: z.boolean(),
+        drawPillars: z.boolean(),
+        hideWebs: z.boolean(),
+        hideWalls: z.boolean(),
+        // Defaulted: recordings from before this option.
+        recolorMenu: z.boolean().default(false),
+      })
       .strict()
-      .default({ hidePillars: true, drawPillars: true, hideWebs: true, hideWalls: false }),
+      .default({ hidePillars: true, drawPillars: true, hideWebs: true, hideWalls: false, recolorMenu: false }),
     // Defaulted: recordings from before these two carry plugin settings without them.
     nyloDeathIndicatorsEnabled: z.boolean().default(false),
     nyloerEnabled: z.boolean().default(false),

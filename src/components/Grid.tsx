@@ -2715,7 +2715,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
         ? (npcTypeId: number) => getNpcHighlightMenuColor(npcHighlights, npcTypeId)
         : undefined;
     const tzhaarRecolor = tzhaarHpTracker?.recolorMenu ? tzhaarHpTracker : null;
-    if (!highlightColor && !tzhaarRecolor) return undefined;
+    const pluginColor = displayEdits?.npcMenuColor;
+    if (!highlightColor && !tzhaarRecolor && !pluginColor) return undefined;
     // TzHaar HP Tracker's alive/dead color wins over a highlight tag's: it is the NPC's live state.
     return (npcTypeId: number, actorId?: string) => {
       if (tzhaarRecolor && actorId !== undefined) {
@@ -2723,9 +2724,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
         const color = npc ? tzhaarMenuColor(npc, tzhaarRecolor) : undefined;
         if (color) return color;
       }
-      return highlightColor?.(npcTypeId);
+      return pluginColor?.(npcTypeId) ?? highlightColor?.(npcTypeId);
     };
-  }, [showNpcHighlights, npcHighlightColorMenuEntries, npcHighlights, tzhaarHpTracker]);
+  }, [showNpcHighlights, npcHighlightColorMenuEntries, npcHighlights, tzhaarHpTracker, displayEdits?.npcMenuColor]);
 
   // Hover, left click and the right-click menu must offer exactly the scenery the
   // renderer draws: resolving mapLocs through the encounter's own render filter keeps

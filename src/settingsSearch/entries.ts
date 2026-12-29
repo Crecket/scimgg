@@ -890,6 +890,11 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     description: "Stops drawing the low walls around the room's floor.",
     keywords: ['walls', 'hide objects', 'tob qol'],
   }),
+  pluginOption('nylocasAdditions', 'Nylocas Additions', 'Recolor menu', {
+    ...AT_NYLOCAS,
+    description: 'Colors each Nylocas in the menu by its style: blue for magic, green for ranged, light red for melee.',
+    keywords: ['menu color', 'right click', 'nylo color', 'recolor', 'tob qol'],
+  }),
 
   plugin('nyloer', 'Nyloer', {
     ...AT_NYLOCAS,

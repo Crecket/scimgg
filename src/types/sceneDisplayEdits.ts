@@ -29,6 +29,8 @@ export interface SceneDisplayEdits {
   readonly hpTextNpcTypeIds: ReadonlySet<number>;
   /** The marks on this frame's NPCs, by NPC id. Asked every frame. */
   readonly npcMarks?: (state: SimulationState) => ReadonlyMap<string, SceneNpcMark>;
+  /** The `#rrggbb` an NPC's name takes in menus and over the cursor, or undefined for its usual one. */
+  readonly npcMenuColor?: (npcTypeId: number) => string | undefined;
   /** Whether an NPC is left undrawn, its bars, splats and marks with it, and cannot be clicked. */
   readonly hidesNpc?: (npc: Pick<NpcSnapshot, 'npcTypeId' | 'alive' | 'deathForeseen'>) => boolean;
 }

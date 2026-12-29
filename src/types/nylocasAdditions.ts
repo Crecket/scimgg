@@ -1,3 +1,4 @@
+import { type NylocasStyle, nylocasLook } from '../npcs/nylocas/constants';
 import { NO_SCENE_DISPLAY_EDITS, type SceneDisplayEdits } from './sceneDisplayEdits';
 
 /**
@@ -7,7 +8,7 @@ import { NO_SCENE_DISPLAY_EDITS, type SceneDisplayEdits } from './sceneDisplayEd
  *
  * The three hide options are ToB QoL's "Hide Objects" (BSD-2, damencs/tob-qol
  * 1dcf317412e5ecabfc8f2f337539d5db3c153e01, `rooms/nylocas/NylocasHandler.java`), one switch each
- * instead of a list of combinations. Draw pillars is Vardorvis Additions' option: it outlines the
+ * instead of a list of combinations, and Recolor menu is its option of that name. Draw pillars is Vardorvis Additions' option: it outlines the
  * pillars' tiles while they are hidden, since they still block.
  */
 export interface NylocasAdditionsOptions {
@@ -16,6 +17,8 @@ export interface NylocasAdditionsOptions {
   readonly drawPillars: boolean;
   readonly hideWebs: boolean;
   readonly hideWalls: boolean;
+  /** Writes a wave Nylocas in menus in the color of the style that hurts it. */
+  readonly recolorMenu: boolean;
 }
 
 /** What hides once the plugin is on: what blocks the view. The walls stay as the game draws them. */
@@ -24,6 +27,14 @@ export const DEFAULT_NYLOCAS_ADDITIONS_OPTIONS: NylocasAdditionsOptions = {
   drawPillars: true,
   hideWebs: true,
   hideWalls: false,
+  recolorMenu: true,
+};
+
+/** ToB QoL's default colors. */
+const MENU_COLORS: Readonly<Record<NylocasStyle, string>> = { magic: '#00ffff', range: '#00ff00', melee: '#ffbcbc' };
+const npcMenuColor = (npcTypeId: number): string | undefined => {
+  const look = nylocasLook(npcTypeId);
+  return look && MENU_COLORS[look.style];
 };
 
 /** ToB QoL's ids, and the support as it falls and once it is down. The others are placed in cache 2772's map square (51, 66) (`nylocasAdditions.cache.test.ts`). */
@@ -40,10 +51,10 @@ const editsCache = new Map<string, SceneDisplayEdits>();
 /** What the plugin changes in the drawn scene, or nothing while it is off (`null`). The same object while the choice holds. */
 export function nylocasDisplayEdits(options: NylocasAdditionsOptions | null): SceneDisplayEdits {
   if (!options) return NO_SCENE_DISPLAY_EDITS;
-  const { hidePillars, drawPillars, hideWebs, hideWalls } = options;
-  if (!hidePillars && !hideWebs && !hideWalls) return NO_SCENE_DISPLAY_EDITS;
+  const { hidePillars, drawPillars, hideWebs, hideWalls, recolorMenu } = options;
+  if (!hidePillars && !hideWebs && !hideWalls && !recolorMenu) return NO_SCENE_DISPLAY_EDITS;
   const outlinePillars = hidePillars && drawPillars;
-  const key = `${hidePillars}:${outlinePillars}:${hideWebs}:${hideWalls}`;
+  const key = `${hidePillars}:${outlinePillars}:${hideWebs}:${hideWalls}:${recolorMenu}`;
   let edits = editsCache.get(key);
   if (!edits) {
     edits = {
@@ -55,6 +66,7 @@ export function nylocasDisplayEdits(options: NylocasAdditionsOptions | null): Sc
       ]),
       outlinedLocIds: outlinePillars ? NYLOCAS_PILLAR_LOC_IDS : NO_LOC_IDS,
       outlinedLocColor: PILLAR_OUTLINE_COLOR,
+      ...(recolorMenu && { npcMenuColor }),
     };
     editsCache.set(key, edits);
   }
@@ -70,5 +82,6 @@ export function parseNylocasAdditionsOptions(value: unknown): NylocasAdditionsOp
     drawPillars: flag('drawPillars'),
     hideWebs: flag('hideWebs'),
     hideWalls: flag('hideWalls'),
+    recolorMenu: flag('recolorMenu'),
   };
 }

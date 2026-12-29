@@ -9,7 +9,7 @@ import {
 } from '../nylocasAdditions';
 import { NO_SCENE_DISPLAY_EDITS } from '../sceneDisplayEdits';
 
-const none = { hidePillars: false, drawPillars: true, hideWebs: false, hideWalls: false };
+const none = { hidePillars: false, drawPillars: true, hideWebs: false, hideWalls: false, recolorMenu: false };
 
 describe('nylocasDisplayEdits', () => {
   it('edits nothing while off or with nothing hidden', () => {
@@ -31,6 +31,13 @@ describe('nylocasDisplayEdits', () => {
     expect(nylocasDisplayEdits(defaults).outlinedLocIds).toBe(NYLOCAS_PILLAR_LOC_IDS);
     expect(nylocasDisplayEdits({ ...defaults, drawPillars: false }).outlinedLocIds.size).toBe(0);
     expect(nylocasDisplayEdits({ ...defaults, hidePillars: false }).outlinedLocIds.size).toBe(0);
+  });
+
+  it('writes a wave Nylocas in menus in the color of its style, and nobody else', () => {
+    const color = nylocasDisplayEdits({ ...none, recolorMenu: true }).npcMenuColor!;
+    // A small melee, a small ranged, a big magic and an aggressive ranged one, and the boss.
+    expect([8342, 8343, 8347, 8349, 8355].map(color)).toEqual(['#ffbcbc', '#00ff00', '#00ffff', '#00ff00', undefined]);
+    expect(nylocasDisplayEdits(none).npcMenuColor).toBeUndefined();
   });
 
   it('reads stored options one by one, falling back to the defaults', () => {

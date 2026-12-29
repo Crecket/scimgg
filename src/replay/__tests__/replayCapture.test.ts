@@ -490,7 +490,13 @@ describe('projectReplayOverlays', () => {
         pathfinderColor: '#040506',
       },
       nylocasAdditionsEnabled: false,
-      nylocasAdditions: { hidePillars: false, drawPillars: false, hideWebs: false, hideWalls: true },
+      nylocasAdditions: {
+        hidePillars: false,
+        drawPillars: false,
+        hideWebs: false,
+        hideWalls: true,
+        recolorMenu: false,
+      },
       nyloDeathIndicatorsEnabled: false,
       nyloerEnabled: false,
       nyloer: {
