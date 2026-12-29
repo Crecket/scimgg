@@ -8,6 +8,8 @@ export interface NylocasPublicState {
   readonly stalls: number;
   /** Null while everyone is outside. */
   readonly startTick: number | null;
+  /** The tick the boss drops in, or null while there are waves to clear. */
+  readonly bossTick: number | null;
 }
 
 export type NylocasVisuals = Record<string, never>;

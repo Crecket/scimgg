@@ -8,9 +8,11 @@ import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import { getSpellCastInfo } from '../../../data/spellCatalog';
 import { NYLOCAS_STYLES, type NylocasStyle, nylocasNpcId } from '../../../npcs/nylocas/constants';
 import { nylocasStyleAt } from '../../../npcs/nylocas/nylocas';
+import { VASILIAS_ID, VASILIAS_NPC_IDS } from '../../../npcs/nylocas/vasilias';
 import { NYLOCAS_KIND } from '../constants';
 import { type NylocasRole, nylocasRole, nylocasRoleOfPartner } from '../roles';
 import { NYLOCAS_WAVES, type NylocasSpawn } from '../waves';
+import { nextChangeAfter, type SeenVasilias } from './boss';
 import { nylocasDuty } from './duties';
 
 interface Form {
@@ -40,6 +42,10 @@ export interface NylocasFacts {
   readonly swept: readonly ActorId[];
   /** What Nylo Death Indicators no longer draws for anyone in the Party: the hits on their way will kill it. */
   readonly foreseen: readonly ActorId[];
+  /** The form the boss has, or null while he cannot be attacked. */
+  readonly bossStyle: NylocasStyle | null;
+  /** Whether the waves are over. */
+  readonly cleared: boolean;
   /** Who plays what, as a team agrees outside. */
   readonly roles: Readonly<Record<ActorId, NylocasRole>>;
 }
@@ -71,6 +77,9 @@ export function nylocasFacts({ state, events }: PartnerTick): NylocasFacts {
     swept: events.flatMap((event) =>
       isCoreEvent(event, 'attack_started') && isScythe(event.weaponId) ? [event.sourceId] : [],
     ),
+    bossStyle:
+      NYLOCAS_STYLES.find((style) => npcs.some(({ npcTypeId }) => npcTypeId === VASILIAS_NPC_IDS[style])) ?? null,
+    cleared: encounter.state.bossTick !== null,
     foreseen: npcs.flatMap(({ id, deathForeseen }) => (deathForeseen ? [id] : [])),
     roles: Object.fromEntries([
       [PLAYER_ACTOR_ID, nylocasRole(state.mechanicsConfig)],
@@ -121,6 +130,8 @@ export interface NylocasPartnerView extends PartnerView {
   readonly wave: number;
   readonly roles: NylocasFacts['roles'];
   readonly nylocas: readonly SeenNylocas[];
+  readonly cleared: boolean;
+  readonly boss: SeenVasilias | null;
 }
 
 /** Its style on `tick`, as anyone who knows the waves can tell. */
@@ -134,9 +145,12 @@ const DIMMED_WAVE = 28;
 export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>) => NylocasPartnerView {
   const known = new Map<ActorId, SeenNylocas>();
   let dimmedOn: number | null = null;
+  let bossCame: number | null = null;
   return ({ facts, attacks, ...view }) => {
     const { tick, npcs } = view;
     if (facts.wave >= DIMMED_WAVE) dimmedOn ??= tick;
+    const boss = npcs.find(({ id }) => id === VASILIAS_ID);
+    if (boss) bossCame ??= tick;
     for (const id of known.keys()) if (!npcs.some((npc) => npc.id === id)) known.delete(id);
     for (const npc of npcs) {
       const form = facts.forms[npc.id];
@@ -188,7 +202,13 @@ export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>
         );
       }
     }
-    return { ...view, wave: facts.wave, roles: facts.roles, nylocas: [...known.values()] };
+    return {
+      ...{ ...view, wave: facts.wave, roles: facts.roles, nylocas: [...known.values()], cleared: facts.cleared },
+      boss:
+        boss && bossCame !== null && facts.bossStyle !== null
+          ? { style: facts.bossStyle, clickable: boss.clickable, nextChange: nextChangeAfter(tick, bossCame) }
+          : null,
+    };
   };
 }
 

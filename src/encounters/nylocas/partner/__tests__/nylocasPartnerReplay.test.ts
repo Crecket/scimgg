@@ -97,14 +97,17 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'a trio': {
     'engine=40,nylocas=1,partners=1': '3357c9b2',
     'engine=40,nylocas=2,partners=1': '8809e575',
+    'engine=40,nylocas=3,partners=1': '8809e575',
   },
   'a party of five': {
     'engine=40,nylocas=1,partners=1': 'd18fd5b9',
     'engine=40,nylocas=2,partners=1': 'e9d4de7a',
+    'engine=40,nylocas=3,partners=1': 'e9d4de7a',
   },
   'one who dies': {
     'engine=40,nylocas=1,partners=1': 'ce2a1356',
     'engine=40,nylocas=2,partners=1': '2ed1a282',
+    'engine=40,nylocas=3,partners=1': '2ed1a282',
   },
 };
 

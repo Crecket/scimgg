@@ -1,7 +1,10 @@
 # Nylocas room: simulator policy
 
 - The run opens outside the barrier. Clicking it goes in at once, without the game's start menu. The timer is over the user's own character only, and shows the tick on which a click counts, so clicking on 0 is a perfect entry.
-- The run ends in victory when the boss would drop in. He is not in the simulator yet.
+- The run ends in victory when Nylocas Vasilias is gone. A run can also open on him: the waves count as cleared the moment the first player goes in.
+- Whether his first attack in a form comes on the 2nd or the 3rd tick is rolled by the odds in the facts. What decides it in the game is not known.
+- His ranged hits always land after 1 tick, and neither they nor his magic ones have a projectile.
+- What a player takes from their own hit in the wrong style is not lowered by prayer.
 - Pillars cannot fall. Nylocas swing at them, for no damage.
 - An aggressive one picks a random living player inside the room and stays on them until they die. Players still outside are picked only when nobody is inside. Its ranged and magic hits land a tick after it attacks, with no projectile.
 - They walk through each other. In recordings some wait beside a pillar for a tile to come free.
@@ -15,7 +18,8 @@
 - The room is a party of three until the user chooses otherwise. The Mage gets a Ranger and a Melee, the Ranger a Mage and a Melee, and the Melee and the Melee Freeze a Mage and a Ranger. The raid scale on Auto follows.
 - Everyone starts on a tile of their own outside the barrier. The partners go in a tick after the first player, and never start the room. In recordings most of a team goes in on one tick.
 - The room ends when the user dies. The partners go on when one of them does, and nothing gets easier.
-- A partner's preset has food and restores in place of what it does not use: special attack weapons and gear for the boss.
+- A partner's preset has food and restores in place of what it does not use, such as special attack weapons.
+- Against the boss every partner takes his form's weapon, as 40 fast trios mostly did: Scythe, Twisted bow or Eye of Ayak. They switch gear and overhead on the tick he changes, never foresee his next form, and use no special attacks. Each stands on one of the tiles those teams used most.
 - In a party of five the Melee Freeze plays as a second freezer, with the Melee Freeze's gear.
 - Each Nylocas of a wave belongs to one role, and some to a second as well: `partner/duties.ts` lists them from Blert's trio guide and 40 fast trios. A split belongs to the nearest player of its style, and one that lived through a hit to whoever hit it. The others help with what is left, and stay off the one its owner is about to attack. From wave 24 on the big ones go first, so that their splits come early. Once wave 28 is in, the small ones already there are left to burst unless there is nothing newer, or the room is within three of the cap with a wave still to come. A Scythe takes two that stand side by side, from the side where one swing reaches both, and mostly the big melee ones. A barrage is only for two or more magic ones together, and counts against it whatever else it would shut the caster out of. The user counts as the role they chose.
 - A Melee Freeze plays the part a team lacks. Beside a Mage and a Melee it has their share of the east lane.

@@ -1,6 +1,6 @@
 # Nylocas room: facts
 
-Normal Mode of the Theatre of Blood's third room, its waves only. The simulator's own choices are in [nylocas-policy.md](./nylocas-policy.md), what is not known in [nylocas-open-questions.md](./nylocas-open-questions.md).
+Normal Mode of the Theatre of Blood's third room: the waves and Nylocas Vasilias. The simulator's own choices are in [nylocas-policy.md](./nylocas-policy.md), what is not known in [nylocas-open-questions.md](./nylocas-open-questions.md).
 
 Unless a line names another source, it was measured in 60 trio rooms from [Blert](https://blert.io): 40 with a boss spawn by 2:57.6 and 20 at 3:24 or later. Tiles are south-west tiles in map square (51, 66), level 1. Room tick 0 is the tick the first player goes in, and a Nylocas's age is the ticks since it appeared. Three of the rooms are fixtures of `recordedRooms.test.ts`, which kills the same Nylocas on the same ticks and compares every spawn, number and removal.
 
@@ -35,6 +35,20 @@ They are never aggressive and go for any of the four pillars. Nyloer gives them 
 
 - Hitting one in the wrong style does no damage, and that player can no longer hurt it. The style it had when the attack was made counts ([Strategies](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605)).
 - Hitpoints, small and big: 8 and 16 for up to three players, 9 and 19 for four, 11 and 22 for five. Attack speed 3, max hit 17 and 24, levels and bonuses from [Nylocas Ischyros](https://oldschool.runescape.wiki/w/Nylocas_Ischyros?oldid=15359977).
+
+## Nylocas Vasilias
+
+Measured in 74 rooms from Blert: the 60 trios, 4 more that wiped on him, and 10 rooms of one, two, four or five players. Ages are ticks since he appeared.
+
+- He appears at (30, 23), 4 tiles wide, as NPC 8354. At age 2 he becomes 8355, his melee form, and can be attacked. 8356 is his magic form and 8357 his ranged one.
+- He changes form at age 11 and every 10 ticks from there, always to one of the other two, about evenly. He stops once he has no hitpoints left.
+- Hitpoints: 1,875 for up to three players, 2,187 for four, 2,500 for five. Levels, bonuses, the max hit of 70 and the fire weakness are from [Nylocas Vasilias](https://oldschool.runescape.wiki/w/Nylocas_Vasilias).
+- He attacks every 4 ticks, twice in each form: at ages 3 and 7, and after a change from the 2nd or the 3rd tick on. The 2nd was 13 of 58 times after the first form, 125 of 167 after a ranged one and 181 of 337 after the others.
+- He attacks from beside his target in every form, and walks only to one he cannot reach. Each attack is on any living player: in a trio the same one again 35% of the time.
+- A melee hit lands on the tick of the attack, a magic one a tick later, a ranged one 1 or sometimes 2 ticks later. The right overhead blocks melee and lets up to 17 of a ranged or magic hit through.
+- A hit in the wrong style heals him by its damage and does the same to whoever made it ([Strategies](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies)). The form he had when the attack was made counts.
+- Everyone stops attacking him when he changes.
+- He is gone 5 or 6 ticks after he reaches 0 hitpoints, as a big Nylocas is.
 
 ## Room
 

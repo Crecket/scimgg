@@ -11,11 +11,13 @@ import type { SimulationEngine } from '../../../../core/SimulationEngine';
 import { getSpellCastInfo } from '../../../../data/spellCatalog';
 import { nylocasLook } from '../../../../npcs/nylocas/constants';
 import { nylocasAge, nylocasDefinition, nylocasStyleAt } from '../../../../npcs/nylocas/nylocas';
+import { VASILIAS_ID, vasiliasDefinition } from '../../../../npcs/nylocas/vasilias';
 import { loadCacheLoaders, skipWithoutRealCache } from '../../../../test/helpers/real-cache';
-import type { MechanicsConfig } from '../../../../types/simulation';
+import { type MechanicsConfig, PrayerType } from '../../../../types/simulation';
 import { createPartnerEngine } from '../../../partnerFight';
 import { requestedPartners } from '../../../partnerRoster';
 import { NYLOCAS_BARRIER_KEY, NYLOCAS_CORRIDOR, NYLOCAS_KIND } from '../../constants';
+import { NYLOCAS_START_KEY } from '../../controls';
 import { NYLOCAS_ROLE_KEY, NYLOCAS_ROLES, type NylocasRole, nylocasPartnerId } from '../../roles';
 import type { NylocasPublicState } from '../../snapshot';
 import { NYLOCAS_WAVES } from '../../waves';
@@ -94,6 +96,11 @@ function party(team: readonly NylocasRole[], options: Options = {}) {
     for (const event of engine.getLastTickEvents()) {
       if (!isCoreEvent(event, 'attack_started') || engine['worldState'].getNpc(event.sourceId)) continue;
       const target = engine['worldState'].getNpc(event.targetId);
+      const boss = target && vasiliasDefinition.getState(target);
+      if (boss) {
+        swings.push({ by: event.sourceId, weapon: event.weaponId, matches: boss.style === event.style, spent: false });
+        continue;
+      }
       const state = target && nylocasDefinition.getState(target);
       if (!target || !state) continue;
       swings.push({
@@ -137,11 +144,12 @@ describe('fighting', () => {
     ['freezer', ['mage', 'ranger']],
     ['ranger', ['mage', 'freezer', 'melee', 'melee']],
   ])(
-    'the %s beside %j clear the room, never in the wrong style',
+    'the %s beside %j clear the waves, never in the wrong style',
     (user, team) => {
       const { engine, swings, tick } = party(team, { user });
-      for (let i = 0; i < 600 && engine.getState().encounterOutcome.phase !== 'victory'; i++) tick();
-      expect(engine.getState().encounterOutcome.phase).toBe('victory');
+      // Without item stats the boss takes too long: the rooms below are played to his death.
+      for (let i = 0; i < 600 && roomOf(engine).bossTick === null; i++) tick();
+      expect(roomOf(engine).bossTick).not.toBeNull();
       expect(swings.filter(({ matches }) => !matches)).toEqual([]);
       // A clump can shut a player out of one it cannot see it does, but rarely.
       expect(swings.filter(({ spent }) => spent).length).toBeLessThan(swings.length / 20);
@@ -162,12 +170,13 @@ describe('fighting', () => {
       ['ranger', ['mage', 'melee']],
       ['mage', ['ranger', 'melee']],
       ['melee', ['mage', 'ranger']],
+      ['freezer', ['mage', 'ranger']],
     ])(
-      'nobody in the trio of a %s dies',
+      'nobody in the trio of a %s dies, waves and boss',
       (user, team) => {
         for (const seed of [1, 2, 3, 4, 5]) {
           const { engine, tick } = party(team, { user, seed, itemStats });
-          for (let i = 0; i < 600 && engine.getState().encounterOutcome.phase !== 'victory'; i++) tick();
+          for (let i = 0; i < 900 && engine.getState().encounterOutcome.phase !== 'victory'; i++) tick();
           expect(engine.getState().encounterOutcome.phase, `seed ${seed}`).toBe('victory');
           expect(
             engine.getState().partners?.every(({ alive }) => alive),
@@ -177,6 +186,34 @@ describe('fighting', () => {
       },
       WHOLE_ROOM_MS,
     );
+  });
+
+  it('keep up with the boss: his style, the right overhead, and nothing on the tick he changes', () => {
+    const { engine, swings, tick } = party(['mage', 'melee'], {
+      user: 'ranger',
+      mechanics: { [NYLOCAS_START_KEY]: 'boss' },
+    });
+    const overhead = { melee: PrayerType.ProtectMelee, range: PrayerType.ProtectRange, magic: PrayerType.ProtectMagic };
+    let landed = 0;
+    let unprayed = 0;
+    for (let i = 0; i < 450 && engine.getState().encounterOutcome.phase !== 'victory'; i++) {
+      tick();
+      const boss = engine['worldState'].getNpc(VASILIAS_ID);
+      const state = boss && vasiliasDefinition.getState(boss);
+      if (!state) continue;
+      for (const event of engine.getLastTickEvents()) {
+        if (!isCoreEvent(event, 'attack_started')) continue;
+        if (event.targetId === VASILIAS_ID) expect(engine.currentTick).not.toBe(state.changedOn);
+        if (event.sourceId !== VASILIAS_ID) continue;
+        landed++;
+        if (engine['worldState'].getPlayerById(event.targetId)?.activePrayer !== overhead[state.style]) unprayed++;
+      }
+    }
+    expect(engine.getState().encounterOutcome.phase).toBe('victory');
+    expect(swings.length).toBeGreaterThan(40);
+    expect(swings.filter(({ matches }) => !matches)).toEqual([]);
+    expect(landed).toBeGreaterThan(10);
+    expect(unprayed).toBe(0);
   });
 
   it(
@@ -296,7 +333,7 @@ describe('sharing the room', () => {
       const by = new Map<ActorId, Set<ActorId>>();
       let onDead = 0;
       let dead = new Set<ActorId>();
-      for (let i = 0; i < 600 && engine.getState().encounterOutcome.phase !== 'victory'; i++) {
+      for (let i = 0; i < 900 && engine.getState().encounterOutcome.phase !== 'victory'; i++) {
         tick();
         const small = new Set(
           engine.getState().npcs.flatMap(({ id, npcTypeId }) => (nylocasLook(npcTypeId)?.big === false ? [id] : [])),

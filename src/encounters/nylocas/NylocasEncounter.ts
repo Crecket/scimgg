@@ -7,12 +7,14 @@ import { ACTIVE_ENCOUNTER_OUTCOME, type EncounterOutcome } from '../../core/enco
 import type { EncounterSnapshot } from '../../core/encounters/snapshot';
 import type {
   Encounter,
+  EncounterCompletionOwnership,
   EncounterContext,
   EncounterEngineContext,
   EncounterEngineRules,
   EncounterInput,
   EncounterLocInteraction,
   EncounterLocInteractionTarget,
+  EncounterNpcDefeat,
   EncounterPartyMember,
   EncounterRunStartContext,
   EncounterTickResult,
@@ -41,6 +43,13 @@ import {
   nylocasSplitTiles,
   nylocasStyleAt,
 } from '../../npcs/nylocas/nylocas';
+import {
+  createVasilias,
+  VASILIAS_ID,
+  VASILIAS_REMOVAL_TICKS,
+  vasiliasDefinition,
+  vasiliasStyleAt,
+} from '../../npcs/nylocas/vasilias';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { emitInstanceTimer, nextInstanceCycle } from '../instanceTimer';
 import { effectiveRaidScale, RAID_SCALE_KEY } from '../raidScale';
@@ -55,7 +64,7 @@ import {
   NYLOCAS_PLAYER_START,
   NYLOCAS_ROOM,
 } from './constants';
-import { NYLOCAS_CONTROLS } from './controls';
+import { NYLOCAS_CONTROLS, NYLOCAS_START_KEY, type NylocasStart, readNylocasStart } from './controls';
 import { NYLOCAS_MAX_PARTNERS } from './players';
 import { NYLOCAS_ROLE_KEY } from './roles';
 import { NYLOCAS_CYCLE, NYLOCAS_WAVE_DELAYS, NYLOCAS_WAVES, nylocasCap } from './waves';
@@ -79,18 +88,20 @@ function distanceTo(actor: NpcActor, [x, y]: Coordinate): number {
 }
 
 /**
- * The Nylocas room's waves, Normal Mode (docs/encounters/nylocas-facts-spec.md). The run opens outside the
- * barrier. It ends when the boss would drop in: he is not in yet, and the pillars cannot fall.
+ * The Nylocas room, Normal Mode (docs/encounters/nylocas-facts-spec.md): the waves, then Nylocas Vasilias. The
+ * run opens outside the barrier. The pillars cannot fall.
  */
 export class NylocasEncounter implements Encounter {
   readonly kind = NYLOCAS_KIND;
   readonly maxPartners = NYLOCAS_MAX_PARTNERS;
-  readonly runStartMechanicsKeys = [NYLOCAS_ROLE_KEY, RAID_SCALE_KEY];
+  readonly runStartMechanicsKeys = [NYLOCAS_ROLE_KEY, NYLOCAS_START_KEY, RAID_SCALE_KEY];
 
   private readonly definitions = new NpcDefinitionCollection([
     nylocasDefinition.register({ partnerRolls: (id) => this.partnerRolls.get(id) }),
+    vasiliasDefinition.register({ partnerRolls: (id) => this.partnerRolls.get(id) }),
   ]);
   private partnerRolls: ReadonlyMap<ActorId, () => number> = new Map();
+  private start: NylocasStart = readNylocasStart(undefined);
   private raidScale = 1;
   private encounterSeed: number;
   private random: () => number;
@@ -109,6 +120,10 @@ export class NylocasEncounter implements Encounter {
   /** Hit this tick by someone who is shut out of them. */
   private readonly shielded = new Set<ActorId>();
   private lastGoneTick = 0;
+  /** The tick the boss drops in, once the waves are cleared. */
+  private bossTick: number | null = null;
+  /** What players take of their own hits on him in the wrong style, on the tick they land. */
+  private reflected: EnvironmentalDamage[] = [];
 
   constructor(encounterSeed = drawSeed()) {
     this.encounterSeed = encounterSeed >>> 0;
@@ -124,6 +139,7 @@ export class NylocasEncounter implements Encounter {
   }
 
   configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>, ctx: EncounterRunStartContext): void {
+    this.start = readNylocasStart(mechanics[NYLOCAS_START_KEY]);
     this.raidScale = effectiveRaidScale(mechanics, ctx.world.getPlayers().length, NYLOCAS_MAX_RAID_SCALE);
   }
 
@@ -145,6 +161,8 @@ export class NylocasEncounter implements Encounter {
     this.splitFrom = [];
     this.shielded.clear();
     this.lastGoneTick = 0;
+    this.bossTick = null;
+    this.reflected = [];
   }
 
   getSeeds(): { encounterSeed: number } {
@@ -168,8 +186,8 @@ export class NylocasEncounter implements Encounter {
     };
   }
 
-  getNpcDamageSourceLabel(): string {
-    return 'Nylocas';
+  getNpcDamageSourceLabel(sourceId?: string): string {
+    return sourceId === VASILIAS_ID ? 'Nylocas Vasilias' : 'Nylocas';
   }
 
   getOutcome(): EncounterOutcome {
@@ -177,14 +195,14 @@ export class NylocasEncounter implements Encounter {
   }
 
   acceptsBossHpChange(): boolean {
-    return false;
+    return this.bossTick !== null && this.outcome.phase === 'active';
   }
 
   getSnapshot(): EncounterSnapshot {
     const { wave, alive, startTick } = this;
     return {
       kind: NYLOCAS_KIND,
-      state: { wave, alive, cap: nylocasCap(wave), stalls: this.stalls, startTick },
+      state: { wave, alive, cap: nylocasCap(wave), stalls: this.stalls, startTick, bossTick: this.bossTick },
       visuals: {},
     };
   }
@@ -192,6 +210,19 @@ export class NylocasEncounter implements Encounter {
   getEngineRules(): EncounterEngineRules {
     return {
       resolveTargetHitDamage: ({ target, style, damage, launchTick }, { player, tick }) => {
+        const boss = vasiliasDefinition.getState(target as NpcActor);
+        if (boss) {
+          if (style === vasiliasStyleAt(boss, launchTick)) return { kind: 'damage', damage };
+          if (damage > 0) {
+            this.reflected.push({
+              targetId: player.id,
+              source: 'Nylocas Vasilias',
+              attackType: 'typeless',
+              baseDamage: damage,
+            });
+          }
+          return { kind: 'heal', amount: damage };
+        }
         const state = nylocasDefinition.getState(target as NpcActor);
         if (!state) return { kind: 'damage', damage };
         // The style it had when the attack was made counts, not the one it has when the hit lands.
@@ -258,6 +289,11 @@ export class NylocasEncounter implements Encounter {
   }
 
   removeNpcIfDue(actor: NpcActor, ctx: EncounterContext): void {
+    if (vasiliasDefinition.isActor(actor)) {
+      if (actor.death?.status === 'started' && ctx.tick >= actor.death.processTick + VASILIAS_REMOVAL_TICKS)
+        ctx.despawnNpc(actor.id);
+      return;
+    }
     const state = nylocasDefinition.getState(actor);
     if (!state) return;
     const size = state.big ? 'big' : 'small';
@@ -290,16 +326,22 @@ export class NylocasEncounter implements Encounter {
         this.nextWaveTick += NYLOCAS_CYCLE;
       } else this.spawnWave(ctx);
     }
-    if (this.wave === NYLOCAS_WAVES.length && this.alive === 0 && this.outcome.phase === 'active') {
-      this.outcome = {
-        phase: 'resolving',
-        decisiveTick: ctx.tick,
-        completionTick: nextInstanceCycle(this.lastGoneTick) + NYLOCAS_BOSS_DELAY,
-        primaryActorId: this.spawned[this.spawned.length - 1],
-        completionActorIds: this.spawned,
-      };
+    if (this.wave === NYLOCAS_WAVES.length && this.alive === 0) {
+      this.bossTick ??= nextInstanceCycle(this.lastGoneTick) + NYLOCAS_BOSS_DELAY;
+      if (ctx.tick === this.bossTick) ctx.spawnNpc(createVasilias(ctx.tick, this.raidScale));
     }
     return [];
+  }
+
+  onNpcDefeated(defeat: EncounterNpcDefeat, _ctx: EncounterContext, ownership: EncounterCompletionOwnership): void {
+    if (defeat.npcId !== VASILIAS_ID || ownership !== 'encounter-owned') return;
+    this.outcome = {
+      phase: 'resolving',
+      decisiveTick: defeat.tick,
+      completionTick: defeat.tick + VASILIAS_REMOVAL_TICKS + 1,
+      primaryActorId: VASILIAS_ID,
+      completionActorIds: [VASILIAS_ID],
+    };
   }
 
   processPostTick(ctx: EncounterContext): EnvironmentalDamage[] {
@@ -307,16 +349,18 @@ export class NylocasEncounter implements Encounter {
       ctx.tickEvents.emit({ type: 'npc_graphic_applied', targetId, spotAnimId: NYLOCAS_SHIELDED_SPOTANIM, height: 0 });
     }
     this.shielded.clear();
+    const { reflected } = this;
+    this.reflected = [];
     for (const member of ctx.party) {
       if (this.passing.get(member.id) !== ctx.tick) continue;
       this.passing.delete(member.id);
       if (member.actor.alive) this.enter(member, ctx);
     }
     if (this.startTick === null) emitInstanceTimer(ctx.tickEvents, PLAYER_ACTOR_ID, ctx.tick);
-    if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick) {
+    if (this.outcome.phase === 'resolving' && !ctx.world.getAllNpcs().some(({ id }) => id === VASILIAS_ID)) {
       this.outcome = { ...this.outcome, phase: 'victory' };
     }
-    return [];
+    return reflected;
   }
 
   private enter(member: EncounterPartyMember, ctx: EncounterContext): void {
@@ -324,6 +368,11 @@ export class NylocasEncounter implements Encounter {
     member.bindMovementUntil(ctx.tick + 2);
     if (this.startTick !== null) return;
     this.startTick = ctx.tick;
+    if (this.start === 'boss') {
+      this.wave = NYLOCAS_WAVES.length;
+      this.lastGoneTick = ctx.tick;
+      return;
+    }
     // The first wave comes on the second cycle start, so going in on the first tick of one is quickest.
     this.nextWaveTick = nextInstanceCycle(ctx.tick) + NYLOCAS_CYCLE;
   }

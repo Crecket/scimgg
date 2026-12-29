@@ -50,6 +50,7 @@ import { PATHFINDER_NPC_ID } from '../leviathan/pathfinder';
 import { SPECIAL_MESSAGES } from '../leviathan/specials';
 import { TORNADO_DAMAGE_SOURCE, TORNADO_NPC_ID, TORNADO_SPAWN_HP, tornadoSpawnTile } from '../leviathan/tornado';
 import { NYLOCAS_BARRIER_KEY } from '../nylocas/constants';
+import { NYLOCAS_START_KEY } from '../nylocas/controls';
 import {
   createSimulationEngineForNewRun,
   createSimulationEngineFromRunConfig,
@@ -1455,6 +1456,21 @@ const SCENARIOS: readonly Scenario[] = [
     script: { 4: { actions: [clickLoc(NYLOCAS_BARRIER_KEY)] }, 20: { walk: [31, 25] } },
     verify: ({ states, hits }) => {
       expect(states[79].npcs.length).toBeGreaterThanOrEqual(8);
+      expect(hits.some(({ targetId }) => targetId === 'player')).toBe(true);
+    },
+  },
+  {
+    id: 'nylocas/boss',
+    kind: 'nylocas',
+    mechanics: { infiniteHealth: true, [NYLOCAS_START_KEY]: 'boss' },
+    seeds: { encounterSeed: 0x6c0e0002 },
+    combatSeed: 0x6d0e0002,
+    startPosition: [31, 32],
+    equipment: {},
+    ticks: 80,
+    script: { 4: { actions: [clickLoc(NYLOCAS_BARRIER_KEY)] }, 20: { walk: [31, 27] } },
+    verify: ({ states, hits }) => {
+      expect(new Set(states.flatMap(({ npcs }) => npcs.map(({ npcTypeId }) => npcTypeId))).size).toBe(4);
       expect(hits.some(({ targetId }) => targetId === 'player')).toBe(true);
     },
   },

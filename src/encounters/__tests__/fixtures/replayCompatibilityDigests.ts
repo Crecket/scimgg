@@ -1106,5 +1106,10 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=40,nylocas=1': 'ff9d4b16',
     // Version 2: the partners share the room out. Nothing changes for a room without them.
     'engine=40,nylocas=2': 'ff9d4b16',
+    // Version 3: the boss follows the waves. The room's state says when he comes.
+    'engine=40,nylocas=3': '5fdec419',
+  },
+  'nylocas/boss': {
+    'engine=40,nylocas=3': '1fd4ab3d',
   },
 };

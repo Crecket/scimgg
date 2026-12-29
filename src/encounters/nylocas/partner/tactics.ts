@@ -6,11 +6,12 @@ import { supplySlot } from '../../../core/partners/supplies';
 import type { Tile } from '../../../core/partners/view';
 import type { PlayableAction, PlayerInput } from '../../../core/playerInput';
 import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
-import type { NylocasLane, NylocasStyle } from '../../../npcs/nylocas/constants';
+import { NYLOCAS_STYLES, type NylocasLane, type NylocasStyle } from '../../../npcs/nylocas/constants';
 import { PrayerType } from '../../../types/simulation';
 import { instanceTimerAt } from '../../instanceTimer';
 import { NYLOCAS_BARRIER, NYLOCAS_BARRIER_KEY, NYLOCAS_CORRIDOR } from '../constants';
 import { NYLOCAS_WAVES } from '../waves';
+import { aimAtBoss, bossGround } from './boss';
 import { gearFor, weaponsOf } from './gear';
 import { Forecast, nylocasGround } from './ground';
 import { type Aim, chooseAim, TARGET_PARAMS, takesPair } from './targets';
@@ -52,12 +53,14 @@ export function nylocasFighter(
   const plan = (view: NylocasPartnerView) => {
     if (seen?.view !== view) {
       const forecast = new Forecast(view);
-      const aim = chooseAim(view, forecast, weaponsOf(view.self, casts), stylesIn(view), params);
+      const weapons = weaponsOf(view.self, casts);
+      const aim = view.cleared ? aimAtBoss(view, weapons) : chooseAim(view, forecast, weapons, stylesIn(view), params);
       seen = { view, forecast, aim };
     }
     return seen;
   };
-  const stylesIn = ({ party }: NylocasPartnerView) => styles(party.length + 1);
+  // The boss takes every style in turn.
+  const stylesIn = ({ party, cleared }: NylocasPartnerView) => (cleared ? NYLOCAS_STYLES : styles(party.length + 1));
   const fight = combatController<NylocasPartnerView>(
     {
       target: (view) => plan(view).aim?.targetId ?? null,
@@ -69,6 +72,7 @@ export function nylocasFighter(
       boost: (view) => BOOSTS[plan(view).aim!.weapon.style],
       prepare: (view) => prepare(view, stylesIn(view), params),
       movement: (view) => {
+        if (view.cleared) return bossGround(view);
         const { forecast, aim } = plan(view);
         const target = view.nylocas.find(({ id }) => id === aim?.targetId);
         return nylocasGround(view, {
@@ -118,7 +122,9 @@ function postFor({ wave }: NylocasPartnerView, styles: readonly NylocasStyle[]):
 const THREAT_REACH = 3;
 
 /** The style of whichever aggressive one is likeliest to hit it next, or none: prayer is short in a long room. */
-function protect({ nylocas, self, tick }: NylocasPartnerView): PrayerType | null {
+function protect({ nylocas, self, tick, cleared, boss }: NylocasPartnerView): PrayerType | null {
+  // He comes in his melee form.
+  if (cleared) return PROTECTION[boss?.style ?? 'melee'];
   let worst = 0;
   let prayer: PrayerType | null = null;
   for (const nylo of nylocas) {

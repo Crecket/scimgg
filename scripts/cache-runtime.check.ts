@@ -70,6 +70,7 @@ import { TORNADO_ID } from '../src/encounters/leviathan/tornado';
 import { LOBBY_BOSS_NPCS } from '../src/encounters/lobby/metadata';
 import { encounterControlsForKind, encounterEnablesIntro, resolveEncounterEntry } from '../src/encounters/modules';
 import { NYLOCAS_BARRIER_KEY, NYLOCAS_KIND } from '../src/encounters/nylocas/constants';
+import { NYLOCAS_START_KEY } from '../src/encounters/nylocas/controls';
 import { encounterDefaultCamera, encounterPresentationModuleForKind } from '../src/encounters/presentationModules';
 import { ALL_ENCOUNTER_KINDS, encounterRegistry } from '../src/encounters/registry';
 import { createSimulationEngineForNewRun } from '../src/encounters/simulationEngineFactory';
@@ -109,6 +110,7 @@ import {
 import { COLOSSEUM_SPOTANIMS } from '../src/npcs/colosseum/constants';
 import { DUKE_NPC_ID, WARDEN_ID } from '../src/npcs/duke/duke';
 import { NYLOCAS_STYLES, nylocasNpcId } from '../src/npcs/nylocas/constants';
+import { VASILIAS_ARRIVING_NPC_ID, VASILIAS_NPC_IDS } from '../src/npcs/nylocas/vasilias';
 import { OLM_CRYSTAL_BOMB_LOC_ID, OLM_FIRE_WALL_NPC_ID, OLM_HEAD_ACTOR_ID } from '../src/npcs/olm/constants';
 import { ODD_FIGURE_NPC_ID, WHISPERER_ID, WHISPERER_NPC_ID } from '../src/npcs/whisperer/whisperer';
 import type { AnimationSequence } from '../src/render/core/animation';
@@ -529,6 +531,7 @@ it('serves every archive, config entry and texture the production runtime asks t
     await runDuke();
     await runXarpus();
     await runNylocas();
+    await runVasilias();
     await runOlmDouse();
     await runDoomDeepDelve();
     await runLeviathanEnrage();
@@ -1981,6 +1984,32 @@ async function runNylocas(): Promise<void> {
             const id = nylocasNpcId(style, big, aggressive);
             scenario.require(forms.has(id), `form ${id} appeared`);
           }
+    } finally {
+      scene.dispose?.();
+    }
+  });
+}
+
+/** Nylocas Vasilias with nobody fighting back: all his forms attack, then he dies in one and is gone. */
+async function runVasilias(): Promise<void> {
+  await runner.run('encounter dynamics', 'nylocas boss', async (scenario) => {
+    const session = await openArmed(NYLOCAS_KIND, {
+      mechanics: { ...fightMechanicsFor(NYLOCAS_KIND), [NYLOCAS_START_KEY]: 'boss' },
+    });
+    const { engine, scene, compositor } = session;
+    try {
+      compositor.setEventAudioPlayer(new EventAudioPlayer(soundReadingEngine, {}));
+      engine.applyAction({ type: 'locInteraction', key: NYLOCAS_BARRIER_KEY });
+      const forms = new Set<number>();
+      for (let tick = 0; tick < 200; tick++) {
+        play(session, 1);
+        for (const npc of engine.getState().npcs) forms.add(npc.npcTypeId);
+      }
+      for (const id of [VASILIAS_ARRIVING_NPC_ID, ...Object.values(VASILIAS_NPC_IDS)])
+        scenario.require(forms.has(id), `form ${id} appeared`);
+      engine.setBossHp(0);
+      play(session, 12);
+      scenario.require(engine.getState().encounterOutcome.phase === 'victory', 'the fight resolved after he died');
     } finally {
       scene.dispose?.();
     }

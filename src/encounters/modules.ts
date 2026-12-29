@@ -708,7 +708,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
     descriptor: {
       kind: NYLOCAS_KIND,
       displayName: 'Nylocas',
-      description: 'Clear the 31 waves of the Nylocas room in Normal Mode.',
+      description: 'Clear the 31 waves of the Nylocas room in Normal Mode, then kill Nylocas Vasilias.',
       mapSquare: NYLOCAS_MAP_SQUARE,
       mapLevel: NYLOCAS_MAP_LEVEL,
       playerStart: [...NYLOCAS_PLAYER_START],
@@ -722,7 +722,7 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       victory: {
         eyebrow: 'Triumphant',
         title: 'VICTORY',
-        narrative: 'WAVES CLEARED',
+        narrative: 'NYLOCAS VASILIAS DEFEATED',
         accent: 'gold',
       },
     },

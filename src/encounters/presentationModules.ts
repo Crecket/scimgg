@@ -712,7 +712,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
       tagline: 'Theatre of Blood · Normal Mode',
       setupContext: 'Nylocas',
       entryName: 'Nylocas',
-      blurb: 'Clear all 31 waves in the colours they come in.',
+      blurb: 'Clear all 31 waves in the colours they come in, then keep up with Vasilias as he changes his.',
       wikiUrl: 'https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies',
       portrait: {
         npcTypeId: nylocasNpcId('magic', true, false),

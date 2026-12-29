@@ -416,6 +416,7 @@ The Nylocas room (`src/encounters/nylocas/partner/`) has dozens of targets that 
 | `targets.ts` | What to attack next, and with which weapon |
 | `ground.ts` | Where each one will be, where the bursts reach, and where a role waits |
 | `gear.ts` | What each weapon is good for, and the gear that goes with it |
+| `boss.ts` | What to hit the boss with in each form, and where to stand |
 | `tactics.ts` | Going in, prayers, supplies |
 | `roles.ts` | Which styles are a role's own |
 
