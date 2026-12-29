@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NpcActor } from '../../../core/actors/NpcActor';
 import type { ActorId } from '../../../core/actors/types';
+import { isCoreEvent } from '../../../core/events/types';
 import type { PlayerInput } from '../../../core/playerInput';
 import type { PartnerSetup } from '../../../core/players/partnerSetup';
 import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
@@ -187,4 +188,13 @@ describe('the Nylocas room with a party', () => {
     room.tick();
     expect([...new Set(room.hurtBy('Nylocas explosion'))].sort()).toEqual(['partner:1', 'partner:2', PLAYER_ACTOR_ID]);
   });
+});
+
+it("shows the instance timer over the user's character alone", () => {
+  const room = new Room(2);
+  room.tick();
+  const over = room.engine
+    .getLastTickEvents()
+    .flatMap((event) => (isCoreEvent(event, 'overhead_text') ? [event.anchor] : []));
+  expect(over).toEqual([{ kind: 'actor', actorId: PLAYER_ACTOR_ID }]);
 });

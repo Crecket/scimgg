@@ -1,6 +1,6 @@
 # Nylocas room: simulator policy
 
-- The run opens outside the barrier. Clicking it goes in at once, without the game's start menu. The timer shows the tick on which a click counts, so clicking on 0 is a perfect entry.
+- The run opens outside the barrier. Clicking it goes in at once, without the game's start menu. The timer is over the user's own character only, and shows the tick on which a click counts, so clicking on 0 is a perfect entry.
 - The run ends in victory when the boss would drop in. He is not in the simulator yet.
 - Pillars cannot fall. Nylocas swing at them, for no damage.
 - An aggressive one picks a random living player inside the room and stays on them until they die. Players still outside are picked only when nobody is inside. Its ranged and magic hits land a tick after it attacks, with no projectile.

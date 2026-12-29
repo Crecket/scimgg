@@ -303,7 +303,7 @@ export class NylocasEncounter implements Encounter {
       this.passing.delete(member.id);
       if (member.actor.alive) this.enter(member, ctx);
     }
-    if (this.startTick === null) for (const { id } of ctx.party) emitInstanceTimer(ctx.tickEvents, id, ctx.tick);
+    if (this.startTick === null) emitInstanceTimer(ctx.tickEvents, PLAYER_ACTOR_ID, ctx.tick);
     if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick) {
       this.outcome = { ...this.outcome, phase: 'victory' };
     }
