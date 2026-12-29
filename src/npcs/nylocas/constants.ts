@@ -1,4 +1,5 @@
 import type { NpcFormulaStats } from '../../core/actors/types';
+import type { NpcProjectileCue } from '../../core/events/encounterVisual';
 import type { Coordinate } from '../../types/simulation';
 
 /**
@@ -82,6 +83,9 @@ export const NYLOCAS_PILLAR_TILES: Readonly<Record<NylocasPillar, Coordinate>> =
   SE: [36, 18],
 };
 export const NYLOCAS_PILLAR_SIZE = 3;
+/** What a support takes before it falls. Every swing takes 1, whatever the size or style, a tick after it is made. */
+export const NYLOCAS_PILLAR_HP = 400;
+export const NYLOCAS_SWING_DELAY = 1;
 
 /** The room's cross of floor, as rows of [first y, last y, first x, last x]. */
 const FLOOR_ROWS = [
@@ -123,3 +127,30 @@ export const NYLOCAS_STATS: Readonly<Record<'small' | 'big', NpcFormulaStats>> =
  * `TOB_NYLOCAS_SHIELDED` in RuneLite's `runelite-api/src/main/java/net/runelite/api/gameval/SpotanimID.java` (BSD-2-Clause).
  */
 export const NYLOCAS_SHIELDED_SPOTANIM = 1558;
+
+/** On the tile of a small one as it goes. A big one has an animation instead. */
+export const NYLOCAS_DEATH_SPOTANIMS: Readonly<
+  Record<NylocasStyle, { readonly killed: number; readonly burst: number }>
+> = {
+  melee: { killed: 1562, burst: 1565 },
+  range: { killed: 1563, burst: 1566 },
+  magic: { killed: 1564, burst: 1567 },
+};
+
+type Flight = Pick<
+  NpcProjectileCue,
+  'spotAnimId' | 'startDelayCycles' | 'endDelayCycles' | 'startHeight' | 'endHeight' | 'slope' | 'startOffset'
+>;
+const RANGED_FLIGHT = { startDelayCycles: 39, endDelayCycles: 59, startHeight: 32, endHeight: 64 } as const;
+const MAGIC_FLIGHT = { startDelayCycles: 25, endDelayCycles: 45, startHeight: 50, endHeight: 64 } as const;
+/** What an aggressive one and the boss throw at a player. */
+export const NYLOCAS_PROJECTILES: Readonly<Record<'nylocas' | 'boss', Readonly<Record<'range' | 'magic', Flight>>>> = {
+  nylocas: {
+    range: { spotAnimId: 1560, ...RANGED_FLIGHT, slope: 16, startOffset: 48 },
+    magic: { spotAnimId: 1609, ...MAGIC_FLIGHT, slope: 24, startOffset: 24 },
+  },
+  boss: {
+    range: { spotAnimId: 1561, ...RANGED_FLIGHT, slope: 16, startOffset: 48 },
+    magic: { spotAnimId: 1610, ...MAGIC_FLIGHT, slope: 24, startOffset: 24 },
+  },
+};

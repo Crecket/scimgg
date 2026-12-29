@@ -28,5 +28,18 @@ export const NYLOCAS_BARRIER: EncounterLocInteractionTarget = {
   ],
 };
 
+/** Ticks from a support's fall until the rocks it brings down hit everyone in the room, and what they do. */
+export const NYLOCAS_COLLAPSE_DELAY = 3;
+export const NYLOCAS_COLLAPSE_DAMAGE: readonly [number, number] = [25, 50];
+/** The game's falling rocks, over each player, a tick before they hit. */
+export const NYLOCAS_ROCKFALL_SPOTANIM = 60;
+/** The rocks come to rest this far below the graphic's origin, so from here they land on the floor. */
+export const NYLOCAS_ROCKFALL_HEIGHT = 108;
+/** The support as it stands, as it falls and once it is down. */
+/** Named `…LocId` so that the cache trimmer keeps the two no map places. */
+export const NYLOCAS_PILLAR_LOCS = { standingLocId: 32862, fallingLocId: 32863, brokenLocId: 32864 } as const;
+export const NYLOCAS_PILLAR_FALL_SEQ = 8074;
+export const NYLOCAS_PILLAR_FALL_TICKS = 4;
+
 /** The boss drops in on the fifth cycle start after the last Nylocas is gone. */
 export const NYLOCAS_BOSS_DELAY = 16;

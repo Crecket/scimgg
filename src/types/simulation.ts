@@ -398,6 +398,8 @@ export interface NpcSnapshot {
   headIcon?: number;
   /** The boss health overlay's name for it (see `NpcActor.hudName`). */
   hudName?: string;
+  /** The overlay's bar, where it shows more than this NPC (see `NpcActor.hudVitals`). */
+  hudVitals?: { readonly hp: number; readonly maxHp: number };
   /** The boss health overlay's bar in the shield colour (see `NpcActor.hudShieldBar`). */
   hudShieldBar?: true;
   /** Health bar stays up while the NPC is targetable, not only after a hit. */

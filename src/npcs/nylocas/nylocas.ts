@@ -4,7 +4,7 @@ import { isNpcActionReady, scheduleNpcAction } from '../../core/combat/npcAction
 import { type AttackPlan, canNpcAttack, resolveAttackRequest } from '../../core/combat/npcAttackRequest';
 import { contextAttackDecisions, contextDecisions } from '../../core/decisionRandom';
 import type { EncounterTickResult, NpcMovementRequest } from '../../core/encounters/types';
-import { emitEncounterVisual } from '../../core/events/encounterVisual';
+import { emitEncounterVisual, type NpcProjectileCue } from '../../core/events/encounterVisual';
 import { standardNpcCombatMove } from '../../core/npcCombatMovement';
 import { canNpcActThisTurn, canReceiveNewAttack } from '../../core/npcDeath';
 import { createNpcDefinition, type NpcDefinitionContext, type NpcDefinitionInput } from '../../core/npcs';
@@ -23,6 +23,7 @@ import {
 } from './constants';
 import { nylocasDeathForeseen } from './foreseenDeath';
 import { nextTileInLane, nextTileToPillar, nylocasLaneAt, touchesPillar } from './route';
+import { thrownAt } from './throwAt';
 
 export interface NylocasState {
   /** The number Nyloer shows: its wave, or for a split the wave that comes next. */
@@ -31,8 +32,8 @@ export interface NylocasState {
   readonly big: boolean;
   /** From each of `NYLOCAS_STYLE_AGES` on. */
   readonly styles: readonly NylocasStyle[];
-  /** Null for one that goes for a player. */
-  readonly pillar: NylocasPillar | null;
+  /** Null for one that goes for a player, from the start or because its pillar fell. */
+  pillar: NylocasPillar | null;
   /** The lane and row or column it came along, as `west-24`. */
   readonly cameAlong?: string;
   inLane: boolean;
@@ -44,6 +45,7 @@ export interface NylocasState {
 export interface NylocasConfig {
   /** A partner's own stream for rolls at it, so that none moves the user's fight; undefined for the user. */
   readonly partnerRolls: (id: ActorId) => (() => number) | undefined;
+  readonly swingAtPillar: (pillar: NylocasPillar, tick: number) => void;
 }
 
 type Input = NpcDefinitionInput<NylocasState, NylocasConfig>;
@@ -65,6 +67,14 @@ function wear(actor: NpcActor, state: NylocasState, age: number): void {
   const style = nylocasStyleAt(state, age);
   actor.npcTypeId = nylocasNpcId(style, state.big, state.aggressive);
   actor.combat.attackStyle = style;
+}
+
+/** Its pillar fell: it goes for a player instead, at once if it is in the room. */
+export function losePillar(actor: NpcActor, state: NylocasState, tick: number): void {
+  state.pillar = null;
+  if (state.inLane) return;
+  state.aggressive = true;
+  wear(actor, state, nylocasAge(actor, tick));
 }
 
 function stepTo(actor: NpcActor, tile: Coordinate | null): NpcMovementRequest[] {
@@ -99,14 +109,14 @@ function move({ actor, context }: Input): NpcMovementRequest[] {
     const lane = nylocasLaneAt(actor.position);
     if (lane) return stepTo(actor, nextTileInLane(actor.position, lane));
     state.inLane = false;
-    if (state.pillar === null) {
+  }
+  if (state.pillar === null) {
+    if (!state.aggressive) {
       // It stands still for the tick it turns.
       state.aggressive = true;
       wear(actor, state, age);
       return [];
     }
-  }
-  if (state.pillar === null) {
     if (!chooseTarget(actor, context)) return [];
     return standardNpcCombatMove(actor, context);
   }
@@ -125,7 +135,6 @@ function move({ actor, context }: Input): NpcMovementRequest[] {
 
 function attackPlan(style: NylocasStyle, big: boolean): AttackPlan {
   const maxHit = NYLOCAS_MAX_HIT[big ? 'big' : 'small'];
-  // Policy: the tick a ranged or magic hit lands is not known. Both are thrown from beside the player.
   if (style !== 'melee') {
     return {
       formulaStyle: style === 'range' ? 'ranged' : 'magic',
@@ -151,22 +160,26 @@ function tick({ actor, config, context }: Input): EncounterTickResult {
   const age = nylocasAge(actor, context.tick);
   if (state.inLane || age >= NYLOCAS_BURST_AGE - 1 || !canNpcActThisTurn(actor, context.tick)) return NO_ACTION;
   if (!isNpcActionReady(actor.combat, context.tick)) return NO_ACTION;
-  const swing = () => {
+  const swing = (projectiles: NpcProjectileCue[] = []) => {
     emitEncounterVisual(context.tickEvents, {
       animations: [{ actorId: actor.id, clipId: 'attack', delayCycles: 0 }],
-      projectiles: [],
+      projectiles,
       graphics: [],
     });
     actor.combat.lastAttackTick = context.tick;
     scheduleNpcAction(actor.combat, context.tick, NYLOCAS_ATTACK_SPEED);
   };
   if (state.pillar !== null) {
-    if (touchesPillar(actor.position, actor.size, state.pillar)) swing();
+    if (touchesPillar(actor.position, actor.size, state.pillar)) {
+      swing();
+      config.swingAtPillar(state.pillar, context.tick);
+    }
     return NO_ACTION;
   }
   const target = state.aggressive ? chooseTarget(actor, context) : undefined;
   if (!target || !canReceiveNewAttack(target)) return NO_ACTION;
-  const plan = attackPlan(nylocasStyleAt(state, age), state.big);
+  const style = nylocasStyleAt(state, age);
+  const plan = attackPlan(style, state.big);
   if (!canNpcAttack(actor, target, plan)) return NO_ACTION;
   const rolls = config.partnerRolls(target.id);
   const attack = resolveAttackRequest({
@@ -176,7 +189,7 @@ function tick({ actor, config, context }: Input): EncounterTickResult {
     ...(rolls ? { random: rolls } : { random: context.random, labelled: contextAttackDecisions(context) }),
   });
   if (!attack) return NO_ACTION;
-  swing();
+  swing(thrownAt('nylocas', style, actor, target));
   return { environmentalDamages: [], npcAttacks: [attack] };
 }
 

@@ -10,6 +10,7 @@ import { canNpcActThisTurn, canReceiveNewAttack } from '../../core/npcDeath';
 import { createNpcDefinition, type NpcDefinitionContext, type NpcDefinitionInput } from '../../core/npcs';
 import type { Coordinate } from '../../types/simulation';
 import { NYLOCAS_SEQS, NYLOCAS_STYLES, type NylocasStyle } from './constants';
+import { thrownAt } from './throwAt';
 
 /** Nylocas Vasilias, the room's boss, in Normal Mode. Sources: docs/encounters/nylocas-facts-spec.md. */
 export const VASILIAS_ID = 'nylocas-vasilias';
@@ -171,7 +172,7 @@ function tick({ actor, config, context }: Input): EncounterTickResult {
   if (!attack) return NO_ACTION;
   emitEncounterVisual(context.tickEvents, {
     animations: [{ actorId: actor.id, clipId: 'attack', delayCycles: 0 }],
-    projectiles: [],
+    projectiles: thrownAt('boss', style, actor, target),
     graphics: [],
   });
   actor.combat.lastAttackTick = context.tick;

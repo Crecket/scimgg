@@ -12,7 +12,12 @@ it.skipIf(skipWithoutRealCache('pinned'))(
     if (!locs) throw new Error('no objects in the map square');
     const count = (ids: ReadonlySet<number>) =>
       [...ids].map((id) => [id, locs.locations.filter((loc) => loc.id === id).length]);
-    expect(count(NYLOCAS_PILLAR_LOC_IDS)).toEqual([[32862, 4]]);
+    expect(count(NYLOCAS_PILLAR_LOC_IDS)).toEqual([
+      [32862, 4],
+      // The falling and the broken support are put there by the fight.
+      [32863, 0],
+      [32864, 0],
+    ]);
     expect(count(NYLOCAS_WEB_LOC_IDS)).toEqual([
       [32865, 8],
       [32937, 1],

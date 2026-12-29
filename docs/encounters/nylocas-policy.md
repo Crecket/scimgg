@@ -3,10 +3,13 @@
 - The run opens outside the barrier. Clicking it goes in at once, without the game's start menu. The timer is over the user's own character only, and shows the tick on which a click counts, so clicking on 0 is a perfect entry.
 - The run ends in victory when Nylocas Vasilias is gone. A run can also open on him: the waves count as cleared the moment the first player goes in.
 - Whether his first attack in a form comes on the 2nd or the 3rd tick is rolled by the odds in the facts. What decides it in the game is not known.
-- His ranged hits always land after 1 tick, and neither they nor his magic ones have a projectile.
+- His ranged hits always land after 1 tick.
 - What a player takes from their own hit in the wrong style is not lowered by prayer.
-- Pillars cannot fall. Nylocas swing at them, for no damage.
-- An aggressive one picks a random living player inside the room and stays on them until they die. Players still outside are picked only when nobody is inside. Its ranged and magic hits land a tick after it attacks, with no projectile.
+- A support has 400 hitpoints whatever the size of the party.
+- A collapse does 25 to 50 to everyone inside. The sources say up to 50, and the one recorded did 31. Protection prayers do nothing against it. The last of the four kills everyone inside, on the same delay.
+- The falling rocks are graphic 60 (`ROCKFALL`), over each player from a tick before the hit. It starts 108 up, the height from which its model lands on the floor. No recording shows them: it is the game's usual rockfall, and which of its colors this room uses is not known.
+- Nylocas still on their way to a fallen support go for a player once they are in the room, as do later ones bound for it. Splits go for one that stands.
+- An aggressive one picks a random living player inside the room and stays on them until they die. Players still outside are picked only when nobody is inside. Its ranged and magic hits land a tick after it attacks.
 - They walk through each other. In recordings some wait beside a pillar for a tile to come free.
 - The style from age 26 of five big ones never seen that old (18 west, 20 south, 24 south, 26 west, 30 east) is the one they had before.
 - Four pillars of waves 4 to 7, of Nylocas no room let live long enough, follow the way they were walking.

@@ -187,6 +187,8 @@ export interface NpcActor<State extends object = object> extends ActorBase {
    * (the Doom of Mokhaiotl's "Doom of Mokhaiotl (Level 8)" whatever his form). Absent: the NPC's name.
    */
   hudName?: string;
+  /** What the overlay's bar shows where it stands for more than this NPC (the four supports of the Nylocas room together). */
+  hudVitals?: Readonly<ActorVitals>;
   /** The overlay's bar in the game's shield colour (the Doom's demonic shield). Absent: the usual colour. */
   hudShieldBar?: true;
   /** Keep the health bar up for the NPC's whole targetable life instead of only after a hit. */

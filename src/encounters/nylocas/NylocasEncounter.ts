@@ -28,21 +28,27 @@ import {
   NYLOCAS_BURST_AGE,
   NYLOCAS_BURST_DAMAGE,
   NYLOCAS_BURST_REACH,
+  NYLOCAS_DEATH_SPOTANIMS,
   NYLOCAS_LIFETIME,
+  NYLOCAS_PILLAR_HP,
   NYLOCAS_PILLARS,
   NYLOCAS_REMOVAL_TICKS,
   NYLOCAS_ROOM_FLOOR,
   NYLOCAS_SHIELDED_SPOTANIM,
   NYLOCAS_STYLE_AGES,
   NYLOCAS_STYLES,
+  NYLOCAS_SWING_DELAY,
+  type NylocasPillar,
 } from '../../npcs/nylocas/constants';
 import {
   createNylocas,
+  losePillar,
   nylocasAge,
   nylocasDefinition,
   nylocasSplitTiles,
   nylocasStyleAt,
 } from '../../npcs/nylocas/nylocas';
+import { createNylocasPillar, nylocasPillarDefinition, nylocasPillarId } from '../../npcs/nylocas/pillars';
 import {
   createVasilias,
   VASILIAS_ID,
@@ -50,6 +56,7 @@ import {
   vasiliasDefinition,
   vasiliasStyleAt,
 } from '../../npcs/nylocas/vasilias';
+import { actorVisualTarget } from '../../npcs/projectileCue';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import { emitInstanceTimer, nextInstanceCycle } from '../instanceTimer';
 import { effectiveRaidScale, RAID_SCALE_KEY } from '../raidScale';
@@ -57,11 +64,15 @@ import {
   NYLOCAS_BARRIER,
   NYLOCAS_BARRIER_KEY,
   NYLOCAS_BOSS_DELAY,
+  NYLOCAS_COLLAPSE_DAMAGE,
+  NYLOCAS_COLLAPSE_DELAY,
   NYLOCAS_CORRIDOR,
   NYLOCAS_ENTRY_Y,
   NYLOCAS_KIND,
   NYLOCAS_MAX_RAID_SCALE,
   NYLOCAS_PLAYER_START,
+  NYLOCAS_ROCKFALL_HEIGHT,
+  NYLOCAS_ROCKFALL_SPOTANIM,
   NYLOCAS_ROOM,
 } from './constants';
 import { NYLOCAS_CONTROLS, NYLOCAS_START_KEY, type NylocasStart, readNylocasStart } from './controls';
@@ -71,6 +82,14 @@ import { NYLOCAS_CYCLE, NYLOCAS_WAVE_DELAYS, NYLOCAS_WAVES, nylocasCap } from '.
 
 const seedsSchema = z.object({ encounterSeed: z.number().int().min(0).max(0xffffffff) }).strict();
 const drawSeed = (): number => Math.floor(Math.random() * 0x100000000);
+
+type Support = { hp: number; fellOn: number | null };
+const standingPillars = (): Record<NylocasPillar, Support> => ({
+  NW: { hp: NYLOCAS_PILLAR_HP, fellOn: null },
+  NE: { hp: NYLOCAS_PILLAR_HP, fellOn: null },
+  SW: { hp: NYLOCAS_PILLAR_HP, fellOn: null },
+  SE: { hp: NYLOCAS_PILLAR_HP, fellOn: null },
+});
 
 /** Where a player can stand: the room's floor, and the corridor on the other side of the barrier. */
 function walkableTiles(): Set<string> {
@@ -89,7 +108,7 @@ function distanceTo(actor: NpcActor, [x, y]: Coordinate): number {
 
 /**
  * The Nylocas room, Normal Mode (docs/encounters/nylocas-facts-spec.md): the waves, then Nylocas Vasilias. The
- * run opens outside the barrier. The pillars cannot fall.
+ * run opens outside the barrier, and is lost once all four supports have fallen.
  */
 export class NylocasEncounter implements Encounter {
   readonly kind = NYLOCAS_KIND;
@@ -97,7 +116,11 @@ export class NylocasEncounter implements Encounter {
   readonly runStartMechanicsKeys = [NYLOCAS_ROLE_KEY, NYLOCAS_START_KEY, RAID_SCALE_KEY];
 
   private readonly definitions = new NpcDefinitionCollection([
-    nylocasDefinition.register({ partnerRolls: (id) => this.partnerRolls.get(id) }),
+    nylocasDefinition.register({
+      partnerRolls: (id) => this.partnerRolls.get(id),
+      swingAtPillar: (pillar, tick) => this.swings.push({ pillar, lands: tick + NYLOCAS_SWING_DELAY }),
+    }),
+    nylocasPillarDefinition.register(undefined),
     vasiliasDefinition.register({ partnerRolls: (id) => this.partnerRolls.get(id) }),
   ]);
   private partnerRolls: ReadonlyMap<ActorId, () => number> = new Map();
@@ -120,6 +143,9 @@ export class NylocasEncounter implements Encounter {
   /** Hit this tick by someone who is shut out of them. */
   private readonly shielded = new Set<ActorId>();
   private lastGoneTick = 0;
+  private pillars = standingPillars();
+  /** Swings at the supports that have yet to land. */
+  private swings: { readonly pillar: NylocasPillar; readonly lands: number }[] = [];
   /** The tick the boss drops in, once the waves are cleared. */
   private bossTick: number | null = null;
   /** What players take of their own hits on him in the wrong style, on the tick they land. */
@@ -161,6 +187,8 @@ export class NylocasEncounter implements Encounter {
     this.splitFrom = [];
     this.shielded.clear();
     this.lastGoneTick = 0;
+    this.pillars = standingPillars();
+    this.swings = [];
     this.bossTick = null;
     this.reflected = [];
   }
@@ -202,7 +230,10 @@ export class NylocasEncounter implements Encounter {
     const { wave, alive, startTick } = this;
     return {
       kind: NYLOCAS_KIND,
-      state: { wave, alive, cap: nylocasCap(wave), stalls: this.stalls, startTick, bossTick: this.bossTick },
+      state: {
+        ...{ wave, alive, cap: nylocasCap(wave), stalls: this.stalls, startTick, bossTick: this.bossTick },
+        pillars: NYLOCAS_PILLARS.map((key) => ({ key, ...this.pillars[key] })),
+      },
       visuals: {},
     };
   }
@@ -262,19 +293,19 @@ export class NylocasEncounter implements Encounter {
 
   /** Bursts reach the players where the last tick left them. */
   resolveHazards(ctx: EncounterContext): EnvironmentalDamage[] {
-    const damages: EnvironmentalDamage[] = [];
+    const damages = this.fallingRocks(ctx);
     for (const npc of ctx.world.getAllNpcs()) {
       const state = nylocasDefinition.getState(npc);
       if (!state || !npc.alive) continue;
       const age = nylocasAge(npc, ctx.tick);
-      if (age === NYLOCAS_BURST_AGE - 1) {
+      if (age !== NYLOCAS_BURST_AGE) continue;
+      if (state.big) {
         emitEncounterVisual(ctx.tickEvents, {
           animations: [{ actorId: npc.id, clipId: 'burst', delayCycles: 0 }],
           projectiles: [],
           graphics: [],
         });
       }
-      if (age !== NYLOCAS_BURST_AGE) continue;
       for (const { id, actor, position } of ctx.party) {
         if (!actor.alive || distanceTo(npc, position) > NYLOCAS_BURST_REACH) continue;
         damages.push({
@@ -302,6 +333,21 @@ export class NylocasEncounter implements Encounter {
       : actor.death?.status === 'started' && ctx.tick >= actor.death.processTick + NYLOCAS_REMOVAL_TICKS[size];
     if (!due) return;
     if (state.big) this.splitFrom.push([...actor.position]);
+    else {
+      const looks = NYLOCAS_DEATH_SPOTANIMS[nylocasStyleAt(state, nylocasAge(actor, ctx.tick))];
+      emitEncounterVisual(ctx.tickEvents, {
+        animations: [],
+        projectiles: [],
+        graphics: [
+          {
+            spotAnimId: actor.alive ? looks.burst : looks.killed,
+            target: { kind: 'tile', position: [...actor.position] },
+            delayCycles: 0,
+            height: 0,
+          },
+        ],
+      });
+    }
     this.lastGoneTick = ctx.tick;
     ctx.despawnNpc(actor.id);
   }
@@ -318,6 +364,7 @@ export class NylocasEncounter implements Encounter {
   }
 
   completeNpcBand(ctx: EncounterContext): EnvironmentalDamage[] {
+    this.landSwings(ctx);
     this.spawnSplits(ctx);
     this.alive = ctx.world.getAllNpcs().filter((npc) => nylocasDefinition.isActor(npc)).length;
     if (this.nextWaveTick === ctx.tick) {
@@ -330,6 +377,7 @@ export class NylocasEncounter implements Encounter {
       this.bossTick ??= nextInstanceCycle(this.lastGoneTick) + NYLOCAS_BOSS_DELAY;
       if (ctx.tick === this.bossTick) ctx.spawnNpc(createVasilias(ctx.tick, this.raidScale));
     }
+    this.showPillars(ctx);
     return [];
   }
 
@@ -368,6 +416,7 @@ export class NylocasEncounter implements Encounter {
     member.bindMovementUntil(ctx.tick + 2);
     if (this.startTick !== null) return;
     this.startTick = ctx.tick;
+    for (const pillar of NYLOCAS_PILLARS) ctx.spawnNpc(createNylocasPillar(pillar, ctx.tick));
     if (this.start === 'boss') {
       this.wave = NYLOCAS_WAVES.length;
       this.lastGoneTick = ctx.tick;
@@ -384,6 +433,7 @@ export class NylocasEncounter implements Encounter {
     for (const { lane, tile, ...spawn } of spawns) {
       this.add(ctx, {
         ...spawn,
+        pillar: spawn.pillar !== null && this.pillars[spawn.pillar].fellOn === null ? spawn.pillar : null,
         position: tile,
         wave: this.wave,
         split: false,
@@ -392,8 +442,73 @@ export class NylocasEncounter implements Encounter {
     }
   }
 
-  /** Two small ones for each big one that went, each of any style and bound for any pillar. */
+  /** Takes off what the swings of a tick ago do. One that falls sends every Nylocas bound for it after the players. */
+  private landSwings(ctx: EncounterContext): void {
+    for (const { pillar, lands } of this.swings) {
+      const support = this.pillars[pillar];
+      if (lands > ctx.tick || support.hp === 0) continue;
+      support.hp--;
+      if (support.hp > 0) continue;
+      support.fellOn = ctx.tick;
+      ctx.despawnNpc(nylocasPillarId(pillar));
+      for (const npc of ctx.world.getAllNpcs()) {
+        const state = nylocasDefinition.getState(npc);
+        if (state && npc.alive && state.pillar === pillar) losePillar(npc, state, ctx.tick);
+      }
+    }
+    this.swings = this.swings.filter(({ lands }) => lands > ctx.tick);
+  }
+
+  /** What a fallen support brings down on everyone in the room. With the last one the whole roof comes. */
+  private fallingRocks(ctx: EncounterContext): EnvironmentalDamage[] {
+    const fell = NYLOCAS_PILLARS.flatMap((key) => this.pillars[key].fellOn ?? []);
+    const last = fell.length === NYLOCAS_PILLARS.length ? Math.max(...fell) : null;
+    const inside = ctx.party.filter(
+      ({ actor, position }) => actor.alive && NYLOCAS_ROOM_FLOOR.has(`${position[0]},${position[1]}`),
+    );
+    if (fell.includes(ctx.tick - NYLOCAS_COLLAPSE_DELAY + 1)) {
+      emitEncounterVisual(ctx.tickEvents, {
+        animations: [],
+        projectiles: [],
+        graphics: inside.map(({ actor }) => ({
+          spotAnimId: NYLOCAS_ROCKFALL_SPOTANIM,
+          target: actorVisualTarget(actor),
+          delayCycles: 0,
+          height: NYLOCAS_ROCKFALL_HEIGHT,
+        })),
+      });
+    }
+    return fell
+      .filter((tick) => tick + NYLOCAS_COLLAPSE_DELAY === ctx.tick)
+      .flatMap((tick) =>
+        inside.map(({ id, actor }) => ({
+          targetId: id,
+          source: 'Falling rocks',
+          attackType: 'typeless' as const,
+          baseDamage: tick === last ? Math.max(actor.vitals.hp, actor.vitals.maxHp) : [...NYLOCAS_COLLAPSE_DAMAGE],
+        })),
+      );
+  }
+
+  /** The bar on each damaged support, and until the boss comes the four together over the room. */
+  private showPillars(ctx: EncounterContext): void {
+    const bossCame = this.bossTick !== null && ctx.tick >= this.bossTick;
+    const hp = NYLOCAS_PILLARS.reduce((sum, key) => sum + this.pillars[key].hp, 0);
+    let named = bossCame;
+    for (const npc of ctx.world.getAllNpcs()) {
+      const pillar = nylocasPillarDefinition.getState(npc)?.pillar;
+      if (pillar === undefined) continue;
+      npc.vitals.hp = this.pillars[pillar].hp;
+      npc.alwaysShowHealthBar = npc.vitals.hp < npc.vitals.maxHp;
+      npc.hudName = named ? undefined : 'Pillars';
+      npc.hudVitals = named ? undefined : { hp, maxHp: NYLOCAS_PILLAR_HP * NYLOCAS_PILLARS.length };
+      named = true;
+    }
+  }
+
+  /** Two small ones for each big one that went, each of any style and bound for any pillar that stands. */
   private spawnSplits(ctx: EncounterContext): void {
+    const standing = NYLOCAS_PILLARS.filter((key) => this.pillars[key].fellOn === null);
     for (const from of this.splitFrom) {
       for (const position of nylocasSplitTiles(from)) {
         const style = NYLOCAS_STYLES[Math.floor(this.random() * NYLOCAS_STYLES.length)];
@@ -403,7 +518,7 @@ export class NylocasEncounter implements Encounter {
           split: true,
           big: false,
           styles: NYLOCAS_STYLE_AGES.map(() => style),
-          pillar: NYLOCAS_PILLARS[Math.floor(this.random() * NYLOCAS_PILLARS.length)],
+          pillar: standing[Math.floor(this.random() * standing.length)] ?? null,
         });
       }
     }

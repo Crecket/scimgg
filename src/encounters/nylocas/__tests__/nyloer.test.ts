@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { NpcActor } from '../../../core/actors/NpcActor';
 import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import type { SimulationEngine } from '../../../core/SimulationEngine';
-import { nylocasNpcId } from '../../../npcs/nylocas/constants';
+import { nylocasLook, nylocasNpcId } from '../../../npcs/nylocas/constants';
 import { nylocasDefinition } from '../../../npcs/nylocas/nylocas';
 import { nylocasLaneAt } from '../../../npcs/nylocas/route';
 import { enqueueEnginePendingHit } from '../../../test/helpers/pendingHits';
@@ -24,6 +24,8 @@ const OFF: NyloerOptions = {
   outline: 'off',
   outlineAggressive: false,
 };
+
+const nylosOf = ({ npcs }: SimulationState) => npcs.filter(({ npcTypeId }) => nylocasLook(npcTypeId) !== undefined);
 
 class Room {
   readonly engine: SimulationEngine;
@@ -116,7 +118,7 @@ describe("Nyloer's marks", () => {
       const waveCame = room.wave > wave;
       wave = room.wave;
       const shown = marks.marks(state, OFF);
-      for (const npc of state.npcs) {
+      for (const npc of nylosOf(state)) {
         if (!expected.has(npc.id)) {
           const split = nylocasLaneAt(npc.position) === null;
           expected.set(npc.id, split ? `s${waveCame ? wave : wave + 1}` : `${wave}`);
@@ -127,7 +129,7 @@ describe("Nyloer's marks", () => {
         else expect(shown.get(npc.id)).toEqual({ label: { text: expected.get(npc.id), color: colorOf(npc) } });
       }
       // The newest first, as the plugin stacks them.
-      const order = [...shown.keys()].map((id) => state.npcs.find((npc) => npc.id === id)?.spawnTick ?? 0);
+      const order = [...shown.keys()].map((id) => nylosOf(state).find((npc) => npc.id === id)?.spawnTick ?? 0);
       expect(order).toEqual([...order].sort((a, b) => b - a));
     }
     expect(splits).toBeGreaterThan(8);
@@ -139,7 +141,7 @@ describe("Nyloer's marks", () => {
     const marks = new NyloerMarks();
     while (room.wave < 1) room.tick();
     const came = room.state.currentTick;
-    const old = room.state.npcs.map(({ id }) => id);
+    const old = nylosOf(room.state).map(({ id }) => id);
     const shownOf = () => {
       const shown = marks.marks(room.state, OFF);
       return old.filter((id) => shown.has(id)).length;
@@ -155,7 +157,9 @@ describe("Nyloer's marks", () => {
       label && (Object.values(DARK) as string[]).includes(label.color) ? [id] : [],
     );
   const bornBy = (state: SimulationState, tick: number) =>
-    state.npcs.filter((npc) => npc.alive && (npc.spawnTick ?? 0) <= tick).map(({ id }) => id);
+    nylosOf(state)
+      .filter((npc) => npc.alive && (npc.spawnTick ?? 0) <= tick)
+      .map(({ id }) => id);
 
   it('darkens all that came up to the chosen wave and tick, from that tick on', () => {
     const room = new Room();
@@ -201,7 +205,7 @@ describe("Nyloer's marks", () => {
     while (room.wave < 8) {
       const state = room.tick();
       const shown = new NyloerMarks().marks(state, options);
-      for (const npc of state.npcs) {
+      for (const npc of nylosOf(state)) {
         const color = shown.get(npc.id)?.outlineColor;
         const aggressive = npc.npcTypeId >= nylocasNpcId('melee', false, true);
         if (aggressive && shown.has(npc.id)) {
@@ -236,7 +240,7 @@ describe('Nylo Death Indicators', () => {
     const room = new Room();
     while (room.wave < 1) room.tick();
     const target = room.actors[0];
-    const snapshot = () => room.state.npcs.find(({ id }) => id === target.id);
+    const snapshot = () => nylosOf(room.state).find(({ id }) => id === target.id);
     const hidden = () => {
       const npc = snapshot();
       return npc && hidesDoomedNylo(npc);
@@ -252,6 +256,6 @@ describe('Nylo Death Indicators', () => {
       room.tick();
     }
     expect(snapshot()).toBeUndefined();
-    expect(room.state.npcs.some(hidesDoomedNylo)).toBe(false);
+    expect(nylosOf(room.state).some(hidesDoomedNylo)).toBe(false);
   });
 });

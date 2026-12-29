@@ -10,10 +10,16 @@ import { nextTileInLane, nextTileToPillar, nylocasLaneAt } from '../../../npcs/n
 import { distanceTo, type NylocasPartnerView, type SeenNylocas } from './view';
 
 /** Its next tile, as far as its way shows: along the lane, to its pillar, on after a player, or on as it went. */
-function nextTile(nylo: SeenNylocas, at: Tile, before: Tile | null, players: readonly Tile[]): Tile {
+function nextTile(
+  nylo: SeenNylocas,
+  at: Tile,
+  before: Tile | null,
+  players: readonly Tile[],
+  fallen: NylocasPartnerView['fallen'],
+): Tile {
   const lane = nylocasLaneAt([at[0], at[1]]);
   if (lane && nylo.planned) return nextTileInLane([at[0], at[1]], lane);
-  if (nylo.planned?.pillar) {
+  if (nylo.planned?.pillar && !fallen.includes(nylo.planned.pillar)) {
     const size = nylo.big ? 2 : 1;
     // Where it could stop on either of two tiles, the first.
     const next = nextTileToPillar({ position: [at[0], at[1]], size, pillar: nylo.planned.pillar, random: () => 1 });
@@ -50,7 +56,7 @@ export class Forecast {
     const ahead = Math.max(0, tick - this.view.tick);
     while (way.length <= ahead) {
       const at = way[way.length - 1];
-      way.push(nextTile(nylo, at, way.length > 1 ? way[way.length - 2] : nylo.before, this.players));
+      way.push(nextTile(nylo, at, way.length > 1 ? way[way.length - 2] : nylo.before, this.players, this.view.fallen));
     }
     return way[ahead];
   }

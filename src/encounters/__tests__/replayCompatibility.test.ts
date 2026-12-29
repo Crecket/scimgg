@@ -1470,7 +1470,8 @@ const SCENARIOS: readonly Scenario[] = [
     ticks: 80,
     script: { 4: { actions: [clickLoc(NYLOCAS_BARRIER_KEY)] }, 20: { walk: [31, 27] } },
     verify: ({ states, hits }) => {
-      expect(new Set(states.flatMap(({ npcs }) => npcs.map(({ npcTypeId }) => npcTypeId))).size).toBe(4);
+      // His four looks and the supports.
+      expect(new Set(states.flatMap(({ npcs }) => npcs.map(({ npcTypeId }) => npcTypeId))).size).toBe(5);
       expect(hits.some(({ targetId }) => targetId === 'player')).toBe(true);
     },
   },

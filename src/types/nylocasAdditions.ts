@@ -26,8 +26,8 @@ export const DEFAULT_NYLOCAS_ADDITIONS_OPTIONS: NylocasAdditionsOptions = {
   hideWalls: false,
 };
 
-/** ToB QoL's ids. Each is placed in cache 2772's map square (51, 66) (`nylocasAdditions.cache.test.ts`). */
-export const NYLOCAS_PILLAR_LOC_IDS: ReadonlySet<number> = new Set([32862]);
+/** ToB QoL's ids, and the support as it falls and once it is down. The others are placed in cache 2772's map square (51, 66) (`nylocasAdditions.cache.test.ts`). */
+export const NYLOCAS_PILLAR_LOC_IDS: ReadonlySet<number> = new Set([32862, 32863, 32864]);
 export const NYLOCAS_WEB_LOC_IDS: ReadonlySet<number> = new Set([32865, 32937, 32939]);
 export const NYLOCAS_WALL_LOC_IDS: ReadonlySet<number> = new Set([32876, 32899]);
 

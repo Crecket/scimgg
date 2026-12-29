@@ -1108,8 +1108,12 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=40,nylocas=2': 'ff9d4b16',
     // Version 3: the boss follows the waves. The room's state says when he comes.
     'engine=40,nylocas=3': '5fdec419',
+    // Version 4: the supports are in the room and can fall. A room that keeps all four goes as before.
+    'engine=40,nylocas=4': '2dd14434',
   },
   'nylocas/boss': {
     'engine=40,nylocas=3': '1fd4ab3d',
+    // Version 4: the supports are in the room. The fight with him is the same.
+    'engine=40,nylocas=4': '9b80bdaa',
   },
 };

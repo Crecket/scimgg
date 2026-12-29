@@ -31,6 +31,30 @@ They are never aggressive and go for any of the four pillars. Nyloer gives them 
 - One nobody kills bursts at age 52, for 15 to 18 (small) or 19 to 21 (big) on everyone who ended the tick before within 2 tiles. A small one is gone on that tick, a big one 3 ticks later.
 - A killed one still takes its step on the tick after the one it reaches 0 hitpoints on. A small one is gone a tick after that step, a big one 6. With another hit behind the killing one both come a tick sooner.
 
+- Small ones have no death or burst animation. As one goes, a graphic plays on its tile: 1562, 1563 or 1564 for a killed melee, ranged or magic one, 1565, 1566 or 1567 for one that bursts (E). A big one starts its burst animation at age 52 (E).
+
+## Supports
+
+E is a recording of a solo Entry Mode room, `20261229-143250-region-13122.jsonl`. Its room, Nylocas and timings are those of Normal Mode, its damage and the boss's 15-tick forms are not, and only what is marked E here is taken from it.
+
+- Each of the four supports takes 400 swings (E). Every swing takes 1, whatever the size or style, a tick after it is made: 1,755 of 1,780 readings of the bars are within 1% of that, and the bar over the room, in thousandths, stood at 365 after 1,011 swings of 1,600. Nothing heals them.
+- In Normal Mode one fell in a solo room after about 396 swings, and the most that others survived was 378 solo, 326 for two, 286 for three, 224 for four and 174 for five. The 330 (solo) and 130 (five) of [the update of June 2018](https://oldschool.runescape.wiki/w/Update:Theatre_of_Blood_Changes_%26_Deadman_Summer_Finals?oldid=14858688) no longer hold.
+- When it fell, every Nylocas at it turned aggressive on one tick and set off after the player on the next. The player lost 31 hitpoints 3 ticks after they turned, with nothing else in reach.
+- A collapse hurts everyone in the room, for up to 50, and everyone dies once all four are down ([Strategies](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605), [Support](https://oldschool.runescape.wiki/w/Support_(Theatre_of_Blood)?oldid=15201834)). Rocks fall from the roof on the players.
+- The bar over the room is the four together until the boss comes (E).
+- Object 32862 is one standing, 32863 one falling and 32864 one that is down. The fall is sequence 8074, 4 ticks long: `NYLOCAS_PILLAR_COLLAPSE` in RuneLite's `gameval/AnimationID.java` (BSD-2-Clause).
+
+## Projectiles
+
+From E, start and end in client cycles from the attack, 30 to a tick. Each hit landed a tick after its attack.
+
+| Who | Style | Graphic | Start, end | Height | Slope | Offset |
+| --- | --- | --- | --- | --- | --- | --- |
+| Aggressive Nylocas | Ranged | 1560 | 39, 59 | 32 to 64 | 16 | 48 |
+| Aggressive Nylocas | Magic | 1609 | 25, 45 | 50 to 64 | 24 | 24 |
+| Vasilias | Ranged | 1561 | 39, 59 | 32 to 64 | 16 | 48 |
+| Vasilias | Magic | 1610 | 25, 45 | 50 to 64 | 24 | 24 |
+
 ## Styles
 
 - Hitting one in the wrong style does no damage, and that player can no longer hurt it. The style it had when the attack was made counts ([Strategies](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605)).

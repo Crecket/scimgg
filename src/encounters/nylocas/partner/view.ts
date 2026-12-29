@@ -6,7 +6,7 @@ import type { PartnerObservation, PartnerTick } from '../../../core/partners/obs
 import { type PartnerView, sameTile, type Tile } from '../../../core/partners/view';
 import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import { getSpellCastInfo } from '../../../data/spellCatalog';
-import { NYLOCAS_STYLES, type NylocasStyle, nylocasNpcId } from '../../../npcs/nylocas/constants';
+import { NYLOCAS_STYLES, type NylocasPillar, type NylocasStyle, nylocasNpcId } from '../../../npcs/nylocas/constants';
 import { nylocasStyleAt } from '../../../npcs/nylocas/nylocas';
 import { VASILIAS_ID, VASILIAS_NPC_IDS } from '../../../npcs/nylocas/vasilias';
 import { NYLOCAS_KIND } from '../constants';
@@ -30,6 +30,8 @@ const FORMS: ReadonlyMap<number, Form> = new Map(
 
 /** What one tick of the room shows. */
 export interface NylocasFacts {
+  /** The supports that have fallen. */
+  readonly fallen: readonly NylocasPillar[];
   /** The last wave that came in. */
   readonly wave: number;
   /** Each Nylocas by its looks. */
@@ -60,6 +62,7 @@ export function nylocasFacts({ state, events }: PartnerTick): NylocasFacts {
   const hit = new Set(events.flatMap((event) => (isCoreEvent(event, 'hit_applied') ? [event.targetId] : [])));
   return {
     wave: encounter.state.wave,
+    fallen: (encounter.state.pillars ?? []).flatMap(({ key, fellOn }) => (fellOn === null ? [] : [key])),
     forms: Object.fromEntries(
       npcs.flatMap(({ id, npcTypeId }) => {
         const form = FORMS.get(npcTypeId);
@@ -127,6 +130,7 @@ export interface SeenNylocas extends Form {
 }
 
 export interface NylocasPartnerView extends PartnerView {
+  readonly fallen: NylocasFacts['fallen'];
   readonly wave: number;
   readonly roles: NylocasFacts['roles'];
   readonly nylocas: readonly SeenNylocas[];
@@ -203,7 +207,14 @@ export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>
       }
     }
     return {
-      ...{ ...view, wave: facts.wave, roles: facts.roles, nylocas: [...known.values()], cleared: facts.cleared },
+      ...{
+        ...view,
+        fallen: facts.fallen,
+        wave: facts.wave,
+        roles: facts.roles,
+        nylocas: [...known.values()],
+        cleared: facts.cleared,
+      },
       boss:
         boss && bossCame !== null && facts.bossStyle !== null
           ? { style: facts.bossStyle, clickable: boss.clickable, nextChange: nextChangeAfter(tick, bossCame) }

@@ -390,6 +390,7 @@ export function toSimulationState(world: WorldState, engineSnapshot: EngineSnaps
       ...(npc.chargeBar === undefined ? {} : { chargeBar: { ...npc.chargeBar } }),
       ...(npc.headIcon === undefined ? {} : { headIcon: npc.headIcon }),
       ...(npc.hudName === undefined ? {} : { hudName: npc.hudName }),
+      ...(npc.hudVitals ? { hudVitals: npc.hudVitals } : {}),
       ...(npc.hudShieldBar ? { hudShieldBar: true } : {}),
       ...(npc.alwaysShowHealthBar ? { alwaysShowHealthBar: true } : {}),
       ...(npc.modelVariant ? { modelVariant: npc.modelVariant } : {}),

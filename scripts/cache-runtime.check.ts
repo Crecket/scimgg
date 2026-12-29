@@ -69,8 +69,9 @@ import { PATHFINDER_ID } from '../src/encounters/leviathan/pathfinder';
 import { TORNADO_ID } from '../src/encounters/leviathan/tornado';
 import { LOBBY_BOSS_NPCS } from '../src/encounters/lobby/metadata';
 import { encounterControlsForKind, encounterEnablesIntro, resolveEncounterEntry } from '../src/encounters/modules';
-import { NYLOCAS_BARRIER_KEY, NYLOCAS_KIND } from '../src/encounters/nylocas/constants';
+import { NYLOCAS_BARRIER_KEY, NYLOCAS_KIND, NYLOCAS_PILLAR_LOCS } from '../src/encounters/nylocas/constants';
 import { NYLOCAS_START_KEY } from '../src/encounters/nylocas/controls';
+import type { NylocasEncounter } from '../src/encounters/nylocas/NylocasEncounter';
 import { encounterDefaultCamera, encounterPresentationModuleForKind } from '../src/encounters/presentationModules';
 import { ALL_ENCOUNTER_KINDS, encounterRegistry } from '../src/encounters/registry';
 import { createSimulationEngineForNewRun } from '../src/encounters/simulationEngineFactory';
@@ -1973,11 +1974,22 @@ async function runNylocas(): Promise<void> {
     try {
       compositor.setEventAudioPlayer(new EventAudioPlayer(soundReadingEngine, {}));
       engine.applyAction({ type: 'locInteraction', key: NYLOCAS_BARRIER_KEY });
+      // One support a few swings from falling.
+      (engine['encounter'] as NylocasEncounter)['pillars'].NW.hp = 5;
       const forms = new Set<number>();
+      const supports = new Set<number>();
       for (let tick = 0; tick < 260; tick++) {
         play(session, 1);
         for (const npc of engine.getState().npcs) forms.add(npc.npcTypeId);
+        for (const locId of Object.values(NYLOCAS_PILLAR_LOCS)) {
+          const drawn = session.lastQueue?.commands.some(
+            (command) => command.kind === 'mesh3d' && command.meshId.startsWith(`scene-object-loc:${locId}:`),
+          );
+          if (drawn) supports.add(locId);
+        }
       }
+      for (const [look, locId] of Object.entries(NYLOCAS_PILLAR_LOCS))
+        scenario.require(supports.has(locId), `a support rendered with its ${look}`);
       for (const style of NYLOCAS_STYLES)
         for (const big of [false, true])
           for (const aggressive of [false, true]) {
