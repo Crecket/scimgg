@@ -1163,5 +1163,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=41,sotetseg=11': '3faf0fb8',
     // Version 12: the runner's damage clock, the tornado and how his shots look. This run has no maze: the same run.
     'engine=41,sotetseg=12': '3faf0fb8',
+    // Version 13: the tornado's hit. This run has no maze: the same run.
+    'engine=41,sotetseg=13': '3faf0fb8',
   },
 };

@@ -812,13 +812,21 @@ export class SotetsegEncounter implements Encounter {
     const tornado = ctx.world.getNpc(SOTETSEG_TORNADO_ID);
     const tornadoMiddle = tornado && middleOf(tornado.position);
     if (tornadoMiddle) this.emitSound(ctx, 'tornado', tornadoMiddle);
-    for (const { position } of tornadoMiddle ? living : []) {
-      if (key(position) !== key(tornadoMiddle!)) continue;
-      for (const other of living) {
-        if (chebyshevDistance(other.position, position) > 1) continue;
-        const baseDamage: [number, number] = [...SOTETSEG_TORNADO_DAMAGE];
-        damages.push({ targetId: other.id, source: 'Sotetseg tornado', attackType: 'typeless', baseDamage });
-      }
+    const caught = tornadoMiddle
+      ? living.filter(({ position }) => chebyshevDistance(position, tornadoMiddle) <= TORNADO_REACH)
+      : [];
+    for (const { id } of caught) {
+      damages.push({
+        targetId: id,
+        source: 'Sotetseg tornado',
+        attackType: 'typeless',
+        baseDamage: SOTETSEG_TORNADO_DAMAGE,
+      });
+    }
+    if (tornado && caught.length > 0) {
+      this.tornadoAt = 0;
+      tornado.position = this.tornadoTile(maze, 0);
+      tornado.previousPosition = [...tornado.position];
     }
     // Recorded: below, it is gone once the runner is off the maze.
     const isRunnerPast = runner !== undefined && mazeRow(toArenaTile(runner.position)[1]) >= MAZE.rows;

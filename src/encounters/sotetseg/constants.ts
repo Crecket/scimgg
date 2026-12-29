@@ -126,8 +126,8 @@ export const SOTETSEG_RUNNER_CHIP_DELAY = 2;
 export const SOTETSEG_RUNNER_CHIP_DAMAGE: readonly [number, number] = [1, 3];
 /** Its middle tile is the one on the path. */
 export const SOTETSEG_TORNADO_SIZE = 3;
-/** Policy: what the tornado does to whoever it catches, and to anyone beside them. */
-export const SOTETSEG_TORNADO_DAMAGE: readonly [number, number] = [40, 60];
+/** What the tornado does to everyone on its tiles before it goes back to the start of the path. */
+export const SOTETSEG_TORNADO_DAMAGE = 45;
 
 export const SOTETSEG_SOUND_EVENT = 'sotetseg_sound';
 export const SOTETSEG_SOUNDS = {

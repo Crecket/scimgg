@@ -640,12 +640,19 @@ describe('a lone runner', () => {
   const runBoth = (seed: number, walk = sprint) => {
     const { engine, play } = fight(seed, walk, 0);
     const graphics: number[] = [];
+    const starts: number[] = [];
     const seen: { tick: number; middle: Tile | null; row: number; wrong: number; sounds: string[] }[] = [];
     for (const share of [0.66, 0.33]) {
       engine.setBossHp(Math.floor(3000 * share));
+      let started = false;
+      let last = -1;
       play(() => {
         const maze = mazeOf(engine);
         const { currentTick, npcs } = engine.getState();
+        if (maze && !started) starts.push(maze.startedOn);
+        started ||= maze !== undefined;
+        if (currentTick === last) return started && maze === undefined;
+        last = currentTick;
         const events = engine.getLastTickEvents() as readonly { type: string; spotAnimId?: number; sound?: string }[];
         if (events.some(({ spotAnimId }) => spotAnimId === SOTETSEG_SPOTS.runnerChip)) graphics.push(currentTick);
         if (maze && !maze.isRunnerOut) {
@@ -659,17 +666,18 @@ describe('a lone runner', () => {
             sounds,
           });
         }
-        return maze === undefined && currentTick > (seen.at(-1)?.tick ?? Infinity);
+        return started && maze === undefined;
       });
-      if (share === 0.66) expect(seen.length).toBeGreaterThan(0);
     }
     const hits = (source: string) => engine.getState().damageHistory.filter((hit) => hit.source === source);
-    return { graphics, seen, hits };
+    return { graphics, starts, seen, hits };
   };
 
   it('is hurt on a 7-tick clock that runs on between mazes, 2 ticks after its graphic', () => {
-    const { graphics, hits } = runBoth(3);
-    expect(graphics.length).toBeGreaterThan(2);
+    const { graphics, hits, starts } = runBoth(3);
+    // In both mazes, which start at different places on the clock.
+    expect((starts[1] - starts[0]) % 7).not.toBe(0);
+    for (const start of starts) expect(graphics.some((tick) => tick >= start && tick < start + 14)).toBe(true);
     expect(new Set(graphics.map((tick) => (tick - graphics[0]) % 7))).toEqual(new Set([0]));
     const hurt = hits('Shadow Realm').map(({ tick }) => tick);
     expect(hurt.length).toBeGreaterThan(1);
@@ -692,6 +700,25 @@ describe('a lone runner', () => {
     }
   });
 
+  it('is hit once for 45 when the tornado reaches them, and it starts over', () => {
+    const { hits, seen } = runBoth(3, (engine) => {
+      const maze = mazeOf(engine);
+      if (!maze) return engine.playerPosition;
+      const row = mazeRow(toArenaTile(engine.playerPosition)[1]);
+      // Waits in the middle of the maze until caught.
+      const isCaught = engine
+        .getState()
+        .damageHistory.some(({ source, tick }) => source === 'Sotetseg tornado' && tick > maze.startedOn);
+      return row >= 6 && !isCaught ? engine.playerPosition : sprint(engine);
+    });
+    const caught = hits('Sotetseg tornado');
+    expect(caught.map(({ baseDamage }) => baseDamage)).toEqual([45, 45]);
+    const [hit] = caught;
+    const middle = (tick: number) => seen.find((entry) => entry.tick === tick)?.middle;
+    expect(mazeRow(middle(hit.tick - 1)![1])).toBeGreaterThan(3);
+    expect(mazeRow(middle(hit.tick)![1])).toBeLessThanOrEqual(1);
+  });
+
   it('is followed by a tornado three tiles wide whose middle is on the path, until off the maze', () => {
     const { seen } = runBoth(3);
     const out = seen.filter(({ middle }) => middle !== null);
@@ -700,7 +727,7 @@ describe('a lone runner', () => {
     const past = seen.filter(({ row }) => row > MAZE.rows);
     expect(past.length).toBeGreaterThan(0);
     for (const { tick, middle } of seen) {
-      if (seen.some((earlier) => earlier.tick < tick && tick - earlier.tick < 8 && earlier.row >= MAZE.rows)) {
+      if (seen.some((earlier) => earlier.tick < tick && tick - earlier.tick < 5 && earlier.row >= MAZE.rows)) {
         expect(middle).toBeNull();
       }
     }

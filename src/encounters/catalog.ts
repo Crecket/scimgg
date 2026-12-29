@@ -241,13 +241,14 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 4: the maze's two realms, and the others set off by the room's clock.
   // 11: a kill before a maze's teleport calls it off, a jump frees its runner, and a lone survivor meets the tornado below.
   // 12: a recorded solo room's tornado, runner damage clock and shots.
+  // 13: the tornado hits everyone on its tiles for 45 and starts its path over.
   // Partners 13: a practice jump clears the shots they had seen.
   {
     kind: 'sotetseg',
     variantKinds: [],
     slug: 'sotetseg',
     registered: true,
-    replayVersion: 12,
+    replayVersion: 13,
     partnerReplayVersion: 13,
   },
 ];
