@@ -57,12 +57,6 @@ export const PATHFINDER_CORNERS: readonly Coordinate[] = [
   [RING.minX, RING.minY],
 ];
 
-/**
- * Where the player opens an enraged start: the north-east corner, where the pathfinder spawns with any of its rubble
- * layouts (`ENRAGE_RUBBLE_LAYOUTS`), as at the five recorded enrages they come from.
- */
-export const ENRAGED_START_TILE = PATHFINDER_CORNERS[1];
-
 /** The next tile clockwise on the ring: east along its north side, south along its east, and so on. */
 export function pathfinderStep([x, y]: Coordinate): Coordinate {
   if (y === RING.maxY && x < RING.maxX) return [x + 1, y];

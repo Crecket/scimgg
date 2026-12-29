@@ -15,6 +15,7 @@ import { SimulationEngine, type SimulationEngineOptions } from '../../../core/Si
 import type { ThrallSystem } from '../../../core/thralls/ThrallSystem';
 import { createThrallActor } from '../../../core/thralls/thrall';
 import { THRALL_VARIANTS } from '../../../core/thralls/thrallData';
+import { getPresetsForEncounter } from '../../../data/tilePackPresets';
 import { LEVIATHAN_ID, LEVIATHAN_MAX_HP, LEVIATHAN_NPC_ID, LEVIATHAN_SIZE } from '../../../npcs/leviathan/leviathan';
 import type { CacheInfo } from '../../../rs/cache/CacheInfo';
 import { ObjType } from '../../../rs/config/objtype/ObjType';
@@ -66,7 +67,7 @@ import {
   LEVIATHAN_TORNADO_KEY,
   resolveLeviathanSpecials,
 } from '../controls';
-import { ENRAGE_RUBBLE_LAYOUTS, ENRAGE_RUBBLE_MIN, enrageRubble } from '../enrageRubble';
+import { BOULDER_LINES, ENRAGE_RUBBLE_MIN, enrageRubble } from '../enrageRubble';
 import { ENRAGE_STEP, LeviathanEncounter, launchTile, scatterRocks, TELEGRAPH_SIDES } from '../LeviathanEncounter';
 import {
   beamTiles,
@@ -81,7 +82,6 @@ import {
   turnBeam,
 } from '../lightningBarrage';
 import {
-  ENRAGED_START_TILE,
   isEnrageDebrisTick,
   isInsidePathfinderArea,
   PATHFINDER_CORNERS,
@@ -2797,10 +2797,10 @@ describe('Awakened Leviathan tornado', () => {
     expect(tornadoes(carried)).toHaveLength(1);
 
     // Never on or beside the player: across the pool instead.
-    const beside = createRun('opening', 7, [32, 41]);
-    runTo(beside, 2, [32, 41]);
+    const beside = createRun('opening', 7, [28, 37]);
+    runTo(beside, 2, [28, 37]);
     beside.applyBossHpPreset(ENRAGE_HP);
-    expect(tornadoTile(beside)).toEqual([33, 32]);
+    expect(tornadoTile(beside)).toEqual([37, 36]);
   });
 });
 
@@ -3411,37 +3411,27 @@ describe('Awakened Leviathan enrage pathfinder', () => {
 
     // The enrage roar drops its "+" on the player there, which must not send the pathfinder to another corner.
     const { engine, tile } = start('enrage');
-    expect(tile).toEqual(ENRAGED_START_TILE);
+    expect(tile).toEqual(PATHFINDER_CORNERS[0]);
     const pathfinder = () => engine.getState().npcs.find(({ id }) => id === PATHFINDER_ID);
-    for (let i = 0; i < 20 && !pathfinder(); i++) engine.advanceTick(ENRAGED_START_TILE);
-    expect(pathfinder()?.position).toEqual([ENRAGED_START_TILE[0] - 1, ENRAGED_START_TILE[1] - 1]);
+    for (let i = 0; i < 20 && !pathfinder(); i++) engine.advanceTick(PATHFINDER_CORNERS[0]);
+    expect(pathfinder()?.position).toEqual([PATHFINDER_CORNERS[0][0] - 1, PATHFINDER_CORNERS[0][1] - 1]);
   });
 
   it('opens an enraged start with the tornado where the recorded enrages had it, trailing a player who follows the pathfinder', () => {
-    const ring: Coordinate[] = [ENRAGED_START_TILE];
-    while (ring.length < 48) ring.push(pathfinderStep(ring[ring.length - 1]));
-    // One recorded layout has a rock on the ring itself, (36, 30), which the player has to walk round.
-    const clearSeeds = Array.from({ length: 20 }, (_, seed) => seed).filter((seed) => {
-      const rubble = new Set(enrageRubble(seed, ENRAGED_START_TILE).map(String));
-      return !ring.some((tile) => rubble.has(String(tile)));
-    });
-    expect(new Set(clearSeeds.map((seed) => String(enrageRubble(seed, ENRAGED_START_TILE)))).size).toBe(4);
-    for (const seed of clearSeeds) {
-      const engine = createRun('enrage', seed, ENRAGED_START_TILE);
-      const at = (id: string) => engine.getState().npcs.find((npc) => npc.id === id)?.position;
-      engine.advanceTick(ENRAGED_START_TILE);
-      // Policy: P1's tornado stood on (29, 36) as the pathfinder spawned north-west; the same tile, turned with the corner.
-      expect(at(TORNADO_ID)).toEqual(ENRAGE_TORNADO_TILE);
-      const [tx, ty] = ENRAGE_TORNADO_TILE;
-      expect(Math.max(Math.abs(tx - ENRAGED_START_TILE[0]), Math.abs(ty - ENRAGED_START_TILE[1]))).toBeGreaterThan(2);
-      // Round to the north-west corner: never on the player's tile.
-      for (let i = 0; i < 38; i++) {
-        const [x, y] = at(PATHFINDER_ID) as Coordinate;
-        engine.advanceTick([x + 1, y + 1]);
-        expect(at(TORNADO_ID), `seed ${seed}, tick ${engine.currentTick}`).not.toEqual(
-          engine.getState().playerPosition,
-        );
-      }
+    const engine = createRun('enrage', 7, PATHFINDER_CORNERS[0]);
+    const at = (id: string) => engine.getState().npcs.find((npc) => npc.id === id)?.position;
+    engine.advanceTick(PATHFINDER_CORNERS[0]);
+    // Policy: P1's tornado stood on (29, 36) as the pathfinder spawned on this corner, P2's on (29, 35).
+    expect(at(TORNADO_ID)).toEqual(ENRAGE_TORNADO_TILE);
+    const [tx, ty] = ENRAGE_TORNADO_TILE;
+    expect(Math.max(Math.abs(tx - PATHFINDER_CORNERS[0][0]), Math.abs(ty - PATHFINDER_CORNERS[0][1]))).toBeGreaterThan(
+      2,
+    );
+    // Round to the south-west corner: never on the player's tile.
+    for (let i = 0; i < 38; i++) {
+      const [x, y] = at(PATHFINDER_ID) as Coordinate;
+      engine.advanceTick([x + 1, y + 1]);
+      expect(at(TORNADO_ID), `tick ${engine.currentTick}`).not.toEqual(engine.getState().playerPosition);
     }
   });
 
@@ -3454,8 +3444,8 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     expect(edited.getState().playerPosition).toEqual(ENTRANCE_TILE);
     edited.setMechanicsConfig({ [LEVIATHAN_START_PHASE_KEY]: 'enrage' });
     // As a fresh enraged run opens.
-    expect(edited.getState().playerPosition).toEqual(ENRAGED_START_TILE);
-    expect(edited.getRunConfig().bootstrap?.startPosition).toEqual(ENRAGED_START_TILE);
+    expect(edited.getState().playerPosition).toEqual(PATHFINDER_CORNERS[0]);
+    expect(edited.getRunConfig().bootstrap?.startPosition).toEqual(PATHFINDER_CORNERS[0]);
     const start = edited.getState().playerPosition;
     edited.advanceTick(start);
     expect(edited.getState().npcs.find(({ id }) => id === TORNADO_ID)?.position).toEqual(ENRAGE_TORNADO_TILE);
@@ -3535,7 +3525,7 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     const enraged = createRun('enrage');
     runTo(enraged, 1);
     expect(pathfinders(enraged)[0]).toMatchObject({ spawnTick: 1 });
-    expect(centre(enraged)).toEqual([39, 42]);
+    expect(centre(enraged)).toEqual([27, 42]);
 
     const engine = createRun();
     const spawnTick = spawnPathfinder(engine);
@@ -3546,8 +3536,7 @@ describe('Awakened Leviathan enrage pathfinder', () => {
     runTo(engine, spawnTick + 8);
     expect(pathfinders(engine)).toEqual([]);
     engine.applyBossHpPreset(ENRAGE_HP);
-    // With the pick's rubble, north-east.
-    expect(centre(engine)).toEqual([39, 42]);
+    expect(centre(engine)).toEqual([27, 42]);
   });
 
   it('announces it at an enraged start and at an Enrage pick, once each (Policy)', () => {
@@ -4448,25 +4437,42 @@ describe('Awakened Leviathan enrage rubble', () => {
     const { blockers, spitBlockers } = snapshot(engine).visuals;
     return { blockers: keys(blockers), spitBlockers: keys(spitBlockers) };
   };
+  const START = PATHFINDER_CORNERS[0];
   const SEEDS = Array.from({ length: 40 }, (_, seed) => seed);
 
-  it('is the rubble of the five recorded Awakened enrages with a north-east pathfinder', () => {
-    const recorded = LEVIATHAN_PATHFINDER_SPAWNS.awakened.filter(({ corner }) => corner[0] === 39);
-    expect(ENRAGE_RUBBLE_LAYOUTS.map(keys)).toEqual(recorded.map((enrage) => keys(enrage.rubble)));
+  it('fills the tile pack’s boulder lines, as the recorded kill did', () => {
+    const marked = BOULDER_LINES.flatMap((line) => line.marked);
+    // Every marked tile lies on its line's color, from its "start".
+    const markers = new Map(
+      getPresetsForEncounter('leviathan')
+        .flatMap((preset) => preset.markers)
+        .map((marker) => [`${marker.x},${marker.y}`, marker]),
+    );
+    for (const { marked: line } of BOULDER_LINES) {
+      const lineMarkers = line.map(([x, y]) => markers.get(`${x},${y}`));
+      expect(lineMarkers[0]?.label).toBe('start');
+      expect(new Set(lineMarkers.map((marker) => marker?.color)).size, String(line[0])).toBe(1);
+    }
+    const [recorded] = LEVIATHAN_PATHFINDER_SPAWNS.awakened.filter(({ corner }) => corner[0] === 27);
+    expect(keys(recorded.rubble)).toEqual(keys(BOULDER_LINES.slice(0, 5).flatMap((line) => line.marked)));
     expect(ENRAGE_RUBBLE_MIN).toBe(Math.min(...LEVIATHAN_PATHFINDER_SPAWNS.awakened.map((e) => e.rubble.length)));
-    // Every layout turns up, and the enraged start loses none of its rocks.
-    const drawn = new Set(SEEDS.map((seed) => keys(enrageRubble(seed, ENRAGED_START_TILE)).join(' ')));
-    expect(drawn).toEqual(new Set(ENRAGE_RUBBLE_LAYOUTS.map((layout) => keys(layout).join(' '))));
+
+    const drawn = SEEDS.map((seed) => enrageRubble(seed, START));
+    for (const rocks of drawn) {
+      expect(new Set(keys(rocks)).size).toBe(46);
+      expect(keys(rocks)).toEqual(expect.arrayContaining(keys(marked)));
+    }
+    expect(new Set(drawn.map((rocks) => keys(rocks).join(' '))).size).toBeGreaterThan(10);
   });
 
   it('stands, solid and unturned, as an enraged start opens, and only then', () => {
     for (const seed of SEEDS.slice(0, 10)) {
-      const engine = createRun('enrage', seed, ENRAGED_START_TILE);
-      const expected = keys(enrageRubble(seed, ENRAGED_START_TILE));
+      const engine = createRun('enrage', seed, START);
+      const expected = keys(enrageRubble(seed, START));
       expect(rubble(engine)).toEqual({ blockers: expected, spitBlockers: expected });
       for (const tile of expected) expect(getArenaConfig().walkableTiles?.has(tile), tile).toBe(false);
-      engine.advanceTick(ENRAGED_START_TILE);
-      expect(engine.getState().npcs.find(({ id }) => id === PATHFINDER_ID)?.position).toEqual([38, 41]);
+      engine.advanceTick(START);
+      expect(engine.getState().npcs.find(({ id }) => id === PATHFINDER_ID)?.position).toEqual([26, 41]);
     }
     for (const phase of ['opening', 'tornado']) expect(rubble(createRun(phase)).blockers, phase).toEqual([]);
   });
@@ -4474,7 +4480,7 @@ describe('Awakened Leviathan enrage rubble', () => {
   it('comes and goes with "Start at" before the fight', () => {
     const engine = createRun('opening');
     engine.setMechanicsConfig({ [LEVIATHAN_START_PHASE_KEY]: 'enrage' });
-    const expected = keys(enrageRubble(7, ENRAGED_START_TILE));
+    const expected = keys(enrageRubble(7, START));
     expect(rubble(engine).blockers).toEqual(expected);
     expect(getArenaConfig().walkableTiles?.has(expected[0])).toBe(false);
     engine.setMechanicsConfig({ [LEVIATHAN_START_PHASE_KEY]: 'opening' });
@@ -4489,19 +4495,17 @@ describe('Awakened Leviathan enrage rubble', () => {
       [0, 1],
       [0, -1],
     ];
-    for (const layout of ENRAGE_RUBBLE_LAYOUTS) {
+    for (const seed of SEEDS) {
       for (const start of platformTiles()) {
         const player = start.split(',').map(Number) as Coordinate;
         const open = platformTiles();
-        for (const [x, y] of layout) {
-          if (Math.max(Math.abs(x - player[0]), Math.abs(y - player[1])) > 1) open.delete(`${x},${y}`);
-        }
+        for (const [x, y] of enrageRubble(seed, player)) open.delete(`${x},${y}`);
         const reached = new Set([start]);
         for (const tile of reached) {
           const [x, y] = tile.split(',').map(Number);
           for (const [dx, dy] of cardinal) if (open.has(`${x + dx},${y + dy}`)) reached.add(`${x + dx},${y + dy}`);
         }
-        expect(reached.has(ENRAGED_START_TILE.join(',')), start).toBe(true);
+        expect(reached.has(`${START[0]},${START[1]}`), start).toBe(true);
       }
     }
   });

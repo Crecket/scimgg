@@ -801,7 +801,7 @@ describe('encounter registration invariants', () => {
     );
     expect(encounterDefaultCamera(LEVIATHAN_KIND, { leviathanStartPhase: 'enrage' })).toEqual({
       ...leviathanView,
-      yaw: 135,
+      yaw: 225,
     });
     expect(encounterDefaultCamera('unknown_encounter')).toEqual(FALLBACK_ENCOUNTER_CAMERA);
   });

@@ -43,19 +43,18 @@ export function tornadoSpawnTile(seed: number): Coordinate {
 }
 /**
  * Where the tornado stands when a run starts at the enrage, when an "Enrage" pick mid-fight finds none up, or when the
- * Tornado switch is turned back on once enraged. Policy (open question 12), from the recorded enrages: at the enrage
- * roar it stood 3 to 7 tiles from the player in all seven Awakened ones. With the pathfinder on the north-west corner
- * it stood on (29, 36) (leviathan-awakened-packet-data-1.txt tick 7133) and (29, 35)
- * (leviathan-awakened-packet-data-(incomplete-death)-2.txt tick 2856); an enraged start opens on the north-east one, so
- * this is P1's tile turned a quarter clockwise round the pool with it, behind a player who follows the pathfinder. On
- * or beside the player's tile, it takes the tile across the pool, (33, 32), instead.
+ * Tornado switch is turned back on once enraged. Policy (open question 12), from the recorded enrages: at the enrage roar it stood 3 to 7 tiles from the player in all seven
+ * Awakened ones, and with the pathfinder spawning on the north-west corner, where an enraged start opens, it stood on
+ * (29, 36) (leviathan-awakened-packet-data-1.txt tick 7133) and (29, 35)
+ * (leviathan-awakened-packet-data-(incomplete-death)-2.txt tick 2856). On or beside the player's tile, it takes the
+ * tile across the pool, (37, 36), instead.
  */
-export const ENRAGE_TORNADO_TILE: Coordinate = [33, 40];
+export const ENRAGE_TORNADO_TILE: Coordinate = [29, 36];
 
 export function enrageTornadoTile(player: Coordinate): Coordinate {
   const [x, y] = ENRAGE_TORNADO_TILE;
   if (chebyshevDistance(player, ENRAGE_TORNADO_TILE) > 1) return [x, y];
-  return [2 * LEVIATHAN_CENTER[0] - x, 2 * LEVIATHAN_CENTER[1] - y];
+  return [2 * LEVIATHAN_CENTER[0] - x, y];
 }
 
 /** Policy: S's "40+ damage" on contact, R2's one contact hit 44 (open question 12). */

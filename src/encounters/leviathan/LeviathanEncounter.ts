@@ -99,12 +99,12 @@ import {
   orbCycles,
 } from './lightningBarrage';
 import {
-  ENRAGED_START_TILE,
   isEnrageDebrisTick,
   isInLivePathfinderArea,
   LeviathanPathfinder,
   orbPiercesPrayer,
   PATHFINDER_ARRIVAL_DELAYS_CYCLES,
+  PATHFINDER_CORNERS,
   PATHFINDER_ID,
   PATHFINDER_OUTSIDE_PRAYER_SHARE,
   PATHFINDER_RANGED_MINIMUM_PERCENT,
@@ -447,13 +447,10 @@ export class LeviathanEncounter implements Encounter {
     this.debrisRandom = mulberry32(seed ^ DEBRIS_STREAM_SALT);
   }
 
-  /**
-   * The entrance, or for an enraged start the corner its rubble has the pathfinder spawn on (`ENRAGED_START_TILE`; Policy,
-   * open question 10).
-   */
+  /** The entrance, or for an enraged start the corner the pathfinder spawns on (Policy, open question 10). */
   getDefaultPlayerStart(mechanics: Readonly<Partial<MechanicsConfig>>): Coordinate {
     const enraged = leviathanStartHp(mechanics[LEVIATHAN_START_PHASE_KEY]) <= ENRAGE_HP;
-    return [...(enraged ? ENRAGED_START_TILE : START_TILE)];
+    return [...(enraged ? PATHFINDER_CORNERS[0] : START_TILE)];
   }
 
   getIntroConfig(): null {
