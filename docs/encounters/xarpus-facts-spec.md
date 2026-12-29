@@ -231,6 +231,7 @@ The 17 of those rooms of five in which all fight beside him, while he spits.
 291 players of those rooms made six or more scythe swings in it. 90 of them never lost a tick.
 
 - **Across before he turns.** With a swing due on the tick after a turn, players ended the tick before the turn in the quadrant he was about to leave 343 times of 374, and with one due on the turn itself 141 of 164. With 3 ticks to spare it is 133 of 322, and with 4 it is 5 of 174: there is time to go after seeing where he looks.
+- **Little walking.** 119 players who made six or more swings in the stare and lost at most one tick ran 3.9 tiles for every 8 ticks, and came back within a stare to a tile they had left in 15% of stares. They swing from the tile next to a middle one, by the line between two quadrants, 96% of the time.
 - **Under him** they spent 183 of 12,060 ticks.
 
 ### How a team opens

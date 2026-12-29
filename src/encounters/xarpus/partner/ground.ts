@@ -100,13 +100,17 @@ export function xarpusGround(
   };
 }
 
+/** Ticks from his turn to the first attack there is time to walk for after seeing where he looks. */
+const SEES_FIRST = 2;
+
 /**
  * Whether an attack on `tick` from `tile` could be answered. He turns before anyone attacks and never keeps his
- * quadrant, so from the turn on only the one he leaves is sure to be safe, its edges being the next ones' too.
+ * quadrant, so as he turns only the one he leaves is sure to be safe, its edges being the next ones' too. What is made
+ * later is made knowing where he looks, so nothing speaks against it yet.
  */
 function strikesBack(tick: number, tile: Tile, stare: XarpusQuadrant | null, turnsOn: number): boolean {
   if (tick < turnsOn) return stare !== null && inQuadrant(tile, stare);
-  return QUADRANTS.some((quadrant) => quadrant !== stare && inQuadrant(tile, quadrant));
+  return tick < turnsOn + SEES_FIRST && QUADRANTS.some((quadrant) => quadrant !== stare && inQuadrant(tile, quadrant));
 }
 
 /** Where a role would be. */
@@ -158,18 +162,26 @@ export function standsClose(
   const left = [early, stays, near, spare, clear].find((tiles) => tiles.length > 0) ?? [];
   // With every tile beside him covered, a swing from a pool still does him far more harm than it does.
   const from = left.length > 0 ? left : closeTilesLeft([], user);
-  // Once he stares, those it could swing from when its next swing is ready.
-  const safe = turnsOn === null ? from : from.filter((tile) => !strikesBack(swingsOn, tile, stare, turnsOn));
-  const goals = safe.length > 0 ? safe : from;
+  // Once he stares, those its next swing can go from on time: now, or wherever he turns.
+  let afterTurn = swingsOn;
+  while (turnsOn !== null && afterTurn < turnsOn) afterTurn += self.attackSpeed;
+  const turn = turnsOn === null ? null : readyForHisTurn(view, from, taken, Math.max(0, afterTurn - turnsOn - 1));
+  const least = turn === null ? 0 : Math.min(...from.map(turn.late));
+  const safe =
+    turnsOn === null || turn === null
+      ? from
+      : from.filter((tile) =>
+          swingsOn < turnsOn ? !strikesBack(swingsOn, tile, stare, turnsOn) : turn.late(tile) === least,
+        );
+  // On one of them it stands still until that swing is made: running about between tiles as good gains nothing.
+  const holds = turn !== null && isOneOf(self.tile, safe);
+  const goals = holds ? [self.tile] : safe.length > 0 ? safe : from;
   const way = new Walk(goals, taken);
   // In time for the swing, and no sooner.
   const inTime = swingsOn - tick <= WADES_AHEAD && (turnsOn === null || safe.length > 0);
   // There already, it stays for a swing that is next.
   const underfoot = swingsOn === tick + 1 && isOneOf(self.tile, goals) && isOneOf(self.tile, pools) ? [self.tile] : [];
   const inTheWay = inTime ? [...underfoot, ...way.poolsOnTheWay(self.tile)] : [];
-  let afterTurn = swingsOn;
-  while (turnsOn !== null && afterTurn < turnsOn) afterTurn += self.attackSpeed;
-  const crossover = turnsOn === null ? null : readyForHisTurn(view, from, taken, Math.max(0, afterTurn - turnsOn - 1));
   // There and back.
   const wades = self.hp - 2 * inTheWay.length * POOL >= hpAfterWading ? inTheWay : [];
   return {
@@ -178,8 +190,8 @@ export function standsClose(
       (tile) =>
         Math.min(way.from(tile), FAR) +
         (isOneOf(tile, wades) ? ON_A_POOL : 0) +
-        (crossover !== null
-          ? crossover(tile) * CROSSES_OVER + (isUnder(tile) ? UNDER_HIM : 0)
+        (turn !== null
+          ? (holds ? 0 : turn.worse(tile) * CROSSES_OVER) + (isUnder(tile) ? UNDER_HIM : 0)
           : post === null
             ? 0
             : distance(tile, post.middle) * TO_ITS_SIDE),
@@ -195,10 +207,16 @@ export function standsClose(
 /** A swing a tick late, against a step nearer to where it crosses over. */
 const LATE = 8;
 
+interface Readiness {
+  /** Ticks the swing after his turn would be late, over the turns he can make. */
+  readonly late: (tile: Tile) => number;
+  /** That first, and then how far the quadrant he looks at now is. */
+  readonly worse: (tile: Tile) => number;
+}
+
 /**
- * How good each of `tiles` is to be on as he turns, less being better: first by how late the swing after it would be,
- * over the turns he can make, and then by how near the quadrant he looks at now is. He never keeps his quadrant, so in
- * there no turn is in the way of a swing.
+ * How good each of `tiles` is to be on as he turns, less being better. He never keeps his quadrant, so in there no turn
+ * is in the way of a swing.
  */
 function readyForHisTurn(
   { stare }: XarpusPartnerView,
@@ -206,7 +224,7 @@ function readyForHisTurn(
   taken: readonly Tile[],
   /** Ticks to walk in between seeing where he looks and that swing. */
   spare: number,
-): (tile: Tile) => number {
+): Readiness {
   const turns = QUADRANTS.filter((quadrant) => quadrant !== stare);
   const ways = turns.map(
     (next) =>
@@ -217,10 +235,14 @@ function readyForHisTurn(
   );
   const sure = tiles.filter((tile) => turns.every((next) => !inQuadrant(tile, next)));
   const over = sure.length > 0 ? new Walk(sure, taken) : null;
-  return (tile) => {
-    let late = 0;
-    for (const way of ways) late += Math.max(0, Math.ceil(Math.min(way.from(tile), FAR) / 2) - spare);
-    return (LATE * late) / ways.length + (over === null ? 0 : Math.min(over.from(tile), FAR));
+  const late = (tile: Tile): number => {
+    let ticks = 0;
+    for (const way of ways) ticks += Math.max(0, Math.ceil(Math.min(way.from(tile), FAR) / 2) - spare);
+    return ticks;
+  };
+  return {
+    late,
+    worse: (tile) => (LATE * late(tile)) / ways.length + (over === null ? 0 : Math.min(over.from(tile), FAR)),
   };
 }
 
