@@ -900,7 +900,7 @@ describe('where each Melee fights', () => {
 
 describe('how they fight once he stares', () => {
   it.each(['mmr', 'rrr'])(
-    '%s swing every five ticks around the pools, crossing over before each turn',
+    '%s swing every five ticks around the pools, and walk only as far as that takes',
     (team) => {
       const { engine, minds, play } = staged(team, 1);
       play(90);
@@ -908,7 +908,8 @@ describe('how they fight once he stares', () => {
       Object.defineProperty(engine['encounter'], 'screechHp', { value: Number.POSITIVE_INFINITY });
       const swings: number[][] = minds.map(() => []);
       const turns: number[] = [];
-      let [ahead, waited] = [0, 0];
+      let [ahead, waited, stood, steps, ran] = [0, 0, 0, 0, 0];
+      let before: readonly Tile[] = [];
       play(150, () => {
         const { stare, turnsOn } = minds[0].views.at(-1)!;
         if (stare !== null && turnsOn === engine.currentTick + XARPUS_STARE_INTERVAL) turns.push(engine.currentTick);
@@ -918,12 +919,22 @@ describe('how they fight once he stares', () => {
             .getLastTickEvents()
             .some((event) => event.type === 'attack_started' && event.sourceId === id);
           if (swung) swings[index].push(engine.currentTick);
-          // The tick before he turns, with the next swing due on it or the one after.
-          const { self, stare: seen } = minds[index].views.at(-1)!;
-          if (seen === null || turnsOn !== engine.currentTick + 1 || self.nextAttackTick > turnsOn + 1) continue;
+          const tile: Tile = [position[0], position[1]];
+          ran += distance(tile, before[index] ?? tile);
+          const { self, stare: seen, turnsOn: turn } = minds[index].views.at(-1)!;
+          if (seen === null || turn === null) continue;
+          // Safe where it is, and with time to see him turn before its next swing: no reason to go anywhere.
+          const safe = !isInQuadrant([before[index][0], before[index][1]], stare!);
+          if (safe && turn < engine.currentTick + XARPUS_STARE_INTERVAL && self.nextAttackTick >= turn + 2) {
+            if (sameTile(tile, before[index])) stood += 1;
+            else steps += 1;
+          }
+          // The tick before its next swing, or before the turn that swing is due on, it is where he is sure not to look.
+          if (engine.currentTick !== turn - 1 || self.nextAttackTick !== turn) continue;
           waited += 1;
           if (isInQuadrant([position[0], position[1]], seen)) ahead += 1;
         }
+        before = engine.getState().partners!.map(({ position: [x, y] }): Tile => [x, y]);
       });
       expect(turns.length).toBeGreaterThan(14);
       for (const made of swings) {
@@ -936,8 +947,12 @@ describe('how they fight once he stares', () => {
           .join('');
         expect('22121'.repeat(6)).toContain(perStare);
       }
-      expect(waited).toBeGreaterThan(8);
+      expect(waited).toBeGreaterThan(4);
       expect(ahead).toBe(waited);
+      expect(stood).toBeGreaterThan(40);
+      expect(steps / stood).toBeLessThan(0.05);
+      // Recorded players run 3.9 tiles in a stare.
+      expect(ran / (turns.length * swings.length)).toBeLessThan(3);
       expect(engine.getState().damageHistory.some(({ source }) => source === 'Xarpus retaliation')).toBe(false);
     },
     WHOLE_FIGHT_MS,

@@ -370,9 +370,11 @@ flies and what it does.
   tiles from them, and do not stand on their tile. What the user's own spits do to the floor is up to them.
 - **Late acid.** Some of it lands a tick late, and nobody can tell which, so both ticks count until it has landed.
 - **His stare.** He strikes back at any attack from the quadrant he looks at (`mayAttack`). From the tick he turns on, only
-  the quadrant he is leaving is sure to be safe, since he never looks at one twice in a row. So after its last swing before
-  a turn a partner crosses into the quadrant he looks at and waits there, by whichever tile makes the next swing least
-  late over the turns he can make (`readyForHisTurn`). That keeps a swing every five ticks, two or one to a stare in the
+  the quadrant he is leaving is sure to be safe, since he never looks at one twice in a row. So with a swing due then or
+  on the tick after, a partner first crosses into the quadrant he looks at and waits there. With any more time it stays where it
+  is and goes only if he turns on it. On a tile its next swing can go from it stands still (`holds`), even with others as good
+  beside it: that is about half the walking of [recorded players](../encounters/xarpus-facts-spec.md#how-a-team-plays-the-stare),
+  who cross over more often. It keeps a swing every five ticks, two or one to a stare in the
   order 2-2-1-2-1, around whatever pools there are. Only his first look cannot be prepared for: a swing due on that turn
   or the tick after can come late. Sides no longer count by then, and partners may share a tile.
 - **A cut under him.** Where going around would cost a swing, a partner may spend one tick under him in the stare, while the droppings leave it above the hitpoints it eats at.
