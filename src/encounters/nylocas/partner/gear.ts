@@ -58,7 +58,7 @@ const PIECES: Readonly<Record<NylocasStyle, Readonly<Partial<Record<keyof Player
   },
   magic: {
     ...{ head: [11664], body: [13072], legs: [13073], hands: [31106] }, // Elite void, confliction gauntlets
-    ...{ amulet: [12002], shield: [27251, 25818] }, // Occult necklace, Elidinis' ward (f) or Book of the Dead
+    ...{ amulet: [12002, 33639], shield: [27251, 25818] }, // Occult or rupture necklace, Elidinis' ward (f) or Book of the Dead
   },
   melee: {
     ...{ head: [28254], body: [30753], legs: [30756], hands: [22981] }, // Torva, Oathplate, ferocious gloves

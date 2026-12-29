@@ -108,6 +108,7 @@ const SUPERSEDED_SETS: Readonly<Record<string, readonly string[]>> = {
     '99a5f639',
     ...['a55b12e6', '3b483a4', '5499fea8', 'a90a8533'],
     ...['18468e57', '9a749646', '1c0d88fc', '9513f77e'],
+    ...['aa300b8f', '30ef8e98', '45899baa', '25baa0'],
   ],
 };
 

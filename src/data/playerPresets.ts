@@ -3074,7 +3074,7 @@ const NYLOCAS_VOID: EncounterPreset['equipment'] = {
   boots: 31097, // Avernic treads (max)
   ring: 28307, // Ultor ring
 };
-/** Slots 1 to 8. The free one is for the off-hand a two-handed weapon drops. */
+/** Slots 1 to 7, with the crossbow in slot 8. */
 const NYLOCAS_MELEE_SWITCH = [
   { id: 22325 }, // Scythe of Vitur
   { id: 29801 }, // Amulet of rancour
@@ -3083,7 +3083,7 @@ const NYLOCAS_MELEE_SWITCH = [
   { id: 21295 }, // Infernal cape
   { id: 22981 }, // Ferocious gloves
   { id: 30756 }, // Oathplate legs
-  null,
+  { id: 26374 }, // Zaryte crossbow, for one special attack at the boss
 ];
 /** Slots 9 to 12 of a role that starts in the magic set, over the same void. */
 const NYLOCAS_RANGED_SWITCH = [
@@ -3099,9 +3099,9 @@ const NYLOCAS_MAGIC_SWITCH = [
   { id: 31106 }, // Confliction gauntlets
   { id: 25818 }, // Book of the Dead
 ];
-/** Rows 5 to 7. */
+/** Rows 5 to 7. The first free slot takes the off-hand a two-handed weapon drops. */
 const NYLOCAS_LAST_ROWS = [
-  { id: 26374 }, // Zaryte crossbow, for one special attack at the boss
+  null,
   null,
   null,
   null,
@@ -3143,15 +3143,31 @@ const NYLOCAS_MAGIC_WORN: EncounterPreset['equipment'] = {
 EQUIPMENT_PRESETS.nylocas = {
   mage: {
     name: 'Mage',
-    equipment: NYLOCAS_MAGIC_WORN,
+    // The user's own layout. The ranged necklace stays on for magic. Taking the blowpipe drops the Eye of Ayak into slot 9 and
+    // the ward into slot 10, with the gloves in slot 13, so the way back is three clicks close together.
+    equipment: { ...NYLOCAS_MAGIC_WORN, amulet: 33639 }, // Necklace of rupture
     inventory: parseInventoryFromSetup([
       ...NYLOCAS_MELEE_SWITCH,
-      ...NYLOCAS_RANGED_SWITCH,
-      { id: 21006 }, // Kodai wand
+      { id: 12926 }, // Toxic blowpipe
+      null,
+      { id: 20997 }, // Twisted bow
       { id: 13652 }, // Dragon claws
+      { id: 8842 }, // Void knight gloves
+      { id: 21006 }, // Kodai wand
       { id: 11804 }, // Bandos godsword
+      null,
+      null,
+      null,
+      null,
+      { id: 13441 }, // Anglerfish
+      { id: 4417 }, // Guthix rest(4)
+      { id: 13441 }, // Anglerfish
+      { id: 3024 }, // Super restore(4)
+      { id: 23733 }, // Divine ranging potion(4)
       { id: 27641 }, // Saturated heart
-      ...NYLOCAS_LAST_ROWS,
+      { id: 30875 }, // Surge potion(4)
+      { id: 23685 }, // Divine super combat potion(4)
+      { id: 27281 }, // Divine rune pouch
     ]),
     supplies: NYLOCAS_ANCIENT_SUPPLIES,
   },
@@ -3210,7 +3226,7 @@ EQUIPMENT_PRESETS.nylocas = {
       { id: 28955 }, // Blessed Dizana's quiver
       { id: 8842 }, // Void knight gloves
       { id: 13073 }, // Elite void robe
-      null,
+      { id: 26374 }, // Zaryte crossbow
       ...NYLOCAS_MAGIC_SWITCH,
       { id: 22325 }, // Scythe of Vitur
       { id: 12926 }, // Toxic blowpipe

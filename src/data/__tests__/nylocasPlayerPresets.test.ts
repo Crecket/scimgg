@@ -34,12 +34,20 @@ describe('Nylocas loadouts', () => {
   it('gives every role a full melee, ranged and magic switch', () => {
     const melee = [22325, 28254, 30753, 30756, 21295, 22981, 29801];
     const ranged = [20997, 12926, 11664, 13072, 13073, 28955, 8842, 33639];
-    const magic = [31113, 12002, 31106];
+    const magic = [31113, 31106];
     for (const { role } of NYLOCAS_ROLES) {
       const { equipment, inventory } = loadoutOf(role);
       const held = [...Object.values(equipment), ...inventory.flatMap((item) => item?.id ?? [])];
       expect(held, role).toEqual(expect.arrayContaining([...melee, ...ranged, ...magic]));
     }
+  });
+
+  it('keeps the crossbow in slot 8, and the Mage a free slot beside the blowpipe for the ward', () => {
+    for (const { role } of NYLOCAS_ROLES) expect(loadoutOf(role).inventory[7]?.id, role).toBe(26374);
+    const { equipment, inventory } = loadoutOf('mage');
+    expect(inventory[8]?.id).toBe(12926);
+    expect(inventory.indexOf(null)).toBe(9);
+    expect([equipment.amulet, inventory.some((item) => item?.id === 12002)]).toEqual([33639, false]);
   });
 
   it('gives each role its own tools', () => {
