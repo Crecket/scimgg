@@ -770,9 +770,15 @@ describe('ReplayRecorder loaded plugin settings', () => {
     }
   });
 
-  it('keeps the plugins of a recording from before Whisperer Additions, with that plugin off', () => {
+  it('keeps the plugins of a recording from before Whisperer and Sotetseg Additions, with those plugins off', () => {
     const plugins = validPlugins();
-    const { whispererAdditionsEnabled: _enabled, whispererAdditions: _options, ...settings } = plugins.settings;
+    const {
+      whispererAdditionsEnabled: _whisperer,
+      whispererAdditions: _whispererOptions,
+      sotetsegAdditionsEnabled: _sotetseg,
+      sotetsegAdditions: _sotetsegOptions,
+      ...settings
+    } = plugins.settings;
     const recorder = new ReplayRecorder();
 
     recorder.load(recordingWith({ ...plugins, settings: { ...settings, tileGridEnabled: true } }));
@@ -782,6 +788,8 @@ describe('ReplayRecorder loaded plugin settings', () => {
       tileGridEnabled: true,
       whispererAdditionsEnabled: false,
       whispererAdditions: { pillarHitpoints: true, projectileStyle: 'cox' },
+      sotetsegAdditionsEnabled: false,
+      sotetsegAdditions: { projectileStyle: 'inferno', replaceDeathBall: true },
     });
   });
 

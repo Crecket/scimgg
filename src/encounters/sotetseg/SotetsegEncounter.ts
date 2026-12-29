@@ -36,6 +36,7 @@ import { sotetsegPlaceholderArena } from './arena';
 import {
   SOTETSEG_ATTACK_SPEED,
   SOTETSEG_BALL_FLIGHT,
+  SOTETSEG_BALL_MESSAGE_COLOR,
   SOTETSEG_BALL_RECOVERY,
   SOTETSEG_BOUNDS,
   SOTETSEG_DEFENCE_FLOOR,
@@ -664,7 +665,7 @@ export class SotetsegEncounter implements Encounter {
       graphics: [],
     });
     if (target.id === PLAYER_ACTOR_ID) {
-      this.say(ctx, 'A large ball of energy is shot your way...');
+      this.say(ctx, 'A large ball of energy is shot your way...', SOTETSEG_BALL_MESSAGE_COLOR);
     }
   }
 
@@ -880,7 +881,7 @@ export class SotetsegEncounter implements Encounter {
     ctx.tickEvents.emit({ type: SOTETSEG_SOUND_EVENT, sound, position: [x, y] });
   }
 
-  private say(ctx: EncounterContext, text: string): void {
-    ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: [{ text }] });
+  private say(ctx: EncounterContext, text: string, color?: string): void {
+    ctx.tickEvents.emit({ type: 'game_message', kind: 'game', segments: [{ text, ...(color ? { color } : {}) }] });
   }
 }

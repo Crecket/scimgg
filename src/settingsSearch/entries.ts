@@ -117,6 +117,10 @@ const AT_LEVIATHAN = {
   whenUnavailable: { reason: 'Available at the Leviathan.' },
   availability: 'At the Leviathan',
 } as const;
+const AT_SOTETSEG = {
+  whenUnavailable: { reason: 'Available at Sotetseg.' },
+  availability: 'At Sotetseg',
+} as const;
 const AT_VARDORVIS = {
   whenUnavailable: { reason: 'Available at Vardorvis.' },
   availability: 'At Vardorvis',
@@ -777,6 +781,29 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['pathfinder colour', 'pathfinder color', 'marker colour', 'marker color'],
   }),
 
+  plugin('sotetsegAdditions', 'Sotetseg Additions', {
+    ...AT_SOTETSEG,
+    keywords: [
+      'sotetseg',
+      'sote',
+      'theatre of blood',
+      'tob qol',
+      'clearer projectiles',
+      'colorblind',
+      'swap projectiles',
+      'projectile swapper',
+    ],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Projectile style', {
+    ...AT_SOTETSEG,
+    description: "Whose projectiles his orbs are drawn as: his own, the Inferno's, CoX's or ToA's.",
+    keywords: ['sotetseg orbs', 'cox', 'chambers of xeric', 'toa', 'tombs of amascut'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Replace death ball', {
+    ...AT_SOTETSEG,
+    description: 'Draws his death ball in the Inferno or ToA style too. CoX has none, so it keeps his own.',
+    keywords: ['death ball', 'zuk ball', 'big ball', 'red ball'],
+  }),
   plugin('tobMistakes', 'ToB Mistake Tracker', {
     availability: 'At Verzik Vitur',
     whenUnavailable: { reason: 'Available at Verzik Vitur.' },

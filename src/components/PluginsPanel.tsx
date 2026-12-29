@@ -56,6 +56,12 @@ import {
   type PillarAdditionsOptions,
 } from '../types/pillarAdditions';
 import { PROJECTILE_STYLES } from '../types/projectileStyles';
+import {
+  DEFAULT_SOTETSEG_ADDITIONS_OPTIONS,
+  hasSotetsegDeathBall,
+  SOTETSEG_PROJECTILE_STYLES,
+  type SotetsegAdditionsOptions,
+} from '../types/sotetsegAdditions';
 import { TILE_GRID_WIDTH_MAX, TILE_GRID_WIDTH_MIN, TILE_GRID_WIDTH_STEP } from '../types/tileGrid';
 import {
   DEFAULT_TILE_INDICATOR_CONFIG,
@@ -416,6 +422,10 @@ interface PluginsPanelProps {
   onWhispererAdditionsToggle: () => void;
   whispererAdditions: WhispererAdditionsOptions;
   onWhispererAdditionsChange: (options: WhispererAdditionsOptions) => void;
+  sotetsegAdditionsEnabled: boolean;
+  onSotetsegAdditionsToggle: () => void;
+  sotetsegAdditions: SotetsegAdditionsOptions;
+  onSotetsegAdditionsChange: (options: SotetsegAdditionsOptions) => void;
   uiScale: number;
   onUiScaleChange: (scale: number) => void;
   /** Stretched Mode's size for the Fixed layout, shown in place of the UI scale there. */
@@ -943,7 +953,7 @@ function ProjectileStyleSetting<T extends string>({
   disabled = false,
   onChange,
 }: {
-  pluginKey: 'vardorvisAdditions' | 'whispererAdditions';
+  pluginKey: 'sotetsegAdditions' | 'vardorvisAdditions' | 'whispererAdditions';
   choices: ReadonlyArray<{ readonly value: T; readonly label: string }>;
   value: T;
   defaultValue: T;
@@ -1395,6 +1405,10 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onWhispererAdditionsToggle,
   whispererAdditions,
   onWhispererAdditionsChange,
+  sotetsegAdditionsEnabled,
+  onSotetsegAdditionsToggle,
+  sotetsegAdditions,
+  onSotetsegAdditionsChange,
   uiScale,
   onUiScaleChange,
   fixedLayoutScale,
@@ -1442,6 +1456,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   const showLeviathanAdditions = isEncounterPluginShown('leviathanAdditions', encounterKind);
   const showVardorvisAdditions = isEncounterPluginShown('vardorvisAdditions', encounterKind);
   const showWhispererAdditions = isEncounterPluginShown('whispererAdditions', encounterKind);
+  const showSotetsegAdditions = isEncounterPluginShown('sotetsegAdditions', encounterKind);
   const showAnnoyanceMute = isEncounterPluginShown('annoyanceMute', encounterKind);
   const showTobMistakes = isEncounterPluginShown('tobMistakes', encounterKind);
   const hasEncounterPlugins =
@@ -1452,6 +1467,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
     showLeviathanAdditions ||
     showVardorvisAdditions ||
     showWhispererAdditions ||
+    showSotetsegAdditions ||
     showTobMistakes ||
     showAnnoyanceMute;
   const encounterSectionName = hasEncounterPlugins ? encounterPluginSectionName(encounterKind) : null;
@@ -1611,6 +1627,50 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 onToggleExpand={() => toggleExpand('leviathanAdditions')}
               >
                 <LeviathanAdditionsSettings options={leviathanAdditions} onChange={onLeviathanAdditionsChange} />
+              </PluginRow>
+            )}
+
+            {showSotetsegAdditions && (
+              <PluginRow
+                label="Sotetseg Additions"
+                pluginKey="sotetsegAdditions"
+                scope={ENCOUNTER_PLUGINS.sotetsegAdditions.label}
+                isOn={sotetsegAdditionsEnabled}
+                onToggle={onSotetsegAdditionsToggle}
+                expanded={expandedPlugins.sotetsegAdditions}
+                onToggleExpand={() => toggleExpand('sotetsegAdditions')}
+              >
+                <ProjectileStyleSetting
+                  pluginKey="sotetsegAdditions"
+                  choices={SOTETSEG_PROJECTILE_STYLES}
+                  value={sotetsegAdditions.projectileStyle}
+                  defaultValue={DEFAULT_SOTETSEG_ADDITIONS_OPTIONS.projectileStyle}
+                  onChange={(projectileStyle) => onSotetsegAdditionsChange({ ...sotetsegAdditions, projectileStyle })}
+                />
+                <SettingRow
+                  isModified={
+                    sotetsegAdditions.replaceDeathBall !== DEFAULT_SOTETSEG_ADDITIONS_OPTIONS.replaceDeathBall
+                  }
+                  onReset={() =>
+                    onSotetsegAdditionsChange({
+                      ...sotetsegAdditions,
+                      replaceDeathBall: DEFAULT_SOTETSEG_ADDITIONS_OPTIONS.replaceDeathBall,
+                    })
+                  }
+                  searchId={pluginSearchId('sotetsegAdditions', 'Replace death ball')}
+                >
+                  <OsrsCheckbox
+                    label="Replace death ball"
+                    checked={sotetsegAdditions.replaceDeathBall}
+                    disabled={!hasSotetsegDeathBall(sotetsegAdditions.projectileStyle)}
+                    onChange={() =>
+                      onSotetsegAdditionsChange({
+                        ...sotetsegAdditions,
+                        replaceDeathBall: !sotetsegAdditions.replaceDeathBall,
+                      })
+                    }
+                  />
+                </SettingRow>
               </PluginRow>
             )}
 

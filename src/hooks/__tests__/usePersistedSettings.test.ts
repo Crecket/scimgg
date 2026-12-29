@@ -297,6 +297,8 @@ const MALFORMED_SETTINGS = {
   vardorvisAdditions: { hidePillars: 'true', headProjectileStyle: 'zuk' },
   whispererAdditionsEnabled: 'yes',
   whispererAdditions: { projectileStyle: 'zuk' },
+  sotetsegAdditionsEnabled: 'yes',
+  sotetsegAdditions: { projectileStyle: 'tob' },
   zukSetTimerPosition: { x: 'left', y: 0 },
   compactOrbsEnabled: 'false',
   compactOrbsLayout: 'diagonal',

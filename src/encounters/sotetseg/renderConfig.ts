@@ -1,5 +1,6 @@
 import type { AuthoredEncounterRenderConfig, PlayerCounter } from '../../render/scene/encounterRenderConfig';
 import type { SimulationState } from '../../types/simulation';
+import { SOTETSEG_REPLACEMENT_SPOT_ANIM_IDS } from '../../types/sotetsegAdditions';
 import {
   SOTETSEG_NPC_ID,
   SOTETSEG_ROOM,
@@ -28,7 +29,8 @@ export const SOTETSEG_RENDER_CONFIG: AuthoredEncounterRenderConfig = {
   locRender: { bounds: { ...SOTETSEG_ROOM, maxX: SOTETSEG_SHADOW_ROOM.maxX }, marginTiles: 8, levels: [0] },
   createSceneObjectController: () => new SotetsegSceneObjectController(),
   playerCounter: sotetsegInstanceTimer,
-  spotAnimIds: SOTETSEG_SPOT_ANIM_IDS,
+  // Sotetseg Additions' replacements are drawn on his projectiles' flights while chosen.
+  spotAnimIds: [...SOTETSEG_SPOT_ANIM_IDS, ...SOTETSEG_REPLACEMENT_SPOT_ANIM_IDS],
   preloadNpcTypes: [
     {
       npcTypeId: SOTETSEG_NPC_ID,

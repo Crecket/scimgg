@@ -1,6 +1,6 @@
 /**
- * Whose projectiles a boss's are drawn as, shared by Vardorvis Additions and Whisperer Additions. Both plugins they mirror
- * list the same spotanims: Vardorvis Projectiles' `Style` (BSD-2, InfernoStats/vardorvis-projectiles
+ * Whose projectiles a boss's are drawn as, shared by the Sotetseg, Vardorvis and Whisperer Additions. The plugins they
+ * mirror list the same spotanims (ToB QoL's are in `sotetsegAdditions.ts`): Vardorvis Projectiles' `Style` (BSD-2, InfernoStats/vardorvis-projectiles
  * c5571a568c5bce98e9243761ab5df9d89b1473db, `VardorvisProjectilesConfig.java`) and DT2 Boss Utilities' `WhispererStyle`
  * (BSD-2, DominickCobb-rs/DT2-Boss-Failure e6792347a8f36bc3e70943f8ba10b478232c5172, `dt2pbfConfig.java`).
  */

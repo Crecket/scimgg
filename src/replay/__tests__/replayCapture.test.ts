@@ -465,6 +465,8 @@ describe('projectReplayOverlays', () => {
       },
       whispererAdditionsEnabled: true,
       whispererAdditions: { pillarHitpoints: false, projectileStyle: 'default' },
+      sotetsegAdditionsEnabled: true,
+      sotetsegAdditions: { projectileStyle: 'toa', replaceDeathBall: false },
       attackTimerMetronomeEnabled: true,
       attackTimerMetronomeShowBar: false,
       attackTimerMetronomeShowTicks: true,

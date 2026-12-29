@@ -167,6 +167,7 @@ import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/run
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
 import type { SetupContextControls } from './types/setupContext';
 import { type MechanicsConfig, PrayerType } from './types/simulation';
+import { sotetsegDisplayEdits } from './types/sotetsegAdditions';
 import type { TileGridStyle } from './types/tileGrid';
 import { DEFAULT_TILE_MARKER_WIDTH } from './types/tileMarkers';
 import { vardorvisDisplayEdits } from './types/vardorvisAdditions';
@@ -1402,6 +1403,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     vardorvisAdditions,
     whispererAdditionsEnabled,
     whispererAdditions,
+    sotetsegAdditionsEnabled,
+    sotetsegAdditions,
     attackTimerMetronomeEnabled,
     attackTimerMetronomeShowBar,
     attackTimerMetronomeShowTicks,
@@ -1489,7 +1492,18 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     whispererAdditions,
   );
   const whispererEdits = useMemo(() => whispererDisplayEdits(activeWhispererAdditions), [activeWhispererAdditions]);
-  const displayEdits = activeWhispererAdditions ? whispererEdits : vardorvisEdits;
+  const activeSotetsegAdditions = encounterPluginOptions(
+    'sotetsegAdditions',
+    settledEncounterKind,
+    sotetsegAdditionsEnabled,
+    sotetsegAdditions,
+  );
+  const sotetsegEdits = useMemo(() => sotetsegDisplayEdits(activeSotetsegAdditions), [activeSotetsegAdditions]);
+  const displayEdits = activeWhispererAdditions
+    ? whispererEdits
+    : activeSotetsegAdditions
+      ? sotetsegEdits
+      : vardorvisEdits;
   // Each recorded half is built once per recording, so its lists keep their identity through playback
   // while the viewer's hooks go on returning new wrappers.
   const recordedNpcHighlights = useMemo(
@@ -4122,6 +4136,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             }
             whispererAdditions={whispererAdditions}
             onWhispererAdditionsChange={(options) => updatePluginSetting('whispererAdditions', options)}
+            sotetsegAdditionsEnabled={sotetsegAdditionsEnabled}
+            onSotetsegAdditionsToggle={() => updatePluginSetting('sotetsegAdditionsEnabled', !sotetsegAdditionsEnabled)}
+            sotetsegAdditions={sotetsegAdditions}
+            onSotetsegAdditionsChange={(options) => updatePluginSetting('sotetsegAdditions', options)}
             uiScale={uiScale}
             stretchedModePluginEnabled={stretchedModePluginEnabled}
             onStretchedModePluginToggle={() =>

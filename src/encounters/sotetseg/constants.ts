@@ -49,6 +49,8 @@ export const SOTETSEG_SPOTS = {
   magicOrb: 1606,
   rangedOrb: 1607,
 } as const;
+/** The ball's chat line is all in this red (damencs/tob-qol at 1dcf3174, BSD-2-Clause, `SotetsegConstants.java`). */
+export const SOTETSEG_BALL_MESSAGE_COLOR = '#bf0000';
 /** The player shrinks away and stays so until they are moved. */
 export const SOTETSEG_TELEPORT_SEQ = 1816;
 
