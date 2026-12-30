@@ -475,6 +475,8 @@ export interface PersistedSettings {
    * varbit, 2570, starts at 0), and so does this. Read only while transparent.
    */
   clickThroughTransparentChatbox: boolean;
+  /** Draws the chatbox's scrollbar left of the messages, in every desktop layout. Not a client option. */
+  chatboxScrollbarLeft: boolean;
   hasCompletedTutorial: boolean;
   attackTimerMetronomeEnabled: boolean;
   /** Attack Timer Metronome: the drain bar beneath the health bar. */
@@ -854,6 +856,7 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   transparentSidePanel: true,
   hotkeysCloseSidePanel: false,
   clickThroughTransparentChatbox: true,
+  chatboxScrollbarLeft: false,
   hasCompletedTutorial: false,
   attackTimerMetronomeEnabled: false,
   attackTimerMetronomeShowBar: true,
@@ -1359,6 +1362,7 @@ const PersistedSettingsShape = {
   transparentSidePanel: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.transparentSidePanel),
   hotkeysCloseSidePanel: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.hotkeysCloseSidePanel),
   clickThroughTransparentChatbox: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.clickThroughTransparentChatbox),
+  chatboxScrollbarLeft: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.chatboxScrollbarLeft),
   hasCompletedTutorial: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.hasCompletedTutorial),
   attackTimerMetronomeEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.attackTimerMetronomeEnabled),
   attackTimerMetronomeShowBar: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.attackTimerMetronomeShowBar),
