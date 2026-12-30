@@ -62,6 +62,11 @@ import {
   type VardorvisAdditionsOptions,
 } from '../types/vardorvisAdditions';
 import { DEFAULT_VISUAL_TICKS_OPTIONS, parseVisualTicksOptions, type VisualTicksOptions } from '../types/visualTicks';
+import {
+  DEFAULT_WHISPERER_ADDITIONS_OPTIONS,
+  parseWhispererAdditionsOptions,
+  type WhispererAdditionsOptions,
+} from '../types/whispererAdditions';
 import type { GpuStatus } from '../util/gpuDetection';
 import { isAppleTouchDevice } from '../util/mobileDetection';
 import { isStorageNamespaced, loadSetting, saveSetting } from '../util/storage';
@@ -465,6 +470,8 @@ export interface PersistedSettings {
    * varbit, 2570, starts at 0), and so does this. Read only while transparent.
    */
   clickThroughTransparentChatbox: boolean;
+  /** Draws the chatbox's scrollbar left of the messages, in every desktop layout. Not a client option. */
+  chatboxScrollbarLeft: boolean;
   hasCompletedTutorial: boolean;
   attackTimerMetronomeEnabled: boolean;
   /** Attack Timer Metronome: the drain bar beneath the health bar. */
@@ -572,6 +579,9 @@ export interface PersistedSettings {
   vardorvisAdditionsEnabled: boolean;
   /** Its options: pillars, head projectiles and ground clutter. */
   vardorvisAdditions: VardorvisAdditionsOptions;
+  /** Whisperer Additions plugin: DT2 Boss Utilities' projectile swap for her volley. Presentation only. */
+  whispererAdditionsEnabled: boolean;
+  whispererAdditions: WhispererAdditionsOptions;
   /**
    * Zuk set timer overlay position. `null` = never dragged, so the overlay's own
    * default slot applies. Replay presentation frames carry it as `panels.zukSetTimer` on a strict
@@ -838,6 +848,7 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   transparentSidePanel: true,
   hotkeysCloseSidePanel: false,
   clickThroughTransparentChatbox: true,
+  chatboxScrollbarLeft: false,
   hasCompletedTutorial: false,
   attackTimerMetronomeEnabled: false,
   attackTimerMetronomeShowBar: true,
@@ -884,6 +895,8 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   leviathanAdditions: DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS,
   vardorvisAdditionsEnabled: false,
   vardorvisAdditions: DEFAULT_VARDORVIS_ADDITIONS_OPTIONS,
+  whispererAdditionsEnabled: false,
+  whispererAdditions: DEFAULT_WHISPERER_ADDITIONS_OPTIONS,
   zukSetTimerPosition: DEFAULT_ZUK_SET_TIMER_POSITION,
   compactOrbsEnabled: false,
   compactOrbsLayout: DEFAULT_COMPACT_ORBS_LAYOUT,
@@ -1339,6 +1352,7 @@ const PersistedSettingsShape = {
   transparentSidePanel: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.transparentSidePanel),
   hotkeysCloseSidePanel: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.hotkeysCloseSidePanel),
   clickThroughTransparentChatbox: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.clickThroughTransparentChatbox),
+  chatboxScrollbarLeft: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.chatboxScrollbarLeft),
   hasCompletedTutorial: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.hasCompletedTutorial),
   attackTimerMetronomeEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.attackTimerMetronomeEnabled),
   attackTimerMetronomeShowBar: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.attackTimerMetronomeShowBar),
@@ -1421,6 +1435,8 @@ const PersistedSettingsShape = {
   leviathanAdditions: z.unknown().transform(parseLeviathanAdditionsOptions),
   vardorvisAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditionsEnabled),
   vardorvisAdditions: z.unknown().transform(parseVardorvisAdditionsOptions),
+  whispererAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.whispererAdditionsEnabled),
+  whispererAdditions: z.unknown().transform(parseWhispererAdditionsOptions),
   zukSetTimerPosition: z.unknown().transform(parseStoredPosition),
   compactOrbsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.compactOrbsEnabled),
   compactOrbsLayout: z.unknown().transform(normalizeCompactOrbsLayout),

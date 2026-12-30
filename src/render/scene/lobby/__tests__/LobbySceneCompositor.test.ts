@@ -22,7 +22,7 @@ const projection: Projection2D = {
 
 const YAMA = 'lobby-npc-1';
 const ACTORS = LOBBY_BOSS_NPCS.map(({ actorId }) => actorId);
-const AWAKENED: LobbyExploreView = { kinds: ['leviathan', 'duke', 'vardorvis'] };
+const AWAKENED: LobbyExploreView = { kinds: ['leviathan', 'duke', 'vardorvis', 'whisperer'] };
 const RAIDS: LobbyExploreView = {
   kinds: ['great_olm', 'wardens', 'xarpus', 'verzik'],
   selectedKind: 'verzik',
@@ -223,7 +223,7 @@ function playerBody(queue: RenderQueue) {
 }
 
 describe('the lobby', () => {
-  it('stands all thirteen statues on their own tiles, each clickable where it is drawn', () => {
+  it('stands all fourteen statues on their own tiles, each clickable where it is drawn', () => {
     const { frame, clickable } = lobby();
     const queue = frame(0);
     const statues = draws(queue);
@@ -235,7 +235,7 @@ describe('the lobby', () => {
       expect(z, actorId).toBeCloseTo(0, 5);
       expect(clickable().get(actorId)).toBe(statues.get(actorId)!.modelMatrix);
     }
-    expect(clickable().size).toBe(13);
+    expect(clickable().size).toBe(14);
     expect(playerDraws(queue).length).toBeGreaterThan(0);
   });
 
@@ -319,7 +319,7 @@ describe('the lobby', () => {
         );
       }
     }
-    // Picking still knows the thirteen statues only.
+    // Picking still knows the fourteen statues only.
     expect([...clickable().keys()].sort()).toEqual([...ACTORS].sort());
   });
 
@@ -416,7 +416,7 @@ describe('the lobby', () => {
       expect(clickable().size).toBe(0);
     }
     const back = frame(10);
-    expect(draws(back).size).toBe(13);
+    expect(draws(back).size).toBe(14);
     expect(shadows(back)).toEqual(before);
   });
 
@@ -464,7 +464,7 @@ describe('the lobby', () => {
 });
 
 describe('exploring the lobby', () => {
-  const FRAMED = ['lobby-npc-4', 'lobby-npc-5', 'lobby-npc-6'];
+  const FRAMED = ['lobby-npc-13', 'lobby-npc-4', 'lobby-npc-5', 'lobby-npc-6'];
 
   it('moves, swaps, reloads and stops no statue from one group to the next, or on leaving', () => {
     const { frame, instances, clickable } = lobby();
@@ -490,7 +490,7 @@ describe('exploring the lobby', () => {
     const scenery = (queue: RenderQueue) => meshIds(queue).filter((id) => /^(starfield|lobby)-/.test(id));
     const before = frame(0);
     const shadow = shadows(before)[YAMA];
-    expect(Object.keys(looks(frame(1000, { lobbyExplore: AWAKENED })))).toHaveLength(13);
+    expect(Object.keys(looks(frame(1000, { lobbyExplore: AWAKENED })))).toHaveLength(14);
 
     const easing = frame(1100, { lobbyExplore: AWAKENED });
     const { opacity } = looks(easing)[YAMA];

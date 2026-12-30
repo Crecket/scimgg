@@ -93,10 +93,22 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
 
 /** Add a line under a bumped epoch; never edit one. */
 const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'one of each, while he spits': { 'engine=39,xarpus=2,partners=1': '9a7b7be8' },
-  'four, while he spits': { 'engine=39,xarpus=2,partners=1': 'f77ab7f9' },
-  'one of each, while he stares': { 'engine=39,xarpus=2,partners=1': '8ad1ba57' },
-  'one who dies': { 'engine=39,xarpus=2,partners=1': '3573605a' },
+  'one of each, while he spits': {
+    'engine=39,xarpus=2,partners=1': '9a7b7be8',
+    'engine=40,xarpus=2,partners=1': '9a7b7be8',
+  },
+  'four, while he spits': {
+    'engine=39,xarpus=2,partners=1': 'f77ab7f9',
+    'engine=40,xarpus=2,partners=1': 'f77ab7f9',
+  },
+  'one of each, while he stares': {
+    'engine=39,xarpus=2,partners=1': '8ad1ba57',
+    'engine=40,xarpus=2,partners=1': '8ad1ba57',
+  },
+  'one who dies': {
+    'engine=39,xarpus=2,partners=1': '3573605a',
+    'engine=40,xarpus=2,partners=1': '3573605a',
+  },
 };
 
 function start({ start: opens, team, frail = false, seed = 11 }: Scenario): SimulationEngine {
@@ -171,10 +183,12 @@ describe.each(Object.keys(SCENARIOS))('a recorded fight: %s', (name) => {
       if (rebuilt === null) throw new Error(`tick ${tick} could not be taken over`);
       rebuilt.releaseReplayTakeoverLimits();
       const { input } = frames[tick];
-      const continued = playOn(rebuilt, scenario.ticks, [input[0], input[1]]);
+      // Longer than acid is in the air or he stares one way.
+      const until = Math.min(scenario.ticks, tick + 40);
+      const continued = playOn(rebuilt, until, [input[0], input[1]]);
       // By index: a whole tick's text says nothing a reader can use.
       expect(continued.findIndex((line, index) => line !== trace[tick + index])).toBe(-1);
-      expect(continued).toHaveLength(scenario.ticks - tick);
+      expect(continued).toHaveLength(until - tick);
     }
 
     const { version, encounterVersion, partnerVersion } = runConfig.bootstrap ?? {};

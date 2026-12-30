@@ -117,13 +117,31 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
 
 /** Add a line under a bumped epoch; never edit one. */
 const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'one who sets the head, from the barrier': { 'engine=39,great_olm=10,partners=1': '443cda83' },
-  'three, two of whom would set it': { 'engine=39,great_olm=10,partners=1': '1cee7947' },
-  'one who crosses at once, through a change of hands': { 'engine=39,great_olm=10,partners=1': '4519f540' },
-  'one who dies': { 'engine=39,great_olm=10,partners=1': '3c124717' },
-  'one on the Melee Hand beside a runner, through a clench': { 'engine=39,great_olm=10,partners=1': 'ef3df798' },
+  'one who sets the head, from the barrier': {
+    'engine=39,great_olm=10,partners=1': '443cda83',
+    'engine=40,great_olm=10,partners=1': '443cda83',
+  },
+  'three, two of whom would set it': {
+    'engine=39,great_olm=10,partners=1': '1cee7947',
+    'engine=40,great_olm=10,partners=1': '1cee7947',
+  },
+  'one who crosses at once, through a change of hands': {
+    'engine=39,great_olm=10,partners=1': '4519f540',
+    // Poison hits a tick after its counter steps.
+    'engine=40,great_olm=10,partners=1': '3510f66e',
+  },
+  'one who dies': {
+    'engine=39,great_olm=10,partners=1': '3c124717',
+    'engine=40,great_olm=10,partners=1': '3c124717',
+  },
+  'one on the Melee Hand beside a runner, through a clench': {
+    'engine=39,great_olm=10,partners=1': 'ef3df798',
+    'engine=40,great_olm=10,partners=1': 'ef3df798',
+  },
   'one on the Melee Hand with nobody to lead him, through an Auto-Heal': {
     'engine=39,great_olm=10,partners=1': '4df2460a',
+    // Poison hits a tick after its counter steps.
+    'engine=40,great_olm=10,partners=1': '2faccbf1',
   },
 };
 
@@ -243,7 +261,8 @@ describe('what partners are called', () => {
   });
 
   it('is the same in the fight’s own texts and over their heads, live and taken over', () => {
-    const scenario: Scenario = { phase: '2', team: [sets, crosses, meleeHand], ticks: 200, handoffs: () => [] };
+    // Until the first text that names one of them.
+    const scenario: Scenario = { phase: '2', team: [sets, crosses, meleeHand], ticks: 110, handoffs: () => [] };
     const names = ['Head Runner 1', 'Head Runner 2', 'Melee Hand'];
     const engine = start(scenario);
     const recorder = new ReplayRecorder();
@@ -271,6 +290,9 @@ describe('what partners are called', () => {
   });
 });
 
+/** How far a takeover is played on: three of his loops, after which a partner no longer trusts others to cross. */
+const PLAYED_ON = 50;
+
 describe.each(Object.keys(SCENARIOS))('a recorded fight: %s', (name) => {
   const scenario = SCENARIOS[name];
 
@@ -292,10 +314,11 @@ describe.each(Object.keys(SCENARIOS))('a recorded fight: %s', (name) => {
       const rebuilt = reconstructReplayPrefix(runConfig, frames, tick, createOlmTestObjTypeLoader());
       if (rebuilt === null) throw new Error(`tick ${tick} could not be taken over`);
       rebuilt.releaseReplayTakeoverLimits();
-      const continued = playOn(rebuilt, scenario.ticks);
+      const until = Math.min(scenario.ticks, tick + PLAYED_ON);
+      const continued = playOn(rebuilt, until);
       // By index: a whole tick's text says nothing a reader can use.
       expect(continued.findIndex((line, index) => line !== trace[tick + index])).toBe(-1);
-      expect(continued).toHaveLength(scenario.ticks - tick);
+      expect(continued).toHaveLength(until - tick);
     }
 
     if (scenario.frail) expect(partnersIn(frames[frames.length - 1].state)[0]).toMatchObject({ alive: false, hp: 0 });

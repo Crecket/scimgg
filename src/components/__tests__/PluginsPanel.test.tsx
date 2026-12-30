@@ -131,6 +131,8 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   xpDropsOffsetX: XP_DROP_DEFAULTS.offsetX,
   xpDropsOffsetY: XP_DROP_DEFAULTS.offsetY,
   onXpDropsOffsetChange: noop,
+  xpDropsFontSize: XP_DROP_DEFAULTS.fontSize,
+  onXpDropsFontSizeChange: noop,
   xpDropsSpeed: XP_DROP_DEFAULTS.speed,
   onXpDropsSpeedChange: noop,
   bossHealthBarEnabled: BOSS_HEALTH_BAR_DEFAULTS.enabled,
@@ -251,6 +253,10 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   onVardorvisAdditionsToggle: noop,
   vardorvisAdditions: PERSISTED_SETTINGS_DEFAULTS.vardorvisAdditions,
   onVardorvisAdditionsChange: noop,
+  whispererAdditionsEnabled: PERSISTED_SETTINGS_DEFAULTS.whispererAdditionsEnabled,
+  onWhispererAdditionsToggle: noop,
+  whispererAdditions: PERSISTED_SETTINGS_DEFAULTS.whispererAdditions,
+  onWhispererAdditionsChange: noop,
   uiScale: PERSISTED_SETTINGS_DEFAULTS.uiScale,
   onUiScaleChange: noop,
   stretchedModePluginEnabled: PERSISTED_SETTINGS_DEFAULTS.stretchedModePluginEnabled,
@@ -1042,6 +1048,34 @@ describe('PluginsPanel Vardorvis Additions', () => {
   });
 });
 
+describe('PluginsPanel Whisperer Additions', () => {
+  it('shows only at the Whisperer, under her name, off by default, and reports a changed style', () => {
+    const onChange = vi.fn();
+    const { container } = render(
+      <PluginsPanel {...baseProps} encounterKind="whisperer" onWhispererAdditionsChange={onChange} />,
+    );
+    expect(outline(container).slice(0, 3)).toEqual(['# Whisperer', 'Whisperer Additions', '# General']);
+    expect(PERSISTED_SETTINGS_DEFAULTS.whispererAdditionsEnabled).toBe(false);
+    const row = expandPluginRow(container, 'Whisperer Additions');
+    const style = within(row).getByRole('combobox', { name: 'Projectile style' }) as HTMLSelectElement;
+    expect(style.value).toBe('cox');
+    expect(Array.from(style.options, (option) => option.textContent)).toEqual([
+      'Default',
+      'Inferno',
+      'CoX',
+      'ToB',
+      'ToA',
+    ]);
+    fireEvent.change(style, { target: { value: 'inferno' } });
+    fireEvent.click(checkboxByLabel(row, 'Pillar hitpoints'));
+    const defaults = PERSISTED_SETTINGS_DEFAULTS.whispererAdditions;
+    expect(onChange.mock.calls).toEqual([
+      [{ ...defaults, projectileStyle: 'inferno' }],
+      [{ ...defaults, pillarHitpoints: false }],
+    ]);
+  });
+});
+
 function scalePicker(row: HTMLElement): HTMLElement {
   const picker = row.querySelector<HTMLElement>('[role="radiogroup"][aria-label="Interface scaling"]');
   if (!picker) throw new Error('Interface scaling picker not found');
@@ -1317,6 +1351,33 @@ describe('PluginsPanel Camera right-click movement', () => {
   });
 });
 
+describe('PluginsPanel tile marker list', () => {
+  it('lists one tile’s markers of two regions apart, and removes the one asked for', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onRemoveMarker = vi.fn();
+    const marker = { x: 23, y: 25, color: '#123456', opacity: 1 };
+    const tileMarkers = [
+      { ...marker, regionId: 10595 },
+      { ...marker, regionId: 9571 },
+      { ...marker, x: 24, label: 'both' },
+    ];
+    const { container } = render(
+      <PluginsPanel {...baseProps} tileMarkers={tileMarkers} onRemoveMarker={onRemoveMarker} />,
+    );
+    const items = expandTileMarkers(container).querySelectorAll<HTMLElement>('.tile-marker-panel-item');
+    const texts = [...items].map((item) => item.querySelector('.tile-marker-panel-item-text'));
+    const shown = ['[23, 25] region 10595', '[23, 25] region 9571', '[24, 25] "both"'];
+    expect(texts.map((text) => text?.textContent)).toEqual(shown);
+    expect(texts.map((text) => text?.getAttribute('title'))).toEqual(shown);
+    // React reports duplicate keys here.
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+
+    fireEvent.click(within(items[1]).getByRole('button', { name: 'Remove marker' }));
+    expect(onRemoveMarker).toHaveBeenCalledExactlyOnceWith(23, 25, 9571);
+  });
+});
+
 describe('PluginsPanel tile marker width', () => {
   it('shows the current width and commits a value inside the range', () => {
     const onTileMarkerWidthChange = vi.fn();
@@ -1471,44 +1532,52 @@ describe('PluginsPanel replay plugin settings', () => {
     }
   });
 
-  it('locks every control of every locked row, leaving only links, exports and list scrolling', () => {
-    const locks = { replaying: true, pluginsReadOnly: true, markersReadOnly: true, layoutReadOnly: true };
-    for (const props of [{}, { fixedLayout: true }, { mobileLayout: true }]) {
-      for (const encounterKind of ['inferno', 'sol_heredit', 'leviathan', 'vardorvis', 'verzik']) {
-        const { container, unmount } = render(
-          <PluginsPanel
-            {...baseProps}
-            {...locks}
-            {...props}
-            encounterKind={encounterKind}
-            setTimer={{ enabled: true, onToggle: noop }}
-            inventoryTagCount={2}
-            npcHighlights={[{ npcName: 'Yama', npcTypeId: 1, mode: 'trueTile', color: '#123456' }]}
-            tileMarkers={[{ x: 1, y: 2, color: '#123456', opacity: 1 }]}
-            lineMarkers={[{ x: 1, y: 2, orientation: 'vertical', color: '#123456', opacity: 1 }]}
-          />,
-        );
-        const open: (string | null)[] = [];
-        for (const row of container.querySelectorAll<HTMLElement>('.plugin-row')) {
-          if (!toggleOf(row)?.disabled) continue;
-          fireEvent.click(row.querySelector('.plugin-title-btn') ?? expect.fail('Missing the row title'));
-          for (const control of row.querySelectorAll<HTMLButtonElement>(
-            '.plugin-body :is(button, input, select, textarea)',
-          )) {
-            if (!control.disabled && !control.closest('[inert]')) open.push(control.textContent);
-          }
-          expect(row.querySelector('.tile-marker-panel-list')?.closest('[inert]') ?? null).toBeNull();
-        }
-        expect(open.sort()).toEqual(
-          [
-            'Export',
-            'Infobox position and appearance',
-            ...('mobileLayout' in props ? ['Edit mobile interface size in Settings'] : []),
-          ].sort(),
-        );
-        unmount();
+  // The encounter adds its own rows and the layout changes the shared ones, so each is varied alone.
+  it.each([
+    ...['inferno', 'sol_heredit', 'leviathan', 'vardorvis', 'verzik'].map((encounterKind) => ({
+      encounterKind,
+      props: {},
+    })),
+    { encounterKind: 'inferno', props: { fixedLayout: true } },
+    { encounterKind: 'inferno', props: { mobileLayout: true } },
+  ])('locks every control of every locked row, leaving only links, exports and list scrolling: $encounterKind $props', ({
+    encounterKind,
+    props,
+  }) => {
+    const { container } = render(
+      <PluginsPanel
+        {...baseProps}
+        replaying
+        pluginsReadOnly
+        markersReadOnly
+        layoutReadOnly
+        {...props}
+        encounterKind={encounterKind}
+        setTimer={{ enabled: true, onToggle: noop }}
+        inventoryTagCount={2}
+        npcHighlights={[{ npcName: 'Yama', npcTypeId: 1, mode: 'trueTile', color: '#123456' }]}
+        tileMarkers={[{ x: 1, y: 2, color: '#123456', opacity: 1 }]}
+        lineMarkers={[{ x: 1, y: 2, orientation: 'vertical', color: '#123456', opacity: 1 }]}
+      />,
+    );
+    const open: (string | null)[] = [];
+    for (const row of container.querySelectorAll<HTMLElement>('.plugin-row')) {
+      if (!toggleOf(row)?.disabled) continue;
+      fireEvent.click(row.querySelector('.plugin-title-btn') ?? expect.fail('Missing the row title'));
+      for (const control of row.querySelectorAll<HTMLButtonElement>(
+        '.plugin-body :is(button, input, select, textarea)',
+      )) {
+        if (!control.disabled && !control.closest('[inert]')) open.push(control.textContent);
       }
+      expect(row.querySelector('.tile-marker-panel-list')?.closest('[inert]') ?? null).toBeNull();
     }
+    expect(open.sort()).toEqual(
+      [
+        'Export',
+        'Infobox position and appearance',
+        ...('mobileLayout' in props ? ['Edit mobile interface size in Settings'] : []),
+      ].sort(),
+    );
   });
 
   it("shows the recorder's compact orbs, but the viewer's own Stretched Mode, disabled", () => {
@@ -1728,6 +1797,33 @@ describe('PluginsPanel XP Drops offset', () => {
       ['x', 3],
       ['y', -15],
     ]);
+  });
+});
+
+describe('PluginsPanel XP Drops font size', () => {
+  it('changes the size within its bounds and resets it', () => {
+    const onXpDropsFontSizeChange = vi.fn();
+    const panel = (fontSize: number) => (
+      <PluginsPanel {...baseProps} xpDropsFontSize={fontSize} onXpDropsFontSizeChange={onXpDropsFontSizeChange} />
+    );
+    const { container, rerender } = render(panel(XP_DROP_DEFAULTS.fontSize));
+    fireEvent.click(screen.getByRole('button', { name: 'XP Drops' }));
+    const row = container.querySelector<HTMLElement>(`[data-search-id="${pluginSearchId('xpDrops', 'Font Size')}"]`);
+    const input = row?.querySelector<HTMLInputElement>('input[type="number"]');
+    if (!row || !input) throw new Error('XP Drops font size row not found');
+    expect(row.textContent).toContain('Font Size:');
+    expect(input).toHaveValue(16);
+    expect(row.classList.contains('setting-row--modified')).toBe(false);
+
+    for (const value of ['7', '73', '', '24']) fireEvent.change(input, { target: { value } });
+    expect(onXpDropsFontSizeChange.mock.calls).toEqual([[24]]);
+
+    rerender(panel(24));
+    expect(row.classList.contains('setting-row--modified')).toBe(true);
+    const reset = row.querySelector<HTMLButtonElement>('.setting-row__reset');
+    if (!reset) throw new Error('Reset button not found');
+    fireEvent.click(reset);
+    expect(onXpDropsFontSizeChange).toHaveBeenLastCalledWith(16);
   });
 });
 
@@ -2183,21 +2279,23 @@ describe('PluginsPanel settings-search anchors', () => {
     collect(render(<PluginsPanel {...baseProps} encounterKind="sol_heredit" fixedLayout />).container);
     collect(render(<PluginsPanel {...baseProps} encounterKind="leviathan" />).container);
     collect(render(<PluginsPanel {...baseProps} encounterKind="vardorvis" />).container);
+    collect(render(<PluginsPanel {...baseProps} encounterKind="whisperer" />).container);
     collect(render(<PluginsPanel {...baseProps} encounterKind="verzik" />).container);
     collect(render(<PluginsPanel {...baseProps} encounterKind="xarpus" />).container);
     return anchors;
   }
 
-  it('has an anchor for every Plugins entry in the search index', () => {
+  it('has an anchor for every Plugins entry in the search index, and indexes every other it renders, except the ones search leaves out on purpose', () => {
     const anchors = renderedAnchors();
     const missing = SETTINGS_SEARCH_ENTRIES.filter((entry) => entry.panel === 'plugins' && !anchors.has(entry.id));
-    expect(missing.map((entry) => entry.id)).toEqual([]);
-  });
+    expect(
+      missing.map((entry) => entry.id),
+      'indexed, with no anchor',
+    ).toEqual([]);
 
-  it('indexes every anchor it renders, except the ones search leaves out on purpose', () => {
     const indexed = new Set(SETTINGS_SEARCH_ENTRIES.map((entry) => entry.id));
-    const unindexed = [...renderedAnchors()].filter((id) => !indexed.has(id)).sort();
-    expect(unindexed).toEqual(
+    const unindexed = [...anchors].filter((id) => !indexed.has(id)).sort();
+    expect(unindexed, 'rendered, not indexed').toEqual(
       [
         // Development tooling (entries.ts leaves Debug Overlays out).
         ...[

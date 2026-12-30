@@ -121,6 +121,10 @@ const AT_VARDORVIS = {
   whenUnavailable: { reason: 'Available at Vardorvis.' },
   availability: 'At Vardorvis',
 } as const;
+const AT_WHISPERER = {
+  whenUnavailable: { reason: 'Available at the Whisperer.' },
+  availability: 'At the Whisperer',
+} as const;
 
 /**
  * Inferno Additions' and Colosseum Additions' entries: the same options (PillarAdditionsSettings),
@@ -576,6 +580,12 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
     availability: 'Resizable layouts, with Transparent chatbox on',
     layouts: ['resizable'],
   }),
+  setting('setting', ['Interface', 'Left-side chatbox scrollbar'], {
+    whenUnavailable: DESKTOP_ONLY,
+    description: "Puts the chatbox's scrollbar left of the messages.",
+    keywords: ['chat scrollbar', 'scroll bar', 'scroll', 'left', 'chat', 'chatbox'],
+    layouts: ['fixed', 'resizable'],
+  }),
   setting('section', ['Interface', 'Game window'], {
     whenUnavailable: DESKTOP_ONLY,
     description: 'The size of the game view, and popping it out into its own window.',
@@ -913,6 +923,29 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     description: "Stops drawing the unnamed decorations on the arena's floor. Tendrils, axes and cracks stay drawn.",
     keywords: ['ground objects', 'floor clutter', 'decorations', 'clean floor', 'object hider'],
   }),
+  plugin('whispererAdditions', 'Whisperer Additions', {
+    ...AT_WHISPERER,
+    keywords: [
+      'whisperer',
+      'dt2',
+      'desert treasure',
+      'dt2 boss utilities',
+      'whisperer projectiles',
+      'clearer projectiles',
+      'swap projectiles',
+      'projectile swapper',
+    ],
+  }),
+  pluginOption('whispererAdditions', 'Whisperer Additions', 'Pillar hitpoints', {
+    ...AT_WHISPERER,
+    description: 'Writes the hitpoints left on each pillar of her Screech over its health bar, in the Shadow Realm.',
+    keywords: ['pillar hp', 'pillar health', 'floating column', 'screech', 'opponent information'],
+  }),
+  pluginOption('whispererAdditions', 'Whisperer Additions', 'Projectile style', {
+    ...AT_WHISPERER,
+    description: "Whose projectiles her shots are drawn as: her own, the Inferno's, CoX's, ToB's or ToA's.",
+    keywords: ['cox', 'chambers of xeric', 'tob', 'theatre of blood', 'toa', 'tombs of amascut'],
+  }),
   plugin('animationSmoothing', 'Animation Smoothing', {
     keywords: [
       'smooth animations',
@@ -931,11 +964,11 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['drag', 'misclick', 'accidental drag', 'drag delay', 'inventory drag', 'antidrag', 'shift drag'],
   }),
   pluginOption('antiDrag', 'Anti Drag', 'Require Shift to drag', {
-    description: 'Items only drag while Shift is held, instead of after a delay.',
+    description: 'Drags need Shift, unless Ctrl drags immediately, and Shift-click no longer drops items.',
     keywords: ['shift drag', 'hold shift'],
   }),
   pluginOption('antiDrag', 'Anti Drag', 'Ctrl to drag immediately', {
-    description: 'Holding Ctrl skips the drag delay.',
+    description: 'Holding Ctrl drags at once, without the delay or Shift.',
     keywords: ['control', 'ctrl drag', 'instant drag'],
   }),
   pluginOption('antiDrag', 'Anti Drag', 'Drag delay', {
@@ -1507,6 +1540,11 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     resultTitle: 'XP drop offset on target',
     description: 'Moves XP drops shown on the target right (x) or up (y).',
     keywords: ['attach to x offset', 'attach to y offset', 'x offset', 'y offset', 'position'],
+  }),
+  pluginOption('xpDrops', 'XP Drops', 'Font Size', {
+    resultTitle: 'XP drop font size',
+    description: 'Sets the size of the XP drop text and skill icons.',
+    keywords: ['text size', 'xp drop size', 'icon size', 'bigger', 'larger', 'smaller'],
   }),
 ];
 
