@@ -6,6 +6,7 @@ import { filterModifierSelection } from '../../../core/encounters/encounterFacto
 import type { CoreGameEvent } from '../../../core/events/types';
 import { ReplayRecorder } from '../../../core/ReplayRecorder';
 import { SOL_HEREDIT_MODIFIERS } from '../../../encounters/solHeredit/modifiers';
+import { PERSISTED_SETTINGS_KEY } from '../../../hooks/usePersistedSettings';
 import { tickBus } from '../../../tutorial/runtime/tickBus';
 import { saveSetting, setStorageNamespace } from '../../../util/storage';
 import type { DevHarnessSource, HarnessOutcome } from '../../devHarnessTypes';
@@ -686,8 +687,10 @@ describe('UiHarnessApp', () => {
 
   it('keeps a fullscreen frame at its full size when the replay bar opens', async () => {
     installHarnessEnvironment();
-    saveSetting('clientLayoutMode', 'modern');
-    saveSetting('gameResolution', { mode: 'fit', width: 1280, height: 720, presetId: 'fit' });
+    saveSetting(PERSISTED_SETTINGS_KEY, {
+      clientLayoutMode: 'modern',
+      gameResolution: { mode: 'fit', width: 1280, height: 720, presetId: 'fit' },
+    });
     render(<UiHarnessApp options={{ ...HARNESS_DEFAULT_OPTIONS, encounter: 'yama_p3', ticks: 2 }} />);
     await waitForHarnessBoot();
 
