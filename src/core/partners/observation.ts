@@ -23,6 +23,8 @@ export interface CharacterState {
       | 'boostPrayers'
       | 'inventory'
       | 'equipment'
+      | 'specialAttack'
+      | 'isSpecialAttackActive'
       | 'cooldownTracks'
       | 'combatTimers'
       | 'activeEffects'
@@ -137,8 +139,7 @@ function selfOf(character: CharacterState, inFlight: readonly AttackInFlight[]):
     },
     running: actor.isRunEnabled && actor.runEnergy.energy > 0,
     runEnergy: Math.floor((100 * actor.runEnergy.energy) / RUN_ENERGY_MAX),
-    specialEnergy: actor.specialAttack.energy,
-    specialOn: actor.isSpecialAttackActive,
+    special: { energy: actor.specialAttack.energy, active: actor.isSpecialAttackActive },
     next: { ...character.next },
     walkTarget: walkTarget === null ? null : copy(walkTarget),
     attackTarget: actor.attackTarget,

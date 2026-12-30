@@ -214,7 +214,7 @@ function sotetsegFighter(
   const specced = new Set<number>();
   let energy = 100;
   const owesSpec = ({ self, phase }: SotetsegPartnerView): boolean =>
-    specsIn[phase - 1] && !specced.has(phase) && self.specialEnergy >= MAUL_ENERGY;
+    specsIn[phase - 1] && !specced.has(phase) && self.special.energy >= MAUL_ENERGY;
   /** The corner each partner fights from, kept until the user takes it. */
   let stands: ReadonlyMap<string, Coordinate> = new Map();
   /** Where the user was a tick ago. */
@@ -246,7 +246,7 @@ function sotetsegFighter(
   const special = (view: SotetsegPartnerView): PlayableAction[] => {
     const { self, maze } = view;
     const wanted = maze === null && self.equipment.weapon === ELDER_MAUL && owesSpec(view);
-    return wanted && !self.specialOn ? [{ type: 'specialAttackToggle' }] : [];
+    return wanted && !self.special.active ? [{ type: 'specialAttackToggle' }] : [];
   };
   const fighter = combatController<SotetsegPartnerView>(
     {
@@ -285,8 +285,8 @@ function sotetsegFighter(
       shareOutCorners(view);
       if (shotOn === null && view.startsMelee) shotOn = tick - SWAPPED_AFTER;
       if (shotOn === null && self.nextAttackTick > tick) shotOn = tick;
-      if (energy - self.specialEnergy >= MAUL_ENERGY) specced.add(view.phase);
-      energy = self.specialEnergy;
+      if (energy - self.special.energy >= MAUL_ENERGY) specced.add(view.phase);
+      energy = self.special.energy;
       if (!maze) {
         const eatsIn = tickEatIn(view);
         const planned = fighter.decide(view);
