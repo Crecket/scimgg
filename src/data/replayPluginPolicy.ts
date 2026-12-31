@@ -39,7 +39,8 @@ export const REPLAY_PLUGIN_POLICY = {
   lineMarkers: 'markers',
   npcHighlights: 'snapshot',
   prayer: 'viewer',
-  prayerFlickHelper: 'unavailable',
+  // The clicks it draws are the recorder's (`ReplayPrayerClick`); showing them is up to the viewer.
+  prayerFlickHelper: 'viewer',
   statusBars: 'viewer',
   stretchedMode: 'layout',
   tickAudioMetronome: 'viewer',

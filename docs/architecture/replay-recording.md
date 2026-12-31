@@ -8,6 +8,13 @@ Local recording keeps per-track capture limits in [`capture.ts`](../../src/repla
 - Playback binary-searches mouse, click, and presentation tracks. It interpolates only between visible positions at most 50 ms apart, never before the first position, through hidden samples, or across presentation/coordinate boundaries. `breakBefore: true` on a sample marks a coordinate discontinuity that pixel coordinates cannot reveal.
 - Clicks are exact, ordered occurrences. At a shared timestamp the last click sets the cursor position; every click marker is kept.
 
+## Prayer click timing
+
+- `prayerClicks` holds what the live Prayer Flick Helper draws for each prayer click: on or off, when it was made (`tMs`) and when it reached the engine after input lag (`arrivalMs`), both in replay time. It is display data: reconstruction and Take Over run on each frame's recorded actions and never read it. Clicks made by a training demo and training runs are not recorded.
+- Input lag runs on active time, which replay time leaves out while a tick is frozen and rescales when the speed changes. The recorder therefore re-times clicks still in flight whenever the live clock starts a new segment, so an arrival always falls in the tick that took the input.
+- Playback ([`replayPrayerFlick.ts`](../../src/components/replayPrayerFlick.ts)) places the clicks on the frames' real starts. The viewer's own setting decides whether the panel shows. A recording made before the track existed loads as `not-recorded`, and the panel says so instead of estimating from ticks; a run taken over from one stays that way.
+- A clip keeps the clicks made inside it, so its first two ticks do not show clicks from before the cut.
+
 ## Clips
 
 - [`clipReplayData`](../../src/replay/replayClip.ts) cuts an inclusive frame range from a recording into a new `ReplayRecorderData`. Frames keep their absolute engine snapshots; every track, the damage log and capture cutoffs are rebased so the clip starts at 0 ms, with the layout, modifiers, camera and any open menu at the cut injected as opening samples. The whole range returns the recording unchanged.

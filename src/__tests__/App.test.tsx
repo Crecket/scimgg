@@ -1693,7 +1693,8 @@ describe("App keeps the viewer's settings apart from a replay's", () => {
       showNpcAttackTimerMetronome: true,
       compactOrbs: true,
       chatboxVisible: false,
-      prayerFlickEnabled: false,
+      // Whether the helper shows is the viewer's choice, in a replay too.
+      prayerFlickEnabled: true,
     });
     const { settings: drawn } = arenaProps.current ?? {};
     expect(drawn).toMatchObject({

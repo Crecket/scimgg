@@ -13,8 +13,9 @@ import {
  *
  * A store rather than simulation state, deliberately. This is wall-clock
  * presentation data — when a button was pressed and when the press reached the
- * server — which the engine has no notion of and the replay format must never
- * carry. Keeping it here also means the tick loop can publish every tick without
+ * server — which the engine has no notion of. A replay keeps it as a display track
+ * of its own (`ReplayPrayerClick`), outside everything a run is reconstructed from,
+ * and draws that instead of this store. Keeping it here also means the tick loop can publish every tick without
  * re-rendering anything but the overlay, and only while the overlay is mounted.
  */
 export interface PrayerFlickSnapshot {

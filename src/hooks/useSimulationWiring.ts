@@ -827,19 +827,6 @@ export function useSimulationWiring({
     });
   };
 
-  /**
-   * Feed the Prayer Flick overlay: when a prayer was clicked, and when that
-   * click reaches the engine. Presentation-only — the pair of active-clock stamps
-   * never enters the engine, SimulationState, or the replay recording.
-   */
-  const recordPrayerFlickInput = useCallback(
-    (kind: PrayerFlickInputKind): void => {
-      const clickTime = animationFrames.clock.now();
-      prayerFlickTimeline.recordClick(kind, clickTime, inputArrivalTime(clickTime));
-    },
-    [inputArrivalTime],
-  );
-
   // Drop any in-flight buffered input when the wiring unmounts, so a late flush
   // can never fire against a torn-down engine.
   useEffect(() => {
@@ -2518,6 +2505,21 @@ export function useSimulationWiring({
     intent.action.type !== 'locInteraction' ||
     usableLocDestination(engineRef.current, intent.action.key) !== null;
   const act = (action: TakeAction) => (): LearnerIntent => ({ kind: 'action', action });
+
+  /**
+   * Feed the Prayer Flick overlay: when a prayer was clicked, and when that
+   * click reaches the engine. Presentation-only — the pair of active-clock stamps
+   * never enters the engine or SimulationState; the replay keeps it as a display track.
+   */
+  const recordPrayerFlickInput = useCallback(
+    (kind: PrayerFlickInputKind): void => {
+      const clickTime = animationFrames.clock.now();
+      const arrivalTime = inputArrivalTime(clickTime);
+      prayerFlickTimeline.recordClick(kind, clickTime, arrivalTime);
+      replay.recordPrayerClick(kind, clickTime, arrivalTime);
+    },
+    [inputArrivalTime, replay.recordPrayerClick],
+  );
 
   const handlePrayerChange = (prayer: PrayerType | null) => {
     const dispatch = admitLearnerIntent(act({ type: 'protectionPrayer', prayer }));

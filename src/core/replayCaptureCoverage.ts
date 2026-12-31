@@ -1,11 +1,12 @@
-import type { ReplayCapture, ReplayCaptureTrack } from '../replay/format/capture';
+import type { RecordedReplayCapture, ReplayCaptureTrack } from '../replay/format/capture';
 
 export function isReplayTrackAvailable(
-  capture: ReplayCapture | undefined,
+  capture: RecordedReplayCapture | undefined,
   track: ReplayCaptureTrack,
   playheadMs: number,
 ): boolean {
   if (!capture) return true;
   const status = capture[track];
-  return status.provenance !== 'not-recorded' && (status.stoppedAtMs === null || playheadMs < status.stoppedAtMs);
+  if (!status || status.provenance === 'not-recorded') return false;
+  return status.stoppedAtMs === null || playheadMs < status.stoppedAtMs;
 }

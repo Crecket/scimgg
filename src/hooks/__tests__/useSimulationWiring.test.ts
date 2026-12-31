@@ -7,7 +7,9 @@ import { AudioEngine, EventAudioPlayer, FrameSoundTracker } from '../../audio';
 import { CacheManager } from '../../cache/CacheManager';
 import { visibleInPractice } from '../../components/MechanicsSettings';
 import { runModifierSelection } from '../../components/ModifiersModal';
+import { buildPrayerFlickTimeline } from '../../components/prayerFlick';
 import { prayerFlickTimeline } from '../../components/prayerFlickTimeline';
+import { createReplayPrayerFlickReader } from '../../components/replayPrayerFlick';
 import {
   clearResolvedArenaConfigs,
   getArenaAllowUnboundedFallback,
@@ -2065,6 +2067,102 @@ describe('useSimulationWiring focus suspension', () => {
     expect(result.current.replay.exportReplayData().frames[2]?.actions.map((action) => action.type)).toEqual([
       'runToggle',
     ]);
+  });
+
+  // The recorded times are exact only if every click's arrival falls in the tick whose end took the
+  // input: the frame before the one that recorded its action.
+  it.each([
+    0, 130, 700,
+  ])('places every recorded prayer click in the tick that took it, with %i ms lag', (inputLagMs) => {
+    params = {
+      ...params,
+      inputLagMs,
+      activeMechanicsConfig: { ...DEFAULT_MECHANICS_CONFIG, infiniteHealth: true },
+    };
+    const { result, rerender } = renderHook(() => useSimulationWiring(params));
+    const engine = new SimulationEngine({
+      encounter: new YamaEncounter(undefined, 1234),
+      combatSeed: 5678,
+      startPos: [31, 37],
+    });
+    act(() => result.current.setEngine(engine));
+    let clicks = 0;
+    const click = (atMs: number) => {
+      nowMs = atMs;
+      act(() =>
+        result.current.handleIndependentPrayerChange(
+          clicks++ % 2 === 0 ? PrayerType.RapidHeal : PrayerType.RapidRestore,
+        ),
+      );
+    };
+    const change = (atMs: number, next: Partial<WiringParams>) => {
+      nowMs = atMs;
+      params = { ...params, ...next };
+      rerender();
+    };
+    const play = (fromMs: number, toMs: number) => {
+      // Uneven frames, so ticks run late, with a click between most of them.
+      for (let atMs = fromMs, step = 0; atMs < toMs; step++) {
+        atMs += [7, 23, 61, 16, 110][step % 5];
+        if (step % 3 === 0) click(atMs - 3.25);
+        advanceFrame(atMs);
+      }
+    };
+    play(0, 3000);
+    // A covering modal and a speed change, each with clicks still in flight.
+    click(nowMs + 1);
+    change(nowMs + 2, { modalPaused: true });
+    change(nowMs + 5000, { modalPaused: false });
+    play(nowMs, nowMs + 1500);
+    click(nowMs + 1);
+    change(nowMs + 2, { speedMultiplier: 0.5 });
+    play(nowMs, nowMs + 4000);
+    // Let the last clicks land.
+    for (let step = 0; step < 6; step++) advanceFrame(nowMs + 600);
+
+    const { frames: recorded, prayerClicks = [] } = result.current.replay.exportReplayData();
+    const takenBy = recorded.flatMap((frame, index) =>
+      frame.actions.filter((action) => action.type === 'independentPrayer').map(() => index - 1),
+    );
+    expect(prayerClicks).toHaveLength(clicks);
+    expect(prayerClicks.map((recordedClick) => frameIndexAtMs(recorded, recordedClick.arrivalMs))).toEqual(takenBy);
+    if (inputLagMs === 0) expect(prayerClicks.every(({ tMs, arrivalMs }) => tMs === arrivalMs)).toBe(true);
+  });
+
+  it('replays the marks the live Prayer Flick Helper drew', () => {
+    params = {
+      ...params,
+      inputLagMs: 130,
+      activeMechanicsConfig: { ...DEFAULT_MECHANICS_CONFIG, infiniteHealth: true },
+    };
+    const { result } = renderWithYama();
+    for (const atMs of [600, 1204]) advanceFrame(atMs);
+    for (const [atMs, prayer] of [
+      [1300, PrayerType.ProtectMagic],
+      [1700, PrayerType.ProtectRange],
+      [1705.5, PrayerType.ProtectRange],
+    ] as const) {
+      nowMs = atMs;
+      act(() => result.current.handlePrayerChange(prayer));
+    }
+    advanceFrame(1800);
+    advanceFrame(2411);
+    const live = prayerFlickTimeline.getSnapshot();
+    const marks = (snapshot: typeof live) =>
+      buildPrayerFlickTimeline(snapshot.clicks, snapshot.window).bars.map((bar) =>
+        bar.marks.map(({ kind, clickFraction, arrivalFraction, slipped }) => ({
+          kind,
+          slipped,
+          click: clickFraction?.toFixed(9),
+          arrival: arrivalFraction?.toFixed(9),
+        })),
+      );
+    const drawnLive = marks(live);
+    expect(drawnLive.flat()).toHaveLength(5);
+
+    act(() => result.current.replay.controlProps.onEnterReplay());
+
+    expect(marks(createReplayPrayerFlickReader(result.current.replay.replayFrameStore)())).toEqual(drawnLive);
   });
 
   it('records boost clicks under the recorded offensivePrayer action and shows several lit at once', () => {

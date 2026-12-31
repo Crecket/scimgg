@@ -1,11 +1,14 @@
 import type React from 'react';
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useReplayFrameStore } from '../contexts/ReplayFrameContext';
+import type { ReplayFrameStore } from '../core/replayFrameStore';
 import type { UIPosition } from '../hooks/usePersistedSettings';
 import { BOSS_HEALTH_BAR_WIDTH } from './BossHealthBarOverlay';
 import type { ExclusionRect } from './DraggablePanel';
 import { DraggablePanel } from './DraggablePanel';
 import { buildPrayerFlickTimeline, PRAYER_FLICK_BARS, type PrayerFlickMark } from './prayerFlick';
 import { EMPTY_PRAYER_FLICK_SNAPSHOT, type PrayerFlickSnapshot, prayerFlickTimeline } from './prayerFlickTimeline';
+import { createReplayPrayerFlickReader, hasReplayPrayerClicks, replayTickProgress } from './replayPrayerFlick';
 import './PrayerFlickOverlay.css';
 
 /**
@@ -28,7 +31,8 @@ import './PrayerFlickOverlay.css';
  * post. Same mark throughout, disclosed by data that is actually there.
  *
  * Read-only: it consumes the timing store the UI layer fills, never simulation
- * state, and never queues input.
+ * state, and never queues input. A replay draws its recorder's clicks off the playhead
+ * instead, so the panel pauses, slows down and scrubs with everything else.
  */
 
 /**
@@ -70,17 +74,40 @@ function percent(fraction: number): string {
  * Subscribe to the timing store only while the plugin is on: a disabled overlay
  * holds no subscription, so the tick loop's per-tick publish costs nothing.
  */
-function usePrayerFlickSnapshot(enabled: boolean): PrayerFlickSnapshot {
+function usePrayerFlickSnapshot(enabled: boolean, replay: ReplayFrameStore | null): PrayerFlickSnapshot {
   const subscribe = useCallback(
-    (onChange: () => void) => (enabled ? prayerFlickTimeline.subscribe(onChange) : NO_SUBSCRIPTION),
-    [enabled],
+    (onChange: () => void) => (enabled ? (replay ?? prayerFlickTimeline).subscribe(onChange) : NO_SUBSCRIPTION),
+    [enabled, replay],
   );
-  const getSnapshot = useCallback(
-    () => (enabled ? prayerFlickTimeline.getSnapshot() : EMPTY_PRAYER_FLICK_SNAPSHOT),
-    [enabled],
-  );
+  const getSnapshot = useMemo(() => {
+    if (!enabled) return () => EMPTY_PRAYER_FLICK_SNAPSHOT;
+    return replay ? createReplayPrayerFlickReader(replay) : prayerFlickTimeline.getSnapshot;
+  }, [enabled, replay]);
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
+
+/** Whether there are click times to show: always live, and in a replay only where they were recorded. */
+function useHasClickTimes(enabled: boolean, replay: ReplayFrameStore | null): boolean {
+  const subscribe = useCallback(
+    (onChange: () => void) => (enabled && replay ? replay.subscribe(onChange) : NO_SUBSCRIPTION),
+    [enabled, replay],
+  );
+  const getSnapshot = useCallback(() => !replay || hasReplayPrayerClicks(replay), [replay]);
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+/** The running bar's sweep in a replay: on the playhead, where the live one runs on the wall clock. */
+const ReplayElapsed: React.FC<{ store: ReplayFrameStore }> = ({ store }) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const draw = (): void => {
+      if (ref.current) ref.current.style.transform = `scaleX(${replayTickProgress(store)})`;
+    };
+    draw();
+    return store.subscribe(draw);
+  }, [store]);
+  return <span ref={ref} className="prayer-flick__elapsed" style={{ animation: 'none' }} />;
+};
 
 /**
  * One click on one bar.
@@ -109,6 +136,8 @@ const Mark: React.FC<{ mark: PrayerFlickMark }> = ({ mark }) => {
 interface PrayerFlickOverlayProps {
   overlayScale?: number;
   enabled: boolean;
+  /** Draw the replay's recorded clicks instead of the live player's. */
+  replaying?: boolean;
   position?: UIPosition | null;
   onPositionChange?: (position: UIPosition) => void;
   /** Mobile layout: pinned in ordinary play (see mobileLayoutEdit). */
@@ -123,6 +152,7 @@ interface PrayerFlickOverlayProps {
 export const PrayerFlickOverlay: React.FC<PrayerFlickOverlayProps> = ({
   overlayScale = 1,
   enabled,
+  replaying = false,
   position,
   onPositionChange,
   locked,
@@ -131,17 +161,22 @@ export const PrayerFlickOverlay: React.FC<PrayerFlickOverlayProps> = ({
   viewportHeight,
   exclusionRects,
 }) => {
-  const snapshot = usePrayerFlickSnapshot(enabled);
+  const frameStore = useReplayFrameStore();
+  const replay = replaying ? frameStore : null;
+  const snapshot = usePrayerFlickSnapshot(enabled, replay);
+  const recorded = useHasClickTimes(enabled, replay);
   const timeline = useMemo(() => buildPrayerFlickTimeline(snapshot.clicks, snapshot.window), [snapshot]);
   if (!enabled) return null;
 
   // Nothing recorded yet: the stack teaches its two constants instead of sitting
   // blank. Which side of the line a blade stands on, and what one bar is worth.
-  const resting = timeline.clickCount === 0;
+  const resting = recorded && timeline.clickCount === 0;
 
-  const label = resting
-    ? `Prayer Flick Helper. No prayer clicks in the last ${PRAYER_FLICK_BARS} ticks.`
-    : `Prayer Flick Helper. ${timeline.clickCount} prayer click${timeline.clickCount === 1 ? '' : 's'} in the last ${PRAYER_FLICK_BARS} ticks${timeline.slippedCount > 0 ? `, ${timeline.slippedCount} arrived on a later tick` : ''}.`;
+  const label = !recorded
+    ? 'Prayer Flick Helper. Prayer clicks were not recorded here.'
+    : resting
+      ? `Prayer Flick Helper. No prayer clicks in the last ${PRAYER_FLICK_BARS} ticks.`
+      : `Prayer Flick Helper. ${timeline.clickCount} prayer click${timeline.clickCount === 1 ? '' : 's'} in the last ${PRAYER_FLICK_BARS} ticks${timeline.slippedCount > 0 ? `, ${timeline.slippedCount} arrived on a later tick` : ''}.`;
 
   return (
     <DraggablePanel
@@ -174,7 +209,8 @@ export const PrayerFlickOverlay: React.FC<PrayerFlickOverlayProps> = ({
               className={`prayer-flick__bar${bar.current ? ' is-current' : ''}`}
               style={{ '--prayer-flick-age': age } as React.CSSProperties}
             >
-              {bar.current && timeline.durationMs > 0 && (
+              {bar.current && replay && <ReplayElapsed store={replay} />}
+              {bar.current && !replay && timeline.durationMs > 0 && (
                 // Keyed by tick so the sweep restarts from the left edge on every
                 // tick boundary instead of continuing the previous tick's run.
                 <span
@@ -207,9 +243,10 @@ export const PrayerFlickOverlay: React.FC<PrayerFlickOverlayProps> = ({
               {resting && age === 1 && (
                 <span className="prayer-flick__legend prayer-flick__legend--axis">each bar is one game tick</span>
               )}
-              {bar.marks.map((mark) => (
-                <Mark key={mark.id} mark={mark} />
-              ))}
+              {!recorded && age === 0 && (
+                <span className="prayer-flick__legend prayer-flick__legend--axis">clicks not recorded</span>
+              )}
+              {recorded && bar.marks.map((mark) => <Mark key={mark.id} mark={mark} />)}
             </div>
           ))}
         </div>
