@@ -13,6 +13,7 @@ import type { ApplyBossHpPreset, DebugActionInfo, MechanicsToggleInfo } from '..
 import type { GameEvent } from '../core/events/types';
 import type { GamePanelTabStore } from '../core/gamePanelTabStore';
 import type { SimulationEngine } from '../core/SimulationEngine';
+import { SceneArrival, type ShownScene } from '../core/sceneArrival';
 import { TickProgressStore } from '../core/tickProgressStore';
 import { encounterPresentationModuleForKind } from '../encounters/presentationModules';
 import type { InfoboxPinTarget, UIPosition } from '../hooks/usePersistedSettings';
@@ -74,6 +75,7 @@ interface GridProvidersSimulationProps {
   handleIntroComplete: () => void;
   handleMarkOfDarknessCast: () => void;
   handleDeathChargeCast: () => void;
+  handleVengeanceCast: () => void;
   handleThrallCast: (spellName: string) => void;
   handleMechanicsConfigChange: (config: MechanicsConfig) => void;
   /** The active setup's context and actions (`GridProps.setupContext`). */
@@ -137,6 +139,8 @@ interface GridProvidersSimulationProps {
   onTooltipProbeChange?: GridProps['onTooltipProbeChange'];
   /** Bumped at each real attempt boundary (a training re-arm), so the scene drops transient state. */
   presentationAttempt?: number;
+  /** Training holds the run (`UseSimulationWiringReturn.trainingHeld`). */
+  trainingHeld: boolean;
   tileMarkerWidth: number;
   lineMarkers: LineMarker[];
   showLineMarkers: boolean;
@@ -255,7 +259,7 @@ export function presentationTimelineKey(timeline: {
   readonly sceneLoadId: number;
   readonly engineId: number;
   readonly attempt: number;
-  readonly shown: 'live' | 'replay' | 'training-frame';
+  readonly shown: ShownScene['shown'];
 }): string {
   const shown = timeline.shown === 'replay' ? 'R' : timeline.shown === 'training-frame' ? 'T' : 'L';
   return `${timeline.encounterKind}:${timeline.sceneLoadId}:${shown}:${timeline.engineId}:${timeline.attempt}`;
@@ -328,6 +332,7 @@ export function GridProviders({
     handleIntroComplete,
     handleMarkOfDarknessCast,
     handleDeathChargeCast,
+    handleVengeanceCast,
     handleThrallCast,
     handleMechanicsConfigChange,
     setupContext,
@@ -392,6 +397,7 @@ export function GridProviders({
     onWorldToClientChange,
     onTooltipProbeChange,
     presentationAttempt = 0,
+    trainingHeld,
     updateMarkerColor,
     updateMarkerLabel,
   } = simulation;
@@ -551,12 +557,20 @@ export function GridProviders({
   // Encounter-agnostic replay-timeline identity: changes on scene load, engine
   // takeover/swap, and live↔replay. The base SceneCompositor uses it to detect
   // timeline-change discontinuities and reset transient render/audio state.
+  const shown = replayMode ? 'replay' : trainingSceneFrame !== null ? 'training-frame' : 'live';
   const replayTimelineKey = presentationTimelineKey({
     encounterKind: activeEncounterKind,
     sceneLoadId,
     engineId: engineIdRef.current,
     attempt: presentationAttempt,
-    shown: replayMode ? 'replay' : trainingSceneFrame !== null ? 'training-frame' : 'live',
+    shown,
+  });
+  // Idempotent per render, as the engine identity above.
+  const sceneSettled = useRef(new SceneArrival()).current.next({
+    training: trainingHeld,
+    attempt: presentationAttempt,
+    shown,
+    tick: scene.state.currentTick,
   });
   // A replay or a training frame in the scene is not the live engine's.
   const historicalScene = replayMode || trainingSceneFrame !== null;
@@ -626,6 +640,7 @@ export function GridProviders({
       onIntroTimingGetterChange,
       onMarkOfDarknessCast: handleMarkOfDarknessCast,
       onDeathChargeCast: handleDeathChargeCast,
+      onVengeanceCast: handleVengeanceCast,
       onThrallCast: handleThrallCast,
       onMechanicsConfigChange: handleMechanicsConfigChange,
       onBoostPrayerChange: handleBoostPrayerChange,
@@ -683,6 +698,7 @@ export function GridProviders({
       onReplayViewportSample: replay.recordViewportSample,
       replayTimelineKey,
       restoredPresentation,
+      sceneSettled,
       sceneLoadId,
       showInventoryTags: showTags,
       showNpcHighlights: showHighlights,
@@ -748,6 +764,7 @@ export function GridProviders({
       handleIntroComplete,
       handleMarkOfDarknessCast,
       handleDeathChargeCast,
+      handleVengeanceCast,
       handleThrallCast,
       handleMechanicsConfigChange,
       setupContext,
@@ -800,6 +817,7 @@ export function GridProviders({
       replayMode,
       replayTimelineKey,
       restoredPresentation,
+      sceneSettled,
       replayPlayerConfig,
       sceneLoadId,
       quickPrayerSetupOpen,

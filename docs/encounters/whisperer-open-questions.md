@@ -19,6 +19,7 @@ Four regular kills and one Awakened attempt, through all eight specials and into
 7. **Sanity.** Whether the damage at no sanity has a most. In use: none; seen as far as 60. A hit due as a crossing starts landed a tick later (Awakened, twice); in use: on its own tick.
 8. **Specials.**
    - Screech: without cover, seen twice, in the regular fight only. Whether there are more column layouts than the six seen and the mirror of the attempt's third. All four regular Screeches had different ones, but five blasts leave Awakened less choice: each column that is needed next must be within reach before the next blast.
+   - Screech: whether recoil rings and Vengeance return it. In use: no, and Vengeance stays up. A Screech taken with Vengeance up would settle it ([Vengeance](../architecture/vengeance.md)).
    - Soul Siphon, failed: what sets the damage. Seen: 67, 67, 62 and 63. In use: 60 to 75, the Wiki's 75 as the most.
    - Soul Siphon, sets left: in use, each turns its reward her way, as the Wiki says ([policy](./whisperer-policy.md)): Vita heals her 100, Oratio takes 40 prayer points, Sanitas deals 30 and takes 30 sanity, Mors deals the large hit. The four recorded Awakened chants agree but never had Oratio or Mors killed; one of each would confirm those two.
    - Soul Siphon, full clear: which graphic it shows inside the Shadow Realm; in use: 2469. In both recorded ones (RSProx 3299) the player was outside 3 ticks after the last soul died, which fits the Wiki's advice to leave as soon as it does, so the simulator leaves the exit to the player's click.

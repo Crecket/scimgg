@@ -188,6 +188,8 @@ const MARK_OF_DARKNESS_FADED = 5000;
 const DEATH_CHARGE_CAST = 5034; // 1478: the only sound beside spotanim 3288 + seq 8970.
 const DEATH_CHARGE_PROC = 5047; // 1543, 1546: once per kill that pays out, with the +150 sa_energy.
 const DEATH_CHARGE_FADED = 5056; // 2257: window ran out with a proc unspent, "has faded away".
+/** `lunar_vengence` (https://oldschool.runescape.wiki/w/Vengeance). The proc has no sound listed. */
+const VENGEANCE_CAST = 2907;
 const DEATH_CHARGE_CAST_SPOTANIMS: ReadonlySet<unknown> = new Set([
   SpotAnimID.VFX_PLAYER_DEATH_CHARGE,
   SpotAnimID.VFX_PLAYER_DEATH_CHARGE_UPGRADE,
@@ -1053,11 +1055,17 @@ export const coreAudioRules: Record<string, SoundRule> = {
       const spotAnimId = (event as Record<string, unknown>).spotAnimId;
       if (spotAnimId === SpotAnimID.VFX_PLAYER_MARK_OF_DARKNESS) return play(MARK_OF_DARKNESS_CAST);
       if (DEATH_CHARGE_CAST_SPOTANIMS.has(spotAnimId)) return play(DEATH_CHARGE_CAST);
+      if (spotAnimId === SpotAnimID.VFX_PLAYER_VENGEANCE) return play(VENGEANCE_CAST);
       const thrallSounds = THRALL_CAST_SOUNDS.get(spotAnimId);
       if (thrallSounds) return play([...thrallSounds]);
       return silent;
     },
-    preloadIds: [...MARK_OF_DARKNESS_CAST, DEATH_CHARGE_CAST, ...[...THRALL_CAST_SOUNDS.values()].flat()],
+    preloadIds: [
+      ...MARK_OF_DARKNESS_CAST,
+      DEATH_CHARGE_CAST,
+      VENGEANCE_CAST,
+      ...[...THRALL_CAST_SOUNDS.values()].flat(),
+    ],
     heardFromPartners: true,
   },
 

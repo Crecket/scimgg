@@ -1,7 +1,7 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useReportGamePanelShownTab } from '../../contexts/GamePanelTabContext';
 import { useReplayPanelPresentation, useReportPanelPresentation } from '../../contexts/ReplayPresentationContext';
-import type { SpellCastContext } from '../../core/combat/runeAvailability';
 import type { AmmoSlot } from '../../core/encounters/types';
 import type { GamePanelShowRequest } from '../../core/gamePanelTabStore';
 import type { ReplayClickType } from '../../core/ReplayRecorder';
@@ -86,6 +86,7 @@ import { SidePanelColumn } from './SidePanelColumn';
 import { SkillsContent } from './SkillsContent';
 import { SpellbookContent } from './SpellbookContent';
 import { StatusBars } from './StatusBars';
+import type { SpellbookCastContext } from './spellbookFilterUtils';
 
 export const PANEL_WIDTH = 204;
 export const PANEL_HEIGHT = 275;
@@ -359,6 +360,7 @@ interface GamePanelProps {
   onQuickPrayerSelectionsReady?: (selections: string[]) => void;
   onMarkOfDarknessCast?: () => void;
   onDeathChargeCast?: () => void;
+  onVengeanceCast?: () => void;
   onThrallCast?: (spellName: string) => void;
   onHomeTeleportCast?: () => void;
   inventory?: Inventory;
@@ -414,7 +416,7 @@ interface GamePanelProps {
   selectedSpell?: string | null;
   onSelectedSpellChange?: (spellName: string) => void;
   /** Runes/gear available right now, for graying spells the player cannot pay for. */
-  runeContext?: SpellCastContext | null;
+  runeContext?: SpellbookCastContext | null;
   /** Spell armed for a manual cast, awaiting a target click. */
   armedSpell?: string | null;
   onArmSpell?: (spellName: string | null) => void;
@@ -613,6 +615,7 @@ export const GamePanel: React.FC<GamePanelProps> = ({
   onQuickPrayerSelectionsReady,
   onMarkOfDarknessCast,
   onDeathChargeCast,
+  onVengeanceCast,
   onThrallCast,
   onHomeTeleportCast,
   inventory,
@@ -919,11 +922,12 @@ export const GamePanel: React.FC<GamePanelProps> = ({
   // modes, so the panel could not get there, and writing the viewer's own state would surface
   // when playback ended. The one exception is the Audio page while the replay is already showing
   // it: its volumes are the viewer's own and stay editable, so the reveal just marks the control.
-  const replayShowsAudio =
-    activeTab === 'settings' &&
-    settingsSubTab === 'audio' &&
-    (clientLayoutMode !== 'mobile' || mobileModes.panelOpen) &&
-    (clientLayoutMode !== 'modern' || modernPanelShown);
+  const panelBodyShown =
+    (clientLayoutMode !== 'mobile' || mobileModes.panelOpen) && (clientLayoutMode !== 'modern' || modernPanelShown);
+  const replayShowsAudio = activeTab === 'settings' && settingsSubTab === 'audio' && panelBodyShown;
+  // The tab on screen, for a Guided hold pointing at a control (App's `openTab`): none while the
+  // Mobile or Modern panel is closed, though its last tab stays selected.
+  useReportGamePanelShownTab(panelBodyShown ? activeTab : null);
   useGamePanelRevealDestination(
     (id) => {
       if (!navigationFollowsReplay) return null;
@@ -1170,6 +1174,7 @@ export const GamePanel: React.FC<GamePanelProps> = ({
             onArmSpell={onArmSpell}
             onMarkOfDarknessCast={onMarkOfDarknessCast}
             onDeathChargeCast={onDeathChargeCast}
+            onVengeanceCast={onVengeanceCast}
             onThrallCast={onThrallCast}
             onHomeTeleportCast={onHomeTeleportCast}
             onReplayCursorClick={onReplayCursorClick}

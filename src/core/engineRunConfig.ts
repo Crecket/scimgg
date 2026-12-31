@@ -141,7 +141,9 @@ export interface PartnerBootstrap {
 // Version 39 plays back only.
 // Simulated partners (`partners`, `partnerVersion`) came without a bump: a solo run has neither field and
 // re-simulates as before, and no recording had partners to be misread.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 40;
+// Version 41: Vengeance (`castVengeance`), the Lunar spellbook and astral runes: a hit an NPC dealt can spend a
+// cast and reflect 75% of itself, and which hits recoil changed with it. Version 40 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 41;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

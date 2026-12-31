@@ -239,7 +239,7 @@ describe('generic Bees!', () => {
     expect(step(3110, [19, 42])).toEqual([]);
   });
 
-  it('names no recoil target on a sting, so a recoil ring reflects nothing (bees are immune to recoil)', () => {
+  it('names itself on a sting, and is immune to recoil and Vengeance', () => {
     const {
       bees: [bee],
       step,
@@ -247,7 +247,8 @@ describe('generic Bees!', () => {
     bee!.position = [21, 42];
     const [sting] = step(1, [21, 42]);
     expect(sting).toBeDefined();
-    expect(sting).not.toHaveProperty('recoilTargetId');
+    expect(sting).toMatchObject({ dealtById: bee!.id });
+    expect(bee!.immuneToRecoil).toBe(true);
   });
 
   it('matches B:3125–3133: moved coverage waits a tick, then only the 2x2 footprint stings', () => {

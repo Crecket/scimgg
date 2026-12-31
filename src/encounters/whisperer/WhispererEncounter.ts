@@ -1070,7 +1070,7 @@ export class WhispererEncounter implements Encounter {
       baseDamage: damage,
       prayerReduction: { type: 'cap', value: protectedMeleeDamage(damage) },
       // Wiki, Ring of recoil: it answers melee as it does her shots.
-      recoilTargetId: WHISPERER_ID,
+      dealtById: WHISPERER_ID,
     };
   }
 

@@ -204,7 +204,7 @@ export const SCRIPTED: Readonly<Record<string, ScriptedRun>> = {
         8: {
           npcAttacks: () => [swing({ rolledDamage: 40, attackKind: 'melee_crush', style: 'melee', applyPoison: 2 })],
         },
-        12: { hazards: () => [{ baseDamage: 20, attackType: 'typeless', source: 'Slam', recoilTargetId: 'boss' }] },
+        12: { hazards: () => [{ baseDamage: 20, attackType: 'typeless', source: 'Slam', dealtById: 'boss' }] },
       },
     },
     ticks: 40,

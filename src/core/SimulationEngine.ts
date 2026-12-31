@@ -17,7 +17,7 @@ import {
 } from '../data/itemEffects';
 import { applyMonsterStatOverrideToFormulaStats } from '../data/monsterData';
 import { hasPrayerRestorationEnhancement, restorePrayerPoints } from '../data/prayerRestoration';
-import { DEATH_CHARGE_SPELL, MARK_OF_DARKNESS_SPELL } from '../data/spellRunes';
+import { DEATH_CHARGE_SPELL, MARK_OF_DARKNESS_SPELL, VENGEANCE_SPELL } from '../data/spellRunes';
 import { getPulsingEffect } from '../data/toaSupplies';
 import { gracefulRegenBonusPercent } from '../data/weightReducingClothing';
 import { baseEncounterKind, encounterPartnerVersion, encounterReplayVersion } from '../encounters/catalog';
@@ -82,6 +82,7 @@ import {
   PrayerType,
   REDEMPTION_HEAL_FRACTION,
 } from '../types/simulation';
+import type { SpellbookType } from '../types/spellbook';
 import { log } from '../util/Logger';
 import type { ActorBase } from './actors/ActorBase';
 import type { NpcActor } from './actors/NpcActor';
@@ -273,6 +274,7 @@ import {
 import {
   castDeathCharge as castDeathChargeTimer,
   castMarkOfDarkness as castMarkOfDarknessTimer,
+  castVengeance as castVengeanceTimer,
   consumeDeathCharge,
   isPreserveQualified,
   isRapidRestoreDue,
@@ -307,6 +309,12 @@ function samePrayers(a: readonly PrayerType[], b: readonly PrayerType[]): boolea
  * (8970)` beside the cast spotanim.
  */
 export const SELF_IMBUE_CAST_ANIM_ID = 8970;
+
+/**
+ * AnimationID.VENGEANCE_SPELL_ANIM_NOSTALLING, not _STALLING (8317): "The Vengeance spell no longer
+ * disrupts a player's walk animation" outside PvP (https://oldschool.runescape.wiki/w/Vengeance).
+ */
+export const VENGEANCE_CAST_ANIM_ID = 8316;
 
 /** The flash played on the player when Redemption procs. */
 export const REDEMPTION_SPOTANIM_ID = SpotAnimID.VFX_PLAYER_REDEMPTION;
@@ -472,6 +480,7 @@ export type EngineAction =
   | { type: 'quickPrayerToggle'; selections: PrayerType[] }
   | { type: 'castMarkOfDarkness' }
   | { type: 'castDeathCharge' }
+  | { type: 'castVengeance' }
   | { type: 'castThrall'; spellName: string }
   | { type: 'ctrlClick'; ctrlKey: boolean }
   | { type: 'swapInventory'; from: number; to: number }
@@ -3067,18 +3076,18 @@ export class SimulationEngine {
   }
 
   /**
-   * Whether the player can cast a self-cast Arceuus spell right now: the spellbook it lives on,
+   * Whether the player can cast a self-cast spell right now: the spellbook it lives on,
    * its Magic level, and its rune types — the same gate that grays the icon in the spellbook.
    *
    * The engine has to own it rather than trusting the panel. A cast arrives here from a replay,
    * from the tutorial director and from a context menu as well as from a click on an enabled
    * icon, and none of those consult the panel's graying.
    */
-  private canCastSelfSpell(who: PlayerRuntime, spellName: string): boolean {
+  private canCastSelfSpell(who: PlayerRuntime, spellName: string, book: SpellbookType): boolean {
     const player = this.actorOf(who);
-    // Both spells are Arceuus. Swapping spellbook mid-fight takes the whole book away, and the
-    // panel stops drawing them — but nothing outside the panel would notice on its own.
-    if (player.combatSupplies.spellbook !== 'arceuus') return false;
+    // Swapping spellbook mid-fight takes the whole book away, and the panel stops drawing its
+    // spells — but nothing outside the panel would notice on its own.
+    if (player.combatSupplies.spellbook !== book) return false;
     return canCastSpell(spellName, {
       equipment: player.equipment,
       inventory: player.inventory,
@@ -3095,7 +3104,7 @@ export class SimulationEngine {
 
   private castMarkOfDarknessAs(who: PlayerRuntime): void {
     const player = this.actorOf(who);
-    if (!this.canCastSelfSpell(who, MARK_OF_DARKNESS_SPELL)) {
+    if (!this.canCastSelfSpell(who, MARK_OF_DARKNESS_SPELL, 'arceuus')) {
       return;
     }
     const hasPurgingStaff = player.equipment.weapon === PURGING_STAFF_ITEM_ID;
@@ -3127,7 +3136,7 @@ export class SimulationEngine {
 
   private castDeathChargeAs(who: PlayerRuntime): void {
     const player = this.actorOf(who);
-    if (!this.canCastSelfSpell(who, DEATH_CHARGE_SPELL)) {
+    if (!this.canCastSelfSpell(who, DEATH_CHARGE_SPELL, 'arceuus')) {
       return;
     }
     const upgraded = this.mechanicsFor(who).doubleDeathCharge === true;
@@ -3141,6 +3150,28 @@ export class SimulationEngine {
       type: 'spell_self_cast',
       animationId: SELF_IMBUE_CAST_ANIM_ID,
       spotAnimId: upgraded ? DEATH_CHARGE_UPGRADE_SPOTANIM_ID : DEATH_CHARGE_SPOTANIM_ID,
+    });
+  }
+
+  /**
+   * Cast Vengeance. Silently does nothing while on cooldown, matching {@link castMarkOfDarkness}.
+   * "0 ticks" to cast (https://oldschool.runescape.wiki/w/Vengeance), so it touches neither the attack
+   * timer nor the target. `CombatSystem.queueRecoil` spends it.
+   *
+   * Runs from the input band at the cast's place in the tick's FIFO, as {@link castThrall} does: a staff
+   * equipped earlier in the tick pays for its runes, and an action lock drops the cast.
+   */
+  private castVengeance(who: PlayerRuntime): void {
+    const player = this.actorOf(who);
+    if (!this.canCastSelfSpell(who, VENGEANCE_SPELL, 'lunar')) return;
+    const nextTimers = castVengeanceTimer(player.combatTimers);
+    if (!nextTimers) return;
+
+    player.combatTimers = nextTimers;
+    this.emitPlayerEvent(who, {
+      type: 'spell_self_cast',
+      animationId: VENGEANCE_CAST_ANIM_ID,
+      spotAnimId: SpotAnimID.VFX_PLAYER_VENGEANCE,
     });
   }
 
@@ -3161,7 +3192,7 @@ export class SimulationEngine {
     if (!this.hasBookOfTheDead()) return;
     const infinitePrayer = this.mechanicsConfig.infinitePrayer === true;
     if (!infinitePrayer && player.prayerState.points < variant.prayerCost) return;
-    if (!this.canCastSelfSpell(this.user, variant.spellName)) return;
+    if (!this.canCastSelfSpell(this.user, variant.spellName, 'arceuus')) return;
 
     if (!infinitePrayer) {
       player.prayerState = { ...player.prayerState, points: player.prayerState.points - variant.prayerCost };
@@ -3298,6 +3329,9 @@ export class SimulationEngine {
         break;
       case 'castDeathCharge':
         this.castDeathChargeAs(who);
+        break;
+      case 'castVengeance':
+        this.queueInput({ type: 'cast_vengeance' }, who);
         break;
       case 'castThrall':
         this.queueInput({ type: 'cast_thrall', spellName: action.spellName }, who);
@@ -3533,6 +3567,7 @@ export class SimulationEngine {
           case 'loc_interaction':
           case 'pickup_ground_item':
           case 'cast_thrall':
+          case 'cast_vengeance':
             break;
           default: {
             const exhaustive: never = op;
@@ -3920,6 +3955,9 @@ export class SimulationEngine {
           break;
         case 'cast_thrall':
           this.castThrall(op.spellName);
+          break;
+        case 'cast_vengeance':
+          this.castVengeance(who);
           break;
         default: {
           const exhaustive: never = op;
@@ -5515,8 +5553,8 @@ export class SimulationEngine {
       who,
     );
     if (!hit) return;
-    const recoilTarget = damage.recoilTargetId === undefined ? null : this.worldState.getNpc(damage.recoilTargetId);
-    if (recoilTarget) this.combatSystem.queueRecoil(this.worldState, recoilTarget, player, effectiveDamage);
+    const dealer = damage.dealtById === undefined ? null : this.worldState.getNpc(damage.dealtById);
+    if (dealer) this.combatSystem.queueRecoil(this.worldState, this.tickEvents, dealer, player, effectiveDamage);
     const lockoutTicks = damage.disablesProtectionPrayersForTicks;
     if (damage.applyPoison !== undefined && player.alive) this.applyPoisonToPlayer(who, damage.applyPoison);
     if (lockoutTicks === undefined || !player.alive) return;

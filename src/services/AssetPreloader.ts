@@ -78,10 +78,25 @@ function collectAllItemIds(inventory: Inventory): number[] {
   return [...ids];
 }
 
+/** Books whose icons load in the deferred tier: no loadout preset uses them, so few sessions draw them. */
+const DEFERRED_SPELLBOOKS: ReadonlySet<SpellbookType> = new Set(['lunar']);
+
+/** Every icon a book's grid can paint. */
+function collectSpellbookIconPaths(book: SpellbookType): string[] {
+  const { iconDir, grid } = SPELLBOOKS[book];
+  return grid.flatMap((spell) => {
+    // Small (24px) and large (40px), disabled always; enabled only for a spell that can ever be
+    // enabled, since an unsimulated spell is never drawn full-color.
+    const states = isSpellSlotEnabled(spell) ? [false, true] : [false];
+    return [24, 40].flatMap((size) => states.map((state) => getSpellIconPath(iconDir, spell.icon, size, state)));
+  });
+}
+
 /**
- * Every image the interface can paint. A sprite not reachable from here is never warmed and
- * never resampled ahead of time, so it pops in on the first panel that renders it — derive new
- * entries from whatever manifest the component reads rather than listing them by hand.
+ * Every image the interface can paint, but for the deferred tier's ({@link collectDeferredAssetPaths}).
+ * A sprite in neither is never warmed and never resampled ahead of time, so it pops in on the first
+ * panel that renders it — derive new entries from whatever manifest the component reads rather than
+ * listing them by hand.
  * `AssetPreloader.test.ts` enforces the coverage.
  */
 export function collectLocalAssetPaths(): string[] {
@@ -139,15 +154,8 @@ export function collectLocalAssetPaths(): string[] {
     paths.push(`/assets/ui/combat-styles/${icon}`);
   }
 
-  for (const spellbook of Object.values(SPELLBOOKS)) {
-    for (const spell of spellbook.grid) {
-      // Small (24px) and large (40px), disabled always; enabled only for a spell that can ever be
-      // enabled, since an unsimulated spell is never drawn full-color.
-      const states = isSpellSlotEnabled(spell) ? [false, true] : [false];
-      for (const size of [24, 40]) {
-        for (const available of states) paths.push(getSpellIconPath(spellbook.iconDir, spell.icon, size, available));
-      }
-    }
+  for (const book of Object.keys(SPELLBOOKS) as SpellbookType[]) {
+    if (!DEFERRED_SPELLBOOKS.has(book)) paths.push(...collectSpellbookIconPaths(book));
   }
 
   // Autocast spells are drawn outside the book grids: small in the combat tab's autocast slot,
@@ -201,6 +209,11 @@ export function collectEncounterArtPaths(): string[] {
   }
 
   return [...paths];
+}
+
+/** Everything {@link preloadDeferredAssets} loads once the app is usable. */
+export function collectDeferredAssetPaths(): string[] {
+  return [...collectEncounterArtPaths(), ...[...DEFERRED_SPELLBOOKS].flatMap(collectSpellbookIconPaths)];
 }
 
 async function preloadImages(paths: string[]): Promise<{ failed: string[] }> {
@@ -292,14 +305,14 @@ let deferredPromise: Promise<void> | null = null;
 
 /**
  * Second, non-blocking preload tier. Call it *after* the startup gate has already opened —
- * awaiting it would put ~376 kB of encounter picker art in front of time-to-interactive for
- * every session, including the ones that never open the picker.
+ * awaiting it would put ~376 kB of encounter picker art, and a spellbook few sessions use, in front of
+ * time-to-interactive for every session.
  */
 export async function preloadDeferredAssets(): Promise<void> {
   if (deferredPromise) return deferredPromise;
 
   deferredPromise = (async () => {
-    const { failed } = await preloadImages(collectEncounterArtPaths());
+    const { failed } = await preloadImages(collectDeferredAssetPaths());
 
     if (import.meta.env.DEV) {
       if (failed.length > 0) {

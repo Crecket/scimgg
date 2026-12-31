@@ -3,7 +3,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { type ComponentProps, type ReactElement, type ReactNode, useState } from 'react';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { GamePanelTabProvider } from '../../../contexts/GamePanelTabContext';
 import { ReplayPresentationProvider } from '../../../contexts/ReplayPresentationContext';
+import { GamePanelTabStore } from '../../../core/gamePanelTabStore';
 import type {
   ReplayPanelModes,
   ReplayPanelPresentation,
@@ -46,7 +48,7 @@ import { GamePanel } from '../GamePanel';
 import { PrayerContent, prayerSlotOrigin } from '../PrayerContent';
 import { PRAYER_GRID } from '../prayerFilterUtils';
 import { QuickPrayerSetup } from '../QuickPrayerSetup';
-import { ARCEUUS_GRID, isSpellSlotEnabled } from '../spellbookFilterUtils';
+import { ARCEUUS_GRID, isSpellSlotEnabled, LUNAR_GRID } from '../spellbookFilterUtils';
 
 type GamePanelProps = ComponentProps<typeof GamePanel>;
 
@@ -163,6 +165,22 @@ describe('GamePanel replay tab state', () => {
     fireEvent.click(getByLabel('button', /^Inventory/));
     fireEvent.click(getByLabel('button', /^Inventory/));
     expect(panelBody()).not.toBeNull();
+  });
+
+  it('reports no tab on screen to the tab store while the Modern body is closed on it', () => {
+    const store = new GamePanelTabStore('prayer');
+    renderWithProviders(
+      <GamePanelTabProvider store={store}>
+        <GamePanel activePrayer={null} onPrayerChange={vi.fn()} clientLayoutMode="modern" />
+      </GamePanelTabProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Prayer/ }));
+    expect(store.getShownTab()).toBe('prayer');
+    fireEvent.click(screen.getByRole('button', { name: /^Prayer/ }));
+    expect(panelBody()).toBeNull();
+    expect(store.getShownTab()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Prayer/ }));
+    expect(store.getShownTab()).toBe('prayer');
   });
 
   it('opens a closed side panel on its own tab for a show request, as the keybind does', () => {
@@ -469,6 +487,51 @@ describe('GamePanel replay tab state', () => {
 
     expect(onDeathChargeCast).toHaveBeenCalledTimes(1);
     expect(onReplayCursorClick).toHaveBeenCalledWith(141, 252, 'yellow', 3636);
+  });
+
+  describe('Vengeance', () => {
+    const paid = {
+      equipment: {},
+      inventory: createEmptyInventory(),
+      runePouch: {
+        kind: 'divine',
+        slots: [{ id: RUNE.earth }, { id: RUNE.astral }, { id: RUNE.death }, null],
+      } satisfies RunePouch,
+      magicLevel: 99,
+      vengeanceCooldownTicks: 0,
+    };
+    const click = (runeContext: NonNullable<GamePanelProps['runeContext']>) => {
+      const onVengeanceCast = vi.fn();
+      const onArmSpell = vi.fn();
+      renderPanel('spellbook', { spellbook: 'lunar', onVengeanceCast, onArmSpell, runeContext });
+      const spell = buttonForAltText('Vengeance');
+      fireEvent.mouseEnter(spell, { clientX: 10, clientY: 10 });
+      fireEvent(spell, mouseEvent('mousedown', { button: 0 }, 1000));
+      return { onVengeanceCast, onArmSpell };
+    };
+
+    it('is cast by a click, not armed for a target', () => {
+      const { onVengeanceCast, onArmSpell } = click(paid);
+      expect(onVengeanceCast).toHaveBeenCalledTimes(1);
+      expect(onArmSpell).not.toHaveBeenCalled();
+      expect(document.body.textContent).not.toContain('Missing:');
+    });
+
+    it('is grayed out and inert on cooldown', () => {
+      const vengeance = LUNAR_GRID.find((slot) => slot.icon === 'vengeance')!;
+      expect(isSpellSlotEnabled(vengeance, paid)).toBe(true);
+      expect(isSpellSlotEnabled(vengeance, { ...paid, vengeanceCooldownTicks: 1 })).toBe(false);
+      expect(click({ ...paid, vengeanceCooldownTicks: 1 }).onVengeanceCast).not.toHaveBeenCalled();
+    });
+
+    it('names the runes it lacks', () => {
+      const { onVengeanceCast } = click({
+        ...paid,
+        runePouch: { kind: 'divine', slots: [{ id: RUNE.death }, null, null, null] },
+      });
+      expect(onVengeanceCast).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain('Missing: Earth rune, Astral rune');
+    });
   });
 
   it('casts a Resurrect spell from the spellbook with its label', () => {
@@ -980,6 +1043,40 @@ describe('GamePanel mobile layout', () => {
     fireEvent.click(railButton(container, /^Prayer/));
     expect(sidePanel(container)).not.toBeNull();
     expect(railButton(container, /^Prayer/)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('reports the tab on screen to the tab store, and none while the panel is closed on it', () => {
+    const store = new GamePanelTabStore('inventory');
+    let heard = 0;
+    store.subscribeShown(() => heard++);
+    const { container, unmount } = renderWithProviders(
+      <GamePanelTabProvider store={store}>
+        <GamePanel
+          activePrayer={null}
+          onPrayerChange={vi.fn()}
+          inventory={createEmptyInventory()}
+          clientLayoutMode="mobile"
+          mobileFrame={frame}
+          viewportWidth={844}
+          viewportHeight={390}
+        />
+      </GamePanelTabProvider>,
+    );
+    expect(store.getShownTab()).toBe('inventory');
+
+    fireEvent.click(railButton(container, /^Prayer/));
+    expect(store.getShownTab()).toBe('prayer');
+    // Tapped again, the panel closes on Prayer: still the tab selected, but not on screen.
+    fireEvent.click(railButton(container, /^Prayer/));
+    expect(sidePanel(container)).toBeNull();
+    expect(railButton(container, /^Prayer/)).toHaveAttribute('aria-pressed', 'false');
+    expect(store.getShownTab()).toBeNull();
+    fireEvent.click(railButton(container, /^Prayer/));
+    expect(store.getShownTab()).toBe('prayer');
+    expect(heard).toBeGreaterThan(0);
+
+    unmount();
+    expect(store.getShownTab()).toBeNull();
   });
 
   it('reopens a closed panel on its own tab from the tab’s keybind', () => {

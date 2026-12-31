@@ -676,9 +676,10 @@ function emitDouseVisuals(
             endHeight: spell.projectileEndHeight,
           },
         ];
-  const graphics: EncounterGraphicCue[] = [
-    tileGraphic(spell.impactSpotAnimId, fire[0], fire[1], DOUSE_IMPACT_CYCLES, spell.impactHeight),
-  ];
+  const graphics: EncounterGraphicCue[] =
+    spell.impactSpotAnimId < 0
+      ? []
+      : [tileGraphic(spell.impactSpotAnimId, fire[0], fire[1], DOUSE_IMPACT_CYCLES, spell.impactHeight)];
   if (spell.castSpotAnimId >= 0) {
     graphics.unshift(playerGraphic(spell.castSpotAnimId, player.id, 92));
   }

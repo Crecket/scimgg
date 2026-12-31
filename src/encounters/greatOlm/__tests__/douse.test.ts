@@ -150,11 +150,13 @@ describe('Great Olm Douse: what it uses', () => {
     expect(methodName(e)).toBe('Water Wave');
   });
 
-  it('casts nothing on the Arceuus or Lunar books (Humidify waits for the Lunar spellbook)', () => {
+  it('casts nothing on the Arceuus book, and Humidify on the Lunar from level 68', () => {
     const e = engine();
     carryItems(e, WATER_STRIKE_RUNES, 'arceuus');
     expect(methodName(e)).toBeNull();
-    carryItems(e, [RUNE.water, RUNE.fire, 9075], 'lunar');
+    carryItems(e, [RUNE.water, RUNE.fire, RUNE.astral], 'lunar');
+    expect(methodName(e)).toBe('Humidify');
+    setMagic(e, 67);
     expect(methodName(e)).toBeNull();
   });
 

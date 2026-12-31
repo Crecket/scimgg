@@ -34,6 +34,7 @@ export interface DouseSpell {
   /** Ice Burst's and Ice Barrage's fall onto the Fire from above it rather than flying from the player. */
   readonly projectileFromTarget?: true;
   readonly projectileEndHeight: number;
+  /** -1 for none. */
   readonly impactSpotAnimId: number;
   readonly impactHeight: number;
 }
@@ -98,9 +99,19 @@ export const DOUSE_SPELLS: Readonly<Record<SpellbookType, readonly DouseSpell[]>
       impactHeight: 0,
     },
   ],
-  // Humidify (Lunar, level 68) douses a Fire in the game: add it here once the Lunar spellbook exists
-  // (great-olm-policy.md, Flame Wall).
-  lunar: [],
+  // Observed 5 times: projectile 1669 with sound 3614 and no other graphic. The seq is RuneLite's
+  // `AnimationID.DREAM_PLAYER_HUMIDIFY_SPELL`; the projectile's end height is the Water spells' (policy).
+  lunar: [
+    {
+      name: 'Humidify',
+      castAnimationId: 6294,
+      castSpotAnimId: -1,
+      projectileId: 1669,
+      projectileEndHeight: 124,
+      impactSpotAnimId: -1,
+      impactHeight: 0,
+    },
+  ],
   arceuus: [],
 };
 
