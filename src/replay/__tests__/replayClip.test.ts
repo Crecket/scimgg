@@ -335,6 +335,35 @@ describe('clipReplayData', () => {
     expect(() => new ReplayRecorder().load(clip)).not.toThrow();
   });
 
+  it('rebases the prayer clicks made inside the cut, arrivals included', () => {
+    const source: ReplayRecorderData = {
+      ...recordCapacityFixture(4).exportData(),
+      prayerClicks: [
+        { tMs: 599, arrivalMs: 650, kind: 'on' },
+        { tMs: 600, arrivalMs: 600, kind: 'off' },
+        { tMs: 1150, arrivalMs: 1250, kind: 'on' },
+        { tMs: 1201, arrivalMs: 1201, kind: 'off' },
+      ],
+    };
+
+    const clip = clipReplayData(source, { startFrame: 1, endFrame: 2 });
+
+    expect(clip.prayerClicks).toEqual([
+      { tMs: 0, arrivalMs: 0, kind: 'off' },
+      { tMs: 550, arrivalMs: 650, kind: 'on' },
+    ]);
+  });
+
+  it('clips a recording from before prayer clicks were recorded', () => {
+    const { capture, ...source } = recordCapacityFixture(3).exportData();
+    const { prayerClicks: _status, ...older } = capture;
+
+    const clip = clipReplayData({ ...source, capture: older }, { startFrame: 1, endFrame: 2 });
+
+    expect(clip).not.toHaveProperty('prayerClicks');
+    expect(clip.capture.prayerClicks?.provenance).toBe('not-recorded');
+  });
+
   it('keeps unrecorded tracks unrecorded when clipping', () => {
     const { menuEvents: _menus, ...recorded } = recordCapacityFixture(3).exportData();
     const notRecorded = { provenance: 'not-recorded', stoppedAtMs: null, reason: null } as const;

@@ -1,7 +1,7 @@
 import type { ReplayCapture, ReplayCaptureTrack } from '../replay/format/capture';
 import type { SimulationState } from '../types/simulation';
 import type { GameEvent } from './events/types';
-import type { ReplayDisplayFrame, ReplayViewportState } from './ReplayRecorder';
+import type { ReplayDisplayFrame, ReplayPrayerClick, ReplayViewportState } from './ReplayRecorder';
 import { isReplayTrackAvailable } from './replayCaptureCoverage';
 import {
   buildReplayMenuTimeline,
@@ -44,6 +44,7 @@ export interface ReplayRenderFailure {
 }
 
 const NO_MENU_EVENTS: readonly ReplayMenuEvent[] = [];
+const NO_PRAYER_CLICKS: readonly ReplayPrayerClick[] = [];
 
 const EMPTY_SNAPSHOT: ReplayFrameSnapshot = {
   playheadMs: 0,
@@ -70,6 +71,7 @@ export class ReplayFrameStore {
   private readonly listeners = new Set<() => void>();
   private menuEvents: readonly ReplayMenuEvent[] | undefined;
   private menuTimeline: readonly ReplayMenuTimelineSample[] = [];
+  private prayerClicks: readonly ReplayPrayerClick[] | undefined;
   private capture: ReplayCapture | undefined;
   private renderConsumers = 0;
   private renderEpoch = 0;
@@ -145,6 +147,8 @@ export class ReplayFrameStore {
   /** The replay's raw menu events, for consumers that need more than the state at the playhead. */
   getMenuEvents = (): readonly ReplayMenuEvent[] => this.menuEvents ?? NO_MENU_EVENTS;
 
+  getPrayerClicks = (): readonly ReplayPrayerClick[] => this.prayerClicks ?? NO_PRAYER_CLICKS;
+
   getMenuState = (): ReplayMenuState | null =>
     this.isTrackAvailable('menuEvents') && this.isTrackAvailable('presentationSamples')
       ? replayMenuStateAt(this.menuTimeline, this.snapshot.playheadMs)
@@ -186,16 +190,26 @@ export class ReplayFrameStore {
     history: readonly ReplayDisplayFrame[] | undefined,
     menuEvents?: readonly ReplayMenuEvent[],
     capture?: ReplayCapture,
+    prayerClicks?: readonly ReplayPrayerClick[],
   ): void {
     const sameHistory = this.snapshot.history === history;
     const nextMenuEvents =
       history === undefined ? undefined : (menuEvents ?? (sameHistory ? this.menuEvents : undefined));
     const nextCapture = history === undefined ? undefined : (capture ?? (sameHistory ? this.capture : undefined));
-    if (sameHistory && this.menuEvents === nextMenuEvents && this.capture === nextCapture) return;
+    const nextPrayerClicks =
+      history === undefined ? undefined : (prayerClicks ?? (sameHistory ? this.prayerClicks : undefined));
+    if (
+      sameHistory &&
+      this.menuEvents === nextMenuEvents &&
+      this.capture === nextCapture &&
+      this.prayerClicks === nextPrayerClicks
+    )
+      return;
     if (!sameHistory) this.renderFailure = undefined;
     this.capture = nextCapture;
     if (this.menuEvents !== nextMenuEvents) this.menuTimeline = buildReplayMenuTimeline(nextMenuEvents ?? []);
     this.menuEvents = nextMenuEvents;
+    this.prayerClicks = nextPrayerClicks;
     this.markSeek();
     this.snapshot = { ...this.snapshot, history, preview: undefined };
     this.emit();

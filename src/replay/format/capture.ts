@@ -2,6 +2,7 @@ export const REPLAY_CAPTURE_TRACKS = [
   'cursorSamples',
   'viewportSamples',
   'cursorClicks',
+  'prayerClicks',
   'menuEvents',
   'presentationSamples',
   'modifierSamples',
@@ -21,11 +22,20 @@ export type TrackCapture =
       readonly reason: 'entry-limit' | 'byte-limit';
     };
 export type ReplayCapture = Readonly<Record<ReplayCaptureTrack, TrackCapture>>;
+/** Capture as a recording carries it: one made before prayer clicks were recorded has no entry for them. */
+export type RecordedReplayCapture = Omit<ReplayCapture, 'prayerClicks'> & Partial<Pick<ReplayCapture, 'prayerClicks'>>;
+
+export const NOT_RECORDED: TrackCapture = Object.freeze({
+  provenance: 'not-recorded',
+  stoppedAtMs: null,
+  reason: null,
+} as const);
 
 export const REPLAY_CAPTURE_LIMITS = {
   cursorSamples: 1_000_000,
   viewportSamples: 200_000,
   cursorClicks: 50_000,
+  prayerClicks: 50_000,
   menuEvents: 30_000,
   presentationSamples: 30_000,
   modifierSamples: 100_000,
@@ -44,9 +54,10 @@ export function freshReplayCapture(): ReplayCapture {
     cursorSamples: active,
     viewportSamples: active,
     cursorClicks: active,
+    prayerClicks: active,
     menuEvents: active,
     presentationSamples: active,
     modifierSamples: active,
-    overlays: Object.freeze({ provenance: 'not-recorded', stoppedAtMs: null, reason: null } as const),
+    overlays: NOT_RECORDED,
   });
 }

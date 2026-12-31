@@ -840,19 +840,6 @@ export function useSimulationWiring({
     });
   };
 
-  /**
-   * Feed the Prayer Flick overlay: when a prayer was clicked, and when that
-   * click reaches the engine. Presentation-only — the pair of active-clock stamps
-   * never enters the engine, SimulationState, or the replay recording.
-   */
-  const recordPrayerFlickInput = useCallback(
-    (kind: PrayerFlickInputKind): void => {
-      const clickTime = animationFrames.clock.now();
-      prayerFlickTimeline.recordClick(kind, clickTime, inputArrivalTime(clickTime));
-    },
-    [inputArrivalTime],
-  );
-
   // Drop any in-flight buffered input when the wiring unmounts, so a late flush
   // can never fire against a torn-down engine.
   useEffect(() => {
@@ -2553,15 +2540,33 @@ export function useSimulationWiring({
     usableLocDestination(engineRef.current, intent.action.key) !== null;
   const act = (action: TakeAction) => (): LearnerIntent => ({ kind: 'action', action });
 
+  /**
+   * Feed the Prayer Flick overlay: when a prayer was clicked, and when that
+   * click reaches the engine. Presentation-only — the pair of active-clock stamps
+   * never enters the engine or SimulationState; the replay keeps it as a display track. Call the
+   * result as the engine takes the click, which is when the replay records it.
+   */
+  const recordPrayerFlickInput = useCallback(
+    (kind: PrayerFlickInputKind): (() => void) => {
+      const clickTime = animationFrames.clock.now();
+      const arrivalTime = inputArrivalTime(clickTime);
+      prayerFlickTimeline.recordClick(kind, clickTime, arrivalTime);
+      const recordArrival = replay.pressPrayerClick(kind, clickTime);
+      return () => recordArrival(arrivalTime);
+    },
+    [inputArrivalTime, replay.pressPrayerClick],
+  );
+
   const handlePrayerChange = (prayer: PrayerType | null) => {
     const dispatch = admitLearnerIntent(act({ type: 'protectionPrayer', prayer }));
     if (!dispatch) return;
     const action = { type: 'protection', prayer } as const;
     const { predicted, retire: retirePrediction } = predictPrayerAction(action);
-    recordPrayerFlickInput(predicted.protection === null ? 'off' : 'on');
+    const recordFlickTaken = recordPrayerFlickInput(predicted.protection === null ? 'off' : 'on');
     const markBitsSent = flipPrayerBits(clickedPrayerBits('protection', prayer));
     const retirePreview = previewPrayers(protectionPrayerPreview, predicted.protection);
     dispatch(() => {
+      recordFlickTaken();
       replay.recordAction({ type: 'protectionPrayer', prayer });
       engineRef.current.queueProtectionPrayer(prayer);
       retirePrediction();
@@ -2576,10 +2581,11 @@ export function useSimulationWiring({
     if (!dispatch) return;
     const action = { type: 'boost', prayer } as const;
     const { predicted, retire: retirePrediction } = predictPrayerAction(action);
-    recordPrayerFlickInput(prayer !== null && predicted.boost.includes(prayer) ? 'on' : 'off');
+    const recordFlickTaken = recordPrayerFlickInput(prayer !== null && predicted.boost.includes(prayer) ? 'on' : 'off');
     const markBitsSent = flipPrayerBits(clickedPrayerBits('boost', prayer));
     const retirePreview = previewPrayers(boostPrayerPreview, predicted.boost);
     dispatch(() => {
+      recordFlickTaken();
       replay.recordAction({ type: 'offensivePrayer', prayer });
       engineRef.current.queueBoostPrayer(prayer);
       retirePrediction();
@@ -2607,7 +2613,7 @@ export function useSimulationWiring({
     // Classified by where the click leaves the prayers, resolved off the engine
     // with the same pure resolver it commits with, so two orb clicks inside one
     // tick read as on then off rather than two ons.
-    recordPrayerFlickInput(
+    const recordFlickTaken = recordPrayerFlickInput(
       predicted.protection === null && predicted.boost.length === 0 && predicted.independent.length === 0
         ? 'off'
         : 'on',
@@ -2620,6 +2626,7 @@ export function useSimulationWiring({
     const retireIndependent = previewPrayers(independentPrayerPreview, predicted.independent);
 
     dispatch(() => {
+      recordFlickTaken();
       replay.recordAction({ type: 'quickPrayerToggle', selections });
       engineRef.current.queueQuickPrayerToggle(selections);
       retirePrediction();
@@ -2635,10 +2642,11 @@ export function useSimulationWiring({
     if (!dispatch) return;
     const action = { type: 'independent', prayer } as const;
     const { predicted, retire: retirePrediction } = predictPrayerAction(action);
-    recordPrayerFlickInput(predicted.independent.includes(prayer) ? 'on' : 'off');
+    const recordFlickTaken = recordPrayerFlickInput(predicted.independent.includes(prayer) ? 'on' : 'off');
     const markBitsSent = flipPrayerBits(clickedPrayerBits('independent', prayer));
     const retirePreview = previewPrayers(independentPrayerPreview, predicted.independent);
     dispatch(() => {
+      recordFlickTaken();
       replay.recordAction({ type: 'independentPrayer', prayer });
       engineRef.current.queueIndependentPrayer(prayer);
       retirePrediction();

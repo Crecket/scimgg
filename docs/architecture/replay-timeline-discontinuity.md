@@ -217,9 +217,9 @@ renderer, live display advances at committed tick boundaries.
 
 - Current values from `state`; progress and animation age from `tick` (ms = `tick * OSRS_TICK_MS`).
 - History-dependent output from recorded events bounded by `frameIndex`, indexed incrementally.
-- Capture new observations only when existing facts cannot express them. Exact Prayer Flick Helper
-  click/arrival stamps and manual Zuk timer actions are unavailable; tick-level prayer state must not
-  impersonate them.
+- Capture new observations only when existing facts cannot express them. The Prayer Flick Helper's
+  click and arrival times are such a track ([replay recording](./replay-recording.md#prayer-click-timing)).
+  Manual Zuk timer actions are unavailable. Tick-level prayer state must not impersonate either.
 
 The [XP projector](../../src/components/xpDrops.ts) derives staggered births and stack offsets from
 `xp_drop` events, and each drop's target from the player's `attack_started` before it on the same

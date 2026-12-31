@@ -4125,8 +4125,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             prayerEnabled={prayerEnabled}
                             prayerFlickOrbEnabled={prayerFlickOrbEnabled}
                             prayerFlickAlwaysOn={prayerFlickAlwaysOn}
-                            // A recording holds no click or arrival times, so there is nothing to show.
-                            prayerFlickEnabled={prayerFlickEnabled && !replay.replayMode}
+                            prayerFlickEnabled={prayerFlickEnabled}
                             prayerFlickPosition={prayerFlickPosition}
                             onPrayerFlickPositionChange={(position) => updateSetting('prayerFlickPosition', position)}
                             visualTicks={visualTicksEnabled ? visualTicks : null}
@@ -4456,9 +4455,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             prayerFlickAlwaysOn={prayerFlickAlwaysOn}
             onPrayerFlickAlwaysOnToggle={() => updateSetting('prayerFlickAlwaysOn', !prayerFlickAlwaysOn)}
             prayerFlickEnabled={prayerFlickEnabled}
-            onPrayerFlickToggle={() => {
-              if (!replay.replayMode) updateSetting('prayerFlickEnabled', !prayerFlickEnabled);
-            }}
+            onPrayerFlickToggle={() => updateSetting('prayerFlickEnabled', !prayerFlickEnabled)}
             tickAudioMetronomeEnabled={tickAudioMetronomeEnabled}
             onTickAudioMetronomeToggle={() => updateSetting('tickAudioMetronomeEnabled', !tickAudioMetronomeEnabled)}
             tickAudioMetronomeTock={tickAudioMetronomeTock}

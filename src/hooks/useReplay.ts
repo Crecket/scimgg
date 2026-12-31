@@ -12,6 +12,7 @@ import {
   type ReplayFrameTiming,
   type ReplayModifierSample,
   type ReplayOpeningPosition,
+  type ReplayPrayerClick,
   ReplayRecorder,
   type ReplayRecorderData,
   type ReplayRecordFrameOptions,
@@ -286,6 +287,8 @@ export interface UseReplayReturn {
     nowMs?: number,
     viewportState?: ReplayViewportState,
   ) => void;
+  /** Time a prayer click, to record once the engine takes it; see {@link ReplayRecorder.pressPrayerClick}. */
+  pressPrayerClick: (kind: ReplayPrayerClick['kind'], clickAtMs: number) => (arrivalAtMs: number) => void;
   recordViewportSample: (nowMs?: number, viewportState?: ReplayViewportState) => void;
   recordPresentationState: (state: ReplayPresentationState, nowMs?: number) => void;
   loadExternalReplay: (data: ReplayRecorderData) => void;
@@ -353,6 +356,9 @@ export interface UseReplayReturn {
 
 /** Why the run is recorded: an ordinary fight, or a training drill (display history only). */
 export type RunPurpose = 'normal' | 'training';
+
+/** For a prayer click that is not recorded. */
+const IGNORE_ARRIVAL = (): void => {};
 
 const TRAINING_REPLAY_REASON = 'Replay practice is unavailable during a lesson.';
 
@@ -734,6 +740,15 @@ export function useReplay({
     [speedMultiplier],
   );
 
+  const pressPrayerClick = useCallback(
+    (kind: ReplayPrayerClick['kind'], clickAtMs: number) => {
+      if (replayModeRef.current || runPurposeRef.current === 'training') return IGNORE_ARRIVAL;
+      if (!recorderRef.current.hasRecording() || isSyntheticInput()) return IGNORE_ARRIVAL;
+      return recorderRef.current.pressPrayerClick(speedMultiplier, clickAtMs, kind);
+    },
+    [speedMultiplier],
+  );
+
   const recordViewportSample = useCallback(
     (nowMs = performance.now(), viewportState?: ReplayViewportState) => {
       if (replayModeRef.current || runPurposeRef.current === 'training') return;
@@ -1003,6 +1018,7 @@ export function useReplay({
       recorderRef.current.getDisplayFrames(),
       recorderRef.current.getMenuTrack(),
       recorderRef.current.getCapture(),
+      recorderRef.current.getPrayerClickTrack(),
     );
     setReplayPlayheadMs(recordingDurationMs(recorderRef.current));
   }, [onEnterReplay, setReplayPlayheadMs, setReplayPlaying, clearReplayRestoreErrors]);
@@ -1547,6 +1563,7 @@ export function useReplay({
         recorderRef.current.getDisplayFrames(),
         recorderRef.current.getMenuTrack(),
         recorderRef.current.getCapture(),
+        recorderRef.current.getPrayerClickTrack(),
       );
       setReplayPlayheadMs(0);
     },
@@ -1762,6 +1779,7 @@ export function useReplay({
     recordFrameTiming,
     recordAction,
     recordCursorClick,
+    pressPrayerClick,
     recordViewportSample,
     recordPresentationState,
     loadExternalReplay,

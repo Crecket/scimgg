@@ -4251,6 +4251,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                       <PrayerFlickOverlay
                         overlayScale={effectiveOverlayScale}
                         enabled={prayerFlickEnabled}
+                        replaying={replayControls?.isReplaying ?? false}
                         position={prayerFlickPosition ?? mobileHud?.aid('prayerFlick')}
                         onPositionChange={mobileHud && !mobileLayoutEditing ? undefined : onPrayerFlickPositionChange}
                         locked={mobileHud !== null && !mobileLayoutEditing}
