@@ -289,6 +289,11 @@ export class AudioEngine {
     this.replacedSounds = soundIds;
   }
 
+  /** Whether {@link play} swaps this sound, so that its own distance and channel do not count. */
+  isSoundReplaced(soundId: number): boolean {
+    return this.replacedSounds?.has(soundId) ?? false;
+  }
+
   play(soundId: number, options?: SoundPlayOptions, trigger?: string): void {
     const replacement = this.replacedSounds?.get(soundId);
     if (replacement !== undefined) {

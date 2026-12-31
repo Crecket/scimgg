@@ -18,7 +18,10 @@ import { verzikAudioRules } from '../verzikAudioRules';
 
 function playback(events: GameEvent[], listener: Readonly<Coordinate>) {
   const play = vi.fn();
-  const audio = new EventAudioPlayer({ play } as unknown as AudioEngine, verzikAudioRules);
+  const audio = new EventAudioPlayer(
+    { play, isSoundReplaced: () => false } as unknown as AudioEngine,
+    verzikAudioRules,
+  );
   audio.onEvents(events, [...listener]);
   return play.mock.calls;
 }

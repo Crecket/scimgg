@@ -279,6 +279,8 @@ export interface UseReplayReturn {
   /** Keep slow-delivery diagnostics on the newest frame; see {@link ReplayRecorder.recordFrameTiming}. */
   recordFrameTiming: (timing: ReplayFrameTiming) => void;
   recordAction: (action: EngineAction) => void;
+  /** See {@link ReplayRecorder.discardPendingBossHp}. */
+  discardPendingBossHp: () => void;
   recordCursorClick: (
     clientX: number,
     clientY: number,
@@ -707,6 +709,8 @@ export function useReplay({
     if (isSyntheticInput()) return;
     recorderRef.current.recordAction(action);
   }, []);
+
+  const discardPendingBossHp = useCallback(() => recorderRef.current.discardPendingBossHp(), []);
 
   const recordCursorClick = useCallback(
     (clientX: number, clientY: number, type: ReplayClickType, nowMs?: number, viewportState?: ReplayViewportState) => {
@@ -1760,6 +1764,7 @@ export function useReplay({
     releaseLiveClock,
     recordFrameTiming,
     recordAction,
+    discardPendingBossHp,
     recordCursorClick,
     recordViewportSample,
     recordPresentationState,

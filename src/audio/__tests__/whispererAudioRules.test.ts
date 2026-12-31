@@ -11,7 +11,10 @@ const PLAYER: [number, number] = [32, 38];
 
 function played(cue: WhispererAudioCue, position?: [number, number]) {
   const play = vi.fn();
-  const player = new EventAudioPlayer({ play } as unknown as AudioEngine, whispererAudioRules);
+  const player = new EventAudioPlayer(
+    { play, isSoundReplaced: () => false } as unknown as AudioEngine,
+    whispererAudioRules,
+  );
   player.onEvents(
     [{ type: WHISPERER_AUDIO_EVENT, eventId: 1, tick: 10, cue, ...(position ? { position } : {}) }],
     PLAYER,

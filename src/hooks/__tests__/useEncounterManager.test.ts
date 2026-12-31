@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 
 import { act, renderHook } from '@testing-library/react';
-import type { SetStateAction } from 'react';
+import { type SetStateAction, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { CacheManager, type LocWithType } from '../../cache/CacheManager';
 import { runModifierSelection } from '../../components/ModifiersModal';
+import { useResetToDefaults } from '../../components/ResetToDefaults';
 import type { EncounterModifierSelection } from '../../core/encounters/encounterFactory';
 import { SimulationEngine } from '../../core/SimulationEngine';
 import { EQUIPMENT_PRESETS } from '../../data/playerPresets';
@@ -481,6 +482,64 @@ describe('useEncounterManager', () => {
       expect(result.current.getSavedSetup('yama_p3').isDefault).toBe(true);
       act(() => undo());
       expect(updatePartnersPerEncounter).toHaveBeenLastCalledWith(partnersPerEncounter);
+    });
+
+    describe('where the encounter starts with some', () => {
+      const KIND = 'sotetseg';
+
+      /** The setup over a saved roster that follows its edits, and the reset control the setup shows. */
+      function openSetup(saved?: readonly PartnerChoice[]) {
+        const base = createProps();
+        return renderHook(() => {
+          const [partnersPerEncounter, updatePartnersPerEncounter] = useState<
+            UseEncounterManagerParams['partnersPerEncounter']
+          >(saved ? { [KIND]: saved } : {});
+          const manager = useEncounterManager({ ...base, partnersPerEncounter, updatePartnersPerEncounter });
+          const { mode, isDefault, partners } = manager.getSavedSetup(KIND);
+          const onReset = () => manager.resetSavedSetup(KIND);
+          return {
+            manager,
+            partners,
+            saved: partnersPerEncounter,
+            control: useResetToDefaults({ mode, isDefault, onReset }, KIND),
+          };
+        }).result;
+      }
+      const defaults = openSetup().current.partners;
+
+      it('is at its defaults with them, untouched or saved as they are', () => {
+        expect(defaults).toHaveLength(2);
+        expect(openSetup().current.control.state).toBe('hidden');
+        expect(openSetup([...defaults].reverse()).current.control.state).toBe('hidden');
+      });
+
+      it('offers the reset for a changed option, number of partners or slot', () => {
+        const [first, second] = defaults;
+        for (const changed of [
+          [first, { ...second, options: { ...second.options, specOnEntry: true } }],
+          [{ ...first, options: { specOnEntry: false } }, second],
+          [first],
+          [first, { ...second, slot: 3 }],
+        ]) {
+          expect(openSetup(changed).current.control.state, JSON.stringify(changed)).toBe('available');
+        }
+      });
+
+      it('resets a chosen solo to them, and undoes it back to solo', () => {
+        const setup = openSetup();
+        act(() => setup.current.manager.saveEncounterPartners(KIND, []));
+        expect(setup.current.partners).toEqual([]);
+        expect(setup.current.control.state).toBe('available');
+
+        act(() => setup.current.control.reset());
+        expect(setup.current.partners).toEqual(defaults);
+        expect(setup.current.control.state).toBe('restored');
+
+        act(() => setup.current.control.undo());
+        expect(setup.current.saved).toEqual({ [KIND]: [] });
+        expect(setup.current.partners).toEqual([]);
+        expect(setup.current.control.state).toBe('available');
+      });
     });
   });
 

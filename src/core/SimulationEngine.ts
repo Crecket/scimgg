@@ -1189,6 +1189,8 @@ export class SimulationEngine {
         const npc = this.worldState.getNpc(npcId);
         if (!npc) return;
         this.worldState.removeActor(npcId);
+        // The practice HP control may have killed it before the run was set up again.
+        this.pendingNpcDefeats = this.pendingNpcDefeats.filter((pending) => pending.actor !== npc);
         this.npcDefinitions.notifyDespawn(npc, this.buildNpcDefinitionContext());
       },
       placePlayer: (position) => {
@@ -2028,14 +2030,14 @@ export class SimulationEngine {
     who.redemptionDamageCap = undefined;
     this.processInputBand(who, tick);
 
-    // A self-damage item applied its HP loss mid-FIFO but could not adjudicate Redemption there,
-    // because a prayer clicked after the item was not lit yet. Resolve it now, with the band
-    // drained and before any other damage source runs: deferring further would let a hazard or NPC
-    // hit land in between and kill a player whose proc was already earned.
+    // A self-damage item applied its HP loss mid-FIFO, where a worn Phoenix necklace answers it
+    // (`applyItemOp`) but Redemption cannot, because a prayer clicked after the item was not lit yet.
+    // Resolve it now, with the band drained and before any other damage source runs: deferring further
+    // would let a hazard or NPC hit land in between and kill a player whose proc was already earned.
     if (who.selfDamageHitPending !== null) {
       const { hpBeforeStall } = who.selfDamageHitPending;
       who.selfDamageHitPending = null;
-      this.reactToHit(tick, who, hpBeforeStall);
+      this.tryRedemption(tick, who, hpBeforeStall);
     }
 
     who.encounterInputs = who.pendingEncounterInputs;
@@ -4479,12 +4481,17 @@ export class SimulationEngine {
       // undocumented either way, and are included as a deliberate call that all three are one
       // mechanism. Revisit if a capture settles them.
       //
-      // Deferred until the input FIFO finishes draining: a Redemption clicked after the item on
-      // this same tick is not lit yet.
-      who.selfDamageHitPending = {
-        hpBeforeStall:
-          track === undefined && def.consume.type === 'none' ? state.playerHP : who.selfDamageHitPending?.hpBeforeStall,
-      };
+      // The necklace answers now, with what is worn and the hitpoints left at this click. Redemption is
+      // deferred until the input FIFO finishes draining: one clicked after the item on this same tick
+      // is not lit yet.
+      who.selfDamageHitPending = this.tryPhoenixNecklace(this.worldState.tick, who)
+        ? null
+        : {
+            hpBeforeStall:
+              track === undefined && def.consume.type === 'none'
+                ? state.playerHP
+                : who.selfDamageHitPending?.hpBeforeStall,
+          };
     }
 
     player.inventory = this.consumeInventoryItem(who, player.inventory, action.inventoryIndex, def);
@@ -5071,8 +5078,8 @@ export class SimulationEngine {
   }
 
   /** What a hit just taken sets off. A Phoenix necklace goes before Redemption, which then does nothing (/w/Phoenix_necklace). */
-  private reactToHit(tick: number, who: PlayerRuntime = this.user, hpBeforeStall?: number): void {
-    if (!this.tryPhoenixNecklace(tick, who)) this.tryRedemption(tick, who, hpBeforeStall);
+  private reactToHit(tick: number, who: PlayerRuntime): void {
+    if (!this.tryPhoenixNecklace(tick, who)) this.tryRedemption(tick, who);
   }
 
   /** Breaks a worn Phoenix necklace for its heal; false if it holds. Hits on their way still land (maintainer). */
@@ -5404,6 +5411,7 @@ export class SimulationEngine {
         world: this.worldState,
         releasePlayerMovementBind: () => this.releaseMovementBinds(),
         resetPlayerHostileTargets: () => this.resetPlayerHostileTargets(),
+        dropPartnerInputs: () => this.dropPartnerInputs(),
         // Encounter commands are the practice aids, so everything they spawn is tagged here, once,
         // for every encounter. Mechanic toggles then leave these instances alone.
         spawnNpc: (actor) => {
@@ -5430,6 +5438,18 @@ export class SimulationEngine {
   /** For a command that replaces the fight: whatever held anyone in the old one is gone. */
   private releaseMovementBinds(): void {
     for (const who of this.players) this.releasePlayerMovementBind(who);
+  }
+
+  /** See {@link EncounterCommandContext.dropPartnerInputs}. */
+  private dropPartnerInputs(): void {
+    for (const who of this.players) {
+      const { partner } = who;
+      if (!partner?.controller || !this.isActing(who)) continue;
+      // Asked all the same: a controller remembers its choices, and a live run may have asked it already
+      // ({@link decideAhead}) where a rebuilt one has not.
+      if (partner.decided === null) partner.controller.decide();
+      partner.decided = [];
+    }
   }
 
   /** See {@link EncounterCommandContext.resetPlayerHostileTargets}. */
@@ -5503,6 +5523,7 @@ export class SimulationEngine {
         replacePlayerInventoryItem: (slotIndex, withId) =>
           this.replacePlayerInventoryItem(this.user, slotIndex, withId),
         resetPlayerHostileTargets: () => this.resetPlayerHostileTargets(),
+        dropPartnerInputs: () => this.dropPartnerInputs(),
       },
       phase,
     );

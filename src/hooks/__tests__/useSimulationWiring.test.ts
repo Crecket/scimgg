@@ -36,6 +36,7 @@ import { layoutFromPlacements, parseSpawnLayout, serializeSpawnLayout } from '..
 import { LobbyEncounter } from '../../encounters/lobby/LobbyEncounter';
 import { ENCOUNTER_CORE_MODULES, encounterControlsForKind, encounterModuleForKind } from '../../encounters/modules';
 import { encounterSetupStage } from '../../encounters/practiceChrome';
+import { RAID_SCALE_KEY } from '../../encounters/raidScale';
 import { encounterRegistry } from '../../encounters/registry';
 import * as engineFactory from '../../encounters/simulationEngineFactory';
 import { serializeColosseumRetry } from '../../encounters/solHeredit/controls';
@@ -1476,6 +1477,23 @@ describe('useSimulationWiring practice jump countdown', () => {
       edit({ [DUKE_START_PHASE_KEY]: 'enrage' });
       expect(result.current.fightStartOpeningLabel).toBeNull();
       expect(result.current.fightStartCountdown).toEqual(held);
+    });
+
+    it('records a tick-zero setup edit over a chip as a run that rebuilds to the live one', () => {
+      const { result, pick, step, rerender, tick } = mountBoss('sotetseg', { fightStartCountdownTicks: null });
+      act(() => result.current.handleReset());
+      act(() => result.current.handleSetBossHp(2500));
+      act(() => pick(chipOf('sotetseg', 'Second maze')));
+      params = { ...params, activeMechanicsConfig: { ...params.activeMechanicsConfig, [RAID_SCALE_KEY]: '5' } };
+      rerender(params);
+      while (tick() < 8) step();
+      const { runConfig, frames: recorded } = result.current.replay.exportReplayData();
+      assert(runConfig);
+      expect(recorded[1].actions).toEqual([]);
+      expect(recorded[1].state.npcs[0]).toMatchObject({ hp: 4000 });
+      const rebuilt = engineFactory.reconstructReplayPrefix(runConfig, recorded, 8, null);
+      assert(rebuilt);
+      expect(diffResumableState(result.current.engine.getState(), rebuilt.getState())).toEqual([]);
     });
 
     it.each([

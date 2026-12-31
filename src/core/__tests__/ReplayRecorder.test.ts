@@ -2471,6 +2471,21 @@ describe('ReplayRecorder core recording', () => {
       expect(recorder.getFrame(1)?.actions).toEqual([]);
     });
 
+    it('forgets the boss HP changes waiting for the first frame, and nothing else', () => {
+      const recorder = new ReplayRecorder();
+      recorder.startRun(makeRunConfig());
+      const kept: EngineAction = { type: 'runToggle' };
+      recorder.recordAction({ type: 'applyBossHpPreset', hp: 100, phase: 'late' });
+      recorder.recordAction(kept);
+      recorder.recordAction({ type: 'setBossHp', hp: 0 });
+      recorder.discardPendingBossHp();
+      const later: EngineAction = { type: 'setBossHp', hp: 50 };
+      recorder.recordAction(later);
+      recorder.recordFrame(1, [31, 37], makeState(1), []);
+
+      expect(recorder.getFrame(0)?.actions).toEqual([kept, later]);
+    });
+
     it('records Guzzle distinctly and retains the health target when seeking snapshots', () => {
       const recorder = new ReplayRecorder();
       recorder.startRun(makeRunConfig());

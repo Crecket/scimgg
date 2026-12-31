@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioEngine, type SoundBufferLoader } from '../AudioEngine';
 import { XARPUS_ANNOYANCE_SOUNDS } from '../annoyanceMute';
 import { MAX_SIMULTANEOUS_SOUNDS } from '../constants';
+import { EventAudioPlayer, play } from '../EventAudioPlayer';
 
 describe('AudioEngine', () => {
   let engine: AudioEngine;
@@ -109,6 +110,62 @@ describe('AudioEngine', () => {
     engine.setReplacedSounds(null);
     engine.play(3994, { channel: 'area' }, 'ball');
     expect(played).toEqual([3302, 3994]);
+  });
+
+  describe('a replaced sound of an event', () => {
+    const BALL = 3994;
+    const ALARM = 3302;
+    const AT = { near: [20, 38], far: [40, 38] } as const;
+    const thrown = { type: 'thrown', eventId: 1, tick: 10 } as const;
+
+    /** The ball's sound from (15, 38), heard for 10 tiles, 30 client cycles after its event. */
+    async function ballAudio() {
+      mockContext.decodeAudioData.mockResolvedValue({ duration: 1, length: 1, numberOfChannels: 1 } as AudioBuffer);
+      const engine = new AudioEngine(undefined, decodeOnly);
+      await Promise.all([engine.loadSound(BALL), engine.loadSound(ALARM)]);
+      const played: number[] = [];
+      engine.onSoundPlayed(({ soundId }) => played.push(soundId));
+      const events = new EventAudioPlayer(engine, {
+        thrown: { resolve: () => play({ id: BALL, delayCycles: 30 }, { position: [15, 38], range: 10 }) },
+      });
+      return { engine, events, played };
+    }
+
+    it('plays live beyond its range, at full volume and after its own delay', async () => {
+      const { engine, events, played } = await ballAudio();
+      events.onEvents([thrown], [...AT.far]);
+      expect(played).toEqual([]);
+
+      engine.setReplacedSounds(new Map([[BALL, ALARM]]));
+      events.onEvents([thrown], [...AT.far]);
+      expect(played).toEqual([ALARM]);
+      expect(mockSource.start).toHaveBeenCalledExactlyOnceWith(10.6, 0);
+      expect(mockContext.createGain.mock.results.at(-1)?.value.gain.value).toBe(1);
+    });
+
+    it('waits its turn in a replay, beyond its range and with the area sounds off', async () => {
+      const { engine, events, played } = await ballAudio();
+      engine.setReplacedSounds(new Map([[BALL, ALARM]]));
+      engine.setAreaVolume(0);
+      events.updateReplayClock(6000);
+      events.onEvents([thrown], [...AT.far]);
+      events.updateReplayClock(6599);
+      expect(played).toEqual([]);
+      events.updateReplayClock(6600);
+      expect(played).toEqual([ALARM]);
+      expect(mockSource.start).toHaveBeenCalledExactlyOnceWith(10, 0);
+    });
+
+    it('is not queued in a replay with the sound effects off, whose channel it takes', async () => {
+      const { engine, events, played } = await ballAudio();
+      engine.setReplacedSounds(new Map([[BALL, ALARM]]));
+      engine.setSfxVolume(0);
+      events.updateReplayClock(6000);
+      events.onEvents([thrown], [...AT.near]);
+      engine.setSfxVolume(1);
+      events.updateReplayClock(6600);
+      expect(played).toEqual([]);
+    });
   });
 
   it('requests nothing and stays quiet without a sound source', async () => {

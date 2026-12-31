@@ -171,7 +171,7 @@ export class EventAudioPlayer {
           const soundVolume = soundPosition
             ? baseVolume * osrsSoundVolume(soundPosition, playerPosition, range)
             : baseVolume;
-          if (soundVolume <= 0) continue;
+          if (soundVolume <= 0 && !this.engine.isSoundReplaced(sound.id)) continue;
           const delayCycles = sound.delayCycles ?? 0;
           const delayMs = delayCycles > 0 ? delayCycles * CLIENT_CYCLE_MS : undefined;
           const options: SoundPlayOptions = {
@@ -183,10 +183,11 @@ export class EventAudioPlayer {
           if (this.replayTimeMs !== null && delayMs !== undefined) {
             const dueTimeMs = event.tick * OSRS_TICK_MS + delayMs;
             if (dueTimeMs > this.replayTimeMs) {
+              const heardAsArea = options.channel === 'area' && !this.engine.isSoundReplaced(sound.id);
               if (
                 this.engine.getMasterVolume() <= 0 ||
                 this.engine.isFocusSuspended() ||
-                (options.channel === 'area' ? this.engine.getAreaVolume() : this.engine.getSfxVolume()) <= 0
+                (heardAsArea ? this.engine.getAreaVolume() : this.engine.getSfxVolume()) <= 0
               ) {
                 continue;
               }

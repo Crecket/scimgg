@@ -30,6 +30,24 @@ export function offeredPartners(kind: string, saved?: readonly PartnerChoice[]):
   return [...bySlot.values()].sort((a, b) => a.slot - b.slot);
 }
 
+/** Whether two rosters, both as {@link offeredPartners} gives them, are the same. */
+export function samePartners(a: readonly PartnerChoice[], b: readonly PartnerChoice[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(({ slot, roleId, options = {} }, index) => {
+      const other = b[index];
+      const otherOptions = other.options ?? {};
+      const ids = Object.keys(options);
+      return (
+        other.slot === slot &&
+        other.roleId === roleId &&
+        ids.length === Object.keys(otherOptions).length &&
+        ids.every((id) => options[id] === otherOptions[id])
+      );
+    })
+  );
+}
+
 /** Whether the run `bootstrap` describes has exactly `choices` (as {@link offeredPartners} gives them) in it. */
 export function runsWithPartners(
   bootstrap: EngineRunBootstrap | undefined,

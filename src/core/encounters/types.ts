@@ -614,6 +614,11 @@ export type EncounterCommandContext = Pick<
      * and every other input stand.
      */
     readonly resetPlayerHostileTargets?: () => void;
+    /**
+     * Drops what the simulated partners do on the next tick, for a phase jump: they choose it from the
+     * tick they last saw, which was the fight the jump replaces. What they were already doing goes on.
+     */
+    readonly dropPartnerInputs?: () => void;
   };
 
 export type EncounterCompletionOwnership = 'encounter-owned' | 'external-owned';

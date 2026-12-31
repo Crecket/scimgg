@@ -1598,6 +1598,7 @@ export function useSimulationWiring({
     setSimulationState(current.getState());
     // The edited setup's own boss stands in place of the one a phase chip had set up, so the start is the setup's again.
     if (bossReplaced) {
+      replay.discardPendingBossHp();
       setStartOpening((shown) => (shown !== null && typeof shown === 'object' && 'preset' in shown ? 'setup' : shown));
     }
     // A tick-zero edit can move a fresh opening between the player's own first choice and a fight (a
@@ -1606,7 +1607,7 @@ export function useSimulationWiring({
     if (opening?.engine === current && current.currentTick === SIMULATION_START_TICK && countsDown() !== countedDown) {
       startFightStartCountdown(opening.start);
     }
-  }, [activeMechanicsConfig, startFightStartCountdown]);
+  }, [activeMechanicsConfig, startFightStartCountdown, replay.discardPendingBossHp]);
 
   // Mirror the engine's live loadout into the refs that seed a fresh engine. The
   // engine owns the loadout once a fight is running (gear swaps, eaten food,

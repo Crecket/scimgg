@@ -1119,7 +1119,14 @@ export class CacheManager {
       }
 
       for (const [x, y] of request.extraSeeds ?? []) {
-        for (const tile of findContiguousRegion(walkableTiles, x, y, collisionMap)) arenaRegion.add(tile);
+        const room = findContiguousRegion(walkableTiles, x, y, collisionMap);
+        if (room.size === 0) {
+          // Half an arena would replace the encounter's placeholder and strand whoever is moved to this room.
+          log.warn('Cache', `No walkable region found around extra seed (${x}, ${y}) in ${mapX}_${mapY}`);
+          profiler.end('CacheManager.buildArenaConfig');
+          return emptyConfig;
+        }
+        for (const tile of room) arenaRegion.add(tile);
       }
 
       const bounds = getBoundsFromRegion(arenaRegion);

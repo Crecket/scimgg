@@ -40,7 +40,7 @@ import {
 } from '../types/simulation';
 import { log } from '../util/Logger';
 import { cloneInventory } from '../util/loadoutUtils';
-import { offeredPartners, type PartnerChoice, runsWithPartners } from './partnerChoices';
+import { offeredPartners, type PartnerChoice, runsWithPartners, samePartners } from './partnerChoices';
 import type { UseReplayReturn } from './useReplay';
 import type { SceneState } from './useSimulationWiring';
 
@@ -89,7 +89,7 @@ export interface EncounterSetupView {
   readonly startingHp: number | undefined;
   /** The simulated partners a run starts with; none in a tutorial, which is always solo. */
   readonly partners: readonly PartnerChoice[];
-  /** Mechanics (account unlocks aside) and starting hitpoints equal the defaults, with no saved modifiers or partners. */
+  /** Mechanics (account unlocks aside), starting hitpoints and partners equal the defaults, with no saved modifiers. */
   readonly isDefault: boolean;
 }
 
@@ -499,7 +499,10 @@ export function useEncounterManager({
         startingHp,
         partners,
         isDefault:
-          mechanicsAreDefault && !modifiersSaved && startingHp === variant?.startingHitpoints && partners.length === 0,
+          mechanicsAreDefault &&
+          !modifiersSaved &&
+          startingHp === variant?.startingHitpoints &&
+          samePartners(partners, offeredPartners(encounterKind)),
       };
     },
     [
