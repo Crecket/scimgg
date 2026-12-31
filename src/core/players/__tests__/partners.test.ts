@@ -798,6 +798,33 @@ describe('simulated partners in the engine', () => {
       expect(actorOf(engine, USER).stats.hitpoints.current).toBe(99);
     });
 
+    it('gives Vengeance to the character who cast it, and spends it on a hit to them alone', () => {
+      const { engine, to, events } = fight({
+        script: {
+          npcs: [boss()],
+          ticks: { 3: { npcAttacks: () => [cast(USER)] }, 5: { npcAttacks: () => [cast(ONE)] } },
+        },
+        partners: [
+          partner(1, {
+            inventory: [RUNE.earth, RUNE.astral, RUNE.death],
+            supplies: { spellbook: 'lunar' },
+            inputs: { 1: act({ type: 'castVengeance' }) },
+          }),
+        ],
+      });
+      to(4);
+      expect(eventsOf(events, 'spell_self_cast')).toMatchObject([{ actorId: ONE }]);
+      expect(actorOf(engine, USER).combatTimers).toMatchObject({ vengeanceActive: false, vengeanceCooldownTicks: 0 });
+      expect(actorOf(engine, ONE).combatTimers.vengeanceActive).toBe(true);
+      expect(eventsOf(events, 'overhead_text')).toEqual([]);
+      to(6);
+      expect(actorOf(engine, ONE).combatTimers.vengeanceActive).toBe(false);
+      expect(eventsOf(events, 'overhead_text')).toMatchObject([
+        { anchor: { kind: 'actor', actorId: ONE }, overheadText: 'Taste vengeance!' },
+      ]);
+      expect(engine.getDamageHistory().at(-1)).toMatchObject({ sourceId: ONE, targetId: 'boss', effectiveDamage: 15 });
+    });
+
     it('makes a hazard say whom it hits once there is anyone else to hit', () => {
       const ticks = { 1: { hazards: () => [hazard(undefined)] } };
       const solo = fight({ script: { ticks } });

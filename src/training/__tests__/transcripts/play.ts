@@ -196,6 +196,8 @@ export function describeInput(input: AuthoredInput, objects: readonly EncounterL
       return 'cast Mark of Darkness';
     case 'castDeathCharge':
       return 'cast Death Charge';
+    case 'castVengeance':
+      return 'cast Vengeance';
     case 'locInteraction':
       return `click ${objectText(action.key, objects)}`;
     default:
@@ -221,6 +223,7 @@ export function familyOf(input: AuthoredInput): string {
     case 'manualCast':
     case 'castMarkOfDarkness':
     case 'castDeathCharge':
+    case 'castVengeance':
     case 'castThrall':
       return 'spell';
     default:
@@ -717,6 +720,7 @@ function wrongInputFor(expected: TakeInput, stage: Stage): TakeInput {
     case 'castDeathCharge':
       return { kind: 'action', action: { type: 'castMarkOfDarkness' } };
     case 'castMarkOfDarkness':
+    case 'castVengeance':
     case 'castThrall':
       return { kind: 'action', action: { type: 'castDeathCharge' } };
     default:

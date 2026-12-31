@@ -767,9 +767,8 @@ small recurring gains, separate from the pre-final head damage restoration in it
       and both Fires went a tick after the rest of their wall, as doused Fires do. Whether a spell can be
       cast on a Fire, or a Douse can use the autocast spell and its area, is not known; the simulator
       does neither.
-    - *Humidify*: it douses in the game (Wiki; 5 observed, Lunar) and waits for the Lunar spellbook, which
-      the simulator does not have: once it exists, add Humidify to `DOUSE_SPELLS.lunar`
-      (`src/encounters/greatOlm/douse.ts`; [policy](./great-olm-policy.md), Flame Wall).
+    - *Humidify*: it douses (Wiki; 5 observed, Lunar), but its projectile's end height and the cycle its
+      sound `3614` starts on are not recorded ([policy](./great-olm-policy.md), Flame Wall).
 
 32. **Flame phase (partly provisional)**: Flame Wall damage, the Flame Skip bounds and the cache:
     - *Leap and scorch samples*: live kills at raid scales 1 to 15, and RSProx `sub-820` (raid scale 54, four
@@ -924,3 +923,7 @@ small recurring gains, separate from the pre-final head damage restoration in it
     - *A fresh head's auto style*: the autos either side of a rise switch 30 of 50 times, which a
       fresh 50/50 draw fits and the `1/5` roll does not; how the game picks a new head's style is
       not known, and the simulator draws it 50/50 ([policy](./great-olm-policy.md)).
+37. **Vengeance on the head (open)**: four normal head attacks set Vengeance off in `sub-820`, but what look like the
+    four returns all showed 0. That could be the head's immunity in that phase or the special mode's rules.
+    The simulator would return 2 to 4 for those hits. A head attack taken with Vengeance up in a normal
+    raid, before and during the Head Phase, would settle it ([Vengeance](../architecture/vengeance.md)).

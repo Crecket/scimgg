@@ -48,6 +48,8 @@ The simulator plays these on policy with the least evidence behind it. The serve
 
 **21. Melee damage under protection.** The 81 recorded protected hits read 0 to 5, which fits 10% through, floored, far below the Wiki's 25% ([policy](./vardorvis-policy.md#melee-through-protect-from-melee)). Unknown: why 1s and 2s are rarer than that model expects, and whether the regular mode matches.
 
+**43. Returning axe and head hits.** Unknown: whether recoil rings, Echo boots and Vengeance return them. The Wiki's Vardorvis pages do not say (read 2026-12-28). The game's count of damage taken from NPCs rose for none of 5 likely axe hits. The simulator counts both as hazards, so neither is returned and Vengeance stays up. An axe and a head hit taken with Vengeance up would settle it.
+
 ## Practice and simulator scope
 
 **22. Regular versus Awakened.** Should the simulator ship Awakened only (as Duke does) or both, as variant kinds? A maintainer decision.

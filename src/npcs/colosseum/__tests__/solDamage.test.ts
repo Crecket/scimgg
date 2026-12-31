@@ -97,7 +97,9 @@ describe('Sol damage', () => {
           sol,
           context(10, () => 0.5),
         ),
-      ).toEqual([{ baseDamage: 22, attackType: 'typeless', source: 'SolSpear', playerPosition: target }]);
+      ).toEqual([
+        { baseDamage: 22, attackType: 'typeless', source: 'SolSpear', dealtById: 'sol', playerPosition: target },
+      ]);
       expect(solGroundTiles(pending, { position: sol.position, target, arena: SOL_ARENA }).tiles).toEqual(
         spearTiles(sol.position, direction, 2, SOL_ARENA),
       );
@@ -166,6 +168,7 @@ describe('Sol damage', () => {
       sol.state.scheduler.pendingGround = pending;
       const damages = registration.resolveLocalEffects(sol, context(tick, random));
       expect(damages).toHaveLength(1);
+      expect(damages[0]).toMatchObject({ source: 'SolShield', dealtById: 'sol' });
       values.push(damages[0]!.baseDamage as number);
     }
     // Relentless II leaves the max at 44 (L: 25 hits under it, two 44s, none 45-47).
@@ -195,6 +198,7 @@ describe('Sol damage', () => {
             sol,
             context(tick, () => 0.5),
           );
+          expect(hit).toMatchObject({ source: 'SolTripleAttack', dealtById: 'sol' });
           hits.push(hit!.baseDamage as number);
         }
         // L (Relentless II) unprayed: 18/28/48 where Run A (none) gave exactly 15/25/35.

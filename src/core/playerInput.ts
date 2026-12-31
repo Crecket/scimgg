@@ -28,6 +28,7 @@ export const PLAYABLE_ACTION_TYPES = [
   'runToggle',
   'castMarkOfDarkness',
   'castDeathCharge',
+  'castVengeance',
   'castThrall',
   'swapInventory',
   'attackTarget',

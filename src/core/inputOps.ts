@@ -26,7 +26,8 @@ export type PendingInputOp =
   | { readonly type: 'npc_interaction'; readonly targetId: ActorId }
   | { readonly type: 'loc_interaction'; readonly key: string }
   | { readonly type: 'pickup_ground_item'; readonly groundItemId: string }
-  | { readonly type: 'cast_thrall'; readonly spellName: string };
+  | { readonly type: 'cast_thrall'; readonly spellName: string }
+  | { readonly type: 'cast_vengeance' };
 
 export function isPrayerOp(op: PendingInputOp): op is QueuedPrayerAction {
   return op.type === 'protection' || op.type === 'boost' || op.type === 'independent' || op.type === 'quickPrayers';

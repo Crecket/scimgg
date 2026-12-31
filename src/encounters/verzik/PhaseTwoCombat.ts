@@ -713,6 +713,8 @@ export class PhaseTwoCombat {
               attackType: 'range',
               baseDamage: URNBOMB_DAMAGE,
               prayerReduction: { type: 'reduce', value: 0.5 },
+              // Counted as damage from an NPC in both recorded hits.
+              dealtById: VERZIK_ACTOR_ID,
             });
           }
           break;
@@ -727,6 +729,7 @@ export class PhaseTwoCombat {
             attackType: 'melee',
             baseDamage: hit.damage,
             prayerReduction: { type: 'bypass' },
+            dealtById: VERZIK_ACTOR_ID,
           });
           break;
         }
@@ -787,6 +790,7 @@ export class PhaseTwoCombat {
             attackType: 'magic',
             baseDamage: hit.damage,
             checkedPrayer: hit.checkedPrayer,
+            dealtById: VERZIK_ACTOR_ID,
           });
       }
     }

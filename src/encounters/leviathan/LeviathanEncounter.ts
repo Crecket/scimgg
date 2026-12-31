@@ -1112,7 +1112,8 @@ export class LeviathanEncounter implements Encounter {
 
     emitLeviathanAudio(ctx.tickEvents, ORB_LAUNCH_CUE[style]);
     this.countVolleyOrb(phase, step);
-    return { environmentalDamages: [], npcAttacks: [attack] };
+    // "The Leviathan only takes recoil damage from its melee attack", the bite (/w/Leviathan_Speed-Runner, read 2026-12-28).
+    return { environmentalDamages: [], npcAttacks: [{ ...attack, notReturnable: true }] };
   }
 
   /** Ends the volley after its last orb: the roar follows one interval later. Enraged, it never ends. */

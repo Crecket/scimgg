@@ -46,7 +46,7 @@ import { GamePanel } from '../GamePanel';
 import { PrayerContent, prayerSlotOrigin } from '../PrayerContent';
 import { PRAYER_GRID } from '../prayerFilterUtils';
 import { QuickPrayerSetup } from '../QuickPrayerSetup';
-import { ARCEUUS_GRID, isSpellSlotEnabled } from '../spellbookFilterUtils';
+import { ARCEUUS_GRID, isSpellSlotEnabled, LUNAR_GRID } from '../spellbookFilterUtils';
 
 type GamePanelProps = ComponentProps<typeof GamePanel>;
 
@@ -469,6 +469,51 @@ describe('GamePanel replay tab state', () => {
 
     expect(onDeathChargeCast).toHaveBeenCalledTimes(1);
     expect(onReplayCursorClick).toHaveBeenCalledWith(141, 252, 'yellow', 3636);
+  });
+
+  describe('Vengeance', () => {
+    const paid = {
+      equipment: {},
+      inventory: createEmptyInventory(),
+      runePouch: {
+        kind: 'divine',
+        slots: [{ id: RUNE.earth }, { id: RUNE.astral }, { id: RUNE.death }, null],
+      } satisfies RunePouch,
+      magicLevel: 99,
+      vengeanceCooldownTicks: 0,
+    };
+    const click = (runeContext: NonNullable<GamePanelProps['runeContext']>) => {
+      const onVengeanceCast = vi.fn();
+      const onArmSpell = vi.fn();
+      renderPanel('spellbook', { spellbook: 'lunar', onVengeanceCast, onArmSpell, runeContext });
+      const spell = buttonForAltText('Vengeance');
+      fireEvent.mouseEnter(spell, { clientX: 10, clientY: 10 });
+      fireEvent(spell, mouseEvent('mousedown', { button: 0 }, 1000));
+      return { onVengeanceCast, onArmSpell };
+    };
+
+    it('is cast by a click, not armed for a target', () => {
+      const { onVengeanceCast, onArmSpell } = click(paid);
+      expect(onVengeanceCast).toHaveBeenCalledTimes(1);
+      expect(onArmSpell).not.toHaveBeenCalled();
+      expect(document.body.textContent).not.toContain('Missing:');
+    });
+
+    it('is grayed out and inert on cooldown', () => {
+      const vengeance = LUNAR_GRID.find((slot) => slot.icon === 'vengeance')!;
+      expect(isSpellSlotEnabled(vengeance, paid)).toBe(true);
+      expect(isSpellSlotEnabled(vengeance, { ...paid, vengeanceCooldownTicks: 1 })).toBe(false);
+      expect(click({ ...paid, vengeanceCooldownTicks: 1 }).onVengeanceCast).not.toHaveBeenCalled();
+    });
+
+    it('names the runes it lacks', () => {
+      const { onVengeanceCast } = click({
+        ...paid,
+        runePouch: { kind: 'divine', slots: [{ id: RUNE.death }, null, null, null] },
+      });
+      expect(onVengeanceCast).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain('Missing: Earth rune, Astral rune');
+    });
   });
 
   it('casts a Resurrect spell from the spellbook with its label', () => {

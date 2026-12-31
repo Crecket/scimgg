@@ -12,6 +12,7 @@ import {
   SPEC_REGEN_AMOUNT,
   SPEC_REGEN_TICKS,
   SPEC_REGEN_TICKS_LIGHTBEARER,
+  VENGEANCE_COOLDOWN_TICKS,
 } from '../types/playerState';
 import type { PrayerState } from '../types/simulation';
 import { PRAYER_DRAIN_EFFECTS, PrayerType } from '../types/simulation';
@@ -195,6 +196,7 @@ export function tickCombatTimers(timers: CombatTimers): CombatTimers {
     markOfDarknessActiveTicks: decrementTimer(timers.markOfDarknessActiveTicks),
     deathChargeCooldownTicks: decrementTimer(timers.deathChargeCooldownTicks),
     resurrectCooldownTicks: decrementTimer(timers.resurrectCooldownTicks),
+    vengeanceCooldownTicks: decrementTimer(timers.vengeanceCooldownTicks),
     ...expireDeathCharge(timers),
   };
 }
@@ -208,6 +210,12 @@ function expireDeathCharge(
     deathChargeActiveTicks,
     deathChargeProcsRemaining: deathChargeActiveTicks === 0 ? 0 : timers.deathChargeProcsRemaining,
   };
+}
+
+/** Null while on cooldown. A recast while the last cast is still up only restarts the cooldown: it does not stack. */
+export function castVengeance(timers: CombatTimers): CombatTimers | null {
+  if (timers.vengeanceCooldownTicks > 0) return null;
+  return { ...timers, vengeanceCooldownTicks: VENGEANCE_COOLDOWN_TICKS, vengeanceActive: true };
 }
 
 /**

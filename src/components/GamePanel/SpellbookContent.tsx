@@ -1,9 +1,10 @@
 import type React from 'react';
 import { useCallback, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { SpellCastContext } from '../../core/combat/runeAvailability';
+import { missingRunes } from '../../core/combat/runeAvailability';
 import type { ReplayClickType } from '../../core/ReplayRecorder';
 import { getThrallVariant } from '../../core/thralls/thrallData';
-import { DEATH_CHARGE_SPELL, MARK_OF_DARKNESS_SPELL } from '../../data/spellRunes';
+import { findSupportedRune } from '../../data/runePouch';
+import { DEATH_CHARGE_SPELL, MARK_OF_DARKNESS_SPELL, VENGEANCE_SPELL } from '../../data/spellRunes';
 import { useRafDrag } from '../../hooks/useRafDrag';
 import { pressWithoutFocus } from '../../input/focus';
 import { isLayoutKeyHeld } from '../../input/holdKeys';
@@ -24,8 +25,10 @@ import {
   calculateSpellbookLayout,
   filterSpellGrid,
   getSpellIconPath,
+  isSpellSimulated,
   isSpellSlotEnabled,
   SPELLBOOKS,
+  type SpellbookCastContext,
   type SpellSlot,
   sortSpellGrid,
 } from './spellbookFilterUtils';
@@ -40,13 +43,14 @@ interface SpellbookContentProps {
   onMarkOfDarknessCast?: () => void;
   onHomeTeleportCast?: () => void;
   onDeathChargeCast?: () => void;
+  onVengeanceCast?: () => void;
   onThrallCast?: (spellName: string) => void;
   onReplayCursorClick?: (clientX: number, clientY: number, type: ReplayClickType, nowMs?: number) => void;
   /**
    * Runes/gear the player has right now. Drives the grayed-out icon variant for
    * spells they cannot pay for, and blocks arming them.
    */
-  runeContext?: SpellCastContext | null;
+  runeContext?: SpellbookCastContext | null;
   /** Spell armed for a manual cast, awaiting a target click. */
   armedSpell?: string | null;
   /** Arm (or, when passed the armed spell, disarm) a combat spell for manual casting. */
@@ -150,6 +154,7 @@ export const SpellbookContent: React.FC<SpellbookContentProps> = ({
   onMarkOfDarknessCast,
   onHomeTeleportCast,
   onDeathChargeCast,
+  onVengeanceCast,
   onThrallCast,
   onReplayCursorClick,
   runeContext,
@@ -258,6 +263,7 @@ export const SpellbookContent: React.FC<SpellbookContentProps> = ({
     if (slot.icon === HOME_TELEPORT_ICON) return onHomeTeleportCast;
     if (slot.label === MARK_OF_DARKNESS_SPELL) return onMarkOfDarknessCast;
     if (slot.label === DEATH_CHARGE_SPELL) return onDeathChargeCast;
+    if (slot.label === VENGEANCE_SPELL) return onVengeanceCast;
     if (getThrallVariant(slot.label)) return onThrallCast && (() => onThrallCast(slot.label));
     // OSRS arms a combat spell and waits for a target; using the armed spell again puts it away.
     if (slot.category === 'combat') {
@@ -530,25 +536,40 @@ export const SpellbookContent: React.FC<SpellbookContentProps> = ({
             const isHomeTeleport = slot.icon === HOME_TELEPORT_ICON;
             const isThrall = getThrallVariant(slot.label) !== null;
             const isCastable =
-              isHomeTeleport || slot.label === MARK_OF_DARKNESS_SPELL || slot.label === DEATH_CHARGE_SPELL || isThrall;
+              isHomeTeleport ||
+              slot.label === MARK_OF_DARKNESS_SPELL ||
+              slot.label === DEATH_CHARGE_SPELL ||
+              slot.label === VENGEANCE_SPELL ||
+              isThrall;
             const enabled = isSpellSlotEnabled(slot, runeContext);
             const activate = resolveActivation(slot);
             const isManualCastable = !isCastable && enabled && slot.category === 'combat';
             const isArmed = armedSpell === slot.label;
 
+            // Only for a spell the simulator casts: runes would not make another one castable.
+            const lackedRunes =
+              runeContext && isSpellSimulated(slot)
+                ? missingRunes(slot.label, runeContext).map((id) => findSupportedRune(id)?.name ?? `Rune ${id}`)
+                : [];
+
             const tooltipContent =
-              isCastable || isManualCastable
-                ? {
-                    lines: [
-                      {
-                        spans: [
-                          { text: 'Cast ', color: '#00ff00' },
-                          { text: isHomeTeleport ? 'Teleport to Lobby' : slot.label, color: THEME.colors.native.info },
-                        ],
-                      },
-                    ],
-                  }
-                : buildSpellTooltip(slot.label);
+              lackedRunes.length > 0
+                ? buildSpellTooltip(slot.label, lackedRunes)
+                : isCastable || isManualCastable
+                  ? {
+                      lines: [
+                        {
+                          spans: [
+                            { text: 'Cast ', color: '#00ff00' },
+                            {
+                              text: isHomeTeleport ? 'Teleport to Lobby' : slot.label,
+                              color: THEME.colors.native.info,
+                            },
+                          ],
+                        },
+                      ],
+                    }
+                  : buildSpellTooltip(slot.label);
 
             const contextMenuProps = bindContextMenu(() => {
               // Offered as things stand now, but resolved again when chosen: Magic or runes can run out,

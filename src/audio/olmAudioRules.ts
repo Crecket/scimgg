@@ -30,7 +30,8 @@ const OLM_SPHERE_PROJECTILES = new Set<number>([
  * Rush and Blitz (`sub-3282`, `sub-3285`, `sub-3389`, live kills), and for a watering can (2401, 10 cycles
  * late; live kills, 8 of 8), which every water vessel shares (policy). Ice Burst and Barrage take their
  * combat cast and impact (`coreAudioRules`), as Rush and Blitz douse with theirs; Water Blast and Surge,
- * never seen douse, play the splash alone.
+ * never seen douse, play the splash alone. Humidify's 3614 was seen with its projectile and plays on the
+ * cast (policy).
  */
 const DOUSE_SOUNDS: Readonly<
   Record<string, { readonly cast?: number; readonly castDelayCycles?: number; readonly impact?: number }>
@@ -42,6 +43,7 @@ const DOUSE_SOUNDS: Readonly<
   'Ice Burst': { cast: 171, impact: 170 },
   'Ice Blitz': { cast: 171, impact: 169 },
   'Ice Barrage': { cast: 171, impact: 168 },
+  Humidify: { cast: 3614 },
   [OLM_DOUSE_ITEM_METHOD]: { cast: 2401, castDelayCycles: 10 },
 };
 

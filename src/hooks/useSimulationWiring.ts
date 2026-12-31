@@ -486,6 +486,7 @@ export interface UseSimulationWiringReturn {
    */
   sendPlayerAction: (action: EngineAction) => void;
   handleDeathChargeCast: () => void;
+  handleVengeanceCast: () => void;
   handleThrallCast: (spellName: string) => void;
   handleIndependentPrayerChange: (prayer: PrayerType) => void;
   handleBoostPrayerChange: (prayer: PrayerType | null) => void;
@@ -2876,6 +2877,8 @@ export function useSimulationWiring({
     });
   };
 
+  const handleVengeanceCast = () => sendPlayerAction({ type: 'castVengeance' });
+
   const handleThrallCast = (spellName: string) => {
     const dispatch = admitLearnerIntent(act({ type: 'castThrall', spellName }));
     if (!dispatch) return;
@@ -3166,6 +3169,7 @@ export function useSimulationWiring({
     handleMarkOfDarknessCast,
     sendPlayerAction,
     handleDeathChargeCast,
+    handleVengeanceCast,
     handleThrallCast,
     handleIndependentPrayerChange,
     handleBoostPrayerChange,
