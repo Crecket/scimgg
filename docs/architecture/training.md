@@ -34,7 +34,7 @@ practices is the fight the app plays.
   locking anything ([What training is for](../design/training-guidelines.md#what-training-is-for)).
 - **It is not a tour or a replay.** The spotlight tours of the app live in `src/tutorial/` and are
   a separate system; starting training ends a tour or Tutorial Mode, and the reverse. A training
-  run produces no exportable recording ([What is stored](#what-is-stored-and-when-results-reset)).
+  run produces no take-over recording ([What is stored](#what-is-stored-and-when-results-reset)).
 - **A Tech is code, not data.** Its signals, checks and guidance are TypeScript functions over the
   encounter's own facts, and its demonstration is always its scripted example: a Tech cannot supply
   a player of its own.
@@ -84,10 +84,11 @@ explains the field.
 | In the file | What it is | Explained in |
 |---|---|---|
 | `id`, `title`, `goalVersion` | Identity, the learner's name for it, and the version stored progress is kept under | [What is stored](#what-is-stored-and-when-results-reset) |
-| `purpose`, `topic`, `about` | Where the chooser lists it and the one line it shows | [Purpose, topics, paths and practice offers](#purpose-topics-paths-and-practice-offers) |
+| `purpose`, `topic`, `about` | Where the chooser lists it and what the exercise is | [Purpose, topics, paths and practice offers](#purpose-topics-paths-and-practice-offers) |
 | `evidence` | Repository paths of the committed facts the lesson relies on | [Certification](#certification) |
 | `situation: phase3.situation({...})` | The pinned fight: loadout, mechanics, seeds, start tile and `throughTick` | [Situation and baseline](#situation-and-baseline) |
 | `places`, `cuePlaces`, `placeLabels` | Static tiles drawn while Marked tiles is on, with optional labels | [Presenters](#presenters) |
+| `count` (not in this lesson) | The count a method is taught on, shown by the player's Tick Counter | [Presenters](#presenters) |
 | `sections[0].start`, `until` | The signal a cycle starts on (`phase3.wavesNear`), and the signal that ends the section, with a bound | [Sections, anchors and entry](#sections-anchors-and-entry) |
 | `sections[0].example` | The take: steps into each wave, with decisions marked | [The example take and decisions](#the-example-take-and-decisions) |
 | `sections[0].goal` | One outcome: every wave of the group passed without a hit | [Goal and evidence](#goal-and-evidence) |
@@ -188,6 +189,22 @@ candidate cycle starts on `acquire` and is locked once the `corroborate` checkpo
 `withinCycles` candidates and `withinTicks` ticks. The judge reports `EntryState`, and in
 open-ended practice a failed cycle returns the learner to finding the rhythm. No shipped lesson
 uses an entry ([Known limits](#known-limits)).
+
+#### Where each kind of text goes
+
+A section carries no explanation of its own. Each kind of text has one place, and answers one question:
+
+| Text | Where | Answers |
+|---|---|---|
+| A topic's `payoff` and `intro` | The lesson page | What the method or mechanic is, why and when to use it |
+| `about` | The lesson page, as the goal | What this lesson asks for, and so what it judges |
+| The example's lines (`say`), the step markers, the pointer, the `count` | Over and around the player in Watch, and the held step's marker in Guided too; the count in the player's Tick Counter, in every mode | How it is done |
+| A decision's prompt | Guided's hold | What to do now |
+| A tip | With Guided's hold, and with a miss of its check | The rule to remember, and how to fix the miss |
+| A miss's reason | As it happens, and in Results | What went wrong |
+
+Guided does not show the example's lines. Something a learner must know even if they skip Watch goes
+in a prompt or a tip as well (the Bandos lessons' tip on Protect from Missiles).
 
 ### The example take and decisions
 
@@ -397,7 +414,7 @@ belongs to (`HoldView.tip`), and with a miss of a check it belongs to (`SlipView
 
 **What.** A Tech may declare two or more `variations`: named worlds of the same lesson. A
 variation may replace the situation and the example of any section; what it does not name it
-inherits. Sections, starts, goals, summaries, guidance and comparability belong to the lesson and
+inherits. Sections, starts, goals, guidance and comparability belong to the lesson and
 are shared. `variationsOf(tech)` returns every world as a Tech of its own.
 
 **Why.** Where the fight deals one of several forms the player must read, a drill that always
@@ -426,13 +443,30 @@ Four optional fields place a Tech in the chooser. None of them locks or complete
 |---|---|
 | `purpose` | What the player wants from it, one of `TECH_PURPOSES`: `learn` (a path that builds the real fight one mechanic at a time), `fight` (the real thing to its end), `drill` (one mechanic, short and repeatable), `method` (a named way of playing the fight) |
 | `topic` | One short label for the mechanic or style it is about |
-| `about` | One line: what the learner can do after it |
+| `about` | One line: what this exercise has the learner do |
 | `buildsOn` | The id of a Tech of the same encounter that this one adds to |
 
-A binding lists its topics in the fight's teaching order, with one line each
-(`Situation.trainingMenu.topics`); `topicOrder` in `sessionView.ts` gives that order to a chooser.
-A lesson with purpose `fight` is the one kind that does not start again by itself
-([Endings](#endings)).
+A binding lists its topics in the fight's teaching order (`Situation.trainingMenu.topics`);
+`topicOrder` in `sessionView.ts` gives that order to a chooser. Each is a `TrainingTopic`:
+
+| Field | Meaning |
+|---|---|
+| `payoff` | What the method or mechanic gets the player, in one line |
+| `intro` | Optional: when to use it, or a caveat, in one paragraph |
+| `alternatives` | Set when its lessons are independent ways to do it, not successive steps: the id of each, in the order to offer them |
+| `listHeading` | Optional, presentation only: the heading its methods are listed under; absent, the topic |
+
+Each piece of text answers one question, and none repeats another: `trainingMenu.intro` orients the
+learner to the whole fight, a topic's `payoff` and `intro` say why and when, a Tech's `about` says what
+this exercise has them do. How to do it is in the example, not here
+([Where each kind of text goes](#where-each-kind-of-text-goes)). `about` names only what the lesson
+judges: a reminder is not part of it. A lesson's page leads with the payoff and gives `about` as the
+goal; a lesson without a topic leads with `about`. `listTechs` gives a chooser `topicInfo` and `about`,
+and its search reads the title, the topic, both of its lines and `about` (`lessonSearchText`).
+
+A Drill starts again by itself, except in a whole fight (purpose `fight`) and in a lesson with
+`pauseAfterAttempt`, which rest at their end (`drillRepeats`, [Endings](#endings)). The chooser and
+the running lesson both say which from that one rule.
 
 **Paths.** An encounter has at most one introductory path: its `learn` Techs, in `buildsOn` order.
 Each method is a path of its own: the `method` Techs of one exact encounter kind (a contract is
@@ -443,11 +477,20 @@ one-lesson method is valid. A drill that shares a method's topic is not one of i
 introductory path or of another method without joining its numbering. A path never locks, gates
 or completes anything, and a step's progress is its own Tech's (keyed by id and `goalVersion`).
 
-`tech()` refuses a method without a topic, or whose binding gives its topic no line. The catalog
-test (`validateCatalog`) refuses, for each method, more than one first step (a step building on
-no step of the method), none, and two steps building on one step. Each error names the method,
-its Tech ids and the fix. Outside a method a Tech may have several that build on it: a step of
-Yama's path and a Shadow Crash drill both build on `yama-mage-crash`.
+**Alternatives.** Where a method's topic sets `alternatives`, its lessons are ways to choose between
+(one side of the arena or the other), not a path: the chooser lists the method once, their pages link to each
+other, and trying one never makes the chooser suggest another. None builds on
+another of them; each may build on a lesson of another topic. Each stays a lesson of its own, with its
+own title, progress and results.
+
+`tech()` refuses a method without a topic, or whose binding does not give its topic a one-line
+`payoff`. The catalog test (`validateCatalog`) refuses, for each method, more than one first
+step (a step building on no step of the method), none, and two steps building on one step; for
+alternatives, one building on another, a list that is not exactly the method's lessons, fewer than two
+and one listed twice. It also refuses two descriptions of one topic on one
+encounter kind. Each error names the method or topic, its Tech ids and the fix. Outside a method a
+Tech may have several that build on it: a step of Yama's path and a Shadow Crash drill both build on
+`yama-mage-crash`.
 
 **Practice offers.** A required check may name the lesson that practices its mechanic alone
 (`practicedIn`). A miss's receipt then lists that lesson (`ResultReceipt.practice`, titled by
@@ -570,6 +613,13 @@ Nothing the framework says while the fight runs changes faster than it can be re
 
 - **`until.ending` and `endsWhen.ending`** are shown when their signal ends the run
   (`TrainingSessionView.ending`) and are filed on a receipt.
+- **A short lesson with `pauseAfterAttempt`** holds the fight after the attempt in Drill or Guided.
+  Drill records its usual result. Guided shows feedback without counting an attempt. Try again
+  resets the situation. Keep fighting resumes from the same tick without judging further play.
+  It is available while the fight is still going. If the fight's end cuts the attempt off, the strip
+  shows the same verdict and feedback without Keep fighting; once the player has fought on, that
+  fight's end is not the attempt's (`attemptEnd.continued`). Lessons with repeated sections or
+  ending signals use their own cycle and ending rules.
 - **A whole fight** (`purpose: 'fight'`) does not start again by itself. When it ends, in a Drill
   or in Guided, it rests on its ending with the clock held and input blocked until the learner
   restarts (`awaitsRestart`, `holdAtEnd`).
@@ -595,7 +645,14 @@ Nothing the framework says while the fight runs changes faster than it can be re
 | Progress: attempts and clean passes per Tech, under its `goalVersion` | `progress.ts`, key `TRAINING_PROGRESS_KEY` | Persisted. Written once per unassisted judged unit in a Drill. An entry saved under another goal version reads as absent, so bumping `goalVersion` starts the lesson from zero. |
 | Help toggles (`HelpToggles`) | `help.ts`, key `TRAINING_HELP_KEY` | Persisted. Changed only by the learner. |
 | Receipts, recent results, the reviewable miss, the last verdict | The session object | Gone when the session ends: on exit, or when another lesson starts. |
-| The fight's recording | Not kept | A training run is recorded under the `training` run purpose (`RunPurpose` in `src/hooks/useReplay.ts`): no exportable replay, and only a bounded display history (`TRAINING_DISPLAY_FRAMES`). |
+| The fight's recording | Not kept | A training run is recorded under the `training` run purpose (`RunPurpose` in `src/hooks/useReplay.ts`): only a bounded display history (`TRAINING_DISPLAY_FRAMES`). |
+
+A lesson that pauses for results offers **Save replay** until the player retries or keeps fighting.
+After that the recording is no longer the attempt's alone, so it is not offered again.
+[The download](../../src/replay/lessonReplay.ts) uses the attempt's display frames for a
+standalone HTML tile viewer. It includes positions, steps, attacks, damage and visible lesson
+markers. It opens locally and sends no data to a server. It carries no input stream or run
+bootstrap and cannot be used for takeover.
 
 Progress counts are facts shown to the learner. No streak, best or record is kept. Watch, its
 preview, Guided and Review count nothing and write no progress.
@@ -635,21 +692,39 @@ encounter registry's order, and is the one owner of which fight a Tech belongs t
 read current progress when a fight's page opens (`listTechs`).
 
 - A fight's page is built by `trainingIndex`: the introductory `learn` path in `buildsOn` order,
-  the whole fight, each method (`MethodPath`: its steps in `buildsOn` order, its binding line and
+  the whole fight, each method (`MethodPath`: its steps in `buildsOn` order, its topic's `payoff` and
   its `next` step not yet attempted) in the binding's topic order, and the drills and Techs
   without a purpose grouped by topic in the binding's order. A method of more than one step is
-  numbered like the path; a one-lesson method is not.
+  numbered like the path; a one-lesson method is not, and alternatives share one row named for the topic. `methodGroups` holds the same
+  methods in the same order, those side by side with one `listHeading` under it.
 - It suggests one lesson: the path's first step not yet attempted, else the whole fight; on a page
   with neither, the next step of a method already started, else the first method with a step not
-  yet attempted. Attempts count, not successes. Any lesson can be chosen, every step of a method
-  among them.
-- Choosing a lesson starts Watch. Guided and Drill are then on the rail.
+  yet attempted. Alternatives are suggested only while none has been attempted. Attempts count, not
+  successes. Any lesson can be chosen, every step of a method among them.
+- A row opens a **lesson page**, not a session. It only introduces the technique: the topic's
+  `payoff`, its `intro` when there is one, and `about` as the goal. **Watch**, **Guided** and **Drill**
+  each say what they do and start.
+- The page of an alternative carries its own title and a small link to each other way under the intro
+  (`lessonPageOf`). Following one changes the title, the goal and the link, and nothing moves. It starts
+  nothing, except that a docked example already playing goes on as the other way's. The row opens the
+  way whose page was last open in this chooser (or that is running), else the first. **About** and
+  practice offers open their own way.
 - Past a threshold of fights, or of lessons on one fight, the chooser adds search and an index
   (`library` in `TutorialPickerModal`).
 - Where the layout leaves room (`TRAINING_PANEL_WIDTH_PX`, `TRAINING_DOCK_MIN_SCENE_PX`), a fight's
-  page can dock beside the scene. Selecting a row there runs that lesson's preview in the real
-  game view.
-- Browsing starts nothing and stores nothing.
+  page can dock beside the scene. The lesson opens below the list. Watch loops the example in the
+  game view, leaving Guided and Drill available. Stop, hiding the lesson, choosing another row or
+  leaving the chooser ends the preview. Starting Guided or Drill replaces it before the chooser closes.
+  Centered and on mobile the lesson replaces the list, **Back to lessons** restores it, and all
+  three starts close the chooser.
+- Browsing starts nothing and stores nothing. A start that would leave a fight, lesson or tour asks
+  first. Cancel keeps the page open and the run intact. The rail's **About** opens the current lesson
+  page, and a practice offer in Results opens the offered lesson's page. Closing either returns to the
+  same run, with whatever page the strip had open; a start is a new session, whose strip opens clean
+  (`sessionId`). Going elsewhere while the chooser is open (another encounter, the lobby, a route)
+  closes it, so its example, page and agreed leave never reach the next fight; the scene a lesson or
+  its preview loads keeps it. **Lessons** and **Other lessons** open the list. Retries, replay and
+  mode changes on the rail do not go through the chooser.
 
 How the chooser fits the app's modals is in [Modal family](modal-family.md).
 
@@ -662,15 +737,16 @@ input, picking, audio, the camera or a recording.
 |---|---|---|---|
 | **Rail** | The lesson's title, mode switch, prompt, rhythm of the current cycle, notes and misses | `TrainingSessionView` through `stripModel.ts` | `components/TrainingStrip.tsx`, `CycleBar.tsx`, `Transport.tsx` |
 | **Results** | One settled receipt: reason, tip, report, practice offers | `ResultReceipt` | `components/Results.tsx` |
-| **Marked tiles** | The Tech's static `places`, labeled by `placeLabels`; cue places in another color | `lessonPlaceMarkers` in `useTraining.ts` | The player's tile-marker renderer |
+| **Marked tiles** | The Tech's static `places`, labeled by `placeLabels`, or its chosen `placePack` with the preset's own colors and labels | `lessonPlaceMarkers` in `useTraining.ts` | The player's tile-marker renderer |
 | **Step markers** | One marked tile with an arrow over it, at a ground-click decision; at a click on a scenery object, the arrow alone over the object | `TrainingSessionView.stepMarks` and `objectMarks` through `src/hooks/trainingStepMarks.ts` | `src/render/ghost/stepMarks.ts`, `stepArrow.ts` |
 | **Pointer** | The demonstration's visible mouse, in Watch and the preview | `pointerCues` in `pointer.ts`, resolved on screen by `src/hooks/trainingPointer.ts` | `components/TrainingPointer.tsx`, `pointerModel.ts` |
 | **Ghost** | The example as a translucent second player beside the learner | `ExampleTrack` through `src/hooks/trainingGhost.ts` | `src/render/ghost/GhostActor.ts` |
 | **Overhead lines** | A decision's line over the example's figure; a state label over the learner | `spokenLines` through `src/hooks/trainingSpeech.ts` | The overhead speech overlay |
+| **Tick count** | The lesson's number in the player's Tick Counter, for a Tech with a `count` | `TrainingSessionView.count` through `tickCounterNumber` in `useTraining.ts` | The Tick Counter plugin: its infobox and its overhead number |
 
 - **Marked tiles** stand in for the encounter's tile packs while training runs: from a preview or
   any mode until training ends, `App.tsx` draws the player's own markers and the lesson's places,
-  never the active packs (whose choices are left untouched, so they return when training ends). The
+  using the lesson's own preset when specified. The player's active packs return when training ends. The
   chooser with no example running shows the ordinary markers, and a replay its recorded ones. With
   Marked tiles off, neither the places nor the packs are drawn.
 - **The rail** is placed in a free slot at an edge of the scene, measured from the interface's own
@@ -708,6 +784,21 @@ input, picking, audio, the camera or a recording.
 - **Overhead lines.** The ghost says each decision's line; in Watch and its preview the
   demonstrator says the same lines. The learner's own character says one thing,
   `GUIDED_PAUSE_SPEECH`, while Guided holds. None of it is a chat entry.
+- **Tick count.** A Tech's `count` (`TickCount`) names the sample a count starts on (`starts`) and
+  its last number (`length`). The session asks `starts` once per committed sample, from the one the
+  lesson is set up on, and keeps the running count with each captured frame. So a pause, step, scrub or
+  loop shows the number of the frame displayed, and Guided and a drill count the learner's own fight,
+  still while Guided holds, however far it has drifted from the example. The number is the tick a click
+  is made during: the sample that shows the start is 1, and a click on 4 lands on the next.
+  Nothing of training's draws it. While the lesson keeps a count, the player's Tick Counter plugin shows
+  it in place of its own cycle, wherever the player has that plugin, in their font, colors and position;
+  with the plugin off nothing shows, and training never writes its settings. The plugin's cycle length
+  and reset key do not reach the number (`tickCounterNumber` in `src/util/tickColor.ts`); the key still
+  restarts Visual Ticks. Before the first start, past the last number and between attempts there is no
+  number: the infobox keeps its place with a dash, so the boxes beside it do not move, and the overhead
+  form draws nothing. The plugin's own cycle is back on a paused lesson's results, once the fight is
+  handed back, on exit, and in a lesson without a count. It is the player's own plugin, not a visual
+  aid, so it never marks a drill as assisted.
 - **Motion.** The rhythm bar's glide, the pointer and the step arrow animate whatever the system's
   reduced-motion setting says, because they carry the lesson's timing
   ([On screen](../design/training-guidelines.md#on-screen)).

@@ -2,7 +2,7 @@ import { OSRS_TICK_MS } from '../types/simulation';
 import type { HelpToggles } from './help';
 import { DEFAULT_HELP } from './help';
 import { type CycleReport, type EntryState, practicesOpenEnded } from './judge';
-import type { OffsetInput, Tech, TechPurpose, Tile } from './model';
+import type { OffsetInput, Tech, TechPurpose, Tile, TrainingTopic } from './model';
 import { loadAllTechProgress, type TechProgress } from './progress';
 import { sectionCycles } from './tech';
 
@@ -19,8 +19,6 @@ import { sectionCycles } from './tech';
 export interface TrainingSessionView {
   readonly techId: string;
   readonly title: string;
-  /** The current section's one-line summary (the first section's before an attempt runs). */
-  readonly summary: string | null;
   readonly mode: TrainingMode;
   readonly phase: TrainingPhase;
   /** What the learner can do right now. */
@@ -79,12 +77,24 @@ export interface TrainingSessionView {
    */
   readonly verdictWaitMs?: number | null;
   /**
-   * The run is over and nothing starts by itself: a whole fight (`purpose: 'fight'`) rests on its
-   * ending, in a Drill's `verdict` phase or after a Guided run played through, until the learner
-   * restarts (`restart`). False for every lesson that repeats, where {@link verdictWaitMs} says when.
+   * The run is over now and nothing starts by itself: a lesson that rests at its end
+   * ({@link drillRepeats} false) does so in a Drill's `verdict` phase or after a Guided run played
+   * through, until the learner restarts (`restart`). A lesson that repeats says when in {@link verdictWaitMs}.
    * The session always sets it; optional only so hand-built views compile.
    */
   readonly awaitsRestart?: boolean;
+  /** The lesson's own rule ({@link drillRepeats}), whatever the run is doing: its Drill starts again by itself. */
+  readonly drillRepeats: boolean;
+  /** A paused lesson's feedback stays with the attempt, even if the player continues unscored. */
+  readonly attemptEnd?: {
+    readonly passed: boolean;
+    readonly reason: string | null;
+    readonly tip: string | null;
+    readonly fight: 'paused' | 'playing' | 'ended';
+    /** The player fought on after the attempt, unscored; false while the fight is still the attempt's own. */
+    readonly continued: boolean;
+    readonly measures: CycleReport['measures'];
+  };
   /**
    * The line said between decisions right now, for as long as it takes to read (`readingTicks`), after
    * it happens; see {@link NoteView}.
@@ -122,6 +132,14 @@ export interface TrainingSessionView {
   readonly error: ErrorView | null;
   /** The committed tick the view reflects, or the tick of the frame shown in Watch and Review; null before any. */
   readonly tick: number | null;
+  /**
+   * The count (`Tech.count`) running on `tick`, which the Tick Counter shows ({@link countNumber}): the
+   * displayed frame's in Watch and Review, else the learner's own fight's. Null while none runs: before
+   * the first start, past its last number and once the last judged tick has passed. Undefined where the
+   * lesson keeps no count: it has none, or its fight is over or handed back. The same object while one
+   * count runs.
+   */
+  readonly count?: CountView | null;
   /** Guided's state; null in every other mode. */
   readonly guided: GuidedView | null;
   /**
@@ -337,6 +355,17 @@ export interface PromptView {
   readonly offset: number;
   /** True on the sample that shows the tell, the last before the input must land. */
   readonly now: boolean;
+}
+
+/** One running count: `startTick` is its 1, and it shows through `startTick + length - 1`. */
+export interface CountView {
+  readonly startTick: number;
+  readonly length: number;
+}
+
+/** The number `view`'s count is on: the tick a click made now is made during. Null while none runs. */
+export function countNumber({ count, tick }: Pick<TrainingSessionView, 'count' | 'tick'>): number | null {
+  return count == null || tick === null ? null : tick - count.startTick + 1;
 }
 
 export interface VerdictView {
@@ -701,7 +730,6 @@ export function fakeTrainingView(overrides: Partial<TrainingSessionView> = {}): 
   const view: TrainingSessionView = {
     techId: 'example-drill',
     title: 'Example drill',
-    summary: 'When the tell shows, answer before the hit lands.',
     mode: 'solo',
     phase: 'ready',
     actions: { start: true, restart: true, solo: true, guided: true, watch: true, review: false, exit: true },
@@ -715,6 +743,7 @@ export function fakeTrainingView(overrides: Partial<TrainingSessionView> = {}): 
     missed: null,
     verdictWaitMs: null,
     awaitsRestart: false,
+    drillRepeats: true,
     note: null,
     stats: { unit: 'attempt', attempts: 0, cleanPasses: 0 },
     recent: [],
@@ -740,6 +769,14 @@ export function fakeTrainingView(overrides: Partial<TrainingSessionView> = {}): 
   return deepFreeze(view);
 }
 
+/**
+ * Whether a lesson's Drill starts again by itself. A whole fight and a lesson that pauses after its
+ * attempt rest at their end instead, in Drill and in Guided, until the learner restarts.
+ */
+export function drillRepeats(lesson: Pick<Tech, 'purpose' | 'pauseAfterAttempt'>): boolean {
+  return lesson.purpose !== 'fight' && lesson.pauseAfterAttempt !== true;
+}
+
 /** One row of the Tech picker. */
 export interface TechListing {
   readonly id: string;
@@ -749,18 +786,21 @@ export interface TechListing {
    */
   readonly encounter: string;
   readonly title: string;
-  /** The first section's one-line summary. */
-  readonly summary: string | null;
   readonly unit: JudgedUnit;
   /** Stored facts for the Tech's current goal version; null when it has none. */
   readonly progress: TechProgress | null;
   /** What the player wants from it, its picker group; null when it has none. */
   readonly purpose: TechPurpose | null;
+  /** Whether its Drill starts again by itself, as the running lesson's view says it. */
+  readonly drillRepeats: boolean;
   /** The mechanic or style it is about, one short label; null when it names none. */
   readonly topic: string | null;
-  /** Its encounter binding's line for `topic` (`Situation.trainingMenu.topics`); null when there is none. */
-  readonly topicLine: string | null;
-  /** One line: what the learner can do after it. */
+  /**
+   * What its own encounter binding says of `topic` (`Situation.trainingMenu.topics`): what it gets the
+   * player, when to use it, and which of its lessons are alternatives. Null when the binding does not list it.
+   */
+  readonly topicInfo: TrainingTopic | null;
+  /** One line: what this exercise has the learner do. */
   readonly about: string | null;
   /** The id of the Tech it adds to: a path to show, never a lock. */
   readonly buildsOn: string | null;
@@ -775,12 +815,12 @@ export function listTechs(techs: readonly Tech[], encounterKind: string): readon
       id: tech.id,
       encounter: tech.situation.encounter,
       title: tech.title,
-      summary: tech.sections[0].summary ?? null,
       unit: judgedUnit(tech),
       progress: progress.get(tech.id) ?? null,
       purpose: tech.purpose ?? null,
+      drillRepeats: drillRepeats(tech),
       topic: tech.topic ?? null,
-      topicLine: (tech.topic && tech.situation.trainingMenu?.topics[tech.topic]) || null,
+      topicInfo: (tech.topic && tech.situation.trainingMenu?.topics[tech.topic]) || null,
       about: tech.about ?? null,
       buildsOn: tech.buildsOn ?? null,
     })),

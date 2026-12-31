@@ -153,6 +153,7 @@ import type { RenderStatus } from './render/core/renderer';
 import type { StepMarksInput } from './render/ghost/stepMarksInput';
 import { getLobbyEffectDefaults } from './render/scene/lobbyEffectConfig';
 import { capturePanelLayout } from './replay/capturePanelLayout';
+import { saveLessonReplay } from './replay/lessonReplay';
 import { projectReplayOverlays, projectReplayPresentation } from './replay/replayCapture';
 import { normalizeReplayPluginSettings } from './replay/replayPluginSettings';
 import { preloadUiAssets } from './services/AssetPreloader';
@@ -479,6 +480,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   /** Development harness only: the chooser's presentation forced, for captures (`open=training:panel`). */
   const [trainingMenuForced, setTrainingMenuForced] = useState<'panel' | 'centred' | null>(null);
   const [tutorialPickerInitialCourseId, setTutorialPickerInitialCourseId] = useState<string | null>(null);
+  const [tutorialPickerInitialTechId, setTutorialPickerInitialTechId] = useState<string | null>(null);
   const [tutorialPickerSeen, setTutorialPickerSeen] = useState<boolean>(hasOpenedTutorialPicker);
   useEffect(() => {
     if (!tutorialPickerOpen || tutorialPickerSeen) return;
@@ -1559,10 +1561,18 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // The render loop's interpolated tick: the grid's timers and training's pointer read the same one.
   const tickProgressStore = useRef(new TickProgressStore()).current;
   const devStepMarks = useDevStepMarks(devWaveCue ? HOME : simulationState.playerPosition, simulationState.currentTick);
+  /** The scene being entered is the Lessons chooser's own (a lesson, its preview, Learn): it stays open for it. */
+  const chooserLoadsSceneRef = useRef(false);
   const training = useTraining({
     seam: trainingSeam,
     settledEncounterKind,
-    enterEncounter: useCallback((kind: string) => enterEncounter(kind), [enterEncounter]),
+    enterEncounter: useCallback(
+      (kind: string) => {
+        chooserLoadsSceneRef.current = true;
+        enterEncounter(kind);
+      },
+      [enterEncounter],
+    ),
     onBeforeStart: useCallback(() => endTutorialsRef.current(), []),
     tickProgress: tickProgressStore,
     liveState: simulationState,
@@ -1963,11 +1973,24 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     setTutorialPickerOpen(false);
     setTrainingMenuPlayingPreview(false);
     setTutorialPickerInitialCourseId(null);
+    setTutorialPickerInitialTechId(null);
     setTrainingMenuForced(null);
     // A preview lives only beside the chooser: closing it returns to a clean run. A start chosen
     // from it has already replaced the preview, and stays.
     training.endPreview();
   }, [training.endPreview]);
+  // Any other scene change is the player going elsewhere: the lesson page, its example and the leave to
+  // drop a fight it was given are all of the scene left behind. After useTraining's own effects, which
+  // retire the example with its scene, so closing never restores a run into the new one.
+  const enteredScene = `${sceneLoadId}:${activeEncounterKind}`;
+  const chooserSceneRef = useRef(enteredScene);
+  useEffect(() => {
+    if (chooserSceneRef.current === enteredScene) return;
+    chooserSceneRef.current = enteredScene;
+    const own = chooserLoadsSceneRef.current;
+    chooserLoadsSceneRef.current = false;
+    if (tutorialPickerOpen && !own) closeTutorialPicker();
+  }, [enteredScene, tutorialPickerOpen, closeTutorialPicker]);
   /**
    * The one handoff into the quick search (Ctrl+K and the menu's Quick search). It opens over
    * everything by closing what it would otherwise open behind, rather than by stacking order:
@@ -2383,8 +2406,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
           setEncounterPickerOpen(true);
         },
         openQuickSearch,
-        openTutorialPicker: (presentation) => {
+        openTutorialPicker: (presentation, lessonId) => {
           setTrainingMenuForced(presentation ?? null);
+          setTutorialPickerInitialTechId(lessonId ?? null);
           handleOpenTutorialPicker();
         },
         openShortcuts: () => setShortcutsModalOpen(true),
@@ -2446,9 +2470,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // the Training chooser on that encounter's course. The scene is in Tutorial Mode from here on
   // because it is in that setup (`tutorialMode` above); nothing else records it.
   const startTutorialMode = (kind: string) => {
+    chooserLoadsSceneRef.current = true;
     enterEncounter(kind, undefined, { tutorial: tutorialSetup(kind) });
     // The runners are mutually exclusive: training restores the player's run before the tutorial's.
     endTrainingRef.current();
+    closeTutorialPicker();
     // Wipe any in-flight engine state (live Yama attacks, falling axes,
     // projectiles in mid-air, drifted player position) so entering
     // Tutorial Mode always starts from a clean tick-0 slate. Without this,
@@ -2795,13 +2821,15 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
 
   const handleTutorialExit = useCallback(() => {
     if (training.active) {
+      // The chooser too: left open on the lesson's page, it looks as if the lesson were still on.
+      closeTutorialPicker();
       training.end();
     } else if (tutorialMode) {
       exitTutorialMode();
     } else {
       tutorialDirector.exitTutorial();
     }
-  }, [training.active, training.end, tutorialMode, exitTutorialMode, tutorialDirector]);
+  }, [training.active, training.end, closeTutorialPicker, tutorialMode, exitTutorialMode, tutorialDirector]);
 
   // A modal chooser suspends the active spotlight. Browsing doesn't retire a tour or start a lesson.
   const handleOpenTutorialPicker = useCallback(() => {
@@ -3185,8 +3213,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             );
           })()}
         <TutorialPickerModal
+          // Each Learn opens a chooser of its own: nothing agreed or read in the last one is about its run.
+          key={tutorialHoldRequest}
           open={tutorialPickerOpen}
           initialCourseId={tutorialPickerInitialCourseId}
+          initialTechId={tutorialPickerInitialTechId}
           currentSceneKind={settledEncounterKind}
           dock={
             (
@@ -3543,6 +3574,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                               devHoldCue === '1' || devHoldCue === 'stack'
                                 ? GUIDED_PAUSE_SPEECH
                                 : training.playerSpeech,
+                            tickCounterNumber: training.tickCounterNumber,
                             onWorldToClientChange: training.onWorldToClientChange,
                             onTooltipProbeChange: training.onTooltipProbeChange,
                             presentationAttempt,
@@ -3798,12 +3830,21 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                 {training.view && training.controls && !training.view.preview && (
                   <div hidden={tutorialPickerOpen}>
                     <TrainingStrip
+                      key={training.sessionId}
                       view={training.view}
                       controls={training.controls}
+                      onSaveReplay={
+                        training.view.attemptEnd && replay.displayHistory.length > 1
+                          ? () => saveLessonReplay(training.view!.title, replay.displayHistory, training.placeMarkers)
+                          : undefined
+                      }
                       destinations={trainingDestinations(runningEncounterKind, handleReturnToLobby)}
                       onLessons={handleOpenTutorialPicker}
                       offersFor={training.offersFor}
-                      onWatchLesson={(id) => training.startTech(id, 'watch')}
+                      onOpenLesson={(id) => {
+                        setTutorialPickerInitialTechId(id);
+                        handleOpenTutorialPicker();
+                      }}
                       authorTools={trainingAuthorTools}
                     />
                   </div>

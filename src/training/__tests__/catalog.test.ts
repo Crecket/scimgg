@@ -36,7 +36,7 @@ function variant(change: (definition: Tech) => Tech): Tech {
 }
 
 function withSection(definition: Tech, change: Partial<Section>): Tech {
-  return { ...definition, sections: [{ ...definition.sections[0], ...change }] };
+  return { ...definition, sections: [{ ...definition.sections[0], ...change } as Section] };
 }
 
 describe('the Tech catalog', () => {
@@ -51,8 +51,8 @@ describe('the Tech catalog', () => {
     expect(validateCatalog(TECH_FILES, context)).toEqual([]);
   });
 
-  it('gives every Tech in the catalog its one line of what the learner can do after it', () => {
-    // The picker's detail leads with it; without one it falls back to the first section's summary.
+  it('gives every Tech in the catalog its one line of what the exercise has the learner do', () => {
+    // The goal on its page, and its line in the chooser: nothing stands in for a missing one.
     expect(TECHS.filter((tech) => tech.about === undefined).map((tech) => tech.id)).toEqual([]);
   });
 
@@ -164,14 +164,25 @@ describe('the Tech catalog', () => {
   describe('methods', () => {
     const menu = {
       summary: 'A fight.',
-      topics: { Lap: 'Run the lap.', Cycle: 'Run the cycle.', Pair: 'Kill both.', Solo: 'One lesson.' },
+      topics: {
+        Lap: { payoff: 'Run the lap.' },
+        Cycle: { payoff: 'Run the cycle.' },
+        Side: { payoff: 'Take either side.' },
+        Solo: { payoff: 'One lesson.' },
+      },
     };
+    /** `Side` as ways to choose between, by lesson id. */
+    const sides = (alternatives: readonly string[]) => ({
+      ...menu,
+      topics: { ...menu.topics, Side: { payoff: 'Take either side.', alternatives } },
+    });
     const lesson = (
       id: string,
       purpose: Tech['purpose'],
       topic?: string,
       buildsOn?: string,
       encounter = prayerSwitch.situation.encounter,
+      trainingMenu: Tech['situation']['trainingMenu'] = menu,
     ) =>
       variant((definition) => ({
         ...definition,
@@ -179,7 +190,7 @@ describe('the Tech catalog', () => {
         purpose,
         topic,
         buildsOn,
-        situation: { ...definition.situation, encounter, trainingMenu: menu },
+        situation: { ...definition.situation, encounter, trainingMenu },
       }));
     const file = (tech: Tech): TechFile => ({ path: `src/training/content/x/${tech.id}.tech.ts`, exported: tech });
     const lap = (problem: string) => `method 'Lap' (yama_p3) / buildsOn: ${problem}`;
@@ -261,13 +272,134 @@ describe('the Tech catalog', () => {
       ]);
     });
 
-    it('names a method by its topic, which its binding describes', () => {
+    it('takes independent alternatives where the topic declares them, each free to build on another topic', () => {
+      const ways = sides(['side-east', 'side-middle', 'side-west']);
+      const catalog = [
+        lesson('lap-1', 'method', 'Lap', undefined, undefined, ways),
+        lesson('side-east', 'method', 'Side', undefined, undefined, ways),
+        lesson('side-west', 'method', 'Side', 'lap-1', undefined, ways),
+        // Two may build on the same lesson of another topic, and a step of another method on one of them.
+        lesson('side-middle', 'method', 'Side', 'lap-1', undefined, ways),
+        lesson('cycle-1', 'method', 'Cycle', 'side-east', undefined, ways),
+        // A drill sharing the topic is not one of its ways, nor is another kind's lesson.
+        lesson('side-drill', 'drill', 'Side', undefined, undefined, ways),
+        lesson('lobby-side', 'method', 'Side', undefined, 'lobby'),
+      ];
+      expect(validateCatalog(catalog.map(file), context)).toEqual([]);
+    });
+
+    it.each([
+      [
+        'a lesson it leaves out',
+        ['side-east', 'side-west'],
+        ['expected every lesson of the method, but side-middle is missing'],
+      ],
+      [
+        "another method's lesson and an unknown id",
+        ['side-east', 'side-west', 'side-middle', 'lap-1', 'side-north'],
+        ['expected only lessons of the method, got lap-1, side-north'],
+      ],
+      [
+        'one lesson',
+        ['side-east'],
+        [
+          'expected every lesson of the method, but side-west, side-middle is missing',
+          'expected at least two to choose between, got 1',
+        ],
+      ],
+      [
+        'a lesson twice',
+        ['side-east', 'side-west', 'side-middle', 'side-west'],
+        ['expected each lesson once, got side-west again'],
+      ],
+    ] satisfies [string, string[], string[]][])('refuses alternatives with %s', (_, listed, problems) => {
+      const ways = sides(listed);
+      expect(
+        validateCatalog(
+          [
+            lesson('side-east', 'method', 'Side', undefined, undefined, ways),
+            lesson('side-west', 'method', 'Side', undefined, undefined, ways),
+            lesson('side-middle', 'method', 'Side', undefined, undefined, ways),
+            lesson('lap-1', 'method', 'Lap', undefined, undefined, ways),
+          ].map(file),
+          context,
+        ),
+      ).toEqual(
+        problems.map(
+          (problem) =>
+            `method 'Side' (yama_p3) / alternatives: ${problem}. Inspect the binding's trainingMenu.topics['Side'].alternatives: the id of each of its lessons, once.`,
+        ),
+      );
+    });
+
+    it('refuses an alternative that builds on another of its topic', () => {
+      const ways = sides(['side-east', 'side-west', 'side-middle']);
+      expect(
+        validateCatalog(
+          [
+            lesson('side-east', 'method', 'Side', undefined, undefined, ways),
+            lesson('side-west', 'method', 'Side', 'side-east', undefined, ways),
+            lesson('side-middle', 'method', 'Side', undefined, undefined, ways),
+          ].map(file),
+          context,
+        ),
+      ).toEqual([
+        "method 'Side' (yama_p3) / buildsOn: expected alternatives that stand alone, but side-west builds on side-east. Inspect their buildsOn: drop it, or drop alternatives from 'Side' if its lessons are successive steps.",
+      ]);
+    });
+
+    it('refuses two descriptions of one topic on one kind, but not on two kinds', () => {
+      const ways = sides(['side-east', 'side-west']);
+      const reworded = { ...ways, topics: { ...ways.topics, Lap: { payoff: 'Another reason.' } } };
+      expect(
+        validateCatalog(
+          [
+            lesson('side-east', 'method', 'Side', undefined, undefined, ways),
+            lesson('side-west', 'method', 'Side'),
+            // Any lesson's menu counts, whatever topic the lesson itself has.
+            lesson('solo', 'drill', undefined, undefined, undefined, reworded),
+          ].map(file),
+          context,
+        ),
+      ).toEqual([
+        "topic 'Side' (yama_p3) / trainingMenu.topics: expected one description, but those of side-east, side-west differ. Inspect their bindings' trainingMenu.topics: share one entry.",
+        "topic 'Lap' (yama_p3) / trainingMenu.topics: expected one description, but those of side-east, solo differ. Inspect their bindings' trainingMenu.topics: share one entry.",
+      ]);
+      // A contract is another kind: its topic of the same name may be a chain of its own.
+      expect(
+        validateCatalog(
+          [
+            lesson('side-east', 'method', 'Side', undefined, undefined, ways),
+            lesson('side-west', 'method', 'Side', undefined, undefined, ways),
+            lesson('lobby-side-1', 'method', 'Side', undefined, 'lobby'),
+            lesson('lobby-side-2', 'method', 'Side', 'lobby-side-1', 'lobby'),
+          ].map(file),
+          context,
+        ),
+      ).toEqual([]);
+    });
+
+    it('names a method by its topic, whose payoff its binding gives', () => {
       expect(() => lesson('nameless', 'method')).toThrow(
         "nameless / topic: expected a method's name: the Techs of one method share it. Inspect topic.",
       );
       expect(() => lesson('unlisted', 'method', 'Unlisted')).toThrow(
-        "unlisted / topic: expected the binding to give method 'Unlisted' a line. Inspect the binding's trainingMenu.topics: add 'Unlisted' with one line saying what the method does.",
+        "unlisted / topic: expected the binding to say what method 'Unlisted' gets the player. Inspect the binding's trainingMenu.topics['Unlisted']: give it a one-line payoff.",
       );
+      const described = (info: { payoff: string; intro?: string; listHeading?: string }) => () =>
+        lesson('lap-1', 'method', 'Lap', undefined, undefined, { ...menu, topics: { Lap: info } });
+      for (const payoff of ['', ' ', 'One.\nTwo.']) {
+        expect(described({ payoff })).toThrow("expected the binding to say what method 'Lap' gets the player.");
+      }
+      for (const intro of [' ', 'One.\n\nTwo.']) {
+        expect(described({ payoff: 'Run the lap.', intro })).toThrow(
+          "lap-1 / topic: expected an intro of one paragraph, or none. Inspect the binding's trainingMenu.topics['Lap'].intro.",
+        );
+      }
+      expect(described({ payoff: 'Run the lap.', listHeading: '' })).toThrow(
+        'expected a one-line listHeading, or none',
+      );
+      expect(described({ payoff: 'Run the lap.', intro: 'When he is slow.', listHeading: 'Laps' })).not.toThrow();
       // Only a method needs one: a drill may name a topic its binding does not list.
       expect(lesson('drill', 'drill', 'Unlisted').topic).toBe('Unlisted');
     });
@@ -466,6 +598,17 @@ describe('tech() validation', () => {
     );
   });
 
+  it('takes a count whose last number is a whole number from 1', () => {
+    const counting = (length: number) =>
+      variant((definition) => ({ ...definition, count: { starts: () => false, length } }));
+    expect(counting(4).count?.length).toBe(4);
+    for (const length of [0, 2.5]) {
+      expect(() => counting(length)).toThrow(
+        `yama-prayer-switch / count: expected a last number of 1 or more, got ${length}. Inspect count.length.`,
+      );
+    }
+  });
+
   it('takes what a Tech is for, its topic, what it gives and what it builds on, and checks their form', () => {
     const described = variant((definition) => ({
       ...definition,
@@ -486,10 +629,10 @@ describe('tech() validation', () => {
       );
     }
     expect(() => variant((definition) => ({ ...definition, about: ' ' }))).toThrow(
-      'yama-prayer-switch / about: expected one line saying what the learner can do after it. Inspect about.',
+      'yama-prayer-switch / about: expected one line saying what the exercise has the learner do. Inspect about.',
     );
     expect(() => variant((definition) => ({ ...definition, about: 'One.\nTwo.' }))).toThrow(
-      'yama-prayer-switch / about: expected one line saying what the learner can do after it. Inspect about.',
+      'yama-prayer-switch / about: expected one line saying what the exercise has the learner do. Inspect about.',
     );
     expect(() => variant((definition) => ({ ...definition, buildsOn: 'yama-prayer-switch' }))).toThrow(
       "yama-prayer-switch / buildsOn: expected another Tech's id, got its own. Inspect buildsOn.",

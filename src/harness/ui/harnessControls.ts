@@ -303,22 +303,28 @@ export function createHarnessControls(
       ui().openModifiers();
     },
     'quick-search': () => ui().openQuickSearch(),
-    // Select a real row to reach its inline question or the docked example it starts.
+    // Read a real lesson, optionally continuing to Watch's leave question or docked example.
     training: async (arg, signal) => {
       const [presentation, state, id, ...extra] = (arg ?? '').split(':');
       if (presentation !== '' && presentation !== 'panel' && presentation !== 'centred')
         throw new Error('Choose training:panel or training:centred');
-      if (state && (!id || extra.length || (state !== 'confirm' && !(presentation === 'panel' && state === 'preview'))))
-        throw new Error('Choose confirm:<Tech id> or, for the docked panel, preview:<Tech id>');
-      ui().openTutorialPicker(presentation || undefined);
+      if (
+        state &&
+        (!id ||
+          extra.length ||
+          (state !== 'lesson' && state !== 'confirm' && !(presentation === 'panel' && state === 'preview')))
+      )
+        throw new Error('Choose lesson:<Tech id>, confirm:<Tech id> or, for the docked panel, preview:<Tech id>');
+      ui().openTutorialPicker(presentation || undefined, id);
       if (!state) return;
       await waitFor(() => !!HARNESS_SURFACES.training.find(), 'the training chooser', OPEN_TIMEOUT_MS, signal);
       if (stopped(signal)) return;
-      const row = [...document.querySelectorAll<HTMLButtonElement>('[data-training-menu] [data-tech-id]')].find(
-        (el) => el.dataset.techId === id,
-      );
-      if (!row) throw new Error(`No '${id}' lesson on this encounter's training page`);
-      row.click();
+      const page = document.querySelector<HTMLElement>('[data-training-menu] [data-lesson-id]');
+      if (page?.dataset.lessonId !== id) throw new Error(`No '${id}' lesson on this encounter's training page`);
+      const watch = () =>
+        document.querySelector<HTMLButtonElement>('[data-training-menu] [data-start-mode="watch"] button');
+      if (state === 'lesson') return;
+      watch()?.click();
       const confirm = () => document.querySelector<HTMLButtonElement>('[data-training-menu] [data-confirm-leave]');
       const preview = () => document.querySelector<HTMLElement>('[data-preview-tech-id]')?.dataset.previewTechId === id;
       await waitFor(

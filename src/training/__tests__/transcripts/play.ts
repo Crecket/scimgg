@@ -28,7 +28,7 @@ import type { AuthoredInput, OffsetInput, TakeInput, Tech, Tile, Verdict } from 
 import { performTake } from '../../performance';
 import type { PointerTarget } from '../../pointer';
 import { REARM_DELAY_MS, type TrainingControls, TrainingSession } from '../../session';
-import type { ResultReceipt, TrainingSessionView } from '../../sessionView';
+import { countNumber, type ResultReceipt, type TrainingSessionView } from '../../sessionView';
 import { attemptTickBound, sectionCycles, variationName, variationsOf, walkTo } from '../../tech';
 import { exampleTickAt } from '../../track';
 import { type FakeFrame, FakeHost } from '../fakeHost';
@@ -81,6 +81,8 @@ export interface Row {
   readonly bar: string;
   /** The line over the demonstrator's (Watch) or the ghost's head. */
   readonly overhead: string | null;
+  /** The lesson's count, as the Tick Counter shows it. */
+  readonly count: number | null;
   /** Step markers drawn on this tick. */
   readonly marks: readonly { readonly tile: Tile; readonly arrow: boolean }[];
   /** Object markers drawn on this tick: the in-game name of each object with an arrow over it. */
@@ -536,6 +538,7 @@ class Stage {
       cue: { tone: message.tone, lead: message.lead, text: message.text },
       bar: beatNow,
       overhead,
+      count: countNumber(view),
       marks,
       objectMarks,
       pointer,
