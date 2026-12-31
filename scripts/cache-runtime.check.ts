@@ -82,6 +82,7 @@ import {
   SOTETSEG_ROOM_CYCLE,
   SOTETSEG_RUNNER_START,
   SOTETSEG_SOUNDS,
+  SOTETSEG_TEAM_START,
   SOTETSEG_TORNADO_NPC_ID,
   type SotetsegSound,
 } from '../src/encounters/sotetseg/constants';
@@ -240,6 +241,7 @@ let cacheId = 0;
 const playedSounds = new Map<number, string>();
 const notInCacheSounds = new Map<number, string>();
 const soundReadingEngine = {
+  isSoundReplaced: () => false,
   play(soundId: number, _options?: unknown, trigger = 'unknown') {
     if (!playedSounds.has(soundId)) playedSounds.set(soundId, trigger);
     const index = need(cacheManager.getSoundEffectIndex(), 'sound effect index');
@@ -2065,16 +2067,23 @@ async function runSotetseg(): Promise<void> {
         drewTile(SOTETSEG_ACTIVE_TILE_LOC_ID) && drewTile(SOTETSEG_MAZE_TILE_LOC_ID),
         'the red tiles and the dark floor rendered from cache LOCs',
       );
+      playerOf(engine).position = [...approachTiles[0]];
+      engine.applyAction({ type: 'locInteraction', key: SOTETSEG_PORTAL_KEY });
+      play(session, 4);
+      // Alone, the way out leads to the entrance, with the arena's maze still to cross.
+      scenario.require(
+        playerOf(engine).position[0] === SOTETSEG_TEAM_START[0] && !!mazeNow(),
+        'the lone runner is back',
+      );
+      playerOf(engine).position = [...need(tiles.at(-1), 'the last tile')];
+      play(session, 2);
       scenario.require(
         engine.getState().npcs.some(({ npcTypeId }) => npcTypeId === SOTETSEG_TORNADO_NPC_ID),
         'the tornado came',
       );
-      playerOf(engine).position = [...approachTiles[0]];
-      engine.applyAction({ type: 'locInteraction', key: SOTETSEG_PORTAL_KEY });
-      play(session, SOTETSEG_ROOM_CYCLE + 4);
+      playerOf(engine).position = [15, 38];
+      play(session, SOTETSEG_ROOM_CYCLE + 1);
       scenario.require(!mazeNow(), 'the maze ended');
-      // Alone, the way out leads to the entrance.
-      playerOf(engine).position = [15, 34];
 
       engine.setBossHp(0);
       play(session, 8);

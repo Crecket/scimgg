@@ -17,7 +17,7 @@ export const SOTETSEG_SPOT_ANIM_IDS: readonly number[] = Object.values(SOTETSEG_
 
 /**
  * The room's clock beside the user during a maze, as the ToB QoL plugin shows it (damencs/tob-qol at 1dcf3174,
- * BSD-2-Clause, `RoomSceneOverlay.java`): 0 to 3, green on 3. The room looks on 0.
+ * BSD-2-Clause, `RoomSceneOverlay.java`): 0 to 3, green on 3. Whether the maze is over is looked at on 0.
  */
 export function sotetsegInstanceTimer({ encounter, currentTick }: SimulationState): PlayerCounter | null {
   if (encounter.kind !== 'sotetseg' || encounter.state.maze === undefined) return null;

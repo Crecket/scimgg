@@ -2,22 +2,44 @@ import type { ActorId } from '../../core/actors/types';
 import type { Coordinate } from '../../types/simulation';
 import { SOTETSEG_ROOM_CYCLE } from './constants';
 
+/** The ticks between the hit that starts a maze and the teleport: the runner is chosen and he cannot be attacked. */
+export interface SotetsegSummons {
+  readonly runnerId: ActorId;
+  readonly startedOn: number;
+}
+
 export interface SotetsegMaze {
-  /** Who was chosen. Only they are shown the whole path. */
+  /** Who was sent below. Only they are shown the whole path. */
   readonly runnerId: ActorId;
   /** The tick everyone was moved to its start. */
   readonly startedOn: number;
   /** The safe tiles in walking order, in the arena; the runner's lie under them in the Shadow Realm. */
   readonly path: readonly Coordinate[];
-  /** The arena tile over the one the runner stands on, which glows for everyone else. */
+  /** The arena tile over the one the runner stands on below, safe or not, which glows for everyone else. */
   readonly lit: Coordinate | null;
   /** The Shadow Realm tiles that went off under the runner on this tick. */
   readonly wrong: readonly Coordinate[];
-  /** The runner is back in the arena, where their view is no longer dark, and the maze ends with the room's cycle. */
-  readonly isRunnerOut: boolean;
 }
 
-/** The room's clock on `tick`, from 1 to 4. The tornado is looked for on 4. */
+/** Who is in the Shadow Realm. They can still be there after the maze is over. */
+export interface SotetsegBelow {
+  readonly runnerId: ActorId;
+  /** The tick they were moved there. */
+  readonly arrivedOn: number;
+}
+
+/** The white light over the view, as a maze begins and again as its runner leaves the Shadow Realm. */
+export interface SotetsegLight {
+  /** Whom the maze chose. */
+  readonly runnerId: ActorId;
+  /** It is the runner's way back, which nobody else sees, rather than the start of the maze. */
+  readonly isWayBack: boolean;
+  /** The ticks it begins to rise on and to go on. */
+  readonly risesOn: number;
+  readonly fadesOn: number;
+}
+
+/** The room's clock on `tick`, from 1 to 4. Whether the maze is over is looked at on 4. */
 export const sotetsegRoomTick = (tick: number, roomOffset: number): number =>
   ((tick + roomOffset) % SOTETSEG_ROOM_CYCLE) + 1;
 
@@ -31,10 +53,13 @@ export interface SotetsegPublicState {
   readonly phase: 1 | 2 | 3;
   /** Added to a tick, its place in the room's 4-tick cycle ({@link sotetsegRoomTick}). */
   readonly roomOffset: number;
-  /** The tick of the last practice jump, which took what was in the air with it. */
-  readonly jumpedOn?: number;
+  /** The first tick after the last practice jump: the renderer drops the replaced fight's earlier cues. */
+  readonly cueCutBeforeTick?: number;
+  readonly summons?: SotetsegSummons;
   readonly maze?: SotetsegMaze;
-  /** The partners the user cannot see during a maze: the runner is in the Shadow Realm, apart from everyone else. */
+  readonly below?: SotetsegBelow;
+  readonly light?: SotetsegLight;
+  /** The partners the user cannot see: whoever is in the Shadow Realm is apart from everyone else. */
   readonly partners?: readonly SotetsegHiddenPartner[];
 }
 

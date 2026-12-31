@@ -13,9 +13,12 @@ export const sotetsegAudioRules: SoundRules = {
   [SOTETSEG_SOUND_EVENT]: {
     preloadIds: [...Object.values(SOTETSEG_SOUNDS).map(({ id }) => id), SOTETSEG_ALARM_SOUND_ID],
     resolve: (event) => {
+      if (!('sound' in event) || !isSotetsegSound(event.sound)) return silent;
+      const sound = SOTETSEG_SOUNDS[event.sound];
+      // A split orb's comes with how long it flies.
+      const delay = 'delayCycles' in event && typeof event.delayCycles === 'number' ? event.delayCycles : undefined;
       const position = 'position' in event ? coordinateFrom(event.position) : undefined;
-      if (!position || !('sound' in event) || !isSotetsegSound(event.sound)) return silent;
-      return play(SOTETSEG_SOUNDS[event.sound], { position });
+      return play(delay === undefined ? sound : { ...sound, delayCycles: delay }, { position });
     },
   },
 };

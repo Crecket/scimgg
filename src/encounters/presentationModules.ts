@@ -86,6 +86,7 @@ import { ENCOUNTER_CORE_MODULES, encounterKindsOf } from './modules';
 import { COLOSSEUM_START_WAVE_KEY } from './solHeredit/controls';
 import { SOTETSEG_NPC_ID, SOTETSEG_SEQS } from './sotetseg/constants';
 import { MazeFlash } from './sotetseg/MazeFlash';
+import { SOTETSEG_SPOT_ANIM_IDS } from './sotetseg/renderConfig';
 import { vardorvisNpcHighlights } from './vardorvis/axeTrueTiles';
 import { VARDORVIS_FIGHT_SPOT_ANIM_IDS } from './vardorvis/renderConfig';
 import { StrangleOverlay } from './vardorvis/StrangleOverlay';
@@ -706,6 +707,11 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
   },
   {
     kind: 'sotetseg',
+    // Drops the replaced fight's cues still playing after a practice phase jump.
+    sceneBuilder: createCueCutSceneBuilder({
+      spotAnimIds: SOTETSEG_SPOT_ANIM_IDS,
+      cutBeforeTick: ({ encounter }) => (encounter.kind === 'sotetseg' ? encounter.state.cueCutBeforeTick : undefined),
+    }),
     // Facing north to him from the maze. Simulator policy.
     defaultCamera: { yaw: 0, pitch: -58, zoom: 220 },
     audioRules: sotetsegAudioRules,

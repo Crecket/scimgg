@@ -1,7 +1,7 @@
 import type { EncounterControls } from '../../core/encounters/types';
 import type { MechanicsConfig } from '../../types/simulation';
 import { RAID_SCALE_KEY, raidScaleRouteQuery } from '../raidScale';
-import { SOTETSEG_HP_BY_SCALE, SOTETSEG_MAX_RAID_SCALE, SOTETSEG_MAZE_SHARES } from './constants';
+import { SOTETSEG_HP_BY_SCALE, SOTETSEG_MAX_RAID_SCALE, SOTETSEG_MAZE_SHARES, sotetsegHpAt } from './constants';
 
 export const SOTETSEG_TICK_EAT_KEY = 'sotetsegTickEat';
 
@@ -93,7 +93,7 @@ export const SOTETSEG_CONTROLS: EncounterControls = {
   bossHpPresets: SOTETSEG_PRACTICE_PHASES.map(({ label, phase, share }) => ({
     label,
     phase,
-    hp: Math.floor(SOTETSEG_HP_BY_SCALE[0] * share),
+    hp: sotetsegHpAt(SOTETSEG_HP_BY_SCALE[0], share),
   })),
   debugActions: [],
   maxRaidScale: SOTETSEG_MAX_RAID_SCALE,

@@ -20,11 +20,25 @@ function along([from, y]: Tile, x: number): Tile[] {
 }
 
 /**
+ * `known` and `added` after it, without the loops: back on a tile it had, what came since was a detour. So the way never
+ * crosses itself, and whoever walks it always gets on.
+ */
+function withoutLoops(known: readonly Tile[], added: readonly Tile[]): readonly Tile[] {
+  const way = [...known];
+  for (const tile of added) {
+    const seen = way.findIndex((other) => sameTile(other, tile));
+    if (seen === -1) way.push(tile);
+    else way.length = seen + 1;
+  }
+  return way;
+}
+
+/**
  * The path as far as its red tiles have shown it. A run lights every other tile at most, and the maze's rule gives the
- * ones between: only odd rows go sideways.
+ * ones between: only odd rows go sideways. A tile the runner is on by mistake glows like any other.
  */
 export function extendKnownPath(known: readonly Tile[], lit: Tile): readonly Tile[] {
-  if (known.some((tile) => sameTile(tile, lit))) return known;
+  if (known.some((tile) => sameTile(tile, lit))) return withoutLoops(known, [lit]);
   const last = known.at(-1);
   if (last === undefined) {
     // Straight up from the row where the maze begins.
@@ -47,7 +61,17 @@ export function extendKnownPath(known: readonly Tile[], lit: Tile): readonly Til
     add([at(from[0], from[1] + 1)]);
   }
   add(along(from, lit[0]));
-  return [...known, ...added];
+  return withoutLoops(known, added);
+}
+
+/** Whether a runner last seen on `known` is off the maze once nothing glows any more: they run at most two tiles a tick. */
+export const isRunnerThrough = (known: readonly Tile[]): boolean =>
+  known.length > 0 && known[known.length - 1][1] >= MAZE_LAST_Y - 1;
+
+/** `known` and straight on to the end of the maze, for when no tile will glow any more. */
+export function finishStraightNorth(known: readonly Tile[]): readonly Tile[] {
+  const [x, y] = known.at(-1) ?? at(WAITING_TILE[0], MAZE.minY - 1);
+  return [...known, ...Array.from({ length: MAZE_LAST_Y - y }, (_, i) => at(x, y + 1 + i))];
 }
 
 /** The furthest tile of `path` one tick reaches from `tile` without touching a tile off it, or null. */

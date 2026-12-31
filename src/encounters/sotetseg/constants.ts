@@ -2,6 +2,8 @@ import type { NpcFormulaStats } from '../../core/actors/types';
 import type { EncounterLocInteractionTarget } from '../../core/encounters/types';
 import type { Coordinate } from '../../types/simulation';
 
+const CYCLES_PER_TICK = 30;
+
 /**
  * Normal Mode Sotetseg. What is known and where from is in docs/encounters/sotetseg-facts-spec.md; the simulator's
  * own choices are in sotetseg-policy.md.
@@ -17,7 +19,8 @@ export const SOTETSEG_ROOM = { minX: 9, maxX: 22, minY: 18, maxY: 44 } as const;
 export const SOTETSEG_PLAYER_START: Coordinate = [15, 20];
 
 export const SOTETSEG_ID = 'sotetseg';
-export const SOTETSEG_TORNADO_ID = 'sotetseg-tornado';
+/** The first maze has the first of them, the second both. */
+export const SOTETSEG_TORNADO_IDS = ['sotetseg-tornado', 'sotetseg-tornado-2'] as const;
 export const SOTETSEG_NPC_ID = 8388;
 export const SOTETSEG_TORNADO_NPC_ID = 8389;
 export const SOTETSEG_TILE: Coordinate = [13, 38];
@@ -45,6 +48,8 @@ export const SOTETSEG_ACTIVE_TILE_LOC_ID = 33035;
 /** Lies for a tick on a tile the runner was hurt by. */
 export const SOTETSEG_WRONG_TILE_LOC_ID = 33036;
 export const SOTETSEG_SPOTS = {
+  /** On whoever a magic orb reaches. */
+  magicImpact: 131,
   wrongTile: 505,
   ball: 1604,
   ballImpact: 1605,
@@ -62,7 +67,9 @@ export const SOTETSEG_MAX_RAID_SCALE = 5;
 /** By raid scale, from 1. */
 export const SOTETSEG_HP_BY_SCALE: readonly number[] = [3000, 3000, 3000, 3500, 4000];
 /** The shares of his hitpoints each maze starts at. */
-export const SOTETSEG_MAZE_SHARES = [0.666, 0.333] as const;
+export const SOTETSEG_MAZE_SHARES = [2 / 3, 1 / 3] as const;
+/** His hitpoints at one of those shares, rounded down: 2,333 and 1,166 of 3,500. */
+export const sotetsegHpAt = (maxHp: number, share: number): number => Math.floor(maxHp * share);
 
 export const SOTETSEG_FIRST_ATTACK = 6;
 export const SOTETSEG_ATTACK_SPEED = 5;
@@ -70,17 +77,36 @@ export const SOTETSEG_MELEE_CHANCE = 0.5;
 export const SOTETSEG_MELEE_MAX_HIT = 45;
 export const SOTETSEG_ORB_MAX_HIT = 50;
 export const SOTETSEG_PRAYER_LOCKOUT = 5;
+/**
+ * How many ticks after its shot a projectile that arrives after `endDelayCycles` hits. The nearest tick: his orb's 203
+ * cycles are 7 ticks, and what it splits into ends 6 cycles after the start of its own.
+ */
+export const sotetsegFlightTicks = (endDelayCycles: number): number => Math.round(endDelayCycles / CYCLES_PER_TICK);
 /** How his orb and his ball leave him, as recorded. */
 export const SOTETSEG_SHOT = { startDelayCycles: 23, startHeight: 106, endHeight: 124, startOffset: 64 } as const;
 export const SOTETSEG_ORB_SHOT = { ...SOTETSEG_SHOT, endDelayCycles: 203, slope: 16 } as const;
 export const SOTETSEG_BALL_SHOT = { ...SOTETSEG_SHOT, endDelayCycles: 480, slope: 40 } as const;
-/** From his shot to its landing, however far away its target is. */
-export const SOTETSEG_ORB_FLIGHT = 7;
-/** From that to the landing of what it splits into: the magic one a tick before the ranged one. */
-export const SOTETSEG_RICOCHET_FLIGHT = { magic: 6, range: 7 } as const;
+/** From his shot to its hit, however far away its target is. */
+export const SOTETSEG_ORB_FLIGHT = sotetsegFlightTicks(SOTETSEG_ORB_SHOT.endDelayCycles);
+/** From his shot to its split, a tick before it hits. */
+export const SOTETSEG_ORB_SPLIT = SOTETSEG_ORB_FLIGHT - 1;
+/** How what it splits into leaves the player it was for, to hit `ticks` later. */
+export const sotetsegSplitShot = (ticks: number) => ({
+  startDelayCycles: 15,
+  endDelayCycles: CYCLES_PER_TICK * ticks + 6,
+  startHeight: 124,
+  endHeight: 96,
+  slope: 8,
+  startOffset: 0,
+});
+/** From the split to the hit, by the distance between the two players as it splits. */
+export const sotetsegSplitFlight = (style: 'magic' | 'range', distance: number): number =>
+  style === 'range' ? 7 : Math.max(4, distance + 1);
+/** A split orb for the player his next orb is for hits this long after that one, unless it takes longer anyway. */
+export const SOTETSEG_SPLIT_AFTER_ORB = 2;
 export const SOTETSEG_ORBS_BEFORE_BALL = 10;
 /** It lands the tick after his second attack since, so his head bobbing is the cue to eat. */
-export const SOTETSEG_BALL_FLIGHT = 16;
+export const SOTETSEG_BALL_FLIGHT = sotetsegFlightTicks(SOTETSEG_BALL_SHOT.endDelayCycles);
 /** From the ball to his next attack. */
 export const SOTETSEG_BALL_RECOVERY = 10;
 /** What each player within a tile of the ball's target takes. Everyone sharing makes it 70 in all, and it grows with those who do not. */
@@ -88,6 +114,10 @@ export const sotetsegBallShare = (alive: number, sharing: number): number => Mat
 
 /** From the hit that starts a maze to the teleport. */
 export const SOTETSEG_MAZE_TELEPORT = 3;
+/** The point he looks at between the two. */
+export const SOTETSEG_MAZE_GAZE: Coordinate = [30, 27];
+/** Policy: how long the white light takes to rise, and to go, in client cycles. */
+export const SOTETSEG_LIGHT_CYCLES = 45;
 /** From the maze's end to his next attack. */
 export const SOTETSEG_MAZE_RECOVERY = 1;
 /** From a tile of the arena's maze to the same one of the Shadow Realm's. */
@@ -111,10 +141,10 @@ export const SOTETSEG_PORTAL: EncounterLocInteractionTarget = {
 export const SOTETSEG_LOC_INTERACTIONS: readonly EncounterLocInteractionTarget[] = [SOTETSEG_PORTAL];
 /** From arriving in front of the portal to the step into it; the runner is back a tick after that. */
 export const SOTETSEG_PORTAL_DELAY = 2;
-/** Where a runner with a team comes back to the arena; one alone comes back where a team starts. */
+/** Where a runner with a team comes back to the arena; one alone comes back where a team starts, and has the arena's maze to cross. */
 export const SOTETSEG_RUNNER_RETURN: Coordinate = [11, 39];
 export const SOTETSEG_TEAM_START: Coordinate = [10, 19];
-/** The room's clock: only on the last tick of each cycle does it look for the tornado, or for a runner who is out. */
+/** The room's clock: only on the last tick of each cycle does it look whether everyone is past the maze. */
 export const SOTETSEG_ROOM_CYCLE = 4;
 /** What a wrong tile does to whoever steps on it, and to everyone within its reach of them. */
 export const sotetsegWrongTileDamage = (hp: number): number => 15 + Math.floor(hp / 15);
@@ -126,20 +156,24 @@ export const SOTETSEG_RUNNER_CHIP_DELAY = 2;
 export const SOTETSEG_RUNNER_CHIP_DAMAGE: readonly [number, number] = [1, 3];
 /** Its middle tile is the one on the path. */
 export const SOTETSEG_TORNADO_SIZE = 3;
-/** What the tornado does to everyone on its tiles before it goes back to the start of the path. */
+/** It is there while anyone it follows is on this row of the maze or a later one, counted from 0. */
+export const SOTETSEG_TORNADO_FIRST_ROW = 3;
+/** What it does to one player on its tiles before it goes back to the start of the path, and to everyone near that one. */
 export const SOTETSEG_TORNADO_DAMAGE = 45;
+export const SOTETSEG_TORNADO_SPLASH: readonly [number, number] = [10, 20];
+export const SOTETSEG_TORNADO_SPLASH_REACH = 3;
 
 export const SOTETSEG_SOUND_EVENT = 'sotetseg_sound';
+/** His melee swing is not here: its sequence plays its own (3540). */
 export const SOTETSEG_SOUNDS = {
-  melee: { id: 3540, range: 7 },
-  orb: { id: 3539, range: 10 },
-  orbHit: { id: 3996, range: 4 },
-  ricochetHit: { id: 4015, range: 4 },
-  ball: { id: 3994, range: 10 },
+  orb: { id: 3539, range: 10, delayCycles: 10 },
+  orbHit: { id: 3996, range: 6 },
+  splitMagicHit: { id: 3996, range: 4 },
+  splitRangedHit: { id: 4015, range: 4 },
+  ball: { id: 3994, range: 10, delayCycles: 10 },
   ballHit: { id: 3947, range: 6 },
-  teleport: { id: 3963, range: 15 },
-  wrongTile: { id: 3985, range: 10 },
-  wrongTileBelow: { id: 3970, range: 8 },
+  teleport: { id: 3963 },
+  wrongTile: { id: 3970, range: 8 },
   tornado: { id: 4001, range: 6 },
   death: { id: 3286, range: 15 },
 } as const;
