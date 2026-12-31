@@ -130,6 +130,7 @@ export function TrainingStripPreview({ fixture, ticks }: { fixture: TrainingStri
       startGuided: record('startGuided'),
       canReview: (id) => TRAINING_STRIP_FIXTURES[fixture].reviewableReceipt === id,
       restart: record('restart'),
+      keepFighting: record('keepFighting'),
       solo: record('solo'),
       guided: record('guided'),
       watch: record('watch'),
@@ -180,12 +181,19 @@ export function TrainingStripPreview({ fixture, ticks }: { fixture: TrainingStri
       <TrainingStrip
         view={view}
         controls={controls}
+        onSaveReplay={
+          view.attemptEnd
+            ? () => {
+                window.__trainingStripCalls = [...(window.__trainingStripCalls ?? []), 'saveReplay()'];
+              }
+            : undefined
+        }
         destinations={trainingDestinations(window.uiHarness?.getEncounterKind(), () => {
           window.__trainingStripCalls = [...(window.__trainingStripCalls ?? []), 'returnToLobby()'];
         })}
         offersFor={(receipt) => practiceOffers(receipt, TECHS)}
-        onWatchLesson={(id) => {
-          window.__trainingStripCalls = [...(window.__trainingStripCalls ?? []), `watchLesson(${JSON.stringify(id)})`];
+        onOpenLesson={(id) => {
+          window.__trainingStripCalls = [...(window.__trainingStripCalls ?? []), `openLesson(${JSON.stringify(id)})`];
         }}
         authorTools={new URLSearchParams(window.location.search).get('trainingAuthoring') === '1'}
         onLessons={() => window.uiHarness?.open('training')}

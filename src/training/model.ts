@@ -8,6 +8,7 @@ import type { CombatSupplies } from '../types/encounterLoadout';
 import type { Inventory } from '../types/inventory';
 import type { PlayerStats } from '../types/playerState';
 import type { MechanicsConfig, PrayerType, SimulationState } from '../types/simulation';
+import type { TilePackPreset } from '../types/tileMarkers';
 import type { ActorFrame } from './performance';
 
 /**
@@ -169,6 +170,24 @@ export interface Baseline {
   readonly reliesOnItemStats?: true;
 }
 
+/** What a chooser says about one topic of a fight, from the encounter binding. */
+export interface TrainingTopic {
+  /** What the method or mechanic gets the player, in one line: the first thing they read. */
+  readonly payoff: string;
+  /** When to use it, or a caveat, in one paragraph. Never the payoff again. */
+  readonly intro?: string;
+  /**
+   * Set when its `method` lessons are independent ways to do it, not successive steps: the id of every
+   * one of them, in the order to offer them.
+   */
+  readonly alternatives?: readonly string[];
+  /**
+   * Presentation only: the heading its methods are listed under, shared with the topics beside it that
+   * have the same one ("Phase 3"). Absent, the topic itself.
+   */
+  readonly listHeading?: string;
+}
+
 export interface Situation {
   /** The engine's encounter kind. */
   readonly encounter: string;
@@ -176,13 +195,13 @@ export interface Situation {
   readonly trainingMenu?: {
     readonly subtitle?: string;
     readonly summary: string;
-    /** Shown above the lessons, not in the list of fights. */
+    /** Orients the learner to the whole fight. Shown above the lessons, not in the list of fights. */
     readonly intro?: string;
     /**
-     * One line per topic its Techs use, listed in the fight's teaching order (the order its path
+     * The topics its Techs use, listed in the fight's teaching order (the order its path
      * introduces the mechanics): a chooser lists topics in this order (`topicOrder`).
      */
-    readonly topics: Readonly<Record<string, string>>;
+    readonly topics: Readonly<Record<string, TrainingTopic>>;
   };
   /** The encounter constructor config (a contract's invocations); the engine must have been built with it. */
   readonly options?: Readonly<Record<string, unknown>>;
@@ -381,8 +400,6 @@ export interface Section {
   readonly endsWhen?: EndsWhen;
   /** The example take for one cycle. */
   readonly example: readonly OffsetInput[];
-  /** The section in one line. Decision beats carry their own prompts on the example's inputs. */
-  readonly summary?: string;
   readonly goal: Goal;
 }
 
@@ -700,10 +717,23 @@ export interface Variation {
  * introductory path that builds the real fight one mechanic at a time; `fight`, the real thing to its
  * end; `drill`, one mechanic, short and repeatable; `method`, a named way of playing the fight (a
  * melee method, a cycle). The `method` Techs of one encounter kind and one `topic` are one method,
- * built up step by step in `buildsOn` order (`trainingIndex`).
+ * built up step by step in `buildsOn` order, or independent ways to do it where its topic declares
+ * `alternatives` (`trainingIndex`).
  */
 export const TECH_PURPOSES = ['learn', 'fight', 'drill', 'method'] as const;
 export type TechPurpose = (typeof TECH_PURPOSES)[number];
+
+/**
+ * The count a lesson is taught on: it restarts at 1 on each tick `starts` matches. The player's Tick
+ * Counter shows it in place of its own cycle, read from the fight on screen, so it names the tick a
+ * click is made during, not the one it lands on.
+ */
+export interface TickCount {
+  /** Whether `sample` shows a new count's first tick (the attack start it is counted from). */
+  readonly starts: (sample: Sample) => boolean;
+  /** The last number it can show: past it with no new start, no number shows. */
+  readonly length: number;
+}
 
 /** A validated Tech, as `tech()` returns it. */
 export interface Tech {
@@ -721,6 +751,8 @@ export interface Tech {
    * the learner's marked-tiles help is on. Never a timed hint such as the next tile to step on.
    */
   readonly places?: readonly Tile[];
+  /** Use an encounter preset's own positions, labels and colors in place of individually authored places. */
+  readonly placePack?: TilePackPreset;
   /**
    * A short name for each of `places`, in the same order and of the same length, drawn as the
    * tile's marker label ("Shoot-Altar", "1 · Start"). Absent: the places are drawn unlabeled.
@@ -738,6 +770,8 @@ export interface Tech {
    * mechanic and every lesson with that mechanic lists the same one.
    */
   readonly tips?: readonly Tip[];
+  /** The count it is taught on, which the player's Tick Counter shows; absent, that keeps its own cycle. */
+  readonly count?: TickCount;
   /** When the example stops matching the learner's world; absent, it always does. */
   readonly comparability?: Comparability;
   /** Which decision beats Guided holds for; absent, the framework's defaults. */
@@ -749,13 +783,15 @@ export interface Tech {
   readonly spawns?: Readonly<Record<string, SpawnKind>>;
   /** What the player wants from it (see {@link TECH_PURPOSES}); its group in the picker. Absent, it is listed after the groups. */
   readonly purpose?: TechPurpose;
+  /** A short lesson that pauses for feedback and lets the learner continue the same fight. */
+  readonly pauseAfterAttempt?: true;
   /**
    * One short label for the mechanic or style it is about ("Shadow Crash", "Void flares", "Melee"),
    * shown with it. Techs of one topic are kept together within their group. On a `method` it is
-   * required and is the method's name: its binding gives it a line (`Situation.trainingMenu.topics`).
+   * required and is the method's name: its binding introduces it (`Situation.trainingMenu.topics`).
    */
   readonly topic?: string;
-  /** One line: what the learner can do after it. */
+  /** One line: what this exercise has the learner do. What it gets them is the topic's `payoff`. */
   readonly about?: string;
   /**
    * The id of a Tech of the same encounter this one adds to. Within a group it orders a path (the

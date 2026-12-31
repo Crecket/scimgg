@@ -326,6 +326,114 @@ At Phase 2's active morph, the 16 group recorders have 15–50% special attack e
 Phase 2 checkpoint starts a new player with 100%. From that checkpoint, the same player's
 special attack energy and regeneration carry through the Phase 3 transition.
 
+### Phase 2 Boak lessons
+
+There is one lesson a side: [West](../../src/training/content/verzik/p2-boak-west.tech.ts) and
+[East](../../src/training/content/verzik/p2-boak-east.tech.ts).
+
+**Why players use it.** Boak pops the Phase 2 crabs without much damage taken and
+[keeps hits on Verzik going](https://www.youtube.com/watch?v=O0bt6tMRRMA&t=13s) meanwhile. It needs
+[the whole team](https://www.youtube.com/watch?v=O0bt6tMRRMA&t=26s). The Wiki says it loses
+["minimal if no ticks"](https://oldschool.runescape.wiki/w/Guide:Advanced_Theatre_of_Blood), so the lessons do not promise that every swing lands.
+
+**What the guides teach.** [Jukkii's guide](https://www.youtube.com/watch?v=JuaAT1E3QrY) gives one
+pattern a side, run in full [whatever spawns](https://www.youtube.com/watch?v=JuaAT1E3QrY&t=36s) and
+[whatever the attack cooldown](https://www.youtube.com/watch?v=JuaAT1E3QrY&t=63s).
+
+- The walk: step out the tick before she attacks and click her as she attacks,
+  ["out on three, in on four"](https://www.youtube.com/watch?v=kwxg5dkVSFM&t=230s).
+- [West](https://www.youtube.com/watch?v=JuaAT1E3QrY&t=80s): tile 1 in place of the next step back,
+  Verzik, wait a tick, tiles 2, 3 and 4, Verzik, wait a tick, tile 5, wait a tick, Verzik, wait a tick,
+  tile 2, Verzik.
+- [East](https://www.youtube.com/watch?v=JuaAT1E3QrY&t=144s): tile 1 in place of the next step back,
+  Verzik, then on the next step back tiles 2 and 3 and Verzik, wait a tick, tile 4, tile 2.
+- West pops north and [East pops south](https://www.youtube.com/watch?v=kwxg5dkVSFM&t=309s).
+
+[Sani's guide](https://www.youtube.com/watch?v=O0bt6tMRRMA&t=47s) starts the pattern on the same tick
+and has its own tile numbers and ending. For West it gives the count the lesson uses:
+[tile 2 on tick 2, tile 3 on tick 3 and tile 4 on tick 4](https://www.youtube.com/watch?v=O0bt6tMRRMA&t=437s). S2L slows
+West down as [tile 1, Verzik, a tick's wait and then tile 2 on tick 2](https://www.youtube.com/watch?v=kwxg5dkVSFM&t=704s).
+
+**What the sim shows.** With the purple throw on tick 0, the clicks land on these ticks. The tiles are
+the ones in the supplied Boak packs (region 12611).
+
+| Side | Clicks |
+| --- | --- |
+| West | 1 on +3, Verzik +4, 2 on +6, 3 on +7, 4 on +8, Verzik +9, 5 on +11, Verzik +13, 2 on +15, Verzik +16 |
+| East | 1 on +3, Verzik +4, 2 on +7, 3 on +8, Verzik +9, 4 on +11, 2 on +12 (reached on +13), Verzik +14 |
+
+In 13 throws across 11 team recordings a west player stays on (30,27) through +2, reaches tile 1 (31,29)
+on +3, then tile 2 (29,26) on +6 and tile 3 (28,27) on +7. See A:t28–35, B:t28–35, E:t20–27 and
+t104–111, G:t16–23 and t112–119, I:t20–27, K:t20–27, L:t32–39, M:t24–31, N:t40–47 and t124–131, and
+O:t20–27. In N the two west players are back beside her at +4, as taught, and in A the player waits
+until +5. In N the north Nylocas starts moving at +4, explodes at (31,29) on +8 and hits both west
+players for 7 as they return to tile 4 (30,29). Jukkii's
+[west run](https://www.youtube.com/watch?v=JuaAT1E3QrY&t=122s) shows a 7 as well.
+
+The [room test](../../src/training/content/verzik/__tests__/boak.test.ts) plays both patterns on the
+pinned room floor against every [solo and team wave layout](#combat-nylocas-in-a-team), with the throw
+on her third, fourth and fifth attack. No bounce, throw or close blast reaches the player. The outermost
+ring of a blast does, for 7, and so can solo lightning.
+
+**What it costs.** A Scythe swings every five ticks and she attacks every four, so the two drift apart. The
+plain walk already loses about one tick in 16. The guides say to run the route
+[whatever the attack cooldown](https://www.youtube.com/watch?v=JuaAT1E3QrY&t=63s), so a swing that is not
+ready on a click at her comes late. The attack that throws purple sets the phase, whatever the wave. These
+are the Scythe swings from the last one before tile 1, with the throw on tick 0:
+
+| Purple on attack | West | East |
+| --- | --- | --- |
+| 3 | +2, +9, +14: 2 ticks lost | +2, +9, +14: 2 lost |
+| 4 | -2, +4, +9, +14: 1 lost | -2, +4, +9, +14: 1 lost |
+| 5 | 0, +5, +10, +16: 1 lost | 0, +5, +10: none lost by its last click, on +14 |
+
+Players lose the same ones. In the [Blert set](#captures), 216 Normal Mode runs by 70 players hit the tiles
+exactly through tile 4 west or tile 3 east. 194 of them attacked at least a tick late by the end of the route, most by one to
+three. Of the 22 that did not, 19 fitted in a blowpipe attack, usually on the Athanatos while stepped out.
+
+So the topic text says it usually costs a tick or two.
+
+**Which tiles count.** The lessons mark the numbered tiles and take any other that does the same: played on
+the pinned floor on every wave, layout and throw above, the same crabs pop and no more damage is taken.
+
+| Step | Also counts | Why the rest do not |
+| --- | --- | --- |
+| West 1 / East 1 | (29,29), (30,29) / (36,26) | A crab explodes within two tiles |
+| West 2 / East 2 | (30,26) / none | The same |
+| West 3 | none | An extra 7, or tile 4 is out of reach |
+| West 4 / East 3 | (29,29), (30,28) / (35,23) | The next tile is out of reach, or a crab explodes within two tiles. Standing beside her on (30,27) for west 4 is one of these |
+| West 5 | On the tick after the wait: (29,29), (28,29), (28,30), (28,31), (27,31) and (27,24) to (27,27) | Cut short, a crab explodes beside the player for 24 or 40 in the bigger waves |
+| East 4 | (32,23), (33,23) | Cut short, a south crab is still alive at the end in 24 of the 33 cases |
+| Last step out | Any tile clear of her bounce, close enough to click her next, and three tiles from the crab exploding then | West only has tile 2 left in the full wave. East has nine on its own side |
+
+Each step is judged on the last tick before the next click takes effect. For West 5 that is the tick after the
+wait, since a longer run may still be on its way before then. From (28,29) and the (27,y) tiles one crab of some
+four-crab waves pops a tick later. A click made a tick late is still beside her on that tick, and fails.
+
+In the Blert set players agree on the first tiles and spread out over the last ones, and many cut tile 5 west
+or tile 4 east short. Out of the walk, any tile counts that clears her bounce and leaves the next click on her and tile 1 in
+reach, but not one right beside where the player stands after tile 1: purple comes down six ticks later where they
+stepped out, and catches them there. Any of the walk's throws could be the purple one.
+
+**Practice choices.** The lessons are solo, so every Nylocas follows the player and nobody pops the
+other half. The raid scale stays at one player. The lesson judges each step of the route on its tick,
+the bounce, her throws and a close blast. Swings are not judged. A glancing blast and lightning
+do not count as a miss. The practice seeds `openingNylocas`, `openingLayout` and `openingPurpleTurn` pick
+the first wave and the attack that throws it. Every example and attempt has five Nylocas, on her fourth or
+fifth attack. The full wave shows the most of what the route is for, and the clicks are the same for a smaller
+one. On the third attack the route costs a second tick, so the lessons do not open there. Afterward the
+normal purple rolls resume.
+
+The lessons on her attacks share one clock: the tick her attack starts is 1, and a number is the tick to
+click on. The click takes effect a tick later. The player's Tick Counter shows that number
+(`Tech.count`), restarted by the fight's own events: her throw or bounce animation here, and the start of her
+basic attack in Phase 3. The room tests compare it with every click of every example. On that clock the walk is out on 3 and Verzik on 4, and the
+purple throw is 1 as well, so tile 1 is a click on 3. East next leaves on 3 again, with tiles 2 and 3 on 3 and 4. West leaves on 2, with
+tiles 2, 3 and 4 on 2, 3 and 4. The room test holds the lesson text to those numbers on every wave, layout
+and throw. Tiles are numbers as well, so the Boak text says "tick" with each count. The lesson
+text does not say which crabs pop or that all are gone at the end: a lone crab spawns north whichever side
+the player is on, and with five some are still alive when the East pattern ends.
+
 ### Cabbages
 
 Raiders call the ranged urnbombs cabbages. Verzik's floor dip and throw animation `8114` starts
@@ -772,13 +880,22 @@ tiles away when following the last visible target. In the six remaining cases th
 diagonally adjacent, and the add takes a horizontal step into cardinal contact. A:t31 shows
 both adds taking a diagonal on approach, and A:t36 shows the horizontal adjustment.
 
+For the 51 Phase 2 explosions in A–P, compare the add's footprint before and after
+its last step with its target's pre-move tile. In 26 cases there is one empty tile
+in a straight line before the step. All 26 close that gap and explode two ticks later.
+For example, in N:t130 the north add moves from (31,30) to (31,29) beside its target
+at (31,28), then explodes on t132. Across the 51, the target is in cardinal contact
+after the step in 50 cases. D:t47 is the exception below.
+
 Two ticks before all 95 common Nylocas explosions in A–P, the add's post-movement footprint comes within
 one tile diagonally or cardinally of a player on their pre-move tile. All 95 explosions occur at
 spawn age seven or later. S10:t502–512 shows the add reaching the player at age three, resuming its
 chase, and arming on contact at age eight. At S8:t475, a diagonally adjacent add continues pursuing
 until cardinal contact at t479. The solo model starts the two-tick fuse on cardinal contact from
 age five onward. I:t275–277 has only a diagonal player two ticks before the explosion and a player
-inside the footprint one tick before. Timing in that group case remains open. A fusing Nylocas
+inside the footprint one tick before. D:t47–49 has a similar group exception. The add stops
+at (30,27) on t47 with its recorded target at (30,25) and a teammate at (30,27). It explodes
+on t49. The solo contact rule would keep it chasing the recorded target. A fusing Nylocas
 holds its position through the explosion.
 In D:t46–49, a common Nylocas walks past a teammate in cardinal contact and keeps pursuing
 its target. The blast can still hit teammates. In A:t44, the target takes 8 damage at a
@@ -915,6 +1032,24 @@ The Wiki describes Verzik as invulnerable during the walk and advises repeated c
 catch the opening. She stays clickable throughout. The attack lock blocks weapon swings
 during the walk and accepts a fresh click on the first spin tick if the player is in reach and ready.
 [Sticky webs](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies#Sticky_webs)
+
+The [Running webs lesson](../../src/training/content/verzik/p3-webs.tech.ts) starts at 40% HP
+so the player can practice the run before enrage. The [room test](../../src/training/content/verzik/__tests__/webs.test.ts)
+checks the six swings and every tile against the partner route through the second west hit.
+Plank2g has you [wait one tick before moving](https://www.youtube.com/watch?v=KJfzyMESMa8&t=14s) and
+[attack from the middle of each side](https://www.youtube.com/watch?v=KJfzyMESMa8&t=25s). 07samsquanches
+[waits the same tick](https://www.youtube.com/watch?v=oGPT3sZMnd8&t=402s) after the first swing. In the
+lesson's run only that swing has the wait: the click on each later corner comes on the swing's own tick.
+
+The run is clockwise, as teams run it, and the lesson fails a learner who runs the other way. Each swing has to come
+from its own side of her. The middle of a side can be any tile level with it, up to three from her: the click on her
+still swings on time. While more corners follow, each corner and middle has to be reached on its tick. No web caught
+the marked run on 400 combat seeds. With one click of it a tile short or wide, at any of the first four corners or
+middles, a web caught it on 52 to 214 of the 400.
+
+The end of a run is freer, since few webs are left to land. On the same 400 seeds none caught a player who turned the
+last corner on (28,19), (29,18) or (30,18), or who made the last swing from a tile short of the middle without
+stopping. One who stopped two tiles short, on (28,22), was caught on 84. The room test repeats this on fewer seeds.
 
 Across all 20 spin openings, seven players start the windup under her footprint. All seven
 are moved to the center of the nearest outside edge and play player sequence 1114 on the
@@ -1103,6 +1238,139 @@ who just passed it only if nobody else is there. It has at most one leg for each
 then deals the full hit. The Wiki has it end once it has visited the team, and says a repeat
 recipient hurts both players; neither is recorded.
 [Green ball](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies#Green_ball) · [Verzik mechanics](https://oldschool.runescape.wiki/w/Verzik_Vitur#Mechanics)
+
+### Phase 3 tanking lessons
+
+**Why players use it.** Beside her as she attacks, her tank can be meleed for up to 63
+([Basic attacks and rotation](#basic-attacks-and-rotation)). Stepping under and stepping away both avoid
+it, so the two lessons are alternatives. [Tank at enrage](#tank-at-enrage-lesson) is the third way.
+
+**What the guides teach.** Step out of her melee range, usually under her, on the
+[tick before she attacks](https://www.youtube.com/watch?v=D1b4eWwnOHU&t=162s), then click her again. S2L
+[counts it](https://www.youtube.com/watch?v=D1b4eWwnOHU&t=50s) on a seven-tick metronome. Stepping as she
+attacks [is a tick late](https://www.youtube.com/watch?v=D1b4eWwnOHU&t=152s), however alike the two look. The miss
+says so only as a condition, since a player who never stepped is told the same.
+
+**What the sim shows.** Her melee roll uses the player's tile before the attack tick's movement
+([Basic attacks and rotation](#basic-attacks-and-rotation)). With the tick her attack starts as 1, the
+click out is on 6 and the click back on 7. The step lands on 7, the tick before her next attack. A step under keeps her still. A step
+away has her follow, a tile south each time. The
+[room test](../../src/training/content/verzik/__tests__/tanking.test.ts) makes each step a tick late and
+gets a melee risk every time.
+
+The seek is not drawn, so in a Drill the first swing the learner sees is the one on tick 11. The first step
+is a click on that same tick, in both worlds. That is the lessons' starting cue, and the room test checks it.
+
+**Practice choices.** The two lessons turn P3 Specials off, open the tick after her first attack and
+last six attacks. The chance of a melee is what counts, not whether she rolled one. Each lesson judges its own way: at
+each of her attacks the player has to be under her in one, and outside her and out of her reach in the other. Any tile
+that does it counts. A missed prayer is a reminder, said once.
+
+### Tank at enrage lesson
+
+**Why players use it.** From [20% health](#tornadoes) she attacks every five ticks and a tornado chases each player.
+This is the plain way through: swing, run out of her reach before she attacks, let her follow and swing again.
+[Pogtank](#pogtank-lesson) swings with her attacks and keeps her still, and is harder to learn.
+
+**What the guides teach.** After the enrage,
+[hit her, run to the other side and hit her again](https://www.youtube.com/watch?v=9GlUljXzkbA&t=95s), not in a
+straight line. Another guide has the player [under or away from her on tick 4](https://www.youtube.com/watch?v=oGPT3sZMnd8)
+of her five, with the tornado following at walking speed. In the public Blert set, over 1,484 enraged basic attacks on
+146 tanks in Normal Mode, about 38% have the tank two or more tiles clear of her as she attacks or the tick before, and
+about a third step under her for a tick.
+[One tank](https://blert.io/raids/tob/ec102d3a-8b18-4f56-b0de-ce985706e294/verzik) swings a Scythe two ticks after every
+attack from t1303, then runs two ticks to four tiles clear while she follows.
+
+**What the sim shows.** With the tick her attack starts as 1, Verzik is a click on 2 and the run a click on 3. The swing
+lands two ticks after her attack, and the player is three or four tiles clear on the tick before the next. The Scythe
+swings in every cycle. A run of four tiles is not enough: the player then waits where they are, and the tornado reaches
+them within a cycle or two. Six tiles, three ticks, are. The
+[room test](../../src/training/content/verzik/__tests__/tankEnrage.test.ts) keeps making such runs for 20 cycles with a
+swing in each, no melee risk and no tornado hit. She steps to any side off someone who runs under her, so a run under
+her is never sure to end out of reach.
+
+**Practice choices.** P3 Specials are off and the raid scale is five, which keeps her alive. The lesson opens as the
+tornado comes out, with the player on (36,32), north of her. Her first attack cannot be a melee, since the player is out
+of her reach as that turn begins, and she has walked up by the first swing. The example makes six runs, each on another
+heading, and ends on a seventh swing. The lesson judges a swing in each cycle, being outside her and out of her reach at
+each attack, and the tornado. Any tile and direction that does it counts. Guided works out from where the three of them
+stand whether a run is clear of her, ahead of the tornado and back in time, and refuses one with nowhere to run after it.
+
+### Pogtank lesson
+
+**Why players use it.** From [20% health](#tornadoes) a tornado chases each player and she attacks every
+five ticks. Pogtank steps under her on each attack without moving her. It
+[avoids her melees, keeps her from wandering and loses no ticks with a five-tick weapon](https://www.youtube.com/watch?v=QuXXNKwvRK4&t=44s).
+It pays most where she lives longest: in [Hard Mode](https://oldschool.runescape.wiki/w/Guide:Advanced_Theatre_of_Blood), whose enrage "lasts much longer", and in
+[Duos or alone](https://www.youtube.com/watch?v=QuXXNKwvRK4&t=99s).
+
+**What the guides teach.** [JoeWatermelon](https://www.youtube.com/watch?v=QuXXNKwvRK4&t=114s) teaches
+three clicks a side on three ticks in a row: two tiles under her from the corner, Verzik, the next
+corner. Either direction works. After the tornadoes come out, S2L counts
+["proc, 2, 3, 4"](https://www.youtube.com/watch?v=D1b4eWwnOHU&t=323s) and clicks under on 4. She then
+stands still and a five-tick weapon [loses no ticks](https://www.youtube.com/watch?v=QuXXNKwvRK4&t=83s).
+[xzact's demonstration](https://www.youtube.com/watch?v=7M-bpmIwca8&t=31s) shows the same circle.
+
+**What the sim shows.** The tornadoes come out on tick 0 and she attacks on ticks 5, 10, 15 and so on.
+Counting her attack as 1, the corner is a click on 1, the step under on 4 and Verzik on 5. The step under
+lands on the tick before her attack. The attack click made under her walks the player out to melee range and
+[holds Verzik in place](#phase-3-replay-comparison), so the Scythe swings on each of her attacks.
+
+The lesson opens on her first attack. The player stands on (30,31), two tiles north of her, with the solo
+tornado coming up from its spawn near the usual start. She does not move before that attack. As she makes it
+she takes one step, to (30,24), and stays there. The player was out of her reach as that turn began, so it
+cannot be a melee. The run to her northeast corner, (36,31), is clicked on that same tick and is as long as a
+side. It arrives on tick 8, when the first step under is clicked, with the tornado behind. No swing is owed on
+the first attack: the eight swings land on ticks 10 to 45. The start needs that distance: from further out she keeps
+walking and takes the corner with her, and beside her the first attack could be a melee.
+
+The [lesson test](../../src/training/content/verzik/__tests__/pogtank.test.ts) plays this in both worlds. The
+[controls](../../src/training/content/verzik/p3-pogtank.controls.ts) pass a counterclockwise loop and one
+that clicks across her. Standing still is caught by the tornado on tick 9.
+
+A lap clicked a tick early is a melee risk as she attacks. One extra tick at the next corner puts every later
+swing back on her attacks, with no melee risk and no tornado hit. The lesson test checks that in both worlds from
+each of the seven laps with a corner after it. The early lap still counts as a miss, so the lesson promises only the rhythm.
+
+**Practice choices.** P3 Specials are off and the raid scale is five, which keeps her alive for the eight
+swings. The example makes two on each side, and any other laps count as well. The lesson judges the swing every five ticks, the melee risk and the tornado. Prayers and Verzik
+moving are reminders. It has no exact tiles. The example goes clockwise. Guided takes any step under that
+lets the loop go on, either way around, and refuses one that comes out beside the tornado or is too deep
+to swing from on the next tick. The lesson test checks those answers against the engine. The run counts to any
+tile within two of the corner that has such a step from it, as long as the player stays right beside her on the way: she
+steps after anyone she cannot reach.
+
+### Pogwebs lesson
+
+**Why players use it.** It is [the easiest way into Pogtank on the right tick](https://www.youtube.com/watch?v=QuXXNKwvRK4&t=296s)
+when the tornadoes come out during webs. The Wiki also calls it [a method of getting into Pogtank](https://oldschool.runescape.wiki/w/Guide:Advanced_Theatre_of_Blood)
+from there.
+
+**What the guides teach.** When the tornadoes come out during webs,
+[switch to claws after the second west hit](https://www.youtube.com/watch?v=QuXXNKwvRK4&t=314s), claw her
+from the north, run to her corner while equipping the Scythe, step under and Pogtank.
+[Kak_kis](https://www.youtube.com/watch?v=0lokXN2Vtc4&t=77s) also puts the claws on during the run north and the
+Scythe on during the run to the corner. It works when the
+tornadoes come out [before the last north hit](https://www.youtube.com/watch?v=QuXXNKwvRK4&t=386s). S2L
+explains [why](https://www.youtube.com/watch?v=D1b4eWwnOHU&t=254s): her first attack after webs comes
+seven ticks later and the ones after it every five.
+
+**What the sim shows.** Her spin starts on tick 6. The second west hit lands on tick 32, the claws on 37
+and the Scythe on 41, since claws are a tick faster. She does not attack on 41. The next swings land on
+46, 51, 56 and 61 with her attacks, by the simulator's [web recovery timing](#tornadoes). She stands on (29,21) throughout. A claw
+special and a normal claw hit both work. The [lesson test](../../src/training/content/verzik/__tests__/pogtank.test.ts)
+is shared with Pogtank, and so is [the loop](../../src/training/content/verzik/pogtankLoop.ts).
+
+**Practice choices.** The run starts at 21% HP with the raid scale at five. The first lap plays by itself.
+The web run turns north on (28,28), marked Turn. The loop's own northwest corner is (28,27), marked NW.
+The learner takes over on the second west hit, with the tornadoes out. The lesson judges the west
+swing, the claw hit, each Scythe swing, the way round, webs, the melee risk and the tornado. The west swing and
+the claw hit have to come from those sides. This is the end of the web run, so its tiles are freer: the last corner can
+also be turned on (28,27), (27,27) or (27,28), and the claw hit can come from (31,28) as well as (32,28). No web caught
+any of these on 200 seeds. She can move again as the learner arrives, and from further out they draw her after them.
+Under her north edge they do not, because the click on her comes in time to hold her. The first step under has to come
+out on the east side, away from the webs. From a tile as near to two of her sides the fight always picks the same one,
+so it is judged by where it comes out.
 
 ### Tornadoes
 

@@ -7,6 +7,7 @@ import { AudioEngine, EventAudioPlayer, FrameSoundTracker } from '../../audio';
 import { prayerFlickTimeline } from '../../components/prayerFlickTimeline';
 import type { SimulationEngine } from '../../core/SimulationEngine';
 import { TickProgressStore } from '../../core/tickProgressStore';
+import { getPresetById } from '../../data/tilePackPresets';
 import gazeCover from '../../training/__tests__/fixtures/duke/gaze-cover.tech';
 import lineDodge from '../../training/__tests__/fixtures/lobby/line-dodge.tech';
 import prayerSwitch from '../../training/__tests__/fixtures/yama/prayer-switch.tech';
@@ -17,6 +18,7 @@ import { TrainingDriver } from '../../training/driver';
 import { NOT_ASKED } from '../../training/guided';
 import type { HostEvent, IntentDecision, LearnerIntent } from '../../training/host';
 import { TechJudge } from '../../training/judge';
+import type { Tech } from '../../training/model';
 import { REARM_DELAY_MS, TrainingSession } from '../../training/session';
 import { tickBus } from '../../tutorial/runtime/tickBus';
 import { tutorialCompletionOwnership, useTutorialDirector } from '../../tutorial/runtime/useTutorialDirector';
@@ -27,7 +29,7 @@ import { DEFAULT_MECHANICS_CONFIG, OSRS_TICK_MS, PrayerType } from '../../types/
 import { setStorageNamespace } from '../../util/storage';
 import { resetPageActivityForTests } from '../pageActivity';
 import { AppTrainingHost } from '../trainingHost';
-import { promptSpeech } from '../trainingSpeech';
+import { GUIDED_PAUSE_SPEECH, promptSpeech } from '../trainingSpeech';
 import { useSimulationWiring } from '../useSimulationWiring';
 import { lessonPlaceMarkers, useTraining } from '../useTraining';
 import { useViewportInteraction } from '../useViewportInteraction';
@@ -36,7 +38,13 @@ type WiringParams = Parameters<typeof useSimulationWiring>[0];
 
 /** The catalog, with the framework's fixture Techs these tests start by id: a second encounter's among them. */
 const shortFight = { ...prayerSwitch, id: 'short-test-fight', purpose: 'fight' } as const;
-const TEST_TECHS = [...TECHS, prayerSwitch, waveLane, lineDodge, gazeCover, shortFight];
+/** Counted from its first tick after the quiet seek. */
+const countedSwitch: Tech = {
+  ...prayerSwitch,
+  id: 'counted-test-switch',
+  count: { starts: ({ tick }) => tick === 19, length: 4 },
+};
+const TEST_TECHS = [...TECHS, prayerSwitch, waveLane, lineDodge, gazeCover, shortFight, countedSwitch];
 /** Where the prayer switch's quiet seek stops. */
 const SEEK_TICK = 18;
 const SHARK = 385;
@@ -628,6 +636,14 @@ describe('useTraining over the live wiring', () => {
     expect(result.current.training.placeMarkers).toEqual([]);
   });
 
+  it('draws the exact side preset for each P2 Boak lesson', () => {
+    for (const side of ['east', 'west']) {
+      const pack = getPresetById(`verzik_boak_p2_${side}`)!;
+      const lesson = TECHS.find(({ id }) => id === `verzik-p2-boak-${side}`)!;
+      expect(lessonPlaceMarkers(lesson)).toEqual(pack.markers);
+    }
+  });
+
   it("draws each place with the Tech's label for it", () => {
     expect(
       lessonPlaceMarkers({
@@ -1061,6 +1077,49 @@ describe("Solo on the player's own clock (auto-advance off)", () => {
     for (let n = 0; n < 10 && !result.current.training.view?.awaitsRestart; n++) click(result, engine);
     expect(result.current.training.view?.awaitsRestart).toBe(true);
     expect(result.current.training.playerSpeech).toBeNull();
+  });
+
+  it('gives the Tick Counter the lesson’s count in Guided, still while it holds, and in a drill', async () => {
+    const { result, engine } = renderManual();
+    const shown = () => result.current.training.tickCounterNumber;
+    for (const mode of ['guided', 'drill'] as const) {
+      act(() => result.current.training.startTech(countedSwitch.id, mode));
+      await settle();
+      expect(shown(), mode).toEqual({ value: null, max: 4 });
+      click(result, engine);
+      expect(engine.currentTick).toBe(19);
+      expect(shown(), mode).toEqual({ value: 1, max: 4 });
+      if (mode === 'guided') {
+        const held = shown();
+        // The line is the pause label alone, as in a lesson with no count.
+        expect(result.current.training.playerSpeech).toBe(GUIDED_PAUSE_SPEECH);
+        act(() => result.current.training.controls!.setHelp('pointer', false));
+        expect(shown()).toBe(held);
+        act(() => result.current.sim.handlePrayerChange(PrayerType.ProtectRange));
+        await settle();
+      }
+      click(result, engine);
+      expect(shown(), mode).toEqual({ value: 2, max: 4 });
+      expect(result.current.training.playerSpeech).toBeNull();
+    }
+    expect(result.current.training.view?.assisted).toBe(false);
+  });
+
+  it('gives it from the moment a mode starts until the lesson ends, and nothing for a lesson without one', async () => {
+    const { result } = render();
+    const shown = () => result.current.training.tickCounterNumber;
+    expect(shown()).toBeUndefined();
+    for (const mode of ['watch', 'preview', 'guided', 'drill'] as const) {
+      act(() => result.current.training.startTech(countedSwitch.id, mode));
+      // Still being set up, with no number to show.
+      expect(shown(), mode).toEqual({ value: null, max: 4 });
+      await settle();
+      act(() => result.current.training.end());
+      expect(shown(), mode).toBeUndefined();
+    }
+    act(() => result.current.training.startTech(prayerSwitch.id, 'watch'));
+    await settle();
+    expect(shown()).toBeUndefined();
   });
 
   it('holds Guided on the tell with no step, takes the answer unstepped, then steps on at the player pace', async () => {

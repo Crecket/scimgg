@@ -32,7 +32,7 @@ const LIVE_ACTIONS = {
 const WATCH_ACTIONS = { ...LIVE_ACTIONS, restart: false } as const;
 
 /** Every control but `authoring`, which only development builds' sessions offer. */
-type MockControls = { [K in Exclude<keyof TrainingControls, 'authoring'>]: Mock<TrainingControls[K]> };
+type MockControls = { [K in Exclude<keyof TrainingControls, 'authoring'>]: Mock<NonNullable<TrainingControls[K]>> };
 
 function controls(): MockControls {
   return {
@@ -41,6 +41,7 @@ function controls(): MockControls {
     startGuided: vi.fn(),
     canReview: vi.fn(),
     restart: vi.fn(),
+    keepFighting: vi.fn(),
     solo: vi.fn(),
     guided: vi.fn(),
     watch: vi.fn(),
@@ -678,6 +679,99 @@ describe('Practice console', () => {
     expect(strip()).not.toHaveTextContent(REASON);
     expect(strip()).not.toHaveTextContent(missed.tip);
   });
+  it('shows the result and lets the learner repeat, play on, or choose another lesson', () => {
+    const { c, onLessons } = mount(
+      run([miss], {
+        phase: 'verdict',
+        drillRepeats: false,
+        awaitsRestart: true,
+        attemptEnd: {
+          passed: false,
+          reason: 'You moved too late.',
+          tip: 'Move a tick earlier.',
+          fight: 'paused',
+          continued: false,
+          measures: [{ name: 'Swings', count: 3 }],
+        },
+      }),
+    );
+    expect(strip()).toHaveTextContent('You moved too late.');
+    expect(strip()).toHaveTextContent('Move a tick earlier.');
+    expect(strip()).toHaveTextContent('Swings 3');
+    expect(strip()).not.toHaveTextContent('Repeats soon');
+    click('Try again');
+    click('Keep fighting');
+    click('Other lessons');
+    expect(c.restart).toHaveBeenCalledOnce();
+    expect(c.keepFighting).toHaveBeenCalledOnce();
+    expect(onLessons).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    // [the fight, played on after the attempt, the verdict and its feedback, Keep fighting, Save replay]
+    ['paused', false, true, true, true],
+    ['ended', false, true, false, true],
+    ['playing', true, false, false, false],
+    ['ended', true, false, false, false],
+  ] as const)('ends a scored attempt with the fight %s (played on: %s)', (fight, continued, feedback, keep, save) => {
+    const onSaveReplay = vi.fn();
+    const reason = 'The fight ended at tick 20 before the lesson was complete.';
+    const attemptEnd = { passed: false, reason, tip: 'Stay behind the pillar.', fight, continued };
+    render(
+      <TrainingStrip
+        onLessons={vi.fn()}
+        controls={controls()}
+        onSaveReplay={onSaveReplay}
+        view={run([], {
+          phase: 'verdict',
+          drillRepeats: false,
+          awaitsRestart: true,
+          attemptEnd: { ...attemptEnd, measures: [{ name: 'Swings', count: 3 }] },
+        })}
+      />,
+    );
+    for (const text of [`Missed. ${reason}`, attemptEnd.tip, 'Swings 3']) {
+      if (feedback) expect(strip()).toHaveTextContent(text);
+      else expect(strip()).not.toHaveTextContent(text);
+    }
+    if (feedback) expect(strip()).not.toHaveTextContent('The lesson is complete.');
+    else expect(strip()).toHaveTextContent('The lesson is complete.');
+    expect(!!screen.queryByRole('button', { name: 'Keep fighting' })).toBe(keep);
+    expect(strip().textContent!.includes('Keep fighting for')).toBe(keep);
+    expect(!!screen.queryByRole('button', { name: 'Save replay' })).toBe(save);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  });
+
+  it.each([true, false])('says a Drill repeats only where it does (%s), live, set up again or offered', (repeats) => {
+    const said = (view: Partial<TrainingSessionView>) => {
+      const { unmount } = mount(run([miss], { drillRepeats: repeats, ...view }));
+      const text = strip().textContent!;
+      unmount();
+      return text;
+    };
+    expect(said({}).includes('Auto-repeat')).toBe(repeats);
+    expect(said({ phase: 'preparing' }).includes('Auto-repeat')).toBe(repeats);
+    const offered = said({
+      mode: 'guided',
+      phase: 'ready',
+      guided: { state: 'done', hold: null, playedThrough: true },
+    });
+    expect(offered).toContain(
+      repeats ? 'Play at full speed. Repeats automatically.' : 'Play at full speed. Pause for results.',
+    );
+  });
+
+  it('shows a clean verdict before a short drill repeats', () => {
+    mount(
+      run([], {
+        phase: 'verdict',
+        lastVerdict: { passed: true, tick: 12, sectionId: null, cycle: null, evidence: null, reason: null },
+      }),
+    );
+    expect(strip()).toHaveTextContent('Clean.');
+    expect(strip()).toHaveTextContent('Repeats soon');
+  });
+
   it('only offers Play again when the ending rests, and starts the next attempt on request', () => {
     const { c } = mount(run([], { phase: 'verdict', ending: 'The fight is over.', awaitsRestart: true }));
     expect(strip()).not.toHaveTextContent('Repeats soon');
@@ -804,19 +898,21 @@ describe('Practice console', () => {
     rerender(<TrainingStrip onLessons={vi.fn()} controls={c} view={v} />);
     expect(screen.queryByText(tip)).toBeNull();
   });
-  it('starts a separate lesson in Watch only on its named button', () => {
-    const watch = vi.fn();
+  it('opens the offered lesson for reading without discarding the selected result', () => {
+    const open = vi.fn();
     const v = run([miss]);
     const offersFor = vi.fn(() => [{ techId: 'one', title: 'Dodge the fireballs', checks: ['hit'] }]);
     render(
-      <TrainingStrip onLessons={vi.fn()} controls={controls()} view={v} offersFor={offersFor} onWatchLesson={watch} />,
+      <TrainingStrip onLessons={vi.fn()} controls={controls()} view={v} offersFor={offersFor} onOpenLesson={open} />,
     );
     click(/Results, miss/);
     expect(offersFor).toHaveBeenCalledWith(miss);
-    expect(watch).not.toHaveBeenCalled();
-    click('Watch: Dodge the fireballs');
-    expect(watch.mock.calls).toEqual([['one']]);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(open).not.toHaveBeenCalled();
+    click('View lesson: Dodge the fireballs');
+    expect(open.mock.calls).toEqual([['one']]);
+    expect(screen.getByRole('dialog', { name: 'Results' })).toBeVisible();
+    click('About this lesson');
+    expect(open).toHaveBeenLastCalledWith(v.techId);
   });
   it('keeps the selected receipt and scroll through re-arm, replacement and eviction, then navigates only on demand', () => {
     const first = run([miss]);

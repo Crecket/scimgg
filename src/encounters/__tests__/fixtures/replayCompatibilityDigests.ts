@@ -975,7 +975,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=39,verzik=4': '206216aa',
     'engine=39,verzik=5': '206216aa',
     'engine=40,verzik=5': '206216aa',
-    'engine=41,verzik=5': '206216aa',
+    'engine=40,verzik=6': '206216aa',
+    'engine=41,verzik=6': '206216aa',
   },
   'verzik/phase-two-center-stomp': {
     'engine=32,verzik=1': '796d7b84',
@@ -993,7 +994,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=39,verzik=4': '796d7b84',
     'engine=39,verzik=5': '796d7b84',
     'engine=40,verzik=5': '796d7b84',
-    'engine=41,verzik=5': '796d7b84',
+    'engine=40,verzik=6': '796d7b84',
+    'engine=41,verzik=6': '796d7b84',
   },
   'verzik/phase-two-entry': {
     'engine=32,verzik=1': '635c074e',
@@ -1011,7 +1013,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=39,verzik=4': '635c074e',
     'engine=39,verzik=5': '635c074e',
     'engine=40,verzik=5': '635c074e',
-    'engine=41,verzik=5': '635c074e',
+    'engine=40,verzik=6': '635c074e',
+    'engine=41,verzik=6': '635c074e',
   },
   'verzik/practice-enrage-after-bounce': {
     'engine=32,verzik=1': '59d8f107',
@@ -1029,7 +1032,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=39,verzik=4': '59d8f107',
     'engine=39,verzik=5': '59d8f107',
     'engine=40,verzik=5': '59d8f107',
-    'engine=41,verzik=5': '59d8f107',
+    'engine=40,verzik=6': '59d8f107',
+    'engine=41,verzik=6': '59d8f107',
   },
   'verzik/enrage': {
     'engine=32,verzik=1': '25404d77',
@@ -1048,7 +1052,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 5: more melees before she enrages, and webs and combat Nylocas have the raid's hitpoints (7 and 18).
     'engine=39,verzik=5': '720e3163',
     'engine=40,verzik=5': '720e3163',
-    'engine=41,verzik=5': '720e3163',
+    'engine=40,verzik=6': '720e3163',
+    'engine=41,verzik=6': '720e3163',
   },
   'verzik/practice-p3-jump': {
     'engine=32,verzik=1': '9019bfe9',
@@ -1067,7 +1072,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 5: before she enrages she melees more often, which changes nothing in this run.
     'engine=39,verzik=5': '9019bfe9',
     'engine=40,verzik=5': '9019bfe9',
-    'engine=41,verzik=5': '9019bfe9',
+    'engine=40,verzik=6': '9019bfe9',
+    'engine=41,verzik=6': '9019bfe9',
   },
   'verzik/practice-p3-from-full': {
     'engine=32,verzik=1': '5bbaf685',
@@ -1086,7 +1092,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 5: before she enrages she melees more often, which changes nothing in this run.
     'engine=39,verzik=5': '5bbaf685',
     'engine=40,verzik=5': '5bbaf685',
-    'engine=41,verzik=5': '5bbaf685',
+    'engine=40,verzik=6': '5bbaf685',
+    'engine=41,verzik=6': '5bbaf685',
   },
   'verzik/webs': {
     'engine=32,verzik=1': '0e24b55a',
@@ -1108,7 +1115,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // Version 5: more melees before she enrages, and webs and combat Nylocas have the raid's hitpoints (7 and 18).
     'engine=39,verzik=5': 'e50a107f',
     'engine=40,verzik=5': 'e50a107f',
-    'engine=41,verzik=5': 'e50a107f',
+    'engine=40,verzik=6': 'e50a107f',
+    'engine=41,verzik=6': 'e50a107f',
   },
   'wardens/enrage-first-row': {
     'engine=35,wardens=1': '0375c696',
