@@ -49,13 +49,16 @@ function clicksMadeBy(clicks: readonly ReplayPrayerClick[], playheadMs: number):
   return lower;
 }
 
-/** The frame on screen and the time in it; a scrub preview shows its frame from the start. */
+/**
+ * The frame on screen and the time in it. A scrub preview shows its frame from the start, a takeover's
+ * the frame completed.
+ */
 function displayedTime(store: ReplayFrameStore): { frameIndex: number; playheadMs: number } | null {
   const { history, preview, playheadMs } = store.getSnapshot();
   if (!history?.length) return null;
-  return preview
-    ? { frameIndex: preview.frameIndex, playheadMs: frameStartMs(history, preview.frameIndex) }
-    : { frameIndex: frameIndexAtMs(history, playheadMs), playheadMs };
+  if (!preview) return { frameIndex: frameIndexAtMs(history, playheadMs), playheadMs };
+  const { frameIndex, completedBoundary } = preview;
+  return { frameIndex, playheadMs: frameStartMs(history, completedBoundary ? frameIndex + 1 : frameIndex) };
 }
 
 /** Whether the replay holds prayer click times at the point on screen. */

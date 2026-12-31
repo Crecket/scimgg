@@ -1362,7 +1362,7 @@ describe('Prayer Flick Helper', () => {
           </ReplayFrameProvider>,
           { wrapper: TooltipProvider },
         );
-        return { ...view, seek: (playheadMs: number) => act(() => store.set(playheadMs, undefined)) };
+        return { ...view, store, seek: (playheadMs: number) => act(() => store.set(playheadMs, undefined)) };
       }
       const sweep = (container: HTMLElement) =>
         container.querySelector<HTMLElement>('.prayer-flick__elapsed')?.style.transform;
@@ -1383,6 +1383,19 @@ describe('Prayer Flick Helper', () => {
 
         seek(640);
         expect(events(container)).toHaveLength(0);
+      });
+
+      it('shows a scrub preview from the start of its tick, and a takeover preview with the tick completed', () => {
+        const { container, seek, store } = renderReplay();
+        seek(1300);
+        const { state, events: tickEvents } = FRAMES[1];
+        act(() => store.setPreview({ frameIndex: 1, state, events: tickEvents }));
+        expect(events(container)).toHaveLength(0);
+        expect(sweep(container)).toBe('scaleX(0)');
+
+        act(() => store.setPreview({ frameIndex: 1, state, events: tickEvents, completedBoundary: true }));
+        expect(events(bars(container)[0])).toHaveLength(2);
+        expect(sweep(container)).toBe('scaleX(1)');
       });
 
       it('says so when the recording has no click times, instead of showing an empty timeline', () => {
