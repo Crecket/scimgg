@@ -155,7 +155,7 @@ export interface NpcActor<State extends object = object> extends ActorBase {
    * a far-future tick: ticks reach replay clocks, which must stay finite.
    */
   untargetable?: true;
-  /** Neither a recoil ring nor Echo boots reflect anything onto this NPC (`CombatSystem.queueRecoil`). */
+  /** No recoil ring, Echo boots or Vengeance reflects anything onto this NPC (`CombatSystem.queueRecoil`). */
   readonly immuneToRecoil?: true;
   /** Blood spells heal nobody off this NPC (/w/Blood_spells); the amulet of blood fury still does. */
   readonly immuneToLifeLeech?: true;

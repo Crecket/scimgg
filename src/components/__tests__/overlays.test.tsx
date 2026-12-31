@@ -20,6 +20,7 @@ import { LobbyEncounter } from '../../encounters/lobby/LobbyEncounter';
 import { VERZIK_ACTOR_ID } from '../../encounters/verzik/constants';
 import { VERZIK_START_KEY, VerzikEncounter } from '../../encounters/verzik/VerzikEncounter';
 import { YamaEncounter } from '../../encounters/yamaP3/YamaEncounter';
+import { freshReplayCapture, NOT_RECORDED } from '../../replay/format/capture';
 import { ReplayPresentationStateSchema } from '../../replay/format/presentationFormat';
 import { validPresentationSample } from '../../test/helpers/replayFixtures';
 import { createEmptyCombatSupplies } from '../../types/encounterLoadout';
@@ -1337,6 +1338,74 @@ describe('Prayer Flick Helper', () => {
       expect(bars(container)[0]?.querySelector<HTMLElement>('.prayer-flick__elapsed')?.style.animationDuration).toBe(
         '300ms',
       );
+    });
+
+    describe('in a replay', () => {
+      const FRAMES = [0, 600, 1300, 1900].map((startMs, index) => ({
+        ...xpFrame(index),
+        startMs,
+      }));
+      const CLICKS = [
+        { tMs: 650, arrivalMs: 650, kind: 'on' },
+        { tMs: 950, arrivalMs: 1475, kind: 'off' },
+      ] as const;
+
+      function renderReplay(capture = freshReplayCapture()) {
+        const store = new ReplayFrameStore();
+        store.setHistory(FRAMES, [], capture, CLICKS);
+        // A live click never shows in a replay.
+        prayerFlickTimeline.recordTickWindow(FIRST_TICK, START, TICK_MS);
+        prayerFlickTimeline.recordClick('on', START + 10, START + 10);
+        const view = render(
+          <ReplayFrameProvider store={store}>
+            <PrayerFlickOverlay enabled replaying />
+          </ReplayFrameProvider>,
+          { wrapper: TooltipProvider },
+        );
+        return { ...view, store, seek: (playheadMs: number) => act(() => store.set(playheadMs, undefined)) };
+      }
+      const sweep = (container: HTMLElement) =>
+        container.querySelector<HTMLElement>('.prayer-flick__elapsed')?.style.transform;
+
+      it('draws the clicks made by the playhead, against real tick lengths, forwards and back', () => {
+        const { container, seek } = renderReplay();
+        seek(775);
+        expect(events(container).map((el) => el.style.left)).toEqual([`${(50 / 700) * 100}%`]);
+        expect(sweep(container)).toBe('scaleX(0.25)');
+
+        seek(950);
+        expect(events(bars(container)[0]).map((el) => el.style.left)).toEqual([`${(50 / 700) * 100}%`, '50%']);
+        expect(sweep(container)).toBe('scaleX(0.5)');
+
+        seek(1300);
+        expect(events(bars(container)[1])).toHaveLength(2);
+        expect(bars(container)[0]?.querySelector('.is-inbound')).not.toBeNull();
+
+        seek(640);
+        expect(events(container)).toHaveLength(0);
+      });
+
+      it('shows a scrub preview from the start of its tick, and a takeover preview with the tick completed', () => {
+        const { container, seek, store } = renderReplay();
+        seek(1300);
+        const { state, events: tickEvents } = FRAMES[1];
+        act(() => store.setPreview({ frameIndex: 1, state, events: tickEvents }));
+        expect(events(container)).toHaveLength(0);
+        expect(sweep(container)).toBe('scaleX(0)');
+
+        act(() => store.setPreview({ frameIndex: 1, state, events: tickEvents, completedBoundary: true }));
+        expect(events(bars(container)[0])).toHaveLength(2);
+        expect(sweep(container)).toBe('scaleX(1)');
+      });
+
+      it('says so when the recording has no click times, instead of showing an empty timeline', () => {
+        const { container, getByRole } = renderReplay({ ...freshReplayCapture(), prayerClicks: NOT_RECORDED });
+
+        expect(container.querySelector('.prayer-flick__legend')?.textContent).toBe('clicks not recorded');
+        expect(events(container)).toHaveLength(0);
+        expect(container.querySelector('.is-example')).toBeNull();
+        expect(getByRole('img').getAttribute('aria-label')).toContain('not recorded');
+      });
     });
 
     it('drops the timeline when the store is reset', () => {

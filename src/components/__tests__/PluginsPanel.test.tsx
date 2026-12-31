@@ -1609,8 +1609,10 @@ describe('PluginsPanel replay plugin settings', () => {
   });
 
   it('says what a replay cannot show, and keeps its toggle', () => {
-    const { container } = render(<PluginsPanel {...baseProps} replaying prayerFlickEnabled />);
-    const row = expandPluginRow(container, 'Prayer Flick Helper');
+    const { container } = render(
+      <PluginsPanel {...baseProps} encounterKind="inferno" replaying setTimer={{ enabled: true, onToggle: vi.fn() }} />,
+    );
+    const row = expandPluginRow(container, 'Zuk Set Timer');
     expect(row.textContent).toContain('Not available in replays.');
     expect(toggleOf(row)).toHaveAttribute('aria-checked', 'true');
     expect(toggleOf(row)).toBeDisabled();

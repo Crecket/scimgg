@@ -30,9 +30,10 @@ import type { PendingInputOp } from '../core/inputOps';
 import { interfacePressesIn } from '../core/interfacePresses';
 import { applyPlayerInput } from '../core/playerInput';
 import { type QueuedPrayerAction, resolvePrayerActions } from '../core/prayerInput';
-import type { ReplayFrame, ReplayUiState, ReplayViewportState } from '../core/ReplayRecorder';
+import { type ReplayFrame, ReplayRecorder, type ReplayUiState, type ReplayViewportState } from '../core/ReplayRecorder';
 import type { ReplayOverlays, ReplayPresentationState } from '../core/replayPresentation';
 import { type EngineAction, type EquipmentInputState, SimulationEngine } from '../core/SimulationEngine';
+import type { SwappableSpellbook } from '../core/spellbookSwap';
 import { resolveEquipmentItemName } from '../data/equipmentCatalog';
 import type { ItemActionOption } from '../data/itemEffects';
 import { getSpellCastInfo } from '../data/spellCatalog';
@@ -488,6 +489,9 @@ export interface UseSimulationWiringReturn {
    */
   sendPlayerAction: (action: EngineAction) => void;
   handleDeathChargeCast: () => void;
+  handleVengeanceCast: () => void;
+  handleCureMeCast: () => void;
+  handleSpellbookSwapCast: (book: SwappableSpellbook) => void;
   handleThrallCast: (spellName: string) => void;
   handleIndependentPrayerChange: (prayer: PrayerType) => void;
   handleBoostPrayerChange: (prayer: PrayerType | null) => void;
@@ -509,6 +513,8 @@ export interface UseSimulationWiringReturn {
   training: TrainingRunSeam;
   /** Whether training has blocked the learner's own input; the viewport's clicks check it at ingress too. */
   isLearnerInputBlocked: () => boolean;
+  /** Whether a due tick may run: asked before a manual step (`LearnerInputGate.tickDue`). */
+  tickMayRun: () => boolean;
   /**
    * Gameplay intent ingress (see {@link LearnerIntentAdmission}): the viewport's clicks are decided
    * here too, so a Guided gate sees every gameplay intent once, before lag and previews.
@@ -526,6 +532,8 @@ export interface UseSimulationWiringReturn {
    * scene's timeline identity, and what a click rendered against an earlier attempt is checked by.
    */
   presentationAttempt: number;
+  /** Whether training holds the mounted engine's run, so its displays may cut between ticks (`SceneArrival`). */
+  trainingHeld: boolean;
   /** The attempt now, read synchronously (the state above lags a render behind). */
   getPresentationAttempt: () => number;
   /**
@@ -742,6 +750,11 @@ export function useSimulationWiring({
   /** Training's learner input policy, decided at gameplay ingress before lag and previews; see {@link admitLearnerIntent}. */
   const learnerInputPolicyRef = useRef<LearnerInputPolicy>('allowed');
   const isLearnerInputBlocked = useCallback(() => learnerInputPolicyRef.current === 'blocked', []);
+  /** Whether a due tick may run: Guided's gate can hold the clock just before it (`LearnerInputGate.tickDue`). */
+  const tickMayRun = useCallback((): boolean => {
+    const policy = learnerInputPolicyRef.current;
+    return typeof policy === 'string' || policy.tickDue?.() !== false;
+  }, []);
   const presentationAttemptRef = useRef(0);
   const [presentationAttempt, setPresentationAttempt] = useState(0);
   const getPresentationAttempt = useCallback(() => presentationAttemptRef.current, []);
@@ -829,19 +842,6 @@ export function useSimulationWiring({
       setSimulationState(engineRef.current.getState());
     });
   };
-
-  /**
-   * Feed the Prayer Flick overlay: when a prayer was clicked, and when that
-   * click reaches the engine. Presentation-only — the pair of active-clock stamps
-   * never enters the engine, SimulationState, or the replay recording.
-   */
-  const recordPrayerFlickInput = useCallback(
-    (kind: PrayerFlickInputKind): void => {
-      const clickTime = animationFrames.clock.now();
-      prayerFlickTimeline.recordClick(kind, clickTime, inputArrivalTime(clickTime));
-    },
-    [inputArrivalTime],
-  );
 
   // Drop any in-flight buffered input when the wiring unmounts, so a late flush
   // can never fire against a torn-down engine.
@@ -1938,7 +1938,7 @@ export function useSimulationWiring({
         if (ranAtMs < schedule.boundaryMs) {
           // One partner a frame, so that no frame is held up by all of them deciding as the tick comes.
           engine.decideAhead();
-        } else {
+        } else if (tickMayRun()) {
           const scheduledMs = schedule.countdownKey !== null ? ranAtMs : schedule.boundaryMs;
           tickTimingRef.current.recordTick();
           schedule.boundaryMs = nextTickBoundaryMs(scheduledMs, ranAtMs, tickIntervalMs);
@@ -1954,10 +1954,12 @@ export function useSimulationWiring({
           const previousTick = engine.currentTick;
           const moveTarget = targetTileRef.current ?? engine.playerPosition;
           engine.advanceTick(moveTarget);
-          // A locked player's clicks are dropped and a teleport ends the walk, so it does not resume.
-          if (engine.didLastTickDiscardWalkTarget()) {
-            targetTileRef.current = null;
-            setTargetTile(null);
+          // A locked player's clicks are dropped and a teleport ends the walk, so it does not resume; a
+          // Spellbook Swap drops the clicks of its delay but walks on to the tile it began with.
+          const walkTarget = engine.walkTargetAfterTick(targetTileRef.current);
+          if (walkTarget !== targetTileRef.current) {
+            targetTileRef.current = walkTarget;
+            setTargetTile(walkTarget);
           }
           const newState = engine.getState();
           if (schedule.countdownKey !== null && newState.currentTick > previousTick) {
@@ -2047,6 +2049,7 @@ export function useSimulationWiring({
     publishEngineState,
     commitStartPreparation,
     getTickUiState,
+    tickMayRun,
   ]);
 
   /**
@@ -2267,9 +2270,10 @@ export function useSimulationWiring({
         engine.advanceTick(moveTarget);
         // The seek stands still, but a walk clicked before it must not resume after a tick that
         // discarded it (an action lock or a teleport), exactly as the live loop drops it.
-        if (engine.didLastTickDiscardWalkTarget()) {
-          targetTileRef.current = null;
-          setTargetTile(null);
+        const walkTarget = engine.walkTargetAfterTick(targetTileRef.current);
+        if (walkTarget !== targetTileRef.current) {
+          targetTileRef.current = walkTarget;
+          setTargetTile(walkTarget);
         }
         const newState = engine.getState();
         const tickEvents = engine.getLastTickEvents();
@@ -2359,9 +2363,26 @@ export function useSimulationWiring({
       // A new attempt: whatever was shown or armed against the last one is stale, even on the same tick.
       presentationAttemptRef.current += 1;
       setPresentationAttempt(presentationAttemptRef.current);
+      // A quiet replay's display frames, in a history of their own: the live one (its chat log, its
+      // timeline) never sees them. Its first frame starts it and, like any run's start, has no events.
+      let quietHistory: ReplayRecorder | null = null;
+      const frame = (): ReplayFrame => {
+        const state = engine.getState();
+        const events = quietHistory === null ? [] : engine.getLastTickEvents();
+        if (quietHistory === null) {
+          quietHistory = new ReplayRecorder();
+          quietHistory.startRun(engine.getRunConfig());
+        }
+        quietHistory.recordFrame(state.currentTick, state.playerPosition, state, events, {
+          uiState: getReplayUiStateRef.current(),
+        });
+        const recorded = quietHistory.getFrame(quietHistory.getFrameCount() - 1);
+        if (recorded === undefined) throw new Error('A quiet replay recorded no frame.');
+        return recorded;
+      };
       let boundary: SeekBoundary;
       try {
-        boundary = apply(engine);
+        boundary = apply(engine, frame);
       } finally {
         // The seek is never shown or heard; the attempt's own first tick is.
         engine.discardLastTickEvents();
@@ -2437,12 +2458,12 @@ export function useSimulationWiring({
       if (run === null || run.engine !== engineRef.current) return;
       const { playerRunConfig } = run;
       // A plain reset keeps the baseline's mechanics, stats, intro and attack styles: rebuild the
-      // player's own from their run before training, with fresh seeds.
+      // player's own from their run before training. The restart below rolls fresh seeds.
       if (playerRunConfig.bootstrap) {
         run.engine.reset(undefined, {
           completionOwnership: playerRunConfig.completionOwnership,
-          // No seeds: the encounter rolls its own, as a fresh run does.
-          encounter: { kind: playerRunConfig.encounter.kind, seeds: {} },
+          // That run's own seeds: an empty record is a run missing its seeds, which most encounters refuse.
+          encounter: { kind: playerRunConfig.encounter.kind, seeds: { ...playerRunConfig.encounter.seeds } },
           bootstrap: playerRunConfig.bootstrap,
         });
       } else {
@@ -2523,15 +2544,33 @@ export function useSimulationWiring({
     usableLocDestination(engineRef.current, intent.action.key) !== null;
   const act = (action: TakeAction) => (): LearnerIntent => ({ kind: 'action', action });
 
+  /**
+   * Feed the Prayer Flick overlay: when a prayer was clicked, and when that
+   * click reaches the engine. Presentation-only — the pair of active-clock stamps
+   * never enters the engine or SimulationState; the replay keeps it as a display track. Call the
+   * result as the engine takes the click, which is when the replay records it.
+   */
+  const recordPrayerFlickInput = useCallback(
+    (kind: PrayerFlickInputKind): (() => void) => {
+      const clickTime = animationFrames.clock.now();
+      const arrivalTime = inputArrivalTime(clickTime);
+      prayerFlickTimeline.recordClick(kind, clickTime, arrivalTime);
+      const recordArrival = replay.pressPrayerClick(kind, clickTime);
+      return () => recordArrival(arrivalTime);
+    },
+    [inputArrivalTime, replay.pressPrayerClick],
+  );
+
   const handlePrayerChange = (prayer: PrayerType | null) => {
     const dispatch = admitLearnerIntent(act({ type: 'protectionPrayer', prayer }));
     if (!dispatch) return;
     const action = { type: 'protection', prayer } as const;
     const { predicted, retire: retirePrediction } = predictPrayerAction(action);
-    recordPrayerFlickInput(predicted.protection === null ? 'off' : 'on');
+    const recordFlickTaken = recordPrayerFlickInput(predicted.protection === null ? 'off' : 'on');
     const markBitsSent = flipPrayerBits(clickedPrayerBits('protection', prayer));
     const retirePreview = previewPrayers(protectionPrayerPreview, predicted.protection);
     dispatch(() => {
+      recordFlickTaken();
       replay.recordAction({ type: 'protectionPrayer', prayer });
       engineRef.current.queueProtectionPrayer(prayer);
       retirePrediction();
@@ -2546,10 +2585,11 @@ export function useSimulationWiring({
     if (!dispatch) return;
     const action = { type: 'boost', prayer } as const;
     const { predicted, retire: retirePrediction } = predictPrayerAction(action);
-    recordPrayerFlickInput(prayer !== null && predicted.boost.includes(prayer) ? 'on' : 'off');
+    const recordFlickTaken = recordPrayerFlickInput(prayer !== null && predicted.boost.includes(prayer) ? 'on' : 'off');
     const markBitsSent = flipPrayerBits(clickedPrayerBits('boost', prayer));
     const retirePreview = previewPrayers(boostPrayerPreview, predicted.boost);
     dispatch(() => {
+      recordFlickTaken();
       replay.recordAction({ type: 'offensivePrayer', prayer });
       engineRef.current.queueBoostPrayer(prayer);
       retirePrediction();
@@ -2577,7 +2617,7 @@ export function useSimulationWiring({
     // Classified by where the click leaves the prayers, resolved off the engine
     // with the same pure resolver it commits with, so two orb clicks inside one
     // tick read as on then off rather than two ons.
-    recordPrayerFlickInput(
+    const recordFlickTaken = recordPrayerFlickInput(
       predicted.protection === null && predicted.boost.length === 0 && predicted.independent.length === 0
         ? 'off'
         : 'on',
@@ -2590,6 +2630,7 @@ export function useSimulationWiring({
     const retireIndependent = previewPrayers(independentPrayerPreview, predicted.independent);
 
     dispatch(() => {
+      recordFlickTaken();
       replay.recordAction({ type: 'quickPrayerToggle', selections });
       engineRef.current.queueQuickPrayerToggle(selections);
       retirePrediction();
@@ -2605,10 +2646,11 @@ export function useSimulationWiring({
     if (!dispatch) return;
     const action = { type: 'independent', prayer } as const;
     const { predicted, retire: retirePrediction } = predictPrayerAction(action);
-    recordPrayerFlickInput(predicted.independent.includes(prayer) ? 'on' : 'off');
+    const recordFlickTaken = recordPrayerFlickInput(predicted.independent.includes(prayer) ? 'on' : 'off');
     const markBitsSent = flipPrayerBits(clickedPrayerBits('independent', prayer));
     const retirePreview = previewPrayers(independentPrayerPreview, predicted.independent);
     dispatch(() => {
+      recordFlickTaken();
       replay.recordAction({ type: 'independentPrayer', prayer });
       engineRef.current.queueIndependentPrayer(prayer);
       retirePrediction();
@@ -2880,6 +2922,10 @@ export function useSimulationWiring({
     });
   };
 
+  const handleVengeanceCast = () => sendPlayerAction({ type: 'castVengeance' });
+  const handleCureMeCast = () => sendPlayerAction({ type: 'castCureMe' });
+  const handleSpellbookSwapCast = (book: SwappableSpellbook) => sendPlayerAction({ type: 'castSpellbookSwap', book });
+
   const handleThrallCast = (spellName: string) => {
     const dispatch = admitLearnerIntent(act({ type: 'castThrall', spellName }));
     if (!dispatch) return;
@@ -2896,9 +2942,9 @@ export function useSimulationWiring({
     const retirePreview = attackStylePreview.show(index);
     dispatch(() => {
       replay.recordAction({ type: 'attackStyleChange', index });
-      engineRef.current.setSelectedAttackStyleIndex(index);
+      const taken = engineRef.current.setSelectedAttackStyleIndex(index);
       // A drill's style is the drill run's own, not the player's saved choice.
-      if (!trainingHoldsRun()) {
+      if (taken && !trainingHoldsRun()) {
         const categoryKey = getWeaponCategoryKey(playerConfig.equipment.weapon);
         updateAttackStylePerCategory({
           ...attackStylePerCategory,
@@ -2921,9 +2967,9 @@ export function useSimulationWiring({
     const retirePreview = selectedSpellPreview.show(spellName);
     dispatch(() => {
       replay.recordAction({ type: 'selectedSpellChange', spellName });
-      engineRef.current.setSelectedSpell(spellName);
+      const taken = engineRef.current.setSelectedSpell(spellName);
       // A drill's autocast is the drill run's own: its supplies are never the player's saved ones.
-      if (trainingHoldsRun()) {
+      if (!taken || trainingHoldsRun()) {
         retirePreview();
         setSimulationState(engineRef.current.getState());
         return;
@@ -3170,6 +3216,9 @@ export function useSimulationWiring({
     handleMarkOfDarknessCast,
     sendPlayerAction,
     handleDeathChargeCast,
+    handleVengeanceCast,
+    handleCureMeCast,
+    handleSpellbookSwapCast,
     handleThrallCast,
     handleIndependentPrayerChange,
     handleBoostPrayerChange,
@@ -3184,6 +3233,7 @@ export function useSimulationWiring({
     handleExecuteEncounterCommand,
     training,
     isLearnerInputBlocked,
+    tickMayRun,
     admitLearnerIntent,
     clockAutoAdvances: autoAdvance,
     handleRestartShortcut: () => {
@@ -3191,6 +3241,7 @@ export function useSimulationWiring({
       else replay.replayPractice.onRetry();
     },
     presentationAttempt,
+    trainingHeld,
     getPresentationAttempt,
     encounterSession,
     handleSetBossHp,

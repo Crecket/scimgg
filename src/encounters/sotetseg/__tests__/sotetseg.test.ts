@@ -463,6 +463,17 @@ describe('his orbs', () => {
     expect(sotetsegFlightTicks(sotetsegSplitShot(ticks).endDelayCycles)).toBe(ticks);
   });
 
+  it('spend a Vengeance, whose damage stops at a maze like any other', () => {
+    const { engine, play } = fight(3, () => [15, 34], 0);
+    engine.setBossHp(2003);
+    const player = engine['worldState'].getPlayer()!;
+    player.combatTimers = { ...player.combatTimers, vengeanceActive: true };
+    play(() => !player.combatTimers.vengeanceActive);
+    play(() => bossOf(engine).vitals.hp !== 2003, 3);
+    expect(bossOf(engine).vitals.hp).toBe(2000);
+    play(() => mazeOf(engine) !== undefined, 6);
+  });
+
   it('hit 7 ticks after the shot, and split a tick before that, blocked or not', () => {
     const { ORB, isOrb } = { ORB: SOTETSEG_SPOTS.magicOrb, isOrb: (id: number) => id === 1606 || id === 1607 };
     let [splits, delayed, own] = [0, 0, 0];

@@ -17,6 +17,7 @@ import type { GameEvent } from '../core/events/types';
 import type { ReplayClickType, ReplayCursorTrack, ReplayViewportState } from '../core/ReplayRecorder';
 import { resolveReplayMobileChromeScale, resolveReplaySafeAreaInsets } from '../core/replayPresentation';
 import type { SimulationEngine } from '../core/SimulationEngine';
+import type { SwappableSpellbook } from '../core/spellbookSwap';
 import type { EncounterPluginKey } from '../data/encounterPlugins';
 import type { ItemActionOption } from '../data/itemEffects';
 import { weaponHasSimulatedSpecialAttack } from '../data/specialAttacks';
@@ -24,6 +25,7 @@ import { withProfile } from '../debug/renderProfiler';
 import { LOBBY_BOSS_NPCS, LOBBY_NPC_ENCOUNTERS } from '../encounters/lobby/metadata';
 import { type EncounterCameraConfig, encounterDefaultCamera } from '../encounters/presentationModules';
 import { loadUnifiedKeybindStore } from '../hooks/keybindStore';
+import type { LessonOpening } from '../hooks/trainingHost';
 import { type CameraKeybindMap, DEFAULT_CAMERA_KEYBINDS } from '../hooks/useCameraKeybinds';
 import { ESC_PRIORITY, useEscapeLayer } from '../hooks/useEscapeLayer';
 import type { GamePanelTab } from '../hooks/useGamePanelShortcuts';
@@ -457,6 +459,28 @@ function sameCameraConfig(a: EncounterCameraConfig, b: EncounterCameraConfig): b
   return a.yaw === b.yaw && a.pitch === b.pitch && a.zoom === b.zoom;
 }
 
+/** Aims the orbit camera at a view, on the player. */
+function aimCamera(
+  projection: Projection3D,
+  minimap: MinimapHandle | null,
+  cam: EncounterCameraConfig,
+  [x, y]: Coordinate,
+): void {
+  // A cutscene from the run this one replaced (a Retry Wave during the wave 68 to 69 intro) would
+  // swallow the new opening view: the projection freezes yaw, pitch and zoom under a script. That
+  // script is obsolete; the viewport's next frame re-applies one only if the new run has its own.
+  projection.setScriptedCamera(null);
+  projection.updateCamera({
+    pitch: cam.pitch,
+    yaw: cam.yaw,
+    fovScale: cam.zoom ?? OSRS_DEFAULT_FOV_SCALE,
+    targetX: x + 0.5,
+    targetY: y + 0.5,
+    targetZ: projection.getFollowHeight(),
+  });
+  minimap?.setCameraYaw(cam.yaw);
+}
+
 const NO_TEACHING_MARKERS: TileMarker[] = [];
 
 /**
@@ -608,6 +632,9 @@ export interface GridProps {
   onQuickPrayerSelectionsReady?: (selections: string[]) => void;
   onMarkOfDarknessCast?: () => void;
   onDeathChargeCast?: () => void;
+  onVengeanceCast?: () => void;
+  onCureMeCast?: () => void;
+  onSpellbookSwapCast?: (book: SwappableSpellbook) => void;
   onThrallCast?: (spellName: string) => void;
   onRunToggle: () => void;
   onSpecialAttackToggle: () => void;
@@ -866,6 +893,16 @@ export interface GridProps {
   eventOverrides?: GameEvent[];
   /** A frame the world view shows instead of `simulationState` (training's Watch and Review); the HUD stays on `simulationState`. */
   sceneState?: SimulationState;
+  /**
+   * The world a lesson last set up for the learner, a new object for each: the camera is aimed at its
+   * opening view when that is another view than the last opening's. Null or absent before any.
+   */
+  lessonOpening?: LessonOpening | null;
+  /**
+   * The world of the miss a lesson's Review shows, while it is open; null or absent otherwise. One on
+   * another view than the current attempt's is seen from its own, and the player's camera comes back after.
+   */
+  reviewedWorld?: LessonOpening | null;
   /** The presentation-only secondary player (training's ghost) both world views draw; null or absent for none. */
   ghostActor?: GhostActorInput | null;
   /** Presentation-only floor marks where to step (training's step markers) both world views draw; null for none. */
@@ -1483,6 +1520,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     onQuickPrayerSelectionsReady,
     onMarkOfDarknessCast,
     onDeathChargeCast,
+    onVengeanceCast,
+    onCureMeCast,
+    onSpellbookSwapCast,
     onThrallCast,
     onRunToggle,
     onSpecialAttackToggle,
@@ -1650,6 +1690,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     onZukSetTimerPositionChange,
     eventOverrides,
     sceneState,
+    lessonOpening = null,
+    reviewedWorld = null,
     ghostActor = null,
     stepMarks = null,
     playerSpeech = null,
@@ -2511,6 +2553,54 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
   // Present only while the live engine is one adopted from a replay (Take Over), which its next
   // fresh run replaces (GridProviders).
   const restoredBoundary = simulationContext?.restoredPresentation !== undefined;
+  // Whether what has been displayed since that opening ever called for another view (Olm changed walls
+  // mid-fight, or a replay of the other wall was shown): the camera may no longer face the opening's.
+  const viewStrayedRef = useRef(false);
+  // A lesson's opening is told apart by the signal, not by its tick, which is wherever its quiet seek
+  // ended. In a layout effect, so no frame of the new world is drawn from the last one's view. The same
+  // view keeps the player's own camera: example, Guided, Drill and their retries on one wall.
+  const seenLessonOpeningRef = useRef(lessonOpening);
+  // Review's loan of the camera: the player's own as it was, and the view it is lent to. It ends with
+  // Review however that is left, before the opening of whatever comes next is considered.
+  const reviewLoanRef = useRef<{ own: EncounterCameraConfig; view: EncounterCameraConfig } | null>(null);
+  const reviewing = reviewedWorld !== null;
+  useLayoutEffect(() => {
+    const loan = reviewLoanRef.current;
+    const view =
+      reviewedWorld &&
+      encounterDefaultCamera(
+        encounterKind,
+        reviewedWorld.mechanicsConfig,
+        reviewedWorld.encounter,
+        openingViewportRef.current ?? cameraScene,
+      );
+    if (view === null || sameCameraConfig(openingCameraRef.current, view)) {
+      if (loan === null) return;
+      reviewLoanRef.current = null;
+      aimCamera(projection3DRef.current, minimapRef.current, loan.own, simulationState.playerPosition);
+      return;
+    }
+    // Each frame of the miss comes here: the learner may turn the camera while they look.
+    if (loan !== null && sameCameraConfig(loan.view, view)) return;
+    const { yaw, pitch, fovScale } = projection3DRef.current.getCameraState();
+    reviewLoanRef.current = { own: loan?.own ?? { yaw, pitch, zoom: fovScale }, view };
+    aimCamera(projection3DRef.current, minimapRef.current, view, simulationState.playerPosition);
+  }, [reviewedWorld, encounterKind, cameraScene, simulationState.playerPosition]);
+  useLayoutEffect(() => {
+    // One set up under Review waits for it: until then the camera is on the miss.
+    if (reviewing || lessonOpening === null || seenLessonOpeningRef.current === lessonOpening) return;
+    seenLessonOpeningRef.current = lessonOpening;
+    const cam = encounterDefaultCamera(
+      encounterKind,
+      lessonOpening.mechanicsConfig,
+      lessonOpening.encounter,
+      openingViewportRef.current ?? cameraScene,
+    );
+    if (!viewStrayedRef.current && sameCameraConfig(openingCameraRef.current, cam)) return;
+    openingCameraRef.current = cam;
+    viewStrayedRef.current = false;
+    aimCamera(projection3DRef.current, minimapRef.current, cam, simulationState.playerPosition);
+  }, [lessonOpening, reviewing, encounterKind, cameraScene, simulationState.playerPosition]);
   useEffect(() => {
     // The run's setup is the new encounter's here: the kind, mechanics and encounter state arrive in one
     // snapshot (the state carries what the run drew, such as Olm's Random wall).
@@ -2532,6 +2622,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
       simulationState.currentTick === SIMULATION_START_TICK &&
       !sameCameraConfig(openingCameraRef.current, cam);
     if (!kindChanged && !openingViewChanged) {
+      if (!sameCameraConfig(openingCameraRef.current, cam)) viewStrayedRef.current = true;
       return;
     }
     previousEncounterKindRef.current = encounterKind;
@@ -2542,19 +2633,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
 
     // The viewport leaves freeform itself on a scene load; a restart only re-aims the orbit view.
     if (kindChanged) projection3DRef.current.setCameraMode('orbit');
-    // A cutscene from the run this one replaced (a Retry Wave during the wave 68 to 69 intro) would
-    // swallow the new opening view: the projection freezes yaw, pitch and zoom under a script. That
-    // script is obsolete; the viewport's next frame re-applies one only if the new run has its own.
-    projection3DRef.current.setScriptedCamera(null);
-    projection3DRef.current.updateCamera({
-      pitch: cam.pitch,
-      yaw: cam.yaw,
-      fovScale: cam.zoom ?? OSRS_DEFAULT_FOV_SCALE,
-      targetX: simulationState.playerPosition[0] + 0.5,
-      targetY: simulationState.playerPosition[1] + 0.5,
-      targetZ: projection3DRef.current.getFollowHeight(),
-    });
-    minimapRef.current?.setCameraYaw(cam.yaw);
+    viewStrayedRef.current = false;
+    aimCamera(projection3DRef.current, minimapRef.current, cam, simulationState.playerPosition);
   }, [
     encounterKind,
     replaying,
@@ -3935,6 +4015,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         onQuickPrayerSelectionsReady={onQuickPrayerSelectionsReady}
                         onMarkOfDarknessCast={onMarkOfDarknessCast}
                         onDeathChargeCast={onDeathChargeCast}
+                        onVengeanceCast={onVengeanceCast}
+                        onCureMeCast={onCureMeCast}
+                        onSpellbookSwapCast={onSpellbookSwapCast}
                         onThrallCast={onThrallCast}
                         onHomeTeleportCast={encounterKind !== 'lobby' ? onReturnToLobby : undefined}
                         inventory={inventory}
@@ -3975,6 +4058,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         mobileHotkeysOpenOnLeft={mobileHotkeysOpenOnLeft}
                         onAttackStyleChange={onAttackStyleChange}
                         spellbook={simulationState.playerCombatSupplies.spellbook}
+                        swappedSpellbook={simulationState.swappedSpellbook?.book}
                         onSelectedSpellChange={onSelectedSpellChange}
                         armedSpell={armedSpell}
                         onArmSpell={onArmSpell}
@@ -3984,6 +4068,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                           runePouch: simulationState.playerCombatSupplies.runePouch,
                           // Boosted level: a Magic potion lets you cast above base.
                           magicLevel: simulationState.stats.magic.current,
+                          vengeanceCooldownTicks: simulationState.combatTimers.vengeanceCooldownTicks,
                         }}
                         objTypeLoader={objTypeLoader}
                         enumTypeLoader={enumTypeLoader}
@@ -4167,6 +4252,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                       <PrayerFlickOverlay
                         overlayScale={effectiveOverlayScale}
                         enabled={prayerFlickEnabled}
+                        replaying={replayControls?.isReplaying ?? false}
                         position={prayerFlickPosition ?? mobileHud?.aid('prayerFlick')}
                         onPositionChange={mobileHud && !mobileLayoutEditing ? undefined : onPrayerFlickPositionChange}
                         locked={mobileHud !== null && !mobileLayoutEditing}

@@ -659,6 +659,78 @@ describe('Great Olm with partners', () => {
     });
   });
 
+  // `sub-820`: four normal head attacks set Vengeance off, "Taste vengeance!" on the tick of the hit; it stayed
+  // up through crystal bombs, a falling crystal, a crystal burst, a prayer sphere and a player swap.
+  describe('Vengeance', () => {
+    const raise = (engine: SimulationEngine) => {
+      const user = actorOf(engine, USER);
+      user.combatTimers = { ...user.combatTimers, vengeanceActive: true };
+      return () => user.combatTimers.vengeanceActive;
+    };
+    const shouts = (events: readonly GameEvent[]) =>
+      events.filter((event) => event.type === 'overhead_text' && event.overheadText === 'Taste vengeance!');
+
+    it('is set off by a head attack, with the shout on the tick of the hit', () => {
+      const { engine, encounter, events, to } = team([], { mechanics: ATTACKING, seed: 1 });
+      const up = raise(engine);
+      headAttack(encounter, 'auto');
+      to(1);
+      encounter['headActionTimer'] = 99;
+      const landed = () => engine.getDamageHistory().find((hit) => hit.targetId === USER && hit.effectiveDamage > 0);
+      for (let tick = 2; tick <= 12 && !landed(); tick++) {
+        expect(up()).toBe(true);
+        expect(shouts(events)).toEqual([]);
+        to(tick);
+      }
+      expect(landed()).toMatchObject({ tick: engine.currentTick });
+      expect(up()).toBe(false);
+      expect(shouts(events)).toHaveLength(1);
+      expect(worldOf(engine).pendingHits).toContainEqual(
+        expect.objectContaining({ sourceId: USER, targetId: OLM_HEAD_ACTOR_ID, recoil: true }),
+      );
+    });
+
+    it.each<[string, string, (run: ReturnType<typeof team>) => void]>([
+      [
+        'a crystal bomb',
+        'OlmCrystalBomb',
+        ({ encounter }) => encounter['crystalBombs'].push({ x: 33, y: 44, landTick: 1, explodeTick: 2 }),
+      ],
+      [
+        'a falling crystal',
+        'OlmTargetedCrystal',
+        ({ encounter }) => {
+          encounter['playerState'](USER).targetedCrystals = { remaining: 1, nextTick: 2 };
+        },
+      ],
+      ['a crystal burst', 'OlmCrystalBurst', ({ encounter }) => castSpecial(encounter, OLM_CLAW_SPECIAL.CRYSTAL_BURST)],
+      ['a player swap', 'OlmPortal', ({ encounter }) => castSpecial(encounter, OLM_CLAW_SPECIAL.TELEPORT_PORTALS)],
+      [
+        'a prayer sphere',
+        'OlmPrayerSphere',
+        ({ encounter }) => {
+          const step = encounter['stepPendingSpheres'];
+          encounter['stepPendingSpheres'] = function (this: GreatOlmEncounter, ctx, players, visuals) {
+            if (ctx.tick === 1) this['firePrayerSphere'](players[0], 'magic', 4, ctx, visuals);
+            step.call(this, ctx, players, visuals);
+          };
+        },
+      ],
+    ])('stays up through %s', (_name, source, cause) => {
+      const run = team([partner(1, [30, 37])], { mechanics: ATTACKING });
+      const { engine, encounter, events, to } = run;
+      const up = raise(engine);
+      encounter['headActionTimer'] = 99;
+      cause(run);
+      to(1);
+      encounter['headActionTimer'] = 99;
+      for (let tick = 2; tick <= 20 && !victims(engine, source).includes(USER); tick++) to(tick);
+      expect(victims(engine, source)).toContain(USER);
+      expect(up()).toBe(true);
+      expect(shouts(events)).toEqual([]);
+    });
+  });
+
   describe('Teleport Portals', () => {
     const cast = (partners: readonly PartnerSetup[], options: TeamOptions = {}) => {
       const run = team(partners, { ...options, mechanics: { ...ATTACKING, ...options.mechanics } });

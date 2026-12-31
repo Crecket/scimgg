@@ -1,7 +1,13 @@
 import type { GamePanelTab } from '../hooks/keybindStore';
 import type { ReplayClickType } from '../input/replayClickFeedback';
 import type { ReplayEffectContextFrame } from '../render/core/replayEffectContext';
-import { freshReplayCapture, type ReplayCapture, type ReplayCaptureLimits } from '../replay/format/capture';
+import {
+  freshReplayCapture,
+  NOT_RECORDED,
+  type RecordedReplayCapture,
+  type ReplayCapture,
+  type ReplayCaptureLimits,
+} from '../replay/format/capture';
 import { MAX_REPLAY_FRAME_TIMING_MS, MAX_REPLAY_NPC_HIGHLIGHTS } from '../replay/format/limits';
 import { ReplayPluginSettingsSchema } from '../replay/format/presentationFormat';
 import { type Coordinate, type DamageHistoryEntry, OSRS_TICK_MS, type SimulationState } from '../types/simulation';
@@ -207,6 +213,18 @@ export interface ReplayClickMarker {
   readonly touch?: true;
 }
 
+/**
+ * A prayer click as the Prayer Flick Helper times it: when it was made and when it reached the
+ * engine after input lag, both in replay time. Display data only: reconstruction runs on the
+ * actions each frame recorded and never reads it.
+ */
+export interface ReplayPrayerClick {
+  readonly tMs: number;
+  /** Equal to `tMs` without input lag. */
+  readonly arrivalMs: number;
+  readonly kind: 'on' | 'off';
+}
+
 export interface ReplayCursorTrack {
   readonly samples: readonly ReplayCursorSample[];
   readonly clicks: readonly ReplayClickMarker[];
@@ -253,11 +271,13 @@ export interface ReplayRecorderData {
   readonly modifierSamples: readonly ReplayModifierSample[];
   /** Omitted when the recording has no menu events. */
   readonly menuEvents?: readonly ReplayMenuEvent[];
+  /** Omitted when the recording has no prayer clicks; `capture` tells that from one that never recorded them. */
+  readonly prayerClicks?: readonly ReplayPrayerClick[];
   readonly damageHistory: readonly DamageHistoryEntry[];
   readonly runConfig: EngineRunConfig | null;
   /** Absent when the run started without a marker snapshot, or the snapshot exceeded the capture budget. */
   readonly overlays?: ReplayOverlays;
-  readonly capture: ReplayCapture;
+  readonly capture: RecordedReplayCapture;
   /** Present when the recording is a clip of a longer one. */
   readonly clip?: ReplayClip;
 }
@@ -311,6 +331,7 @@ export class ReplayRecorder {
   private viewportSamples: ReplayViewportSample[] = [];
   private modifierSamples: ReplayModifierSample[] = [];
   private menuEvents: ReplayMenuEvent[] = [];
+  private prayerClicks: ReplayPrayerClick[] = [];
   private menuState: ReplayMenuState | null = null;
   private menuEntriesReference: readonly ReplayMenuEntry[] | null = null;
   /**
@@ -332,6 +353,8 @@ export class ReplayRecorder {
    * the next tick actually runs, and that tick starts where this clock then stands.
    */
   private liveClock: LiveClockAnchor | null = null;
+  /** Every live clock the newest frame has run on, oldest first: a freeze or a speed change starts another. */
+  private tickLiveClocks: LiveClockAnchor[] = [];
   /**
    * Latest track time handed out by {@link replayTrackTimeMs}. Switching from the frame-anchored
    * clock to the live one can compute an earlier time than one already stamped; time then holds
@@ -380,6 +403,7 @@ export class ReplayRecorder {
     this.viewportSamples = [];
     this.modifierSamples = [];
     this.menuEvents = [];
+    this.prayerClicks = [];
     this.menuState = null;
     this.menuEntriesReference = null;
     this.resetTrackClock(0, 0);
@@ -448,6 +472,7 @@ export class ReplayRecorder {
     this.viewportSamples = [];
     this.modifierSamples = [];
     this.menuEvents = [];
+    this.prayerClicks = [];
     this.menuState = null;
     this.menuEntriesReference = null;
     this.invalidateTrackCaches();
@@ -494,6 +519,8 @@ export class ReplayRecorder {
     this.viewportSamples = this.viewportSamples.filter((sample) => sample.tMs <= boundaryMs);
     this.modifierSamples = this.modifierSamples.filter((sample) => sample.tMs <= boundaryMs);
     this.menuEvents = this.menuEvents.filter((event) => event.tMs <= boundaryMs);
+    // One the engine took after the boundary is not part of this branch.
+    this.prayerClicks = this.prayerClicks.filter((click) => click.arrivalMs < boundaryMs);
     this.menuState = buildReplayMenuTimeline(this.menuEvents).at(-1)?.state ?? null;
     this.menuEntriesReference = null;
     this.cumulativeDamageHistory = this.cumulativeDamageHistory.slice(0, retained?.damageHistoryLength ?? 0);
@@ -559,7 +586,7 @@ export class ReplayRecorder {
     this.resetTrackClock(this.normalizeEventTimestamp(frameRecordedAtMs), startMs);
     const liveTick = frameOptions.liveTick;
     if (liveTick && Number.isFinite(liveTick.ranAtMs)) {
-      this.liveClock = { atMs: liveTick.ranAtMs, trackMs: startMs, speed: validSpeed(liveTick.speedMultiplier) };
+      this.startLiveClock({ atMs: liveTick.ranAtMs, trackMs: startMs, speed: validSpeed(liveTick.speedMultiplier) });
     }
   }
 
@@ -597,7 +624,26 @@ export class ReplayRecorder {
   anchorLiveClock(atMs: number, speedMultiplier: number): void {
     if (this.frames.length === 0 || !Number.isFinite(atMs)) return;
     const trackMs = this.trackTimeAt(speedMultiplier, atMs);
-    this.liveClock = { atMs, trackMs, speed: validSpeed(speedMultiplier) };
+    this.startLiveClock({ atMs, trackMs, speed: validSpeed(speedMultiplier) });
+  }
+
+  private startLiveClock(clock: LiveClockAnchor): void {
+    this.liveClock = clock;
+    this.tickLiveClocks.push(clock);
+  }
+
+  /**
+   * Where the replay clock stood in the newest frame at active time `activeMs`: on the live clock in
+   * force then, held where that one stopped, and never before the frame.
+   */
+  private tickTimeAt(activeMs: number): number {
+    const clocks = this.tickLiveClocks;
+    let index = clocks.length - 1;
+    while (index > 0 && activeMs < clocks[index].atMs) index--;
+    const clock = clocks[index];
+    if (!clock) return this.trackTimeFloorMs;
+    const heldMs = this.liveClock ? Number.POSITIVE_INFINITY : this.currentFrameStartMs() + this.subTickElapsedMs;
+    return Math.min(this.liveTimeAt(clock, activeMs), clocks[index + 1]?.trackMs ?? heldMs);
   }
 
   /**
@@ -650,6 +696,7 @@ export class ReplayRecorder {
     this.subTickCapMs = this.options.idleClock === 'held' ? 0 : OSRS_TICK_MS - 1;
     this.trackClockSegment = null;
     this.liveClock = null;
+    this.tickLiveClocks = [];
     this.trackTimeFloorMs = floorMs;
   }
 
@@ -776,6 +823,38 @@ export class ReplayRecorder {
     if (!this.captureBudget.accept('menuEvents', { tMs: event.tMs, value: event })) return;
     this.menuEvents.push(event);
     this.menuState = { ...view, entries: previous.entries };
+  }
+
+  /**
+   * A prayer click made at active time `clickAtMs`, on the clock {@link anchorLiveClock} takes. Call
+   * the result as the engine takes the click, with the active time it arrived: only then is it
+   * recorded, so one dropped on the way never is, and its arrival is always in the tick that took it.
+   */
+  pressPrayerClick(
+    speedMultiplier: number,
+    clickAtMs: number,
+    kind: ReplayPrayerClick['kind'],
+  ): (arrivalAtMs: number) => void {
+    const tMs = this.trackTimeAt(speedMultiplier, clickAtMs);
+    const clicks = this.prayerClicks;
+    return (arrivalAtMs) => {
+      // The track is replaced whenever its timeline is, and `tMs` means nothing on another one.
+      if (this.prayerClicks !== clicks) return;
+      const { provenance, stoppedAtMs } = this.captureBudget.getCapture().prayerClicks;
+      // A branch of a recording without prayer clicks stays without them: its start could not show any.
+      if (provenance === 'not-recorded' || stoppedAtMs !== null) return;
+      const arrivalMs = arrivalAtMs > clickAtMs ? Math.max(tMs, this.tickTimeAt(arrivalAtMs)) : tMs;
+      const click = { tMs, arrivalMs, kind };
+      if (!this.captureBudget.accept('prayerClicks', { tMs, value: click })) return;
+      // Lowering the lag lets a later click overtake an earlier one; the track stays in click order.
+      let index = clicks.length;
+      while (index > 0 && clicks[index - 1].tMs > tMs) index--;
+      clicks.splice(index, 0, click);
+    };
+  }
+
+  getPrayerClickTrack(): readonly ReplayPrayerClick[] {
+    return this.prayerClicks;
   }
 
   getMenuTrack(): readonly ReplayMenuEvent[] {
@@ -1172,6 +1251,7 @@ export class ReplayRecorder {
       viewportSamples: this.viewportSamples,
       modifierSamples: this.modifierSamples,
       ...(this.menuEvents.length === 0 ? {} : { menuEvents: this.menuEvents }),
+      ...(this.prayerClicks.length === 0 ? {} : { prayerClicks: this.prayerClicks }),
       damageHistory: this.cumulativeDamageHistory,
       runConfig: this.engineRunConfig,
       capture: this.getCapture(),
@@ -1211,6 +1291,7 @@ export class ReplayRecorder {
     this.viewportSamples = [...copy.viewportSamples];
     this.modifierSamples = [...copy.modifierSamples];
     this.menuEvents = [...(copy.menuEvents ?? [])];
+    this.prayerClicks = [...(copy.prayerClicks ?? [])];
     this.menuState = buildReplayMenuTimeline(this.menuEvents).at(-1)?.state ?? null;
     this.menuEntriesReference = null;
     this.fightStarted = this.frames.some((frame) => startsFight(frame.events));
@@ -1223,7 +1304,10 @@ export class ReplayRecorder {
     this.resetTrackClock(0, 0);
     this.lastDamageHistoryRef = null;
     this.invalidateTrackCaches();
-    this.captureBudget.reset(this.ancillaryData(), copy.capture);
+    this.captureBudget.reset(this.ancillaryData(), {
+      ...copy.capture,
+      prayerClicks: copy.capture.prayerClicks ?? NOT_RECORDED,
+    });
     this.openingFinalizable = false;
   }
 
@@ -1242,6 +1326,7 @@ export class ReplayRecorder {
     this.viewportSamples = [];
     this.modifierSamples = [];
     this.menuEvents = [];
+    this.prayerClicks = [];
     this.menuState = null;
     this.menuEntriesReference = null;
     this.resetTrackClock(0, 0);
@@ -1263,6 +1348,7 @@ export class ReplayRecorder {
       presentationSamples: this.presentationSamples,
       modifierSamples: this.modifierSamples,
       menuEvents: this.menuEvents,
+      prayerClicks: this.prayerClicks,
       overlays: this.overlays,
     };
   }

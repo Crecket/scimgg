@@ -8,6 +8,7 @@ import {
   type RaidSupplyEffectType,
 } from '../../types/playerState';
 import type { SimulationState } from '../../types/simulation';
+import { SPELLBOOK_DISPLAY_NAMES } from '../../types/spellbook';
 import {
   resolveTickColor,
   type TickColorOverrides,
@@ -219,6 +220,48 @@ export function selectInfoboxes(state: SimulationState, settings?: InfoBoxSettin
       sampledAtTick: state.currentTick,
       tooltipTitle: 'Death Charge',
       tooltipDetail: `Can be recast in ${cooldownText}`,
+    });
+  }
+
+  // Two boxes that can show together, as RuneLite's timers plugin has them (`TimersAndBuffsPlugin`,
+  // VENGEANCE_ACTIVE and VENGEANCE): an unspent cast outlives its cooldown. It draws the live cast with the
+  // Vengeance Other icon (`GameCounter.VENGEANCE_ACTIVE`).
+  if (state.combatTimers.vengeanceActive) {
+    infoboxes.push({
+      id: 'vengeance',
+      spriteUrl: '/assets/ui/packs/pack-vanilla/spells/lunar_spell/vengeance_other.png',
+      text: '1',
+      tooltipTitle: 'Vengeance',
+      tooltipDetail: 'The next hit you take from an NPC reflects 75% of its damage',
+    });
+  }
+
+  const vengeanceCooldown = state.combatTimers.vengeanceCooldownTicks;
+  if (vengeanceCooldown > 0) {
+    const cooldownText = formatTicksToClock(vengeanceCooldown);
+    infoboxes.push({
+      id: 'vengeance-cooldown',
+      spriteUrl: '/assets/ui/packs/pack-vanilla/spells/lunar_spell/vengeance.png',
+      text: cooldownText,
+      ticksRemaining: vengeanceCooldown,
+      sampledAtTick: state.currentTick,
+      tooltipTitle: 'Vengeance',
+      tooltipDetail: `Can be recast in ${cooldownText}`,
+    });
+  }
+
+  // RuneLite's Spellbook Reset timer (`GameTimer.SPELLBOOK_SWAP`).
+  const { swappedSpellbook } = state;
+  if (swappedSpellbook !== undefined) {
+    const resetText = formatTicksToClock(swappedSpellbook.ticksRemaining);
+    infoboxes.push({
+      id: 'spellbook-swap',
+      spriteUrl: '/assets/ui/packs/pack-vanilla/spells/lunar_spell/spellbook_swap.png',
+      text: resetText,
+      ticksRemaining: swappedSpellbook.ticksRemaining,
+      sampledAtTick: state.currentTick,
+      tooltipTitle: 'Spellbook Swap',
+      tooltipDetail: `One ${SPELLBOOK_DISPLAY_NAMES[swappedSpellbook.book]} spell (${resetText} remaining)`,
     });
   }
 

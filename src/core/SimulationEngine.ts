@@ -17,7 +17,14 @@ import {
 } from '../data/itemEffects';
 import { applyMonsterStatOverrideToFormulaStats } from '../data/monsterData';
 import { hasPrayerRestorationEnhancement, restorePrayerPoints } from '../data/prayerRestoration';
-import { DEATH_CHARGE_SPELL, MARK_OF_DARKNESS_SPELL } from '../data/spellRunes';
+import { getSpellCastInfo } from '../data/spellCatalog';
+import {
+  CURE_ME_SPELL,
+  DEATH_CHARGE_SPELL,
+  MARK_OF_DARKNESS_SPELL,
+  SPELLBOOK_SWAP_SPELL,
+  VENGEANCE_SPELL,
+} from '../data/spellRunes';
 import { getPulsingEffect } from '../data/toaSupplies';
 import { gracefulRegenBonusPercent } from '../data/weightReducingClothing';
 import { baseEncounterKind, encounterPartnerVersion, encounterReplayVersion } from '../encounters/catalog';
@@ -83,6 +90,7 @@ import {
   PrayerType,
   REDEMPTION_HEAL_FRACTION,
 } from '../types/simulation';
+import type { SpellbookType } from '../types/spellbook';
 import { log } from '../util/Logger';
 import type { ActorBase } from './actors/ActorBase';
 import type { NpcActor } from './actors/NpcActor';
@@ -199,7 +207,7 @@ import {
 import { emitEncounterVisual } from './events/encounterVisual';
 import { type EmittableGameEvent, TickEvents } from './events/TickEvents';
 import type { CoreGameEvent, EquipSoundKind, GameEvent, HitsplatType, OverheadTextSegment } from './events/types';
-import { isPrayerOp, type PendingInputOp } from './inputOps';
+import { isPrayerOp, isWorldClickOp, type PendingInputOp } from './inputOps';
 import type { ItemActionState } from './itemActions';
 import {
   applyCooldown,
@@ -229,7 +237,7 @@ import { canNpcTakeStep } from './npcMovementCollision';
 import { npcFootprintsOverlap } from './npcOccupancy';
 import { NpcDefinitionCollection, type NpcDefinitionContext } from './npcs';
 import type { CharacterState } from './partners/observation';
-import type { NextTick } from './partners/view';
+import { type NextTick, sameTile } from './partners/view';
 import { findPathToAnyTile } from './pathfinder';
 import { applyPlayerInput, type CharacterAction, isPartnerControl, type PlayerInputEngine } from './playerInput';
 import { createPlayerActor } from './players/createPlayerActor';
@@ -242,7 +250,7 @@ import {
 } from './players/PlayerRuntime';
 import { type PartnerSetup, partnersOfRun, recordPartner, resolvePartnerRoster } from './players/partnerSetup';
 import { eventOwner } from './players/playerIds';
-import { applyPlayerPoison, newlyPoisonedMessage, VENOM_THRESHOLD } from './poison';
+import { applyPlayerPoison, cureWithAntipoison, newlyPoisonedMessage, VENOM_THRESHOLD } from './poison';
 import {
   type PrayerActionStep,
   type PrayerInputOutcome,
@@ -253,6 +261,14 @@ import {
 } from './prayerInput';
 import type { ReplayTakeoverWork } from './replayTakeover';
 import { fmix32, mulberry32 } from './rng';
+import {
+  activeSpellbook,
+  SPELLBOOK_SWAP_DELAY_TICKS,
+  SPELLBOOK_SWAP_DURATION_TICKS,
+  SWAPPABLE_SPELLBOOKS,
+  type SwappableSpellbook,
+  spendSpellbookSwap,
+} from './spellbookSwap';
 import {
   applyOverloadBoost,
   drainStat,
@@ -275,6 +291,7 @@ import {
 import {
   castDeathCharge as castDeathChargeTimer,
   castMarkOfDarkness as castMarkOfDarknessTimer,
+  castVengeance as castVengeanceTimer,
   consumeDeathCharge,
   isPreserveQualified,
   isRapidRestoreDue,
@@ -309,6 +326,18 @@ function samePrayers(a: readonly PrayerType[], b: readonly PrayerType[]): boolea
  * (8970)` beside the cast spotanim.
  */
 export const SELF_IMBUE_CAST_ANIM_ID = 8970;
+
+/**
+ * AnimationID.VENGEANCE_SPELL_ANIM_NOSTALLING, not _STALLING (8317): "The Vengeance spell no longer
+ * disrupts a player's walk animation" outside PvP (https://oldschool.runescape.wiki/w/Vengeance).
+ */
+export const VENGEANCE_CAST_ANIM_ID = 8316;
+
+/** gameval DREAM_PLAYER_SPELLBOOK_SWAP. Its frames carry the cast's sounds. */
+export const SPELLBOOK_SWAP_CAST_ANIM_ID = 6299;
+/** Cure Me's cast in all 7 recorded casts (`sub-820`), with its graphic at this height. */
+export const CURE_ME_CAST_ANIM_ID = 4411;
+const CURE_ME_GRAPHIC_HEIGHT = 92;
 
 /** The flash played on the player when Redemption procs. */
 export const REDEMPTION_SPOTANIM_ID = SpotAnimID.VFX_PLAYER_REDEMPTION;
@@ -474,6 +503,9 @@ export type EngineAction =
   | { type: 'quickPrayerToggle'; selections: PrayerType[] }
   | { type: 'castMarkOfDarkness' }
   | { type: 'castDeathCharge' }
+  | { type: 'castVengeance' }
+  | { type: 'castCureMe' }
+  | { type: 'castSpellbookSwap'; book: SwappableSpellbook }
   | { type: 'castThrall'; spellName: string }
   | { type: 'ctrlClick'; ctrlKey: boolean }
   | { type: 'swapInventory'; from: number; to: number }
@@ -657,7 +689,13 @@ export class SimulationEngine {
     this.user = createPlayerRuntime(PLAYER_ACTOR_ID, this.rollCombat, {});
     this.players = [this.user];
     this.combatDecisions = (options.combatDecisions ?? generatorDecisionRandom)(this.rollCombat);
-    this.combatSystem = new CombatSystem({ random: this.rollCombat });
+    this.combatSystem = new CombatSystem({
+      random: this.rollCombat,
+      holdPlayerHit: (playerId, land) => {
+        const who = this.runtimeOf(playerId);
+        return who !== undefined && this.holdHit(who, land);
+      },
+    });
     this.encounterConfig = options.encounterConfig;
     this.configuredStats = cloneBaseStats(options.stats ?? createDefaultStats());
     // Both clamps below pass NaN straight through into the player's hitpoints, so a
@@ -921,13 +959,54 @@ export class SimulationEngine {
    * player is delayed, the player's movement was bound ({@link EncounterContext.bindPlayerMovementUntil}),
    * or the player was teleported, force-moved or walked by script ({@link EncounterContext.teleportPlayer},
    * {@link EncounterContext.forceMovePlayer}, {@link EncounterContext.walkPlayerTo}), which ends the queued walk.
-   * Every caller that carries a walk target into the next tick (the live loop,
-   * a manual step, the tutorial fast-forward, a replay takeover's resume target) clears it when this
-   * is true, so any further state that drops the walk belongs here. A reconstructed engine answers for its last
-   * re-simulated tick, so takeover reads it straight off the rebuilt engine.
+   * Any further state that drops the walk belongs here; a caller that carries a walk target asks
+   * {@link walkTargetAfterTick}, which answers for this and for a dropped click.
    */
   public didLastTickDiscardWalkTarget(): boolean {
     return this.user.walkTargetDiscarded;
+  }
+
+  /**
+   * The walk target to carry into the next tick, given the one the caller holds after the tick just advanced:
+   * `target` itself while it stands, null once the tick discarded it ({@link didLastTickDiscardWalkTarget}), and,
+   * while a Spellbook Swap drops the player's clicks, the walk that was in force when it was cast, or null.
+   * Every caller that carries a walk target into the next tick (the live loop, a manual step, the tutorial
+   * fast-forward, a replay takeover's resume target) goes through it. A reconstructed engine answers for its last
+   * re-simulated tick, so takeover reads it straight off the rebuilt engine.
+   */
+  public walkTargetAfterTick(target: Coordinate | null): Coordinate | null {
+    if (this.user.walkTargetDiscarded) return null;
+    if (!this.dropsClicks(this.user, this.worldState.tick)) return target;
+    const kept = this.user.spellbookSwap?.walkTarget ?? null;
+    if (kept !== null && target !== null && sameTile(kept, target)) return target;
+    return kept === null ? null : [...kept];
+  }
+
+  /** Whether a click taken on `tick` is dropped by a Spellbook Swap, a prayer click held: the ticks after the cast through T+3. */
+  private dropsClicks(who: PlayerRuntime, tick: number): boolean {
+    const swap = who.spellbookSwap;
+    return swap !== null && tick > swap.castTick && tick <= swap.castTick + SPELLBOOK_SWAP_DELAY_TICKS;
+  }
+
+  /** Whether a Spellbook Swap still keeps the player from acting and from being hit on `tick`: the cast tick through T+2. */
+  private isDelayed(who: PlayerRuntime, tick: number): boolean {
+    const swap = who.spellbookSwap;
+    return swap !== null && tick >= swap.castTick && tick < swap.castTick + SPELLBOOK_SWAP_DELAY_TICKS;
+  }
+
+  /** Keeps a hit on a delayed player until {@link landHeldHits}; false when it should land now. */
+  private holdHit(who: PlayerRuntime, land: () => void): boolean {
+    if (who.spellbookSwap === null || !this.isDelayed(who, this.worldState.tick)) return false;
+    who.spellbookSwap.heldHits.push(land);
+    return true;
+  }
+
+  /** The hits a Spellbook Swap held, each a hit of its own, in the order they came due. */
+  private landHeldHits(who: PlayerRuntime): void {
+    const swap = who.spellbookSwap;
+    if (swap === null || this.isDelayed(who, this.worldState.tick)) return;
+    const player = this.actorOf(who);
+    for (const land of swap.heldHits.splice(0)) if (player.alive) land();
   }
 
   /** Whether the last advanced tick had the player stunned (`EncounterEngineRules.playerStunned`). */
@@ -1587,6 +1666,8 @@ export class SimulationEngine {
     const previousSpellbook = player.combatSupplies.spellbook;
     player.combatSupplies = cloneCombatSupplies(supplies);
     if (player.combatSupplies.spellbook !== previousSpellbook) {
+      // The player's own book changed under the borrowed one, so there is nothing left to return to.
+      spendSpellbookSwap(player);
       this.syncAttackStyleForCurrentWeapon(this.user);
     }
   }
@@ -1595,14 +1676,19 @@ export class SimulationEngine {
     return cloneCombatSupplies(this.player().combatSupplies);
   }
 
-  /** Set the autocast spell without disturbing the rest of the loadout's supplies. */
-  public setSelectedSpell(spellName: string | null): void {
-    this.selectSpell(this.user, spellName);
+  /**
+   * Set the autocast spell without disturbing the rest of the loadout's supplies. Whether it was taken: a borrowed
+   * spellbook cannot set one (policy), and neither can a click a Spellbook Swap drops.
+   */
+  public setSelectedSpell(spellName: string | null): boolean {
+    return this.selectSpell(this.user, spellName);
   }
 
-  private selectSpell(who: PlayerRuntime, spellName: string | null): void {
+  private selectSpell(who: PlayerRuntime, spellName: string | null): boolean {
     const player = this.actorOf(who);
+    if (player.swappedSpellbook !== undefined || this.dropsClicks(who, this.worldState.tick + 1)) return false;
     player.combatSupplies = { ...player.combatSupplies, selectedSpell: spellName };
+    return true;
   }
 
   public swapInventorySlots(indexA: number, indexB: number): void {
@@ -1776,6 +1862,10 @@ export class SimulationEngine {
       who.specEnergyAtTickStart = this.actorOf(who).specialAttack.energy;
       // Before anything that can return early or set it, so it only ever answers for this tick.
       who.walkTargetDiscarded = false;
+      // Kept a tick past its delay, on which a second cast is still refused.
+      if (who.spellbookSwap !== null && nextTick > who.spellbookSwap.castTick + SPELLBOOK_SWAP_DELAY_TICKS + 1) {
+        who.spellbookSwap = null;
+      }
       who.bandPosition = this.actorOf(who).position;
       // The last tick's clicks were its own: the tick-start hook runs before this tick takes any.
       who.encounterInputs = createEncounterInputs();
@@ -1819,7 +1909,7 @@ export class SimulationEngine {
     const prePlayerMoveCtx = this.buildEncounterCtx(npcMovements);
 
     for (const damage of this.encounter.resolveHazards(prePlayerMoveCtx, encounterMechanics)) {
-      this.applyEnvironmentalDamage(damage, nextTick);
+      this.applyEnvironmentalDamage(damage);
     }
 
     this.processNpcBand(prePlayerMoveCtx, encounterMechanics, npcMovements);
@@ -1833,7 +1923,7 @@ export class SimulationEngine {
 
     const postPlayerMoveCtx = this.buildEncounterCtx(npcMovements);
     for (const damage of this.encounter.processPostTick(postPlayerMoveCtx, encounterMechanics)) {
-      this.applyEnvironmentalDamage(damage, nextTick);
+      this.applyEnvironmentalDamage(damage);
     }
     for (const who of this.players) if (this.isActing(who)) this.tickPlayerRunEnergy(who);
 
@@ -1843,6 +1933,10 @@ export class SimulationEngine {
     for (const who of this.players) if (this.isActing(who)) this.expireTimedProtectionPrayer(who, nextTick);
     if (!player.alive) this.thrallSystem.despawnAll('owner-died');
     this.pruneDeadActors(nextTick);
+    // Last, since anything in the tick can take the walk away (a shove, a teleport, a bind).
+    for (const { spellbookSwap, walkTargetDiscarded } of this.players) {
+      if (spellbookSwap !== null && walkTargetDiscarded) spellbookSwap.walkTarget = null;
+    }
 
     this.commitTickEvents();
     this.showPartnersTheTick();
@@ -2010,6 +2104,8 @@ export class SimulationEngine {
   /** BAND 2 — INPUT. Every client op one player made for this tick, in click order. */
   private runPlayerInput(who: PlayerRuntime, tick: number): void {
     const player = this.actorOf(who);
+    // For a Spellbook Swap among this tick's clicks, so read before them.
+    const chasedNpcId = player.isMoving ? (player.pendingNpcInteraction ?? player.attackTarget) : null;
     // A locked player loses this tick's inputs and walk; everything else runs on.
     if (tick < who.actionsUnlockTick) {
       player.pendingInputOps = [];
@@ -2027,8 +2123,22 @@ export class SimulationEngine {
       clearPlayerAttackIntent(player);
     }
 
+    // A Spellbook Swap drops the clicks of its delay but keeps the prayer clicks, which wait in the queue
+    // for the tick it ends on.
+    let heldPrayerClicks: PendingInputOp[] = [];
+    if (this.dropsClicks(who, tick)) {
+      who.pendingEncounterInputs = createEncounterInputs();
+      player.pendingInputOps = player.pendingInputOps.filter(isPrayerOp);
+      if (this.isDelayed(who, tick)) {
+        heldPrayerClicks = player.pendingInputOps;
+        player.pendingInputOps = [];
+      }
+    }
+
     who.redemptionDamageCap = undefined;
     this.processInputBand(who, tick);
+    if (who.spellbookSwap?.castTick === tick) who.spellbookSwap.chasedNpcId = chasedNpcId;
+    player.pendingInputOps.push(...heldPrayerClicks);
 
     // A self-damage item applied its HP loss mid-FIFO, where a worn Phoenix necklace answers it
     // (`applyItemOp`) but Redemption cannot, because a prayer clicked after the item was not lit yet.
@@ -2072,27 +2182,37 @@ export class SimulationEngine {
     npcMovements: ReadonlyMap<string, NpcMovementInfo>,
   ): void {
     const player = this.actorOf(who);
+    const swap = who.spellbookSwap;
+    const delayed = this.isDelayed(who, tick);
+    if (swap?.castTick === tick) {
+      swap.walkTarget = sameTile(walkTarget, player.position) ? null : [...walkTarget];
+    } else if (swap !== null && this.dropsClicks(who, tick)) {
+      // Whatever the caller sends now is a click the delay dropped.
+      walkTarget = swap.walkTarget ?? player.position;
+    }
     // Pre-move interaction. Runs before the step below because standing
     // on the tile is a precondition, not something this tick's step can satisfy: clicking a
     // pile you are already on takes one tick, walking to one takes the arrival tick plus one.
-    this.processItemPickup(who);
+    if (!delayed) this.processItemPickup(who);
 
     // A bound player drops the walk target, keeping the attack intent (EncounterContext.bindPlayerMovementUntil).
     if (tick < who.movementUnbindTick) who.walkTargetDiscarded = true;
     const npc = this.getNpcInteractionTarget(who, player);
     const loc = this.getLocInteractionTarget(player);
     this.movePlayer(who, player, tick, walkTarget, npc, loc);
+    if (swap !== null) swap.walking = player.isMoving;
 
     // Post-move interaction. A forced move holds it for the tick, target kept, so an
     // attack due now fires next tick (Great Olm Crystal Burst recordings: 0 of 16 fired on the shove).
     // Its discarded walk target already held the step and the NPC interaction.
-    if (player.forcedMove?.tick !== tick) this.runPlayerAttack(who, player);
+    // A Spellbook Swap holds it too, and the target clicked before it is attacked as the delay ends.
+    if (player.forcedMove?.tick !== tick && !delayed) this.runPlayerAttack(who, player);
     // After the attack band, so an axe attack on the decay tick re-arms the clock (and rolls with
     // every stack) before any stack can decay.
     player.soulreaper = tickSoulreaperDecay(player.soulreaper, tick);
 
     who.bandPosition = player.position;
-    if (who.walkTargetDiscarded || (npc === null && loc === null)) return;
+    if (delayed || who.walkTargetDiscarded || (npc === null && loc === null)) return;
     const ctx = this.buildEncounterCtx(npcMovements);
     if (npc) {
       // An NPC option sets the player's face target, as an attack does (`facePlayerTowardNpc`): every
@@ -2138,7 +2258,15 @@ export class SimulationEngine {
       obstacleRule === undefined ? undefined : resolveDynamic(obstacleRule, this.buildEngineContext(who));
     const attackNpc = player.attackTarget ? this.worldState.actors.get(player.attackTarget) : undefined;
     // Locked, bound, stunned or teleported earlier this tick: the walk target is no longer the player's to follow.
-    if (who.walkTargetDiscarded) {
+    // A player who stood as they cast Spellbook Swap, or whose walk has since ended, stands until its delay does.
+    // On the cast tick itself they set off for a tile or an object, but not for an NPC they were not walking to.
+    const swap = who.spellbookSwap;
+    const npcId = player.pendingNpcInteraction ?? player.attackTarget;
+    const standsOutSwap =
+      swap !== null &&
+      this.isDelayed(who, tick) &&
+      (tick === swap.castTick ? npcId !== null && npcId !== swap.chasedNpcId : !swap.walking);
+    if (who.walkTargetDiscarded || standsOutSwap) {
       movementResult = { position: [...player.position] as Coordinate, stepTiles: [] };
     } else if (interactionLoc) {
       // The route is the engine's, not the click target's: the nearest approach tile from here.
@@ -2175,6 +2303,12 @@ export class SimulationEngine {
   }
 
   private runPlayerAttack(who: PlayerRuntime, player: PlayerActor): void {
+    // A spell clicked on an NPC is cast only from the active book: a borrowed one can run out on the way there,
+    // and a click from outside the panel can name any spell.
+    if (player.manualCastSpell && getSpellCastInfo(player.manualCastSpell)?.spellbook !== activeSpellbook(player)) {
+      clearPlayerAttackIntent(player);
+      return;
+    }
     processPlayerAutoAttack(player, {
       random: who.random,
       world: this.worldState,
@@ -2384,7 +2518,7 @@ export class SimulationEngine {
       this.npcTurnsRunning = false;
     }
     for (const damage of this.encounter.completeNpcBand?.(ctx, mechanics) ?? []) {
-      this.applyEnvironmentalDamage(damage, ctx.tick);
+      this.applyEnvironmentalDamage(damage);
     }
   }
 
@@ -2484,7 +2618,7 @@ export class SimulationEngine {
     this.recordActorHistory(npc.history, tick, npc.position);
 
     for (const damage of this.encounter.resolveNpcLocalEffects?.(npc, ctx, mechanics) ?? []) {
-      this.applyEnvironmentalDamage(damage, tick);
+      this.applyEnvironmentalDamage(damage);
     }
     if (!isCurrentActorInstance(this.worldState, npc) || !canNpcActThisTurn(npc, tick)) return;
     const result = this.encounter.processNpcTick?.(npc, ctx, mechanics);
@@ -2495,7 +2629,7 @@ export class SimulationEngine {
       if (!isCurrentActorInstance(this.worldState, npc)) break;
       this.commitNpcAttack(npc, attack, tick);
     }
-    for (const damage of result.environmentalDamages) this.applyEnvironmentalDamage(damage, tick);
+    for (const damage of result.environmentalDamages) this.applyEnvironmentalDamage(damage);
   }
 
   /**
@@ -2686,6 +2820,8 @@ export class SimulationEngine {
     // or player action, as in rsmod: it resolves hits from the entity queue stage
     // (`hit_queues.standard`/`impact`) and runs queues ahead of timers and
     // interaction. So a lethal projectile kills before the player's own attack.
+    // The hits a Spellbook Swap held came due earlier, so they land first.
+    for (const who of this.players) this.landHeldHits(who);
     this.combatSystem.processPendingHits(this.worldState, this.passBridges(), 'player');
   }
 
@@ -2699,6 +2835,9 @@ export class SimulationEngine {
     // A boost or prayer that expires on this tick therefore does not apply to it.
     this.processActiveEffects(who, nextTick);
     this.processPoison(who, nextTick);
+    if (player.swappedSpellbook !== undefined && nextTick >= player.swappedSpellbook.expiresTick) {
+      spendSpellbookSwap(player);
+    }
 
     const prayerRules = this.getEncounterRules()?.prayerDrain;
     const prayerDrainModifiers = prayerRules
@@ -3082,22 +3221,27 @@ export class SimulationEngine {
   }
 
   public setCtrlClickOverride(override: boolean): void {
-    this.player().ctrlClickOverride = override;
+    this.setCtrlClick(this.user, override);
+  }
+
+  private setCtrlClick(who: PlayerRuntime, override: boolean): void {
+    if (this.dropsClicks(who, this.worldState.tick + 1)) return;
+    this.actorOf(who).ctrlClickOverride = override;
   }
 
   /**
-   * Whether the player can cast a self-cast Arceuus spell right now: the spellbook it lives on,
+   * Whether the player can cast a self-cast spell right now: the spellbook it lives on,
    * its Magic level, and its rune types — the same gate that grays the icon in the spellbook.
    *
    * The engine has to own it rather than trusting the panel. A cast arrives here from a replay,
    * from the tutorial director and from a context menu as well as from a click on an enabled
    * icon, and none of those consult the panel's graying.
    */
-  private canCastSelfSpell(who: PlayerRuntime, spellName: string): boolean {
+  private canCastSelfSpell(who: PlayerRuntime, spellName: string, book: SpellbookType): boolean {
     const player = this.actorOf(who);
-    // Both spells are Arceuus. Swapping spellbook mid-fight takes the whole book away, and the
-    // panel stops drawing them — but nothing outside the panel would notice on its own.
-    if (player.combatSupplies.spellbook !== 'arceuus') return false;
+    // Swapping spellbook mid-fight takes the whole book away, and the panel stops drawing its
+    // spells — but nothing outside the panel would notice on its own.
+    if (activeSpellbook(player) !== book) return false;
     return canCastSpell(spellName, {
       equipment: player.equipment,
       inventory: player.inventory,
@@ -3114,7 +3258,9 @@ export class SimulationEngine {
 
   private castMarkOfDarknessAs(who: PlayerRuntime): void {
     const player = this.actorOf(who);
-    if (!this.canCastSelfSpell(who, MARK_OF_DARKNESS_SPELL)) {
+    // Applied as it is clicked, so the delay that would drop it from the queue is asked here.
+    if (this.dropsClicks(who, this.worldState.tick + 1)) return;
+    if (!this.canCastSelfSpell(who, MARK_OF_DARKNESS_SPELL, 'arceuus')) {
       return;
     }
     const hasPurgingStaff = player.equipment.weapon === PURGING_STAFF_ITEM_ID;
@@ -3124,6 +3270,7 @@ export class SimulationEngine {
     }
 
     player.combatTimers = nextTimers;
+    spendSpellbookSwap(player);
     this.emitPlayerEvent(who, {
       type: 'spell_self_cast',
       animationId: SELF_IMBUE_CAST_ANIM_ID,
@@ -3146,7 +3293,9 @@ export class SimulationEngine {
 
   private castDeathChargeAs(who: PlayerRuntime): void {
     const player = this.actorOf(who);
-    if (!this.canCastSelfSpell(who, DEATH_CHARGE_SPELL)) {
+    // Applied as it is clicked, so the delay that would drop it from the queue is asked here.
+    if (this.dropsClicks(who, this.worldState.tick + 1)) return;
+    if (!this.canCastSelfSpell(who, DEATH_CHARGE_SPELL, 'arceuus')) {
       return;
     }
     const upgraded = this.mechanicsFor(who).doubleDeathCharge === true;
@@ -3156,11 +3305,80 @@ export class SimulationEngine {
     }
 
     player.combatTimers = nextTimers;
+    spendSpellbookSwap(player);
     this.emitPlayerEvent(who, {
       type: 'spell_self_cast',
       animationId: SELF_IMBUE_CAST_ANIM_ID,
       spotAnimId: upgraded ? DEATH_CHARGE_UPGRADE_SPOTANIM_ID : DEATH_CHARGE_SPOTANIM_ID,
     });
+  }
+
+  /**
+   * Cast Vengeance. Silently does nothing while on cooldown, matching {@link castMarkOfDarkness}.
+   * "0 ticks" to cast (https://oldschool.runescape.wiki/w/Vengeance), so it touches neither the attack
+   * timer nor the target. `CombatSystem.queueRecoil` spends it.
+   *
+   * Runs from the input band at the cast's place in the tick's FIFO, as {@link castThrall} does: a staff
+   * equipped earlier in the tick pays for its runes, and an action lock drops the cast.
+   */
+  private castVengeance(who: PlayerRuntime): void {
+    const player = this.actorOf(who);
+    if (!this.canCastSelfSpell(who, VENGEANCE_SPELL, 'lunar')) return;
+    const nextTimers = castVengeanceTimer(player.combatTimers);
+    if (!nextTimers) return;
+
+    player.combatTimers = nextTimers;
+    this.emitPlayerEvent(who, {
+      type: 'spell_self_cast',
+      animationId: VENGEANCE_CAST_ANIM_ID,
+      spotAnimId: SpotAnimID.VFX_PLAYER_VENGEANCE,
+    });
+  }
+
+  /**
+   * Cast Cure Me: it cures poison, turns venom into poison, and gives no immunity
+   * (docs/architecture/spellbook-swap.md). "Can no longer be cast multiple times in the same tick"
+   * (https://oldschool.runescape.wiki/w/Cure_Me, 24 May 2023), and does nothing for a player who has neither
+   * (policy). It holds nothing up: no attack delay, and the target and the walk stay.
+   */
+  private castCureMe(who: PlayerRuntime): void {
+    const player = this.actorOf(who);
+    if (who.cureMeTick === this.worldState.tick || player.poisonState.poisonVarp <= 0) return;
+    if (!this.canCastSelfSpell(who, CURE_ME_SPELL, 'lunar')) return;
+
+    who.cureMeTick = this.worldState.tick;
+    player.poisonState = cureWithAntipoison(player.poisonState, 0, this.worldState.tick);
+    this.emitPlayerEvent(who, {
+      type: 'spell_self_cast',
+      animationId: CURE_ME_CAST_ANIM_ID,
+      spotAnimId: SpotAnimID.VFX_PLAYER_CURE_ME,
+      height: CURE_ME_GRAPHIC_HEIGHT,
+    });
+    // What venom turning into poison says is not recorded, so it says nothing (policy).
+    if (player.poisonState.poisonVarp === 0) this.sendGameMessage(who, [{ text: 'Your poison has been cured.' }]);
+  }
+
+  /**
+   * Cast Spellbook Swap: `book` is the active book until one spell of it is cast or its time runs out
+   * (`activeSpellbook`), and the caster is delayed ({@link isDelayed}, {@link dropsClicks}). Whether it was cast.
+   * Only the Lunar book has it, so it cannot be cast while already swapped.
+   */
+  private castSpellbookSwap(who: PlayerRuntime, book: SwappableSpellbook): boolean {
+    const player = this.actorOf(who);
+    if (!SWAPPABLE_SPELLBOOKS.includes(book)) return false;
+    // The spell that spends the last swap lands on T+4 at the earliest, and the next swap on T+5.
+    if (who.spellbookSwap !== null) return false;
+    if (!this.canCastSelfSpell(who, SPELLBOOK_SWAP_SPELL, 'lunar')) return false;
+
+    const castTick = this.worldState.tick;
+    player.swappedSpellbook = { book, expiresTick: castTick + SPELLBOOK_SWAP_DURATION_TICKS };
+    who.spellbookSwap = { castTick, walkTarget: null, chasedNpcId: null, walking: false, heldHits: [] };
+    this.emitPlayerEvent(who, {
+      type: 'spell_self_cast',
+      animationId: SPELLBOOK_SWAP_CAST_ANIM_ID,
+      spotAnimId: SpotAnimID.VFX_PLAYER_SPELLBOOK_SWAP,
+    });
+    return true;
   }
 
   /**
@@ -3180,7 +3398,7 @@ export class SimulationEngine {
     if (!this.hasBookOfTheDead()) return;
     const infinitePrayer = this.mechanicsConfig.infinitePrayer === true;
     if (!infinitePrayer && player.prayerState.points < variant.prayerCost) return;
-    if (!this.canCastSelfSpell(this.user, variant.spellName)) return;
+    if (!this.canCastSelfSpell(this.user, variant.spellName, 'arceuus')) return;
 
     if (!infinitePrayer) {
       player.prayerState = { ...player.prayerState, points: player.prayerState.points - variant.prayerCost };
@@ -3188,6 +3406,7 @@ export class SimulationEngine {
       if (player.prayerState.points === 0) this.finalizePrayerDepletion(this.user, this.worldState.tick);
     }
     player.combatTimers = { ...player.combatTimers, resurrectCooldownTicks: THRALL_RESURRECT_COOLDOWN_TICKS };
+    spendSpellbookSwap(player);
 
     this.thrallSystem.despawnAll('recast');
     const tick = this.worldState.tick;
@@ -3318,11 +3537,20 @@ export class SimulationEngine {
       case 'castDeathCharge':
         this.castDeathChargeAs(who);
         break;
+      case 'castVengeance':
+        this.queueInput({ type: 'cast_vengeance' }, who);
+        break;
+      case 'castCureMe':
+        this.queueInput({ type: 'cast_cure_me' }, who);
+        break;
+      case 'castSpellbookSwap':
+        this.queueInput({ type: 'cast_spellbook_swap', book: action.book }, who);
+        break;
       case 'castThrall':
         this.queueInput({ type: 'cast_thrall', spellName: action.spellName }, who);
         break;
       case 'ctrlClick':
-        this.actorOf(who).ctrlClickOverride = action.ctrlKey;
+        this.setCtrlClick(who, action.ctrlKey);
         break;
       case 'swapInventory':
         this.swapSlots(who, action.from, action.to);
@@ -3464,8 +3692,10 @@ export class SimulationEngine {
     };
     let itemState = this.getItemActionState(this.user, this.worldState.tick + 1);
     let tracklessItemUsed = false;
+    let dropsClicks = this.dropsClicks(this.user, this.worldState.tick + 1);
     for (const ops of opQueues) {
       for (const op of ops) {
+        if (dropsClicks && !isPrayerOp(op)) continue;
         switch (op.type) {
           case 'equip':
           case 'unequip':
@@ -3552,6 +3782,11 @@ export class SimulationEngine {
           case 'loc_interaction':
           case 'pickup_ground_item':
           case 'cast_thrall':
+          case 'cast_vengeance':
+          case 'cast_cure_me':
+            break;
+          case 'cast_spellbook_swap':
+            dropsClicks = this.canCastSelfSpell(this.user, SPELLBOOK_SWAP_SPELL, 'lunar');
             break;
           default: {
             const exhaustive: never = op;
@@ -3774,15 +4009,18 @@ export class SimulationEngine {
     return this.player().attackInteractionActive;
   }
 
-  public setSelectedAttackStyleIndex(index: number): void {
-    this.selectAttackStyle(this.user, index);
+  /** Whether the style was taken: a click a Spellbook Swap drops is not. */
+  public setSelectedAttackStyleIndex(index: number): boolean {
+    return this.selectAttackStyle(this.user, index);
   }
 
-  private selectAttackStyle(who: PlayerRuntime, index: number): void {
+  private selectAttackStyle(who: PlayerRuntime, index: number): boolean {
+    if (this.dropsClicks(who, this.worldState.tick + 1)) return false;
     const player = this.actorOf(who);
     player.selectedAttackStyleIndex = index;
     const categoryKey = getWeaponCategoryKey(player.equipment.weapon);
     who.attackStylePerCategory[categoryKey] = index;
+    return true;
   }
 
   public setAttackStylePerCategory(map: Record<string, number>): void {
@@ -3861,8 +4099,15 @@ export class SimulationEngine {
     let tracklessItemUsed = false;
     // One rejection sound per tick, however many activations were refused.
     let prayerRejectionEmitted = false;
+    let swapped = false;
 
     for (const op of ops) {
+      // A click made after the swap on its own tick counts as made during the delay: a prayer waits and the rest is
+      // dropped. A target or a tile works in either order (policy: the recordings do not order one tick's clicks).
+      if (swapped && !isWorldClickOp(op)) {
+        if (isPrayerOp(op)) player.pendingInputOps.push(op);
+        continue;
+      }
       switch (op.type) {
         case 'protection':
         case 'boost':
@@ -3939,6 +4184,15 @@ export class SimulationEngine {
           break;
         case 'cast_thrall':
           this.castThrall(op.spellName);
+          break;
+        case 'cast_vengeance':
+          this.castVengeance(who);
+          break;
+        case 'cast_cure_me':
+          this.castCureMe(who);
+          break;
+        case 'cast_spellbook_swap':
+          swapped = this.castSpellbookSwap(who, op.book);
           break;
         default: {
           const exhaustive: never = op;
@@ -4696,20 +4950,9 @@ export class SimulationEngine {
       if (effect.type === 'overload') {
         let nextData = effect.data;
         if (player.alive && nextData.selfDamageHitsRemaining > 0 && currentTick >= nextData.nextSelfDamageTick) {
-          // Hits after the first can kill if HP dropped below 10 while the remaining hits are landing
-          // (https://oldschool.runescape.wiki/w/Overload_(Nightmare_Zone)?oldid=15184317).
-          const dealt = Math.min(nextData.selfDamagePerHit, Math.max(0, player.vitals.hp));
-          if (dealt > 0) {
-            endPowerOfDeathOnDamage(player, dealt);
-            player.vitals.hp -= dealt;
-            this.syncVitalsToStats(who);
-          }
-          this.emitPlayerHitsplat(who, {
-            amount: dealt,
-            hitsplatType: dealt > 0 ? 'damage' : 'block',
-          });
-          this.killPlayerIfDepleted(who, currentTick, 'Overload');
-          this.reactToHit(currentTick, who);
+          const { selfDamagePerHit } = nextData;
+          const land = (): void => this.landOverloadHit(who, selfDamagePerHit);
+          if (!this.holdHit(who, land)) land();
           nextData = {
             ...nextData,
             selfDamageHitsRemaining: nextData.selfDamageHitsRemaining - 1,
@@ -4753,6 +4996,25 @@ export class SimulationEngine {
     player.activeEffects = nextEffects;
   }
 
+  private landOverloadHit(who: PlayerRuntime, damage: number): void {
+    const player = this.actorOf(who);
+    const { tick } = this.worldState;
+    // Hits after the first can kill if HP dropped below 10 while the remaining hits are landing
+    // (https://oldschool.runescape.wiki/w/Overload_(Nightmare_Zone)?oldid=15184317).
+    const dealt = Math.min(damage, Math.max(0, player.vitals.hp));
+    if (dealt > 0) {
+      endPowerOfDeathOnDamage(player, dealt);
+      player.vitals.hp -= dealt;
+      this.syncVitalsToStats(who);
+    }
+    this.emitPlayerHitsplat(who, {
+      amount: dealt,
+      hitsplatType: dealt > 0 ? 'damage' : 'block',
+    });
+    this.killPlayerIfDepleted(who, tick, 'Overload');
+    this.reactToHit(tick, who);
+  }
+
   /**
    * The counter steps every 30 ticks and each step's hit lands on the tick after: 13 of 13 poison hits and the one
    * venom hit after a step in the private gameplay captures of the Great Olm, Duke, Yama and Zulrah
@@ -4764,16 +5026,11 @@ export class SimulationEngine {
     who.poisonHitDue = null;
     if (due !== null) {
       const source = due.kind === 'venom' ? 'Venom' : 'Poison';
-      this.applyDamage(
-        due.damage,
-        'typeless',
-        source,
-        currentTick,
-        undefined,
-        undefined,
-        { damageOverTime: due.kind },
-        who,
-      );
+      const land = (): void => {
+        const { tick } = this.worldState;
+        this.applyDamage(due.damage, 'typeless', source, tick, undefined, undefined, { damageOverTime: due.kind }, who);
+      };
+      if (!this.holdHit(who, land)) land();
       if (!player.alive) return;
     }
     // Timer is inactive while not poisoned/immune — don't advance counter.
@@ -5550,12 +5807,21 @@ export class SimulationEngine {
     return target;
   }
 
-  private applyEnvironmentalDamage(damage: EnvironmentalDamage, tick: TickNumber): void {
+  private applyEnvironmentalDamage(damage: EnvironmentalDamage): void {
     // A batch can hold several hazards for one tick; once one kills, the rest must not roll, record
     // a hit, or log a second death.
     const who = this.environmentalTarget(damage);
     const player = this.actorOf(who);
     if (!player.alive) return;
+    // Held whole, with the overhead it came due under: what it does beside its damage comes with it.
+    const { checkedPrayer = player.activePrayer } = damage;
+    if (this.holdHit(who, () => this.landEnvironmentalDamage(who, { ...damage, checkedPrayer }))) return;
+    this.landEnvironmentalDamage(who, damage);
+  }
+
+  private landEnvironmentalDamage(who: PlayerRuntime, damage: EnvironmentalDamage): void {
+    const { tick } = this.worldState;
+    const player = this.actorOf(who);
     const hit = damage.accuracy === undefined || who.random() < damage.accuracy;
     const effectiveDamage = this.applyDamage(
       hit ? damage.baseDamage : 0,
@@ -5572,8 +5838,8 @@ export class SimulationEngine {
       who,
     );
     if (!hit) return;
-    const recoilTarget = damage.recoilTargetId === undefined ? null : this.worldState.getNpc(damage.recoilTargetId);
-    if (recoilTarget) this.combatSystem.queueRecoil(this.worldState, recoilTarget, player, effectiveDamage);
+    const dealer = damage.dealtById === undefined ? null : this.worldState.getNpc(damage.dealtById);
+    if (dealer) this.combatSystem.queueRecoil(this.worldState, this.tickEvents, dealer, player, effectiveDamage);
     const lockoutTicks = damage.disablesProtectionPrayersForTicks;
     if (damage.applyPoison !== undefined && player.alive) this.applyPoisonToPlayer(who, damage.applyPoison);
     if (lockoutTicks === undefined || !player.alive) return;
@@ -5819,7 +6085,8 @@ export class SimulationEngine {
    */
   private nextTickOf(who: PlayerRuntime): NextTick {
     const tick = this.worldState.tick + 1;
-    if (tick < who.actionsUnlockTick) return { move: false, attack: false, inputs: false };
+    if (tick < who.actionsUnlockTick || this.dropsClicks(who, tick))
+      return { move: false, attack: false, inputs: false };
     const stunned = resolveDynamic(this.getEncounterRules()?.playerStunned, { ...this.buildEngineContext(who), tick });
     return { move: stunned !== true && tick >= who.movementUnbindTick, attack: stunned !== true, inputs: true };
   }

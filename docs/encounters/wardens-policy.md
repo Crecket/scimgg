@@ -12,7 +12,7 @@ Rules the simulator should follow where the [facts spec](./wardens-facts-spec.md
 | Where there is no floor south-west, the push goes to the standing tile nearest that one: south, or south-east from the west end of a row that is wider than the next. It never goes along the falling row. | One recorded case, pushed south; the west end is Policy (4) |
 | A push, a bolt and a rock can all hit on one tick, the push first, each judged on the tile the player began it on. The push neither causes nor respects the bolt's grace. | Policy: no recording shows two of them together (5) |
 | The player's thrall on a falling tile is moved the same way, unhurt. | Policy: no source or recording shows one |
-| A ring of recoil reflects nothing onto Zebak's phantom. | Policy: the player cannot attack him, and no source gives him Hitpoints |
+| A ring of recoil or Vengeance reflects nothing onto Zebak's phantom, and his hits leave Vengeance up. | Policy: the player cannot attack him, and no source gives him Hitpoints |
 | After a bolt hits a player no bolt hits them for 2 ticks. Rocks and Zebak's hits neither cause nor respect this. | The gap is recorded; leaving the others out is Policy (5) |
 | Zebak's phantom has the Path of Crondis level: from level 2 he throws 2177 and 2179, and from level 4 both flights are 30 cycles shorter and the hit comes on launch + 6. | Recorded at levels 0 to 5; level 6 is taken to be the same |
 | Ba-Ba's phantom has the Path of Apmeken level, which changes only the rock's damage. Its graphic, its landing and both phantoms' pace stay as they are. | Recorded at level 2 without Insanity and level 4 with it; the other levels are Policy (12) |

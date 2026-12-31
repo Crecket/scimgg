@@ -65,6 +65,23 @@ function echoBootsRecoilDamage(player: PlayerActor, attacker: NpcActor, damage: 
 }
 
 /**
+ * Damage Vengeance reflects from a hit of `damage`: "rebounds 75% of the damage taken", "always rounded
+ * down to the nearest integer, but has a minimum of 1" (/w/Vengeance). A 0 hit reflects nothing.
+ *
+ * Which hits it can return, and every choice below: docs/architecture/vengeance.md.
+ *
+ * Simulator policy, none of it stated by the Wiki or shown by a capture: a 0 does not spend the cast, nor
+ * does a hit from an attacker already dead; it lands with the ring's recoil, the tick after the hit; and
+ * the player speaks as the hit lands.
+ */
+export function vengeanceDamage(damage: number): number {
+  return damage > 0 ? Math.max(1, Math.floor((damage * 3) / 4)) : 0;
+}
+
+/** What the player says "when the rebound is activated" (/w/Vengeance). */
+export const VENGEANCE_OVERHEAD_TEXT = 'Taste vengeance!';
+
+/**
  * Every recoil a hit of `damage` from `attacker` sets off, one entry per hit to queue.
  *
  * A recoil ring and Echo boots both reflect, as separate hits: "The boots deal a separate recoil effect,

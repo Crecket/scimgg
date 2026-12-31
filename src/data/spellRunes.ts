@@ -24,6 +24,7 @@ export const RUNE = {
   cosmic: 564,
   blood: 565,
   soul: 566,
+  astral: 9075,
   wrath: 21880,
 } as const;
 
@@ -129,6 +130,10 @@ export const UNLIMITED_RUNE_SOURCES: Readonly<Record<number, readonly number[]>>
  */
 export const MARK_OF_DARKNESS_SPELL = 'Mark of Darkness';
 export const DEATH_CHARGE_SPELL = 'Death Charge';
+/** The Lunar self-casts the engine resolves, named here for the same reason. */
+export const VENGEANCE_SPELL = 'Vengeance';
+export const CURE_ME_SPELL = 'Cure Me';
+export const SPELLBOOK_SWAP_SPELL = 'Spellbook Swap';
 
 /**
  * The nine Resurrect spells, by tier (lesser, superior, greater): Magic level 38 / 57 / 76 and runes air + mind + cosmic / earth + death + cosmic / fire + blood + cosmic, the same for ghost, skeleton and zombie. Source: https://oldschool.runescape.wiki/w/Thrall, matching the costs the spellbook panel already lists. Rune quantities are not modelled, as for every spell here.
@@ -218,6 +223,13 @@ export const SPELL_LEVEL_REQUIREMENTS: Readonly<Record<string, number>> = {
   [MARK_OF_DARKNESS_SPELL]: 59,
   [DEATH_CHARGE_SPELL]: 80,
   ...THRALL_SPELL_LEVELS,
+
+  // --- Lunar (https://oldschool.runescape.wiki/w/Lunar_spellbook) ---
+  // Drawn disabled in the book, but the Great Olm's Douse casts it (`encounters/greatOlm/douse.ts`).
+  Humidify: 68,
+  [CURE_ME_SPELL]: 71,
+  [VENGEANCE_SPELL]: 94,
+  [SPELLBOOK_SWAP_SPELL]: 96,
 };
 
 /** Magic level needed for a spell, or null when the spell has no requirement data. */
@@ -288,6 +300,13 @@ export const SPELL_RUNE_REQUIREMENTS: Readonly<Record<string, readonly number[]>
   // Wiki, Death Charge § Cost: "1 Death rune 1 Blood rune 1 Soul rune".
   [DEATH_CHARGE_SPELL]: [RUNE.death, RUNE.blood, RUNE.soul],
   ...THRALL_SPELL_RUNES,
+  // https://oldschool.runescape.wiki/w/Lunar_spellbook: 1 Fire, 3 Water and 1 Astral rune.
+  Humidify: [RUNE.fire, RUNE.water, RUNE.astral],
+  // Wiki, Vengeance § Cost: 10 Earth, 4 Astral and 2 Death runes.
+  [VENGEANCE_SPELL]: [RUNE.earth, RUNE.astral, RUNE.death],
+  // Wiki, Lunar spellbook: Cure Me 2 Astral, 2 Cosmic, 1 Law; Spellbook Swap 3 Astral, 2 Cosmic, 1 Law.
+  [CURE_ME_SPELL]: [RUNE.astral, RUNE.cosmic, RUNE.law],
+  [SPELLBOOK_SWAP_SPELL]: [RUNE.astral, RUNE.cosmic, RUNE.law],
 };
 
 /** Rune types a spell needs, or null when the spell has no requirement data. */

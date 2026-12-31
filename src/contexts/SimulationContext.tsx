@@ -57,6 +57,9 @@ export type SimulationGridContextValue = Pick<
   | 'onIntroTimingGetterChange'
   | 'onMarkOfDarknessCast'
   | 'onDeathChargeCast'
+  | 'onVengeanceCast'
+  | 'onCureMeCast'
+  | 'onSpellbookSwapCast'
   | 'onThrallCast'
   | 'onMechanicsConfigChange'
   | 'onBoostPrayerChange'
@@ -135,6 +138,8 @@ export type SimulationGridContextValue = Pick<
   | 'debugActions'
 > & {
   readonly restoredPresentation?: RestoredPresentation;
+  /** The scene shows its tick finished: nothing moves until the next one (`SceneArrival`). */
+  readonly sceneSettled?: boolean;
   /** The running start-of-fight countdown, for the 3D view's scene objects; absent when none runs. */
   readonly fightStartCountdown?: FightStartCountdownPhase;
 };

@@ -105,7 +105,8 @@ export function buildPrayerTooltip(prayerLabel: string, isActive: boolean): Tool
   };
 }
 
-export function buildSpellTooltip(spellLabel: string): TooltipContent {
+/** `missingRuneNames` adds a line naming the runes the player lacks for it. */
+export function buildSpellTooltip(spellLabel: string, missingRuneNames: readonly string[] = []): TooltipContent {
   return {
     lines: [
       {
@@ -114,6 +115,9 @@ export function buildSpellTooltip(spellLabel: string): TooltipContent {
           { text: spellLabel, color: TOOLTIP_COLORS.spell },
         ],
       },
+      ...(missingRuneNames.length === 0
+        ? []
+        : [{ spans: [{ text: `Missing: ${missingRuneNames.join(', ')}`, color: TOOLTIP_COLORS.ui }] }]),
     ],
   };
 }

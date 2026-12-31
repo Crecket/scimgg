@@ -2825,6 +2825,153 @@ describe('ReplayRecorder live tick timeline', () => {
     expect(recorder.getDisplayFrames().map((frame) => frame.startMs)).toEqual([0, 600, 1300, 1900]);
   });
 
+  describe('prayer clicks', () => {
+    const arrivals = (recorder: ReplayRecorder) =>
+      recorder.getPrayerClickTrack().map(({ tMs, arrivalMs }) => [tMs, arrivalMs]);
+
+    /** A click the engine takes as it is made. */
+    const instant = (recorder: ReplayRecorder, atMs: number, kind: 'on' | 'off') =>
+      recorder.pressPrayerClick(1, atMs, kind)(atMs);
+
+    it('keeps the exact click and arrival times, measured in game time', () => {
+      const recorder = new ReplayRecorder();
+      recorder.startRun(makeRunConfig());
+      seedFrame(recorder, 0, 1000);
+      recorder.anchorLiveClock(1000, 2);
+      recorder.pressPrayerClick(2, 1100.25, 'on')(1100.25);
+      recorder.pressPrayerClick(2, 1200, 'off')(1250);
+
+      expect(recorder.getPrayerClickTrack()).toEqual([
+        { tMs: 200.5, arrivalMs: 200.5, kind: 'on' },
+        { tMs: 400, arrivalMs: 500, kind: 'off' },
+      ]);
+    });
+
+    it('places an arrival on the clock in force when it landed, before, during or after a frozen tick', () => {
+      const recorder = liveRun();
+      const before = recorder.pressPrayerClick(1, 1100, 'on');
+      const during = recorder.pressPrayerClick(1, 1300, 'off');
+      const after = recorder.pressPrayerClick(1, 1350, 'on');
+      recorder.releaseLiveClock(1400);
+      recorder.anchorLiveClock(9000, 1);
+      before(1200);
+      during(1500);
+      after(9100);
+
+      // Frozen at 400 from 1400 to 9000.
+      expect(arrivals(recorder)).toEqual([
+        [100, 200],
+        [300, 400],
+        [350, 500],
+      ]);
+    });
+
+    it('holds an arrival where the clock stopped when the engine takes it before the loop goes on', () => {
+      const recorder = liveRun();
+      const taken = recorder.pressPrayerClick(1, 1300, 'on');
+      recorder.releaseLiveClock(1400);
+      taken(1500);
+
+      expect(arrivals(recorder)).toEqual([[300, 400]]);
+    });
+
+    it('keeps the tick a click was made in when it lands in a later one', () => {
+      const recorder = liveRun();
+      const first = recorder.pressPrayerClick(1, 1100, 'on');
+      const second = recorder.pressPrayerClick(1, 1500, 'off');
+      first(1300);
+      liveFrame(recorder, 1, 1640);
+      second(1700);
+      liveFrame(recorder, 2, 2200);
+
+      expect(arrivals(recorder)).toEqual([
+        [100, 300],
+        [500, 700],
+      ]);
+    });
+
+    it('rescales the rest of an arrival when the speed changes', () => {
+      const recorder = liveRun();
+      const taken = recorder.pressPrayerClick(1, 1100, 'on');
+      recorder.releaseLiveClock(1200);
+      recorder.anchorLiveClock(1200, 0.5);
+      taken(1300);
+
+      expect(arrivals(recorder)).toEqual([[100, 250]]);
+    });
+
+    it('records nothing for a click the engine never takes, or takes on another timeline', () => {
+      const recorder = liveRun();
+      recorder.pressPrayerClick(1, 1100, 'on');
+      const stale = recorder.pressPrayerClick(1, 1200, 'off');
+      liveFrame(recorder, 1, 1600);
+      expect(arrivals(recorder)).toEqual([]);
+
+      recorder.startRun(makeRunConfig());
+      seedFrame(recorder, 0, 2000);
+      stale(2100);
+      expect(arrivals(recorder)).toEqual([]);
+    });
+
+    it('stays in click order when a later click overtakes an earlier one', () => {
+      const recorder = liveRun();
+      const slow = recorder.pressPrayerClick(1, 1100, 'on');
+      instant(recorder, 1200, 'off');
+      slow(1500);
+
+      expect(arrivals(recorder)).toEqual([
+        [100, 500],
+        [200, 200],
+      ]);
+    });
+
+    it('drops the clicks a branch never received, and records on from there', () => {
+      const recorder = liveRun();
+      instant(recorder, 1100, 'on');
+      const late = recorder.pressPrayerClick(1, 1500, 'off');
+      liveFrame(recorder, 1, 1600);
+      late(1700);
+      liveFrame(recorder, 2, 2200);
+      recorder.forkAt(1, 5000);
+      recorder.anchorLiveClock(5000, 1);
+      instant(recorder, 5050, 'on');
+
+      expect(arrivals(recorder)).toEqual([
+        [100, 100],
+        [650, 650],
+      ]);
+    });
+
+    it('stops at its own limit without touching the clicks it kept', () => {
+      const recorder = new ReplayRecorder({ prayerClicks: 1 });
+      recorder.startRun(makeRunConfig());
+      seedFrame(recorder, 0, 1000);
+      recorder.anchorLiveClock(1000, 1);
+      instant(recorder, 1100, 'on');
+      instant(recorder, 1200, 'off');
+
+      expect(arrivals(recorder)).toEqual([[100, 100]]);
+      expect(recorder.getCapture().prayerClicks).toMatchObject({ stoppedAtMs: 200, reason: 'entry-limit' });
+    });
+
+    it('survives export and load, and marks a recording from before the track as not recorded', () => {
+      const source = liveRun();
+      source.pressPrayerClick(1, 1100, 'on')(1150);
+      const data = source.exportData();
+      const loaded = new ReplayRecorder();
+      loaded.load(data);
+      expect(loaded.getPrayerClickTrack()).toEqual(source.getPrayerClickTrack());
+      expect(loaded.getStats()).toEqual(source.getStats());
+
+      const { prayerClicks: _clicks, capture, ...older } = data;
+      const { prayerClicks: _status, ...olderCapture } = capture;
+      loaded.load({ ...older, capture: olderCapture });
+      instant(loaded, 1200, 'on');
+      expect(loaded.getPrayerClickTrack()).toEqual([]);
+      expect(loaded.getCapture().prayerClicks.provenance).toBe('not-recorded');
+    });
+  });
+
   it('leaves out the time a tick was frozen when the loop picks it up again', () => {
     const recorder = liveRun();
     liveFrame(recorder, 1, 1600);

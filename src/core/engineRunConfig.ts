@@ -139,11 +139,16 @@ export interface PartnerBootstrap {
 // setup could already carry them, which reflected nothing before. Version 38 plays back only.
 // Version 40: a poison or venom hit on a player lands on the tick after its counter steps, not on that tick.
 // Version 39 plays back only.
-// Version 41: a Phoenix necklace (11090) heals and breaks at 20% of the wearer's hitpoints or below; before, it did
-// nothing. Version 40 plays back only.
 // Simulated partners (`partners`, `partnerVersion`) came without a bump: a solo run has neither field and
 // re-simulates as before, and no recording had partners to be misread.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 41;
+// Version 41: Vengeance (`castVengeance`), the Lunar spellbook and astral runes: a hit an NPC dealt can spend a
+// cast and reflect 75% of itself, and which hits recoil changed with it. Version 40 plays back only.
+// Version 42: Spellbook Swap (`castSpellbookSwap`), whose cast holds the player's clicks and hits, and Cure Me
+// (`castCureMe`); a spell clicked on an NPC is cast only while its spellbook is the active one. Version 41 plays
+// back only.
+// Version 43: a Phoenix necklace (11090) heals and breaks at 20% of the wearer's hitpoints or below; before, it did
+// nothing. Version 42 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 43;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

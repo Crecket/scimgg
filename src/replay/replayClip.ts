@@ -5,7 +5,7 @@ import { buildReplayMenuTimeline, type ReplayMenuEvent, replayMenuStateAt } from
 import { presentationStateAt } from '../core/replayPresentation';
 import { frameStartMs } from '../core/replayTimeline';
 import { interpolateReplayViewportState } from '../render/projections/replayViewportMapper';
-import type { ReplayCapture, TrackCapture } from './format/capture';
+import { NOT_RECORDED, type ReplayCapture, type TrackCapture } from './format/capture';
 import { createReplayEffectContext } from './replayClipContext';
 import { clipReplayCursorSamples } from './replayClipCursor';
 
@@ -93,6 +93,7 @@ export function clipReplayData(data: ReplayRecorderData, range: ReplayClipRange)
     viewportSamples: clipCapture(coverage.viewportSamples),
     modifierSamples: clipCapture(coverage.modifierSamples),
     menuEvents: clipCapture(coverage.menuEvents),
+    prayerClicks: clipCapture(coverage.prayerClicks ?? NOT_RECORDED),
     overlays: clipCapture(coverage.overlays),
   };
   const precedingDamageLength = startFrame === 0 ? 0 : (data.frames[startFrame - 1]?.damageHistoryLength ?? 0);
@@ -136,6 +137,18 @@ export function clipReplayData(data: ReplayRecorderData, range: ReplayClipRange)
       ...rebase(data.modifierSamples, 'modifierSamples'),
     ],
     ...(data.menuEvents === undefined ? {} : { menuEvents }),
+    ...(data.prayerClicks === undefined
+      ? {}
+      : {
+          prayerClicks: data.prayerClicks
+            .filter(
+              (click) =>
+                click.tMs >= startMs &&
+                click.tMs <= endMs &&
+                isReplayTrackAvailable(coverage, 'prayerClicks', click.tMs),
+            )
+            .map((click) => ({ ...click, tMs: click.tMs - startMs, arrivalMs: click.arrivalMs - startMs })),
+        }),
     ...(overlays === undefined || !available('overlays') ? {} : { overlays }),
     capture,
     clip: {
