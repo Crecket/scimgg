@@ -1,4 +1,3 @@
-import { chebyshevDistanceToRect } from '../../../core/combat/distance';
 import { canUseAction } from '../../../core/itemActions';
 import {
   COMBAT_PARAMS,
@@ -18,13 +17,13 @@ import { EQUIPMENT_PRESETS } from '../../../data/playerPresets';
 import { createEmptyCombatSupplies, type EncounterLoadout } from '../../../types/encounterLoadout';
 import { type Coordinate, PrayerType } from '../../../types/simulation';
 import {
+  distanceToSotetseg,
+  SOTETSEG_ATTACK_RANGE,
   SOTETSEG_ATTACK_SPEED,
   SOTETSEG_BOUNDS,
   SOTETSEG_ID,
   SOTETSEG_MELEE_MAX_HIT,
   SOTETSEG_PORTAL_KEY,
-  SOTETSEG_SIZE,
-  SOTETSEG_TILE,
   sotetsegBallShare,
 } from '../constants';
 import { readSotetsegStart, SOTETSEG_START_KEY } from '../controls';
@@ -119,26 +118,33 @@ function protect(view: SotetsegPartnerView): PrayerType | null {
 /** The most his melee does through Protect from Melee. */
 const PRAYED_MELEE = Math.ceil(SOTETSEG_MELEE_MAX_HIT / 2);
 
+/** He may pick someone out of his reach, and then tries again on each tick after: one of the team is that far away. */
+const mayBeLate = ({ self, party }: SotetsegPartnerView): boolean =>
+  [self, ...party].some(
+    ({ tile, alive }) => alive && !isInShadowRealm(tile) && distanceToSotetseg(tile) > SOTETSEG_ATTACK_RANGE,
+  );
+
 /**
  * His attack finds whoever is beside him as its tick begins in reach of his melee. Behind prayer that is taken, until
- * one could kill: then a step back leaves him only orbs.
+ * one could kill: then a step back leaves him only orbs, for as long as the attack may still come.
  */
-function meleeOutcome(hp: number, hisNextAttack: number | null, tick: number, held: Tile): TileOutcome | null {
-  if (
-    hp > PRAYED_MELEE ||
-    hisNextAttack === null ||
-    tick < hisNextAttack ||
-    (tick - hisNextAttack) % SOTETSEG_ATTACK_SPEED !== 0
-  )
-    return null;
-  return chebyshevDistanceToRect(...held, ...SOTETSEG_TILE, SOTETSEG_SIZE) <= 1
-    ? { hits: 1, maxDamage: PRAYED_MELEE }
-    : null;
+function meleeOutcome(
+  view: SotetsegPartnerView,
+  isLatePossible: boolean,
+  tick: number,
+  held: Tile,
+): TileOutcome | null {
+  const { self, hisNextAttack } = view;
+  if (self.hp > PRAYED_MELEE || hisNextAttack === null || tick < hisNextAttack) return null;
+  if (!isLatePossible && (tick - hisNextAttack) % SOTETSEG_ATTACK_SPEED !== 0) return null;
+  return distanceToSotetseg(held) <= 1 ? { hits: 1, maxDamage: PRAYED_MELEE } : null;
 }
 
 /** Its own corner of him, or beside the ball's target until that lands. */
-function ground({ self, party, shots, tickEats, hisNextAttack }: SotetsegPartnerView, stand: Coordinate): MovementPlan {
-  const melee = (tick: number, held: Tile) => meleeOutcome(self.hp, hisNextAttack, tick, held);
+function ground(view: SotetsegPartnerView, stand: Coordinate): MovementPlan {
+  const { self, party, shots, tickEats } = view;
+  const isLatePossible = mayBeLate(view);
+  const melee = (tick: number, held: Tile) => meleeOutcome(view, isLatePossible, tick, held);
   const ball = tickEats ? undefined : shots.find(({ kind }) => kind === 'ball');
   if (ball === undefined) {
     return { outcome: melee, distaste: (tile) => distance(tile, stand), obstacleAt: () => SOTETSEG_BOUNDS };

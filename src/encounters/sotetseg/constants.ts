@@ -1,4 +1,5 @@
 import type { NpcFormulaStats } from '../../core/actors/types';
+import { chebyshevDistanceToRect } from '../../core/combat/chebyshevDistance';
 import type { EncounterLocInteractionTarget } from '../../core/encounters/types';
 import type { Coordinate } from '../../types/simulation';
 
@@ -73,6 +74,11 @@ export const sotetsegHpAt = (maxHp: number, share: number): number => Math.floor
 
 export const SOTETSEG_FIRST_ATTACK = 6;
 export const SOTETSEG_ATTACK_SPEED = 5;
+/** How far from his own tiles his orbs and his ball reach, 1 being beside him. */
+export const SOTETSEG_ATTACK_RANGE = 10;
+/** From a tile to the nearest of his, 1 being beside him. */
+export const distanceToSotetseg = ([x, y]: readonly [number, number]): number =>
+  chebyshevDistanceToRect(x, y, SOTETSEG_TILE[0], SOTETSEG_TILE[1], SOTETSEG_SIZE);
 export const SOTETSEG_MELEE_CHANCE = 0.5;
 export const SOTETSEG_MELEE_MAX_HIT = 45;
 export const SOTETSEG_ORB_MAX_HIT = 50;
@@ -116,8 +122,11 @@ export const sotetsegBallShare = (alive: number, sharing: number): number => Mat
 export const SOTETSEG_MAZE_TELEPORT = 3;
 /** The point he looks at between the two. */
 export const SOTETSEG_MAZE_GAZE: Coordinate = [30, 27];
-/** Policy: how long the white light takes to rise, and to go, in client cycles. */
-export const SOTETSEG_LIGHT_CYCLES = 45;
+/** How long the white light takes to rise, and to go, in client cycles. */
+export const SOTETSEG_LIGHT_CYCLES = 20;
+/** How long the runner's words stay from the tick the light begins to go, and then take to slide out, in client cycles. */
+export const SOTETSEG_WORDS_STAY = 150;
+export const SOTETSEG_WORDS_LEAVE = 22;
 /** From the maze's end to his next attack. */
 export const SOTETSEG_MAZE_RECOVERY = 1;
 /** From a tile of the arena's maze to the same one of the Shadow Realm's. */
@@ -149,7 +158,7 @@ export const SOTETSEG_ROOM_CYCLE = 4;
 /** What a wrong tile does to whoever steps on it, and to everyone within its reach of them. */
 export const sotetsegWrongTileDamage = (hp: number): number => 15 + Math.floor(hp / 15);
 export const sotetsegWrongTileSplash = (hp: number): number => 10 + Math.floor(hp / 20);
-export const SOTETSEG_WRONG_TILE_REACH = 2;
+export const SOTETSEG_WRONG_TILE_REACH = 3;
 /** The Shadow Realm's own clock, which runs on between mazes: a graphic on the runner, and the damage 2 ticks later. */
 export const SOTETSEG_RUNNER_CHIP_INTERVAL = 7;
 export const SOTETSEG_RUNNER_CHIP_DELAY = 2;
@@ -159,8 +168,10 @@ export const SOTETSEG_TORNADO_SIZE = 3;
 /** It is there while anyone it follows is on this row of the maze or a later one, counted from 0. */
 export const SOTETSEG_TORNADO_FIRST_ROW = 3;
 /** What it does to one player on its tiles before it goes back to the start of the path, and to everyone near that one. */
-export const SOTETSEG_TORNADO_DAMAGE = 45;
-export const SOTETSEG_TORNADO_SPLASH: readonly [number, number] = [10, 20];
+export const SOTETSEG_TORNADO_DAMAGE = 44;
+/** Policy: one of these at random for a tick's splashes, before the hitpoints of whoever takes one are added. */
+export const SOTETSEG_TORNADO_SPLASHES = [10, 15] as const;
+export const sotetsegTornadoSplash = (base: number, hp: number): number => base + Math.floor(hp / 20);
 export const SOTETSEG_TORNADO_SPLASH_REACH = 3;
 
 export const SOTETSEG_SOUND_EVENT = 'sotetseg_sound';

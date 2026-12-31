@@ -96,7 +96,10 @@ export function sotetsegFacts({ state, events, self }: PartnerTick): SotetsegFac
 export interface SotetsegPartnerView extends PartnerView {
   /** Orbs and the ball in the air, soonest first. */
   readonly shots: readonly IncomingShot[];
-  /** The tick of his next attack, counted from his last; null until he attacks again after a maze. */
+  /**
+   * The first tick his next attack can come on, counted from his last; null until he attacks again after a maze. It
+   * comes later if he picks someone out of his reach, so once it is overdue it is the next tick.
+   */
   readonly hisNextAttack: number | null;
   readonly tickEats: boolean;
   readonly startsMelee: boolean;
@@ -140,7 +143,7 @@ export function createSotetsegObserver(): (seen: PartnerObservation<SotetsegFact
     else if (facts.attacked) {
       const threwBall = facts.shot.some(({ kind }) => kind === 'ball');
       hisNextAttack = view.tick + (threwBall ? SOTETSEG_BALL_RECOVERY : SOTETSEG_ATTACK_SPEED);
-    } else if (hisNextAttack !== null && hisNextAttack <= view.tick) hisNextAttack = null;
+    } else if (hisNextAttack !== null && hisNextAttack <= view.tick) hisNextAttack = view.tick + 1;
     if ((maze?.startedOn ?? null) !== startedOn) [known, isAllShown] = [[], false];
     startedOn = maze?.startedOn ?? null;
     if (maze?.path) known = maze.path;

@@ -1163,6 +1163,6 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=41,xarpus=2': '22a3480d',
   },
   'sotetseg/opening': {
-    'engine=41,sotetseg=1': '3faf0fb8',
+    'engine=41,sotetseg=1': 'ff3d2c7e',
   },
 };

@@ -157,6 +157,8 @@ export interface NpcActor<State extends object = object> extends ActorBase {
   untargetable?: true;
   /** Neither a recoil ring nor Echo boots reflect anything onto this NPC (`CombatSystem.queueRecoil`). */
   readonly immuneToRecoil?: true;
+  /** Blood spells heal nobody off this NPC (/w/Blood_spells); the amulet of blood fury still does. */
+  readonly immuneToLifeLeech?: true;
   /**
    * The despawn timer bar completes this many ticks before `despawnTick` and holds full for the
    * remainder. Absent means it completes on `despawnTick` itself.

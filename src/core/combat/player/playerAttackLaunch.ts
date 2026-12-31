@@ -166,8 +166,11 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
         ? input.specialAttackDef?.launchHeal
         : resolveSpellLaunchHeal(input.spellId);
       if (launchHeal !== undefined) {
-        if (accuracySucceeded) restoreAtLaunch(input, launchHeal, firstHit);
+        // A special attack's own heal is not a spell's life leech.
+        const heals = ({ immuneToLifeLeech }: NpcActor): boolean => input.isSpecialAttack || !immuneToLifeLeech;
+        if (accuracySucceeded && heals(input.target)) restoreAtLaunch(input, launchHeal, firstHit);
         for (const supplemental of supplementalLaunches) {
+          if (!heals(supplemental.target)) continue;
           for (const [hitIndex, hit] of supplemental.hits.entries()) {
             if (supplemental.forcedMisses[hitIndex] !== true && hit.accurate) {
               restoreAtLaunch(input, launchHeal, hit);

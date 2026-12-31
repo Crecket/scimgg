@@ -28,7 +28,10 @@ export interface SotetsegBelow {
   readonly arrivedOn: number;
 }
 
-/** The white light over the view, as a maze begins and again as its runner leaves the Shadow Realm. */
+/**
+ * The white light over the view, as a maze begins and again as its runner leaves the Shadow Realm. The first is kept
+ * until the words the runner reads on it have gone too.
+ */
 export interface SotetsegLight {
   /** Whom the maze chose. */
   readonly runnerId: ActorId;
