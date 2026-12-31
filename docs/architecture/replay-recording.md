@@ -11,7 +11,8 @@ Local recording keeps per-track capture limits in [`capture.ts`](../../src/repla
 ## Prayer click timing
 
 - `prayerClicks` holds what the live Prayer Flick Helper draws for each prayer click: on or off, when it was made (`tMs`) and when it reached the engine after input lag (`arrivalMs`), both in replay time. It is display data: reconstruction and Take Over run on each frame's recorded actions and never read it. Clicks made by a training demo and training runs are not recorded.
-- Input lag runs on active time, which replay time leaves out while a tick is frozen and rescales when the speed changes. The recorder therefore re-times clicks still in flight whenever the live clock starts a new segment, so an arrival always falls in the tick that took the input.
+- A click is timed when it is made but recorded only when the engine takes it. One dropped on the way (a restart, or opening the replay before it arrived) is never recorded, and an arrival always falls in the tick that took the input.
+- Input lag runs on active time, which replay time leaves out while a tick is frozen and rescales when the speed changes. The recorder keeps the clock segments of the running tick, so an arrival is placed on the one in force when the click got there.
 - Playback ([`replayPrayerFlick.ts`](../../src/components/replayPrayerFlick.ts)) places the clicks on the frames' real starts. The viewer's own setting decides whether the panel shows. A recording made before the track existed loads as `not-recorded`, and the panel says so instead of estimating from ticks; a run taken over from one stays that way.
 - A clip keeps the clicks made inside it, so its first two ticks do not show clicks from before the cut.
 

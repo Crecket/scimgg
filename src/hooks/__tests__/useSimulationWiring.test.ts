@@ -2162,6 +2162,23 @@ describe('useSimulationWiring focus suspension', () => {
     if (inputLagMs === 0) expect(prayerClicks.every(({ tMs, arrivalMs }) => tMs === arrivalMs)).toBe(true);
   });
 
+  it('does not record a prayer click that opening the replay dropped on its way to the engine', () => {
+    params = { ...params, inputLagMs: 130 };
+    const { result } = renderWithYama();
+    advanceFrame(600);
+    nowMs = 700;
+    act(() => result.current.handlePrayerChange(PrayerType.ProtectMagic));
+    act(() => result.current.replay.controlProps.onEnterReplay());
+    nowMs = 5000;
+    act(() => result.current.replay.controlProps.onExitReplay());
+    for (const atMs of [5700, 6400]) advanceFrame(atMs);
+
+    const { frames: recorded, prayerClicks } = result.current.replay.exportReplayData();
+    expect(recorded.length).toBeGreaterThan(2);
+    expect(recorded.flatMap((frame) => frame.actions)).toEqual([]);
+    expect(prayerClicks).toBeUndefined();
+  });
+
   it('replays the marks the live Prayer Flick Helper drew', () => {
     params = {
       ...params,

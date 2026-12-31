@@ -287,8 +287,8 @@ export interface UseReplayReturn {
     nowMs?: number,
     viewportState?: ReplayViewportState,
   ) => void;
-  /** Keep a prayer click's two active-clock times; see {@link ReplayRecorder.recordPrayerClick}. */
-  recordPrayerClick: (kind: ReplayPrayerClick['kind'], clickAtMs: number, arrivalAtMs: number) => void;
+  /** Time a prayer click, to record once the engine takes it; see {@link ReplayRecorder.pressPrayerClick}. */
+  pressPrayerClick: (kind: ReplayPrayerClick['kind'], clickAtMs: number) => (arrivalAtMs: number) => void;
   recordViewportSample: (nowMs?: number, viewportState?: ReplayViewportState) => void;
   recordPresentationState: (state: ReplayPresentationState, nowMs?: number) => void;
   loadExternalReplay: (data: ReplayRecorderData) => void;
@@ -356,6 +356,9 @@ export interface UseReplayReturn {
 
 /** Why the run is recorded: an ordinary fight, or a training drill (display history only). */
 export type RunPurpose = 'normal' | 'training';
+
+/** For a prayer click that is not recorded. */
+const IGNORE_ARRIVAL = (): void => {};
 
 const TRAINING_REPLAY_REASON = 'Replay practice is unavailable during a lesson.';
 
@@ -737,11 +740,11 @@ export function useReplay({
     [speedMultiplier],
   );
 
-  const recordPrayerClick = useCallback(
-    (kind: ReplayPrayerClick['kind'], clickAtMs: number, arrivalAtMs: number) => {
-      if (replayModeRef.current || runPurposeRef.current === 'training') return;
-      if (!recorderRef.current.hasRecording() || isSyntheticInput()) return;
-      recorderRef.current.recordPrayerClick(speedMultiplier, clickAtMs, arrivalAtMs, kind);
+  const pressPrayerClick = useCallback(
+    (kind: ReplayPrayerClick['kind'], clickAtMs: number) => {
+      if (replayModeRef.current || runPurposeRef.current === 'training') return IGNORE_ARRIVAL;
+      if (!recorderRef.current.hasRecording() || isSyntheticInput()) return IGNORE_ARRIVAL;
+      return recorderRef.current.pressPrayerClick(speedMultiplier, clickAtMs, kind);
     },
     [speedMultiplier],
   );
@@ -1775,7 +1778,7 @@ export function useReplay({
     recordFrameTiming,
     recordAction,
     recordCursorClick,
-    recordPrayerClick,
+    pressPrayerClick,
     recordViewportSample,
     recordPresentationState,
     loadExternalReplay,

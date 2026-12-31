@@ -332,8 +332,6 @@ export class ReplayRecorder {
   private modifierSamples: ReplayModifierSample[] = [];
   private menuEvents: ReplayMenuEvent[] = [];
   private prayerClicks: ReplayPrayerClick[] = [];
-  /** Clicks still on their way to the engine, by index, with the active-clock time each gets there. */
-  private prayerClicksInFlight: readonly { readonly index: number; readonly arrivalAtMs: number }[] = [];
   private menuState: ReplayMenuState | null = null;
   private menuEntriesReference: readonly ReplayMenuEntry[] | null = null;
   /**
@@ -355,6 +353,8 @@ export class ReplayRecorder {
    * the next tick actually runs, and that tick starts where this clock then stands.
    */
   private liveClock: LiveClockAnchor | null = null;
+  /** Every live clock the newest frame has run on, oldest first: a freeze or a speed change starts another. */
+  private tickLiveClocks: LiveClockAnchor[] = [];
   /**
    * Latest track time handed out by {@link replayTrackTimeMs}. Switching from the frame-anchored
    * clock to the live one can compute an earlier time than one already stamped; time then holds
@@ -404,7 +404,6 @@ export class ReplayRecorder {
     this.modifierSamples = [];
     this.menuEvents = [];
     this.prayerClicks = [];
-    this.prayerClicksInFlight = [];
     this.menuState = null;
     this.menuEntriesReference = null;
     this.resetTrackClock(0, 0);
@@ -474,7 +473,6 @@ export class ReplayRecorder {
     this.modifierSamples = [];
     this.menuEvents = [];
     this.prayerClicks = [];
-    this.prayerClicksInFlight = [];
     this.menuState = null;
     this.menuEntriesReference = null;
     this.invalidateTrackCaches();
@@ -521,9 +519,8 @@ export class ReplayRecorder {
     this.viewportSamples = this.viewportSamples.filter((sample) => sample.tMs <= boundaryMs);
     this.modifierSamples = this.modifierSamples.filter((sample) => sample.tMs <= boundaryMs);
     this.menuEvents = this.menuEvents.filter((event) => event.tMs <= boundaryMs);
-    // One that had not reached the engine by the boundary never does on this branch.
+    // One the engine took after the boundary is not part of this branch.
     this.prayerClicks = this.prayerClicks.filter((click) => click.arrivalMs < boundaryMs);
-    this.prayerClicksInFlight = [];
     this.menuState = buildReplayMenuTimeline(this.menuEvents).at(-1)?.state ?? null;
     this.menuEntriesReference = null;
     this.cumulativeDamageHistory = this.cumulativeDamageHistory.slice(0, retained?.damageHistoryLength ?? 0);
@@ -576,12 +573,10 @@ export class ReplayRecorder {
       this.storeViewportSample({ tMs: startMs, viewportState: clonedViewportState });
     }
     this.pendingActions = [];
-    const liveTick = frameOptions.liveTick;
-    // Before the reset drops the clock they landed on.
-    if (liveTick && this.liveClock) this.settlePrayerClicks(liveTick.ranAtMs);
     this.resetTrackClock(this.normalizeEventTimestamp(frameRecordedAtMs), startMs);
+    const liveTick = frameOptions.liveTick;
     if (liveTick && Number.isFinite(liveTick.ranAtMs)) {
-      this.setLiveClock({ atMs: liveTick.ranAtMs, trackMs: startMs, speed: validSpeed(liveTick.speedMultiplier) });
+      this.startLiveClock({ atMs: liveTick.ranAtMs, trackMs: startMs, speed: validSpeed(liveTick.speedMultiplier) });
     }
   }
 
@@ -619,34 +614,26 @@ export class ReplayRecorder {
   anchorLiveClock(atMs: number, speedMultiplier: number): void {
     if (this.frames.length === 0 || !Number.isFinite(atMs)) return;
     const trackMs = this.trackTimeAt(speedMultiplier, atMs);
-    this.setLiveClock({ atMs, trackMs, speed: validSpeed(speedMultiplier) });
+    this.startLiveClock({ atMs, trackMs, speed: validSpeed(speedMultiplier) });
+  }
+
+  private startLiveClock(clock: LiveClockAnchor): void {
+    this.liveClock = clock;
+    this.tickLiveClocks.push(clock);
   }
 
   /**
-   * Start a live clock segment and put the prayer clicks still in flight on it. Their input lag runs
-   * on active time, which a frozen tick leaves out of the replay and a speed change rescales, so an
-   * arrival predicted at the click can move. One that got there while the clock was held arrives
-   * where it was held; one that got there on the previous live segment stays as it is.
+   * Where the replay clock stood in the newest frame at active time `activeMs`: on the live clock in
+   * force then, held where that one stopped, and never before the frame.
    */
-  private setLiveClock(next: LiveClockAnchor): void {
-    if (this.liveClock) this.settlePrayerClicks(next.atMs);
-    this.liveClock = next;
-    for (const { index, arrivalAtMs } of this.prayerClicksInFlight) {
-      const previous = this.prayerClicks[index];
-      const arrivalMs = this.liveTimeAt(next, arrivalAtMs);
-      if (!previous || previous.arrivalMs === arrivalMs) continue;
-      const click = { ...previous, arrivalMs };
-      if (this.captureBudget.accept('prayerClicks', { tMs: click.tMs, value: click, previous })) {
-        this.prayerClicks[index] = click;
-      }
-    }
-    this.settlePrayerClicks(next.atMs);
-  }
-
-  /** Clicks that reached the engine before active time `atMs` keep the arrival they have. */
-  private settlePrayerClicks(atMs: number): void {
-    if (this.prayerClicksInFlight.length === 0) return;
-    this.prayerClicksInFlight = this.prayerClicksInFlight.filter((click) => click.arrivalAtMs >= atMs);
+  private tickTimeAt(activeMs: number): number {
+    const clocks = this.tickLiveClocks;
+    let index = clocks.length - 1;
+    while (index > 0 && activeMs < clocks[index].atMs) index--;
+    const clock = clocks[index];
+    if (!clock) return this.trackTimeFloorMs;
+    const heldMs = this.liveClock ? Number.POSITIVE_INFINITY : this.currentFrameStartMs() + this.subTickElapsedMs;
+    return Math.min(this.liveTimeAt(clock, activeMs), clocks[index + 1]?.trackMs ?? heldMs);
   }
 
   /**
@@ -658,7 +645,6 @@ export class ReplayRecorder {
   releaseLiveClock(atMs: number): void {
     const live = this.liveClock;
     if (!live) return;
-    if (Number.isFinite(atMs)) this.settlePrayerClicks(atMs);
     this.liveClock = null;
     const positionMs = Number.isFinite(atMs)
       ? Math.max(this.liveTimeAt(live, atMs), this.trackTimeFloorMs)
@@ -700,6 +686,7 @@ export class ReplayRecorder {
     this.subTickCapMs = this.options.idleClock === 'held' ? 0 : OSRS_TICK_MS - 1;
     this.trackClockSegment = null;
     this.liveClock = null;
+    this.tickLiveClocks = [];
     this.trackTimeFloorMs = floorMs;
   }
 
@@ -829,26 +816,31 @@ export class ReplayRecorder {
   }
 
   /**
-   * A prayer click made at active time `clickAtMs` that reaches the engine at `arrivalAtMs`: the two
-   * times the live Prayer Flick Helper draws, on the clock {@link anchorLiveClock} takes.
+   * A prayer click made at active time `clickAtMs`, on the clock {@link anchorLiveClock} takes. Call
+   * the result as the engine takes the click, with the active time it arrived: only then is it
+   * recorded, so one dropped on the way never is, and its arrival is always in the tick that took it.
    */
-  recordPrayerClick(
+  pressPrayerClick(
     speedMultiplier: number,
     clickAtMs: number,
-    arrivalAtMs: number,
     kind: ReplayPrayerClick['kind'],
-  ): void {
-    const { provenance, stoppedAtMs } = this.captureBudget.getCapture().prayerClicks;
-    // A branch of a recording without prayer clicks stays without them: its start could not show any.
-    if (provenance === 'not-recorded' || stoppedAtMs !== null) return;
+  ): (arrivalAtMs: number) => void {
     const tMs = this.trackTimeAt(speedMultiplier, clickAtMs);
-    const lagMs = Math.max(0, arrivalAtMs - clickAtMs);
-    const click = { tMs, arrivalMs: tMs + lagMs * (this.liveClock?.speed ?? validSpeed(speedMultiplier)), kind };
-    if (!this.captureBudget.accept('prayerClicks', { tMs, value: click })) return;
-    this.prayerClicks.push(click);
-    if (lagMs > 0) {
-      this.prayerClicksInFlight = [...this.prayerClicksInFlight, { index: this.prayerClicks.length - 1, arrivalAtMs }];
-    }
+    const clicks = this.prayerClicks;
+    return (arrivalAtMs) => {
+      // The track is replaced whenever its timeline is, and `tMs` means nothing on another one.
+      if (this.prayerClicks !== clicks) return;
+      const { provenance, stoppedAtMs } = this.captureBudget.getCapture().prayerClicks;
+      // A branch of a recording without prayer clicks stays without them: its start could not show any.
+      if (provenance === 'not-recorded' || stoppedAtMs !== null) return;
+      const arrivalMs = arrivalAtMs > clickAtMs ? Math.max(tMs, this.tickTimeAt(arrivalAtMs)) : tMs;
+      const click = { tMs, arrivalMs, kind };
+      if (!this.captureBudget.accept('prayerClicks', { tMs, value: click })) return;
+      // Lowering the lag lets a later click overtake an earlier one; the track stays in click order.
+      let index = clicks.length;
+      while (index > 0 && clicks[index - 1].tMs > tMs) index--;
+      clicks.splice(index, 0, click);
+    };
   }
 
   getPrayerClickTrack(): readonly ReplayPrayerClick[] {
@@ -1290,7 +1282,6 @@ export class ReplayRecorder {
     this.modifierSamples = [...copy.modifierSamples];
     this.menuEvents = [...(copy.menuEvents ?? [])];
     this.prayerClicks = [...(copy.prayerClicks ?? [])];
-    this.prayerClicksInFlight = [];
     this.menuState = buildReplayMenuTimeline(this.menuEvents).at(-1)?.state ?? null;
     this.menuEntriesReference = null;
     this.fightStarted = this.frames.some((frame) => startsFight(frame.events));
@@ -1326,7 +1317,6 @@ export class ReplayRecorder {
     this.modifierSamples = [];
     this.menuEvents = [];
     this.prayerClicks = [];
-    this.prayerClicksInFlight = [];
     this.menuState = null;
     this.menuEntriesReference = null;
     this.resetTrackClock(0, 0);
