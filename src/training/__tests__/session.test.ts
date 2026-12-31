@@ -18,6 +18,7 @@ import {
   rearmDelayMs,
 } from '../session';
 import {
+  countNumber,
   fakeTrainingView,
   listTechs,
   missWords,
@@ -95,7 +96,6 @@ describe('TrainingSession in Solo, one-shot', () => {
       phase: 'ready',
       actions: { start: true, restart: true, solo: true, watch: true, review: false, exit: true },
       prompt: { text: 'Ranged tell: switch to Protect from Missiles.', offset: 1, now: false },
-      summary: 'Yama starts a ranged attack: switch to Protect from Missiles before it lands.',
       stats: { unit: 'attempt', attempts: 0, cleanPasses: 0 },
     });
     // Nothing moves while ready.
@@ -169,6 +169,86 @@ describe('TrainingSession in Solo, one-shot', () => {
     await host.settle();
     expect(view()).toMatchObject({ phase: 'live', tick: 18, stats: { attempts: 1 } });
     expect(loadTechProgress(prayerSwitch.id, 1)?.attempts).toBe(1);
+  });
+});
+
+/** Lets the fight's next tick be its last: the engine commits it and advances no further. */
+function endFightOnNextTick(host: ReturnType<typeof open>['host']): void {
+  const advance = host.engine.advanceTick.bind(host.engine);
+  vi.spyOn(host.engine, 'advanceTick').mockImplementation((target) => {
+    advance(target);
+    vi.spyOn(host.engine, 'canAdvance').mockReturnValue(false);
+  });
+}
+
+describe('a lesson that pauses after an attempt', () => {
+  const paused = tech({ ...prayerSwitch, id: 'pause-for-feedback', pauseAfterAttempt: true });
+
+  it('holds the result, lets the player continue without scoring again, and retries from the start', async () => {
+    const { host, session, view } = open(paused);
+    await host.settle();
+    session.start();
+    session.keepFighting();
+    host.tickUntil(() => view().phase === 'verdict');
+    host.elapse(30_000);
+    expect(host.clock).toBe('held');
+    expect(host.input).toBe('blocked');
+    expect(view()).toMatchObject({
+      awaitsRestart: true,
+      attemptEnd: { passed: false, fight: 'paused' },
+      stats: { attempts: 1, cleanPasses: 0 },
+    });
+    const receipt = view().receipts[0];
+    session.keepFighting();
+    expect(host.input).toBe('allowed');
+    expect(host.ticks(3)).toBe(3);
+    expect(view().attemptEnd?.fight).toBe('playing');
+    expect(view().receipts).toEqual([receipt]);
+    session.restart();
+    await host.settle();
+    expect(view()).toMatchObject({ phase: 'live', tick: 18, awaitsRestart: false });
+    expect(view().attemptEnd).toBeUndefined();
+    host.tickUntil(() => view().cycle !== null);
+    host.learner(protect('range'));
+    host.tickUntil(() => view().phase === 'verdict');
+    expect(view().attemptEnd).toMatchObject({ passed: true, fight: 'paused' });
+    expect(view().stats).toMatchObject({ attempts: 2, cleanPasses: 1 });
+    session.exit();
+  });
+
+  it('tells a scored attempt the fight’s end cut off from the end of the fight played on after it', async () => {
+    const cutOff = open(paused);
+    await cutOff.host.settle();
+    cutOff.session.start();
+    cutOff.host.tick();
+    endFightOnNextTick(cutOff.host);
+    cutOff.host.tick();
+    expect(cutOff.view()).toMatchObject({
+      phase: 'verdict',
+      awaitsRestart: true,
+      attemptEnd: {
+        passed: false,
+        reason: 'The fight ended at tick 20 before the lesson was complete.',
+        fight: 'ended',
+        continued: false,
+      },
+    });
+    // There is no fight left to go on with.
+    cutOff.session.keepFighting();
+    expect(cutOff.view().attemptEnd).toMatchObject({ fight: 'ended', continued: false });
+    expect(cutOff.host.input).toBe('blocked');
+
+    const { host, session, view } = open(paused);
+    await host.settle();
+    session.start();
+    host.tickUntil(() => view().phase === 'verdict');
+    expect(view().attemptEnd).toMatchObject({ fight: 'paused', continued: false });
+    session.keepFighting();
+    host.tick();
+    expect(view().attemptEnd).toMatchObject({ fight: 'playing', continued: true });
+    endFightOnNextTick(host);
+    host.tick();
+    expect(view().attemptEnd).toMatchObject({ passed: false, fight: 'ended', continued: true });
   });
 });
 
@@ -285,11 +365,7 @@ describe('TrainingSession in Solo, open-ended', () => {
     await host.settle();
     session.start();
     host.tick();
-    const advance = host.engine.advanceTick.bind(host.engine);
-    vi.spyOn(host.engine, 'advanceTick').mockImplementation((target) => {
-      advance(target);
-      vi.spyOn(host.engine, 'canAdvance').mockReturnValue(false);
-    });
+    endFightOnNextTick(host);
     const before = views.length;
     host.tick();
     expect(views.length - before).toBe(1);
@@ -309,7 +385,7 @@ describe('TrainingSession in Solo, open-ended', () => {
   it('finds the rhythm through an entry again after a miss', async () => {
     const { host, session, view } = open(holdTheSpot);
     await host.settle();
-    expect(view()).toMatchObject({ entry: 'finding', prompt: null, summary: 'Be on the spot after every beat.' });
+    expect(view()).toMatchObject({ entry: 'finding', prompt: null });
     session.start();
     expect(view()).toMatchObject({ entry: 'finding', waitingFor: 'the sixth tick' });
     host.tickUntil(() => view().entry === 'in-cycle');
@@ -888,12 +964,12 @@ describe('views for the UI', () => {
         id: 'yama-prayer-switch',
         encounter: 'yama_p3',
         title: 'Switch prayers on the tell',
-        summary: 'Yama starts a ranged attack: switch to Protect from Missiles before it lands.',
         unit: 'attempt',
         progress: { goalVersion: 1, attempts: 1, successes: 0 },
         purpose: null,
+        drillRepeats: true,
         topic: null,
-        topicLine: null,
+        topicInfo: null,
         about: null,
         buildsOn: null,
       },
@@ -922,8 +998,29 @@ describe('views for the UI', () => {
     ]);
   });
 
+  it('lists whether a Drill starts again by itself, as the running lesson says it', async () => {
+    const policies = [
+      [prayerSwitch, true],
+      [tech({ ...prayerSwitch, id: 'rests-paused', pauseAfterAttempt: true }), false],
+      [tech({ ...prayerSwitch, id: 'rests-fight', purpose: 'fight' }), false],
+    ] as const;
+    for (const [lesson, repeats] of policies) {
+      expect(listTechs([lesson], 'yama_p3')[0].drillRepeats, lesson.id).toBe(repeats);
+      const { session, view } = open(lesson);
+      expect(view().drillRepeats, lesson.id).toBe(repeats);
+      session.exit();
+    }
+  });
+
   it('orders an encounter’s topics as its binding declares them, whatever order its Techs come in', () => {
-    const menu = { summary: 'The lobby.', topics: { Standing: 'Stand still.', Stepping: 'Step.', Turning: 'Turn.' } };
+    const menu = {
+      summary: 'The lobby.',
+      topics: {
+        Standing: { payoff: 'Stand still.' },
+        Stepping: { payoff: 'Step.', intro: 'When asked.', alternatives: ['step', 'hop'] },
+        Turning: { payoff: 'Turn.' },
+      },
+    };
     const about = (id: string, topic: string | undefined, declared = true) => {
       const made = lobbyTech({ id, sections: holdTheSpot.sections, purpose: 'drill', ...(topic ? { topic } : {}) });
       return declared ? { ...made, situation: { ...made.situation, trainingMenu: menu } } : made;
@@ -938,12 +1035,12 @@ describe('views for the UI', () => {
     expect(topicOrder(techs, 'lobby')).toEqual(['Standing', 'Stepping', 'Turning', 'Extras']);
     expect(topicOrder(techs, 'yama_p3')).toEqual([]);
     expect(Object.isFrozen(topicOrder(techs, 'lobby'))).toBe(true);
-    // Each listing carries its exact kind and its own binding's line for its topic.
-    expect(listTechs(techs, 'lobby').map((t) => [t.encounter, t.topicLine])).toEqual([
-      ['lobby', 'Turn.'],
-      ['lobby', 'Step.'],
+    // Each listing carries its exact kind and its own binding's entry for its topic.
+    expect(listTechs(techs, 'lobby').map((t) => [t.encounter, t.topicInfo])).toEqual([
+      ['lobby', { payoff: 'Turn.' }],
+      ['lobby', { payoff: 'Step.', intro: 'When asked.', alternatives: ['step', 'hop'] }],
       ['lobby', null],
-      ['lobby', 'Stand still.'],
+      ['lobby', { payoff: 'Stand still.' }],
     ]);
   });
 });
@@ -1173,7 +1270,7 @@ describe('the cycle report', () => {
   /** Open-ended: stay on the spot through every beat. */
   const stay = lobbyTech({
     id: 'stay',
-    sections: [{ id: 'stay', count: 2, start: everySixth, example: [], summary: 'Stay.', goal: stayGoal }],
+    sections: [{ id: 'stay', count: 2, start: everySixth, example: [], goal: stayGoal }],
   });
 
   it('settles each cycle at its end with everything against it, after the live notice', async () => {
@@ -2435,6 +2532,201 @@ describe('a preview: Watch looping beside the menu', () => {
     host.elapse(PREVIEW_HOLD_MS * 2);
     await host.settle();
     expect(host.prepares).toBe(prepared);
+  });
+});
+
+describe('the lesson’s count', () => {
+  const at = (...ticks: readonly number[]) => ({ starts: ({ tick }: Sample) => ticks.includes(tick), length: 3 });
+  /** The example's frames run from tick 19 to 26: a count from 20, one from 24. */
+  const counted: Tech = { ...prayerSwitch, count: at(20, 24) };
+  const SHOWN = [null, 1, 2, 3, null, 1, 2, 3];
+  const number = countNumber;
+
+  it('counts from each start in Watch, shows nothing before the first or past its length, and follows the scrub', async () => {
+    const { host, session, view } = open(counted, 'watch');
+    await host.settle();
+    expect(view().count).toBeNull();
+    const played: (number | null)[] = [];
+    for (let n = 0; n < SHOWN.length; n++) {
+      host.tick();
+      played.push(number(view()));
+    }
+    expect(view().transport).toMatchObject({ ended: true, captured: SHOWN.length });
+    expect(played).toEqual(SHOWN);
+    for (const position of [6, 0, 3, 4, 1, 7]) {
+      session.seek(position);
+      expect(number(view()), `frame ${position}`).toBe(SHOWN[position]);
+    }
+    session.step(-1);
+    expect(number(view())).toBe(SHOWN[6]);
+    // Played again over its frames: no engine tick, the same numbers.
+    session.seek(0);
+    session.play();
+    const replayed = [number(view())];
+    for (let n = 1; n < SHOWN.length; n++) {
+      host.elapse(600);
+      replayed.push(number(view()));
+    }
+    expect(replayed).toEqual(SHOWN);
+  });
+
+  it('starts again before its last number, and keeps one object while one count runs', async () => {
+    const { host, view } = open({ ...prayerSwitch, count: at(19, 21) }, 'watch');
+    await host.settle();
+    host.tick();
+    const first = view().count;
+    host.tick();
+    expect(view().count).toBe(first);
+    expect(number(view())).toBe(2);
+    host.tick();
+    expect(number(view())).toBe(1);
+  });
+
+  it('counts a start on the tick the lesson is set up on', async () => {
+    const { host, view } = open({ ...prayerSwitch, count: at(18) }, 'watch');
+    await host.settle();
+    expect([view().tick, number(view())]).toEqual([18, 1]);
+    host.tick();
+    expect(number(view())).toBe(2);
+  });
+
+  it('shows the same numbers on every loop of a preview, and none while it is set up again', async () => {
+    const { host, views, view } = open(counted, 'watch', { preview: true });
+    await host.settle();
+    for (let loop = 0; loop < 2; loop++) {
+      const played: (number | null)[] = [];
+      while (view().transport?.ended !== true) {
+        host.tick();
+        played.push(number(view()));
+      }
+      expect(played, `loop ${loop}`).toEqual(SHOWN);
+      views.length = 0;
+      host.elapse(PREVIEW_HOLD_MS);
+      await host.settle();
+      expect(views.length).toBeGreaterThan(0);
+      expect(views.every(({ count }) => count === null)).toBe(true);
+    }
+  });
+
+  it('stands still through a Guided hold, and goes on when it is answered', async () => {
+    const { host, session, view } = open({ ...prayerSwitch, count: { ...at(18), length: 20 } }, 'guided');
+    await host.settle();
+    expect(view()).toMatchObject({ phase: 'ready', count: null });
+    session.start();
+    host.tickUntil(() => view().phase === 'holding');
+    const held = number(view());
+    expect(held).toBe(view().tick! - 17);
+    host.elapse(6000);
+    expect(host.tick()).toBe(false);
+    expect(number(view())).toBe(held);
+    host.learner(protect('range'));
+    host.tick();
+    expect(number(view())).toBe(held! + 1);
+  });
+
+  it('counts the learner’s own fight in Guided, whenever they did it', async () => {
+    const arrival: Tech = {
+      ...longWait,
+      count: {
+        starts: ({ state }) =>
+          state.playerPosition[1] === AWAY[1] && state.playerPreviousPosition[1] !== state.playerPosition[1],
+        length: 5,
+      },
+    };
+    const startOf = (views: readonly TrainingSessionView[]) => views.find(({ count }) => count)?.tick;
+    const example = open(arrival, 'watch');
+    await example.host.settle();
+    example.host.ticks(12);
+    const learner = open(arrival, 'guided');
+    await learner.host.settle();
+    learner.session.start();
+    learner.host.learnerScript.set(9, [walkTo(AWAY)]);
+    learner.host.ticks(12);
+    // The first view with a count is its 1.
+    expect(startOf(learner.views)! - startOf(example.views)!).toBe(9 - 4);
+    expect(learner.views.find(({ count }) => count)!.count!.startTick).toBe(startOf(learner.views));
+  });
+
+  it('stops once Guided’s last judged tick has passed, and is given up while a fight rests on its end', async () => {
+    const always = { starts: ({ tick }: Sample) => tick === 18, length: 500 };
+    const { host, session, view } = open({ ...prayerSwitch, count: always }, 'guided');
+    await host.settle();
+    session.start();
+    host.tickUntil(() => view().phase === 'holding');
+    host.learner(protect('range'));
+    host.tickUntil(() => view().guided?.state === 'done');
+    expect(view().count).not.toBeNull();
+    host.tick();
+    expect(view().count).toBeNull();
+
+    const resting = open({ ...prayerSwitch, purpose: 'fight', count: always }, 'guided');
+    await resting.host.settle();
+    resting.session.start();
+    resting.host.tickUntil(() => resting.view().phase === 'holding');
+    resting.host.learner(protect('range'));
+    resting.host.tickUntil(() => resting.view().guided?.state === 'done');
+    expect(resting.view().awaitsRestart).toBe(true);
+    expect(resting.view().count).toBeUndefined();
+  });
+
+  it('counts in a drill as in Watch, assisting nothing, and in Review on the frame shown', async () => {
+    const { host, session, view, views } = open(counted, 'solo');
+    await host.settle();
+    expect(view().count).toBeNull();
+    session.start();
+    const played: [number, number | null][] = [];
+    while (view().phase === 'live') {
+      host.tick();
+      played.push([view().tick!, number(view())]);
+    }
+    expect(played.length).toBeGreaterThan(3);
+    expect(played).toEqual(played.map((_, index) => [19 + index, SHOWN[index]]));
+    expect(views.some(({ assisted }) => assisted)).toBe(false);
+    session.review();
+    expect(view().mode).toBe('review');
+    for (const position of [2, 0, 3]) {
+      session.seek(position);
+      expect(number(view()), `frame ${position}`).toBe(played.find(([tick]) => tick === view().tick)![1]);
+    }
+    // The next attempt starts with none again.
+    session.solo();
+    expect(view().count).toBeNull();
+  });
+
+  it.each([
+    'solo',
+    'guided',
+  ] as const)('is given up on the results of a paused lesson in %s, and while the player goes on', async (mode) => {
+    const always = { starts: () => true, length: 3 };
+    const { host, session, view } = open({ ...prayerSwitch, pauseAfterAttempt: true, count: always }, mode);
+    await host.settle();
+    session.start();
+    if (mode === 'guided') {
+      host.tickUntil(() => view().phase === 'holding');
+      host.learner(protect('range'));
+    }
+    host.tickUntil(() => view().attemptEnd !== undefined);
+    expect(view().count).toBeUndefined();
+    session.keepFighting();
+    expect(view().attemptEnd?.fight).toBe('playing');
+    host.tick();
+    expect(view().count).toBeUndefined();
+    session.restart();
+    expect(view().count).toBeNull();
+  });
+
+  it('is given up on exit, and never kept by a lesson without one', async () => {
+    const watched = open(counted, 'watch');
+    await watched.host.settle();
+    watched.host.ticks(2);
+    expect(number(watched.view())).toBe(1);
+    watched.session.exit();
+    expect(watched.view().count).toBeUndefined();
+
+    const plain = open(prayerSwitch, 'watch');
+    await plain.host.settle();
+    plain.host.ticks(8);
+    expect(plain.views.every(({ count }) => count === undefined)).toBe(true);
   });
 });
 

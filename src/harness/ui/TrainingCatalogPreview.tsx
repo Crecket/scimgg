@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { TutorialPickerModal } from '../../components/TutorialPickerModal';
 import { type TrainingFight, trainingFights } from '../../components/trainingCourses';
-import type { TechListing } from '../../training/sessionView';
+import { drillRepeats, type TechListing } from '../../training/sessionView';
 
 // Display data only, not Techs: no run, registry entry, storage or encounter setup is created.
 const names = [
@@ -61,11 +61,12 @@ const path = [
   'Follow the shield',
   'Reach the last healers',
 ];
-const methodLines: Record<string, string> = {
+const methodPayoffs: Record<string, string> = {
   'Pillar stacks': 'Separate attackers using the north pillar.',
   'Alternating prayers': 'Switch between two protection prayers as you move.',
   'Corner traps': 'Keep one attacker behind the pillar.',
   'Shield turns': 'Stay behind the shield when it changes direction.',
+  'Starting side': 'Pick the side of the pillar that gives you a clear shot.',
 };
 function listing(
   id: string,
@@ -80,12 +81,18 @@ function listing(
     title,
     about,
     purpose,
+    drillRepeats: drillRepeats({ purpose: purpose ?? undefined }),
     topic,
-    topicLine: methodLines[topic ?? ''] ?? null,
+    topicInfo:
+      topic && methodPayoffs[topic]
+        ? {
+            payoff: methodPayoffs[topic],
+            ...(topic === 'Starting side' && { alternatives: ['fixture-west', 'fixture-east'] }),
+          }
+        : null,
     buildsOn: null,
     progress: null,
     unit: 'attempt',
-    summary: null,
   };
 }
 const longLessons = [
@@ -111,6 +118,8 @@ const longLessons = [
   })),
   listing('fixture-trap', 'Trap a melee attacker', 'Use the corner of the pillar as cover.', 'method', 'Corner traps'),
   listing('fixture-turn', 'Reverse direction', 'Stay in cover through a turn.', 'method', 'Shield turns'),
+  listing('fixture-west', 'West side', 'Start west of the pillar.', 'method', 'Starting side'),
+  listing('fixture-east', 'East side', 'Start east of the pillar.', 'method', 'Starting side'),
   ...stages.flatMap((stage, i) =>
     ['Opening position', 'Prayer switches', 'Target order', 'Recovery after a miss'].map((move, j) =>
       listing(`fixture-topic-${i}-${j}`, move, `Work on ${move.toLowerCase()} during ${stage}.`, 'drill', stage),
@@ -133,7 +142,6 @@ export function stressFights(count: 12 | 40): TrainingFight[] {
             ? 'Practice the waves and the fight with Sol Heredit.'
             : 'Practice positioning and the opening attacks.',
       keywords: i === 0 ? 'Waves 1–68 TzKal-Zuk' : i === 1 ? 'Sol Heredit' : '',
-      topicLines: i === 0 ? methodLines : {},
       lessons: () =>
         i === 0
           ? longLessons
@@ -146,16 +154,18 @@ export type CatalogPage = 'home' | 'fight' | 'dock' | 'preview' | 'single';
 export function TrainingCatalogPreview({ count, page }: { count: 12 | 40; page: CatalogPage }) {
   const [fights] = useState(() => stressFights(count));
   const [open, setOpen] = useState(true);
+  const [preview, setPreview] = useState<string | null>(page === 'preview' ? 'fixture-path-0' : null);
   return (
     <TutorialPickerModal
       open={open}
       fights={fights}
       initialCourseId={page === 'home' ? null : page === 'single' ? 'fixture-7' : 'fixture-0'}
       dock={page === 'dock' || page === 'preview' ? { right: 0 } : null}
-      previewTechId={page === 'preview' ? 'fixture-path-0' : null}
+      previewTechId={preview}
+      onEndPreview={() => setPreview(null)}
       onClose={() => setOpen(false)}
       onStart={() => {}}
-      onStartTech={() => {}}
+      onStartTech={(id, mode) => setPreview(mode === 'preview' ? id : null)}
     />
   );
 }

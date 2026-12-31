@@ -12,7 +12,12 @@ import type { EncounterPluginKey } from '../../data/encounterPlugins';
 import type { NpcSnapshot, PartnerState, SimulationState } from '../../types/simulation';
 import { PrayerType } from '../../types/simulation';
 import { type TzhaarHpTrackerOptions, tzhaarHpLocationFor, tzhaarHpTextColor } from '../../types/tzhaarHpTracker';
-import { resolveTickColor, type TickColorOverrides, tickCycleValue } from '../../util/tickColor';
+import {
+  resolveTickColor,
+  type TickColorOverrides,
+  type TickCounterNumber,
+  tickCounterNumber,
+} from '../../util/tickColor';
 import { CLIENT_CYCLES_PER_TICK } from '../core/animation';
 import type { Projection2D } from '../core/camera';
 import type { HitsplatOverlay, RenderQueue, ScreenPoint } from '../core/commands';
@@ -135,6 +140,8 @@ export interface TickCounterPresentation extends OverheadNumberPlacement {
   /** The tick the count shows as 1. */
   readonly origin?: number;
   readonly colors?: TickColorOverrides;
+  /** Shown in place of the cycle: a lesson's own count. */
+  readonly count?: TickCounterNumber;
 }
 
 /** The player's overhead numbers; null hides one. */
@@ -795,13 +802,20 @@ export class UIOverlayRenderer {
   ): number | null {
     const entries: OverheadNumberEntry[] = [];
     if (tickCounter && tickCounter.max > 0) {
-      const cycleValue = tickCycleValue(state.currentTick, tickCounter.max, tickCounter.origin);
-      entries.push({
-        placement: tickCounter,
-        text: cycleValue.toString(),
-        textColor: resolveTickColor(cycleValue, tickCounter.max, tickCounter.colors),
-        key: 'player-tick-counter',
-      });
+      const { value, max } = tickCounterNumber(
+        state.currentTick,
+        tickCounter.max,
+        tickCounter.origin,
+        tickCounter.count,
+      );
+      if (value !== null) {
+        entries.push({
+          placement: tickCounter,
+          text: value.toString(),
+          textColor: resolveTickColor(value, max, tickCounter.colors),
+          key: 'player-tick-counter',
+        });
+      }
     }
     const cooldownRemaining = state.playerNextAttackTick - state.currentTick;
     if (attackCooldown && cooldownRemaining > 0) {

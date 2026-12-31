@@ -17,6 +17,7 @@ import { StripGlyphIcon } from './stripGlyphs';
 import {
   assistedTag,
   cycleVerdict,
+  drillDetail,
   HELP_LABELS,
   heldSkip,
   helpOrder,
@@ -47,16 +48,16 @@ export interface TrainingStripProps {
   view: TrainingSessionView;
   controls: TrainingControls;
   onLessons: () => void;
+  onSaveReplay?: () => void;
   authorTools?: boolean;
   offersFor?: (receipt: ResultReceipt) => readonly PracticeOffer[];
-  onWatchLesson?: (id: string) => void;
+  onOpenLesson?: (id: string) => void;
   destinations?: { fightName: string; returnLabel: string; onReturn: () => void };
 }
 
 const MODE_HINTS = {
   watch: 'Watch the example.',
   guided: 'Play with pauses at each decision.',
-  solo: 'Play at full speed. Repeats automatically.',
 };
 
 /** Whether the app is in its Mobile layout (`data-mobile-ui` on the root), followed live. */
@@ -121,17 +122,16 @@ function HoldSteps({
 }
 
 /** The session rail stays anchored; decisions appear only when the clock is waiting.
- * The opened reader holds its receipt object, never a moving index in the session buffer. */
-export function TrainingStrip(props: TrainingStripProps) {
-  return <Console key={props.view.techId} {...props} />;
-}
-function Console({
+ * The opened reader holds its receipt object, never a moving index in the session buffer. Its open page
+ * and unread ending are one session's (receipt ids start again in the next): key it by the session. */
+export function TrainingStrip({
   view,
   controls,
   onLessons,
+  onSaveReplay,
   authorTools,
   offersFor,
-  onWatchLesson,
+  onOpenLesson,
   destinations,
 }: TrainingStripProps) {
   const mobile = useMobileLayout();
@@ -181,7 +181,8 @@ function Console({
   const ready = phase === 'ready' && !guidedDone;
   const isDrill = mode === 'solo';
   const running = phase === 'live' || (phase === 'watching' && !!transport?.playing);
-  const repeat = isDrill && (phase === 'live' || phase === 'verdict' || (phase === 'preparing' && !!latest));
+  const repeat =
+    isDrill && view.drillRepeats && (phase === 'live' || phase === 'verdict' || (phase === 'preparing' && !!latest));
   function command(text: string, run: () => void, enabled: boolean, primary = false) {
     if (!enabled) return null;
     const onClick = () => {
@@ -211,7 +212,17 @@ function Console({
         ? command(mode === 'watch' ? (watchAgainLabel(view) ?? 'Watch again') : 'Replay miss', controls.play, true)
         : null;
   const verdictMiss = isDrill && phase === 'verdict' && latest?.outcome === 'miss' ? latest : null;
-  const issue = phase === 'error' || (phase === 'preparing' && !repeat && !note) ? stripMessage(view) : note;
+  const hints = { ...MODE_HINTS, solo: drillDetail(view.drillRepeats) };
+  const end = view.attemptEnd;
+  // Until the player fights on, the end is the attempt's own, its recording too.
+  const scored = end && !end.continued ? end : null;
+  const issue =
+    phase === 'error' ||
+    (phase === 'preparing' && !repeat && !note) ||
+    (isDrill && phase === 'verdict' && !view.ending && !note) ||
+    end
+      ? stripMessage(view)
+      : note;
   // An open unit need not have a receipt yet. Never attach a later slip to the first slip's replay.
   const liveAnchor =
     view.missed &&
@@ -272,6 +283,18 @@ function Console({
             <path fill="currentColor" d="M0 0h2v1h1v1h1v1h1V2h1V1h1V0h2v2H8v1H7v1H6v1H5v1H4V5H3V4H2V3H1V2H0z" />
           </svg>
         </HoverHintButton>
+        {onOpenLesson && (
+          <HoverHintButton
+            type="button"
+            tabIndex={-1}
+            className="ts-text-btn ts-about"
+            aria-label="About this lesson"
+            onClick={() => onOpenLesson(view.techId)}
+          >
+            <StripGlyphIcon glyph="info" />
+            <span>About</span>
+          </HoverHintButton>
+        )}
         {authoring && (
           <button
             type="button"
@@ -321,7 +344,7 @@ function Console({
             select={select}
             close={closePage}
             offers={offersFor?.(reader)}
-            onWatchLesson={onWatchLesson}
+            onOpenLesson={onOpenLesson}
             destinations={destinations}
           />
         ) : aidsOpen ? (
@@ -402,7 +425,12 @@ function Console({
                       {issue.text}
                     </p>
                   )}
-                  {miss && view.missed?.tip && <small className="ts-tip">{view.missed.tip}</small>}
+                  {scored?.tip && <small className="ts-tip">{scored.tip}</small>}
+                  {scored && scored.measures.length > 0 && (
+                    <small>{scored.measures.map(({ name, count }) => `${name} ${count}`).join(' · ')}</small>
+                  )}
+                  {!end && miss && view.missed?.tip && <small className="ts-tip">{view.missed.tip}</small>}
+                  {end?.fight === 'paused' && <small>Keep fighting for unscored practice.</small>}
                   <div className="ts-verdict-keys">
                     {reviewMiss &&
                       command(
@@ -414,14 +442,24 @@ function Console({
                         },
                         true,
                       )}
-                    {view.awaitsRestart
-                      ? command('Play again', controls.restart, actions.restart, true)
-                      : repeat &&
-                        phase === 'verdict' && (
-                          <small className="ts-rearm">
-                            Repeats soon<span className="ts-rearm-extra">, or restart now</span>.
-                          </small>
-                        )}
+                    {end ? (
+                      <>
+                        {command('Try again', controls.restart, actions.restart, true)}
+                        {controls.keepFighting &&
+                          command('Keep fighting', controls.keepFighting, end.fight === 'paused')}
+                        {onSaveReplay && scored && command('Save replay', onSaveReplay, true)}
+                        {command('Other lessons', onLessons, true)}
+                      </>
+                    ) : view.awaitsRestart ? (
+                      command('Play again', controls.restart, actions.restart, true)
+                    ) : (
+                      repeat &&
+                      phase === 'verdict' && (
+                        <small className="ts-rearm">
+                          Repeats soon<span className="ts-rearm-extra">, or restart now</span>.
+                        </small>
+                      )
+                    )}
                   </div>
                   {phase === 'error' && view.error?.detail && (
                     <>
@@ -459,7 +497,7 @@ function Console({
                   true,
                   true,
                 )}
-                <p>{MODE_HINTS[next]}</p>
+                <p>{hints[next]}</p>
                 {guidedDone && <small>Try it without help, or turn on Step markers in Visual aids.</small>}
               </div>
             )}
@@ -484,7 +522,7 @@ function Console({
                 tabIndex={-1}
                 aria-pressed={selected}
                 aria-label={label}
-                hint={view.awaitsRestart && key === 'solo' ? 'Play at full speed.' : MODE_HINTS[key]}
+                hint={hints[key]}
                 disabled={!enabled || selected}
                 onClick={() => {
                   closePage();

@@ -10,6 +10,7 @@ import { TECHS } from '../training/catalog';
 import type { Tech } from '../training/model';
 import { type TrainingControls, TrainingSession } from '../training/session';
 import {
+  countNumber,
   type PracticeOffer,
   practiceOffers,
   type ResultReceipt,
@@ -17,6 +18,7 @@ import {
 } from '../training/sessionView';
 import type { SimulationState } from '../types/simulation';
 import type { TileMarker } from '../types/tileMarkers';
+import type { TickCounterNumber } from '../util/tickColor';
 import type { GamePanelTab } from './keybindStore';
 import { GhostInputSource } from './trainingGhost';
 import { AppTrainingHost, type TrainingRunSeam } from './trainingHost';
@@ -61,6 +63,8 @@ export interface UseTrainingParams {
 }
 
 export interface UseTrainingReturn {
+  /** Names the running session: another start is another one, of the same lesson too. Null when none runs. */
+  readonly sessionId: string | null;
   /** The running session's view; null when none runs. */
   readonly view: TrainingSessionView | null;
   readonly controls: TrainingControls | null;
@@ -94,6 +98,11 @@ export interface UseTrainingReturn {
    * label while Guided waits for the learner. Never a chat message.
    */
   readonly playerSpeech: PlayerSpeechInput | null;
+  /**
+   * The running lesson's own count (`Tech.count`), for the player's Tick Counter to show in place of its
+   * cycle. Undefined where the lesson keeps none (`TrainingSessionView.count`). One object per number.
+   */
+  readonly tickCounterNumber: TickCounterNumber | undefined;
   /** For the pointer presenter: the track, the displayed tick and the target resolver. Stable. */
   readonly pointer: TrainingPointerSupport;
   /** For the world views (`Grid`'s `onWorldToClientChange`): where the pointer's world targets project. Stable. */
@@ -103,6 +112,7 @@ export interface UseTrainingReturn {
 }
 
 interface Running {
+  readonly id: string;
   readonly tech: Tech;
   readonly session: TrainingSession<ReplayFrame>;
   readonly host: AppTrainingHost;
@@ -111,12 +121,15 @@ interface Running {
   readonly preview: boolean;
 }
 
-/** Numbers sessions, so one session's ghost identities never repeat another's. */
+/** Numbers sessions, so one session's identity, and its ghosts', never repeats another's. */
 let sessionSerial = 0;
 
 const NO_VIEW = (): TrainingSessionView | null => null;
 const NO_SUBSCRIPTION = (): (() => void) => () => {};
-export function lessonPlaceMarkers(lesson?: Pick<Tech, 'places' | 'cuePlaces' | 'placeLabels'>): TileMarker[] {
+export function lessonPlaceMarkers(
+  lesson?: Pick<Tech, 'places' | 'cuePlaces' | 'placeLabels' | 'placePack'>,
+): TileMarker[] {
+  if (lesson?.placePack) return lesson.placePack.markers.map((marker) => ({ ...marker }));
   return (lesson?.places ?? []).map(([x, y], index) => {
     const cue = lesson?.cuePlaces?.some(([cx, cy]) => x === cx && y === cy);
     const label = lesson?.placeLabels?.[index];
@@ -211,7 +224,9 @@ export function useTraining({
         runningRef.current = null;
         setRunning(null);
       });
+      const id = `training-${++sessionSerial}`;
       const next: Running = {
+        id,
         tech,
         host,
         session: new TrainingSession(tech, host, mode === 'drill' ? 'solo' : mode === 'preview' ? 'watch' : mode, {
@@ -221,7 +236,7 @@ export function useTraining({
           builtOn: techs.find((candidate) => candidate.id === tech.buildsOn) ?? null,
         }),
         preview: mode === 'preview',
-        ghost: new GhostInputSource(`training-${++sessionSerial}`),
+        ghost: new GhostInputSource(id),
       };
       seam.setRestart(() => next.session.restart());
       runningRef.current = next;
@@ -325,6 +340,7 @@ export function useTraining({
       startDrill: () => session.startDrill(),
       startGuided: () => session.startGuided(),
       restart: () => session.restart(),
+      keepFighting: () => session.keepFighting(),
       solo: () => session.solo(),
       guided: () => session.guided(),
       watch: () => session.watch(),
@@ -389,6 +405,12 @@ export function useTraining({
       : view.mode === 'guided' && view.phase === 'holding' && view.guided?.state === 'holding'
         ? GUIDED_PAUSE_SPEECH
         : demonstratorSpeech(running.session.getExampleTrack(), view.mode === 'watch');
+  const countLength = view?.count === undefined ? undefined : running?.tech.count?.length;
+  const countValue = view === null ? null : countNumber(view);
+  const tickCounterNumber = useMemo(
+    () => (countLength === undefined ? undefined : { value: countValue, max: countLength }),
+    [countLength, countValue],
+  );
 
   const pointer = useMemo<TrainingPointerSupport>(() => {
     const sceneState = () => {
@@ -422,6 +444,7 @@ export function useTraining({
   }, [seam]);
 
   return {
+    sessionId: running?.id ?? null,
     view,
     controls,
     runningTechId: running?.tech.id ?? pending?.tech.id ?? null,
@@ -437,6 +460,7 @@ export function useTraining({
     ghostActor,
     stepMarks,
     playerSpeech,
+    tickCounterNumber,
     pointer,
     onWorldToClientChange,
     onTooltipProbeChange,
