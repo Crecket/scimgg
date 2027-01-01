@@ -60,7 +60,7 @@ export function bulwarkAttackRefusal(player: PlayerActor, tick: TickNumber): 'me
   return tick < (player.bulwarkAttackLockedUntilTick ?? 0) ? 'silent' : undefined;
 }
 
-/** "incoming damage is reduced by 20%", from 8 ticks after switching to Block. Rounded down. */
+/** "incoming damage is reduced by 20%", from 8 ticks after switching to Block. Rounded down, as the game always does. */
 export function applyBulwarkBlock(damage: number, player: PlayerActor, tick: TickNumber): number {
   const since = player.bulwarkBlockSinceTick;
   if (since === undefined || tick < since + BULWARK_STANCE_DELAY_TICKS || !isBulwarkBlocking(player)) return damage;
@@ -69,7 +69,7 @@ export function applyBulwarkBlock(damage: number, player: PlayerActor, tick: Tic
 
 /**
  * Pummel's extra Strength bonus: "max(0, (Stab + Slash + Crush + Ranged Defence - 800) / 12 - 38)" over
- * everything worn. The wiki gives no rounding; it is floored.
+ * everything worn. Floored: "OSRS always rounds down" (Mod Goblin, docs/research/dinhs-bulwark.md).
  */
 export function bulwarkStrengthBonus(
   stats: Readonly<Pick<EquipmentStats, 'defenceStab' | 'defenceSlash' | 'defenceCrush' | 'defenceRanged'>>,

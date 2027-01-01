@@ -11,6 +11,8 @@ Dinh's bulwark (`21015`) and its ornament, Dinh's blazing bulwark (`28682`, whic
 - **Spells.** Combat spells are refused: "Your bulwark gets in the way."
 - **Shield Bash.** 50% energy, 20% more accuracy, against crush defence. In multicombat it hits enemies in the 11x11 area around the player, the clicked one twice. The wiki says up to 10 enemies; 9 are observed. Each monster hit loses 5% of its highest offensive stat; the clicked one's second hit does not drain again. Attack and Strength are both drained when tied, then Ranged, then Magic.
 
+- **Rounding.** The page gives none. The Strength bonus and the reduced damage round down by the game's general rule: "OSRS always rounds down" (Mod Goblin, 2025-10-30, quoted on [Maximum melee hit](https://oldschool.runescape.wiki/w/Maximum_melee_hit), rev 15427992).
+
 Other wiki pages add or contradict:
 
 | Page | What it says | Here |
@@ -60,15 +62,10 @@ From other players and raids:
 - No damage was taken on Block in any recording, so its reduction is the wiki's alone.
 - At the Battlefront 8 and 7 enemies were hit, never 9, so it does not test the limit.
 
-### Still to record
-
-Hits taken on Block before and after 8 ticks, from something with a known max hit. That gives the reduction, its rounding and its delay.
-
 ## Simulator policy
 
 The sources leave these open:
 
-- The Strength bonus and the reduced damage round down.
 - Block reduces every hit, typeless included, as it lands and before prayer. Poison and venom are not reduced.
 - The Strength bonus also counts for Shield Bash, which is made on Pummel.
 - Spells and the next weapon's attacks are locked alike after Block.

@@ -433,7 +433,7 @@ const MAGIC_SHORTBOW_LIMITATIONS: Gaps = [
   'Arrow poison not simulated.',
 ];
 const BULWARK_LIMITATIONS: Gaps = [
-  'Block rounding and damage types assumed.',
+  'Block assumed to reduce every damage type.',
   "Shield Bash's choice of targets in a crowd approximated.",
 ];
 const SPECIAL_UNAVAILABLE: Gaps = ['Special attack unavailable.'];
