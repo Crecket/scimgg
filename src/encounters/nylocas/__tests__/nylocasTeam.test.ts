@@ -184,7 +184,7 @@ describe('the Nylocas room with a party', () => {
   it.each([
     [1, 340],
     [2, 290],
-    [3, 240],
+    [3, 290],
     [4, 190],
     [5, 140],
   ])('gives the supports of a party of %i %i hitpoints', (players, hp) => {

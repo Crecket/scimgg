@@ -1282,6 +1282,8 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     // split walks out of a lane.
     'engine=40,nylocas=7': '3f4e843d',
     'engine=43,nylocas=7': '3f4e843d',
+    // Version 8: the supports of a party of three take 290 swings. Nothing changes for one player.
+    'engine=43,nylocas=8': '3f4e843d',
   },
   'nylocas/boss': {
     'engine=40,nylocas=3': '1fd4ab3d',
@@ -1291,5 +1293,7 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=40,nylocas=6': '557bf5aa',
     'engine=40,nylocas=7': '557bf5aa',
     'engine=43,nylocas=7': '557bf5aa',
+    // Version 8: the supports of a party of three take 290 swings. Nothing changes for one player.
+    'engine=43,nylocas=8': '557bf5aa',
   },
 };
