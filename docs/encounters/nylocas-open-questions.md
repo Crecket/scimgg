@@ -12,4 +12,4 @@ What no source settles, and what the room does in the meantime.
 | Whether a thrall in the wrong style hurts one | It hurts one of any style, and never shuts its owner out |
 | How two players share the room | The partners play the trio guide with whoever is there. Not yet compared with real duos |
 
-What the partners leave out: a Dinh's bulwark's special on a crowd of melee ones in parties of three and four, and the Death Charge or surge potion that pays for it. It waits for the bulwark itself ([scimgg/scimgg#241](https://github.com/scimgg/scimgg/pull/241)). Claws are for the boss only.
+What the partners leave out: a Dinh's bulwark's special on a crowd of melee ones in parties of three and four, and the Death Charge or surge potion that pays for it. It waits for the bulwark itself ([scimgg/scimgg#241](https://github.com/scimgg/scimgg/pull/241)). Claw specials are for the boss only, and the partners carry Sulphur blades or a Scythe for ordinary melee hits.
