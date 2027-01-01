@@ -10,6 +10,7 @@ import {
 } from '../constants';
 import { isCoreEvent } from '../events/types';
 import { PLAYER_ACTOR_ID } from '../players/playerIds';
+import { VENOM_THRESHOLD } from '../poison';
 import { type EngineAction, SimulationEngine } from '../SimulationEngine';
 
 const BULWARK = 21015;
@@ -105,5 +106,23 @@ describe("Dinh's bulwark in the engine", () => {
     expect(start - engine.getState().playerHP).toBe(30);
     to(9);
     expect(start - engine.getState().playerHP).toBe(54);
+  });
+
+  it.each([
+    { name: 'poison', severity: 20 },
+    { name: 'venom', severity: VENOM_THRESHOLD },
+  ])('leaves $name damage alone on Block', ({ severity }) => {
+    const lost = (styleIndex: number): number => {
+      const hazard: ScriptedTick = {
+        hazards: () => [{ baseDamage: 1, attackType: 'typeless', source: 'Hazard', applyPoison: severity }],
+      };
+      const { engine, to } = fight({ 1: [style(styleIndex)] }, { 2: hazard });
+      to(2);
+      const start = engine.getState().playerHP;
+      to(35);
+      return start - engine.getState().playerHP;
+    };
+    expect(lost(PUMMEL)).toBeGreaterThan(0);
+    expect(lost(BLOCK)).toBe(lost(PUMMEL));
   });
 });
