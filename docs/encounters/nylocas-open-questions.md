@@ -10,6 +10,6 @@ What no source settles, and what the room does in the meantime.
 | What Nylocas on their way to a support do when it falls | They go for the players, as those already on it do |
 | What decides whether the boss attacks on the 2nd or the 3rd tick of a form, and when his ranged attack takes 2 ticks | The tick is rolled by the odds counted in raids, which are in the [facts](nylocas-facts-spec.md). |
 | Whether a thrall in the wrong style hurts one | It hurts one of any style, and never shuts its owner out |
-| How two players share the room | The partners play the trio guide with whoever is there. Not yet compared with real duos |
+| How two players without a Ranger share the room | They play the trio plan. All 91 real duos looked at so far had a ranger |
 
 What the partners leave out: a Dinh's bulwark's special on a crowd of melee ones in parties of three and four, and the Death Charge or surge potion that pays for it. It waits for the bulwark itself ([scimgg/scimgg#241](https://github.com/scimgg/scimgg/pull/241)). Claw specials are for the boss only, and the partners carry Sulphur blades or a Scythe for ordinary melee hits.

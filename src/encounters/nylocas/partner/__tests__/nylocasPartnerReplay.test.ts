@@ -83,6 +83,10 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
     ...{ team: ['mage', 'freezer', 'ranger', 'melee'], ticks: 130 },
     handoffs: (states) => [firstWhere(states, atWave(6)), firstWhere(states, atWave(10)) + 3],
   },
+  'a duo': {
+    ...{ team: ['ranger'], ticks: 200 },
+    handoffs: (states) => [firstWhere(states, atWave(5)), firstWhere(states, atWave(12)) + 2],
+  },
   'one who dies': {
     ...{ team: ['ranger', 'freezer'], ticks: 200, frail: true },
     handoffs: (states) => {
@@ -108,6 +112,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,nylocas=7,partners=6': 'a6bd4a52',
     'engine=40,nylocas=7,partners=7': 'd378c962',
     'engine=43,nylocas=7,partners=7': 'd378c962',
+    'engine=43,nylocas=7,partners=8': 'd378c962',
   },
   'a party of five': {
     'engine=40,nylocas=1,partners=1': 'd18fd5b9',
@@ -123,6 +128,10 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,nylocas=7,partners=6': '517a25f9',
     'engine=40,nylocas=7,partners=7': '07e0f722',
     'engine=43,nylocas=7,partners=7': '07e0f722',
+    'engine=43,nylocas=7,partners=8': '07e0f722',
+  },
+  'a duo': {
+    'engine=43,nylocas=7,partners=8': 'd245d5d8',
   },
   'one who dies': {
     'engine=40,nylocas=1,partners=1': 'ce2a1356',
@@ -138,6 +147,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,nylocas=7,partners=6': '8a146290',
     'engine=40,nylocas=7,partners=7': '8a146290',
     'engine=43,nylocas=7,partners=7': '8a146290',
+    'engine=43,nylocas=7,partners=8': '8a146290',
   },
 };
 

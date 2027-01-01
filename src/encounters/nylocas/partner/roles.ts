@@ -15,7 +15,7 @@ import type { NylocasPartnerView } from './view';
 const PLANS: Readonly<Record<NylocasRole, NylocasRolePlan & { readonly about: string }>> = {
   mage: {
     about: 'Kills the magic ones, and freezes them where several stand together.',
-    styles: () => ['magic'],
+    styles: (_players, duo) => (duo ? ['melee', 'magic'] : ['magic']),
     casts: true,
   },
   freezer: {
@@ -28,7 +28,11 @@ const PLANS: Readonly<Record<NylocasRole, NylocasRolePlan & { readonly about: st
     styles: () => ['range'],
     casts: false,
   },
-  melee: { about: 'Kills the melee ones, and helps with the others.', styles: () => ['melee'], casts: false },
+  melee: {
+    about: 'Kills the melee ones, and helps with the others.',
+    styles: (_players, duo) => (duo ? ['melee', 'magic'] : ['melee']),
+    casts: false,
+  },
 };
 
 export const nylocasPartnerRoles = NYLOCAS_ROLES.map(({ role, label }) => {

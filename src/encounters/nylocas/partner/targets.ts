@@ -73,6 +73,8 @@ const LATE_WAVE = 24;
 const FULL_SOON = 3;
 /** With no more of its health left than this a big one is finished off like a small one: the 40 fast trios then mostly took a faster melee weapon than the Scythe. */
 const HURT = 0.75;
+/** What a big one that the plan leaves to nobody is worth. */
+const LEFT_ALONE = 0.05;
 /** The same 40 trios opened on 62% of the big melee ones with a Scythe, and 88% of those took no second melee hit. */
 const SCYTHE_ON_BIG = 1.06;
 /** What the one taken along is worth when either is big: a big target leaves it a quarter of the maximum, and a big one is hardly hurt by half. */
@@ -199,8 +201,10 @@ export function chooseAim(
     nylo.aggressive &&
     styles.includes(weapon.style) &&
     tick - nylo.appearedOn >= Math.max(LINGERS_FROM, nylo.planned?.duty.from ?? 0);
-  const share = (id: ActorId): number => {
+  const share = ({ id, big, planned }: SeenNylocas): number => {
     if (jobs.has(id)) return params.jobWorth / 100;
+    // Its splits would only fill the room.
+    if (big && planned?.duty.parts.length === 0) return LEFT_ALONE;
     const { after, next } = turns.get(id)!;
     return (params.helpWorth / 100) ** after * (next ? params.nextWorth / 100 : 1);
   };
@@ -218,7 +222,7 @@ export function chooseAim(
     // One that will turn its own style is better waited for.
     const waits = !styles.includes(weapon.style) && nylo.planned?.styles.some((style) => styles.includes(style));
     const lingering = lingers(nylo, weapon);
-    const help = (lingering ? params.jobWorth / 100 : share(nylo.id)) * (waits ? 0.5 : 1);
+    const help = (lingering ? params.jobWorth / 100 : share(nylo)) * (waits ? 0.5 : 1);
     const spare = nylo.expires && !crowded && !lingering ? params.expiresWorth / 100 : 1;
     const fresh =
       left <= params.expiringTicks

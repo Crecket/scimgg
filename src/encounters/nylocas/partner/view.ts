@@ -13,7 +13,7 @@ import { NYLOCAS_KIND } from '../constants';
 import { type NylocasRole, nylocasRole, nylocasRoleOfPartner } from '../roles';
 import { NYLOCAS_CYCLE, NYLOCAS_WAVE_DELAYS, NYLOCAS_WAVES, type NylocasSpawn } from '../waves';
 import { nextChangeAfter, type SeenVasilias } from './boss';
-import { nylocasDuty } from './duties';
+import { isDuo, nylocasDuty } from './duties';
 
 interface Form {
   readonly style: NylocasStyle;
@@ -159,6 +159,7 @@ export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>
   let nextWave: number | null = null;
   return ({ facts, attacks, ...view }) => {
     const { tick, npcs } = view;
+    const duo = isDuo(Object.values(facts.roles));
     if (facts.wave >= DIMMED_WAVE) dimmedOn ??= tick;
     if (facts.wave !== wave) {
       wave = facts.wave;
@@ -185,7 +186,7 @@ export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>
           ? old.planned
           : index === -1
             ? null
-            : { ...spawns[index], wave: facts.wave, duty: nylocasDuty(facts.wave, index) },
+            : { ...spawns[index], wave: facts.wave, duty: nylocasDuty(facts.wave, index, duo) },
         health: facts.bars[npc.id] ?? old?.health ?? 1,
         shutOut: old?.shutOut ?? [],
         incoming: (old?.incoming ?? []).filter(({ lands }) => lands > tick),
@@ -227,7 +228,7 @@ export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>
         wave: facts.wave,
         roles: facts.roles,
         nylocas: [...known.values()],
-        coming: nextWave === null ? [] : comingOn(wave + 1, nextWave),
+        coming: nextWave === null ? [] : comingOn(wave + 1, nextWave, duo),
         cleared: facts.cleared,
         idle: view.party.flatMap(({ id }) => (tick - lastAttack.get(id)! > IDLE_AFTER ? [id] : [])),
       },
@@ -239,11 +240,11 @@ export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>
   };
 }
 
-const comingOn = (wave: number, tick: number): readonly SeenNylocas[] =>
+const comingOn = (wave: number, tick: number, duo: boolean): readonly SeenNylocas[] =>
   NYLOCAS_WAVES[wave - 1].map((spawn, index) => ({
     ...{ id: `coming:${wave}:${index}`, tile: spawn.tile, before: null, clickable: false, appearedOn: tick },
     ...{ style: spawn.styles[0], big: spawn.big, aggressive: spawn.pillar === null },
-    planned: { ...spawn, wave, duty: nylocasDuty(wave, index) },
+    planned: { ...spawn, wave, duty: nylocasDuty(wave, index, duo) },
     ...{ health: 1, shutOut: [], incoming: [], expires: false, foreseen: false, lastHit: null },
   }));
 

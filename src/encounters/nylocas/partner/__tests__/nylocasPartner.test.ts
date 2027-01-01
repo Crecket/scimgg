@@ -24,7 +24,7 @@ import { NYLOCAS_ROLE_KEY, NYLOCAS_ROLES, type NylocasRole, nylocasPartnerId } f
 import type { NylocasPublicState } from '../../snapshot';
 import { NYLOCAS_WAVES } from '../../waves';
 import { nylocasCertification } from '../certification';
-import { isJob, nylocasDuty } from '../duties';
+import { isDuo, isJob, nylocasDuty } from '../duties';
 import { type NylocasWeapon, weaponsOf } from '../gear';
 import { Forecast } from '../ground';
 import { nylocasDefaultPartners, nylocasPartners } from '../index';
@@ -350,6 +350,24 @@ describe('sharing the room', () => {
       });
       expect(nylocasDuty(index + 1, spawns.length)).toBeUndefined();
     });
+  });
+
+  it('gives whoever plays beside only a ranger both the magic and the melee ones', () => {
+    const jobsOf = (role: NylocasRole, wave: number) =>
+      NYLOCAS_WAVES[wave - 1].flatMap((spawn, index) => {
+        const roles = { [PLAYER_ACTOR_ID]: role, 'partner:1': role === 'ranger' ? 'mage' : 'ranger' };
+        const seat = (id: string) => ({ id, alive: true });
+        const view = { self: seat(PLAYER_ACTOR_ID), party: [seat('partner:1')], roles };
+        const planned = { ...spawn, wave, duty: nylocasDuty(wave, index, true) };
+        return isJob(view as unknown as NylocasPartnerView, { big: spawn.big, planned }) ? [index] : [];
+      });
+    for (const role of ['mage', 'melee', 'freezer'] as const) expect(jobsOf(role, 5), role).toEqual([0, 1]);
+    expect(jobsOf('ranger', 5)).toEqual([2]);
+    // All three big ones of wave 17 are let go.
+    expect([...jobsOf('mage', 17), ...jobsOf('ranger', 17)]).toEqual([]);
+    expect(isDuo(['mage', 'ranger'])).toBe(true);
+    expect(isDuo(['mage', 'melee'])).toBe(false);
+    expect(isDuo(['mage', 'ranger', 'melee'])).toBe(false);
   });
 
   it('splits the lanes between two Melees, and has the Melee Freeze of five be a second Mage', () => {

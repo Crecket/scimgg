@@ -17,6 +17,7 @@ import { instanceTimerAt } from '../../instanceTimer';
 import { NYLOCAS_BARRIER, NYLOCAS_BARRIER_KEY, NYLOCAS_CORRIDOR } from '../constants';
 import { NYLOCAS_WAVES } from '../waves';
 import { aimAtBoss, type BossAim, bossGround, specialClicks, surgeClicks } from './boss';
+import { isDuo } from './duties';
 import { gearFor, weaponsOf } from './gear';
 import { Forecast, nylocasGround } from './ground';
 import { type Aim, chooseAim, TARGET_PARAMS, takesAlong } from './targets';
@@ -28,8 +29,8 @@ export const NYLOCAS_PARAMS = { ...COMBAT_PARAMS, ...TARGET_PARAMS } as const sa
 type NylocasParams = ParamsOf<typeof NYLOCAS_PARAMS>;
 
 export interface NylocasRolePlan {
-  /** The styles that are its own in a party of this many. It helps with the others. */
-  readonly styles: (players: number) => readonly NylocasStyle[];
+  /** The styles that are its own in a party of this many, or beside only a ranger (`isDuo`). It helps with the others. */
+  readonly styles: (players: number, duo: boolean) => readonly NylocasStyle[];
   /** Its autocast reaches a clump. */
   readonly casts: boolean;
 }
@@ -73,7 +74,8 @@ export function nylocasFighter(
     return seen;
   };
   // The boss takes every style in turn.
-  const stylesIn = ({ party, cleared }: NylocasPartnerView) => (cleared ? NYLOCAS_STYLES : styles(party.length + 1));
+  const stylesIn = ({ party, cleared, roles }: NylocasPartnerView) =>
+    cleared ? NYLOCAS_STYLES : styles(party.length + 1, isDuo(Object.values(roles)));
   const aimOf = (view: NylocasPartnerView) => plan(view).bossAim ?? plan(view).aim;
   const fight = combatController<NylocasPartnerView>(
     {

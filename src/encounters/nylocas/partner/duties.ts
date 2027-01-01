@@ -51,32 +51,79 @@ const DUTIES: readonly string[] = [
   'G R R R R R',
 ];
 
+/**
+ * The same for two players, one of them the ranger: the other, `g`, has the magic and the melee ones both. From 78 duos with
+ * a boss spawn by 3:24 on https://blert.io (2027-01-01): a capital where at least 60% of them took it, a small letter
+ * from 20%. They let all three big ones of wave 17 go.
+ */
+const DUO_DUTIES: readonly string[] = [
+  '- G R', // 1
+  'R R G',
+  'G R -',
+  'G G R',
+  'G G R', // 5
+  'G R Gr',
+  'G r R',
+  'R G G',
+  'g R G',
+  'R R R R R R', // 10
+  'G G Gr G R',
+  'G G - - G',
+  'G28 R G R Rg',
+  'R16 r R G G',
+  'R R - G Gr', // 15
+  'R R Rg',
+  '- - -',
+  'R16 R14 R',
+  'G3 G10 gr',
+  '- G R', // 20
+  'R R - - g R',
+  'g - G -',
+  '- Rg R R',
+  'G Gr R',
+  '- R G', // 25
+  '- G21 G',
+  'g R G',
+  '- - Rg R - -',
+  '- g G R R',
+  'G R g R', // 30
+  'Gr R R r R R',
+];
+
 interface Duty {
   readonly parts: readonly { readonly part: Part; readonly helps: boolean }[];
   /** The age it is left alone until. */
   readonly from: number;
 }
 
-const PLAN: readonly (readonly Duty[])[] = DUTIES.map((wave) =>
-  wave.split(' ').map((duty) => {
-    const [, letters, from] = /^([a-zA-Z-]+)(\d*)$/.exec(duty)!;
-    return {
-      parts: [...letters].flatMap((letter) =>
-        letter === '-'
-          ? []
-          : [
-              {
-                part: PARTS[letter.toLowerCase() as 'g' | 'r' | 'm'],
-                helps: letter === letter.toLowerCase(),
-              },
-            ],
-      ),
-      from: Number(from),
-    };
-  }),
-);
+const planOf = (duties: readonly string[]): readonly (readonly Duty[])[] =>
+  duties.map((wave) =>
+    wave.split(' ').map((duty) => {
+      const [, letters, from] = /^([a-zA-Z-]+)(\d*)$/.exec(duty)!;
+      return {
+        parts: [...letters].flatMap((letter) =>
+          letter === '-'
+            ? []
+            : [
+                {
+                  part: PARTS[letter.toLowerCase() as 'g' | 'r' | 'm'],
+                  helps: letter === letter.toLowerCase(),
+                },
+              ],
+        ),
+        from: Number(from),
+      };
+    }),
+  );
 
-export const nylocasDuty = (wave: number, index: number): Duty => PLAN[wave - 1][index];
+const PLAN = planOf(DUTIES);
+const DUO_PLAN = planOf(DUO_DUTIES);
+
+export const nylocasDuty = (wave: number, index: number, duo = false): Duty => (duo ? DUO_PLAN : PLAN)[wave - 1][index];
+
+/** Two players of whom one is the ranger, so that the other has both other styles. */
+export const isDuo = (roles: readonly NylocasRole[]): boolean =>
+  roles.length === 2 && roles.filter((role) => role === 'ranger').length === 1;
 
 const PART_OF_STYLE = { magic: 'mage', range: 'ranger', melee: 'melee' } as const satisfies Record<NylocasStyle, Part>;
 
@@ -99,6 +146,7 @@ function plays(
   players: number,
 ): boolean {
   const has = (wanted: NylocasRole) => team.some((member) => member.role === wanted);
+  if (players === 2 && has('ranger')) return (part === 'ranger') === (role === 'ranger');
   const second = players >= SECOND_MAGE_FROM && has('mage');
   if (has('freezer') && !second && part !== 'ranger') {
     const own = !has(part) || (lane === 'east' && has('mage') && has('melee'));
