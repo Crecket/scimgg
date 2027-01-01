@@ -247,8 +247,8 @@ const ITEM_ANIMATION_OVERRIDES: Record<number, WeaponAnimationSet> = {
   // offhand.
   24417: { ...DEFAULT_ANIMATION_SET, attack: 4503 },
 
-  // Dinh's bulwark: HUMAN_DINHS_BULWARK_CRUSH (RuneLite gameval) on Pummel, its only attack; not observed.
-  21015: { ...DEFAULT_ANIMATION_SET, attack: 7507 },
+  // Dinh's bulwark: Pummel plays its special's clip, 2 of 2 recorded (docs/research/dinhs-bulwark.md).
+  21015: { ...DEFAULT_ANIMATION_SET, attack: 7511 },
 
   // Their generated main attacks are absent; attackStyle2 contains the captured crush clips.
   // Do not map unconfirmed attackStyle4 values as block clips: weapon overrides outrank offhands.

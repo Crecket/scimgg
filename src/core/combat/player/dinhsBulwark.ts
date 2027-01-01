@@ -36,10 +36,22 @@ export function isBulwarkBlocking(player: StyledWeapon): boolean {
   return getWeaponCategory(player.equipment.weapon).styles[player.selectedAttackStyleIndex]?.attackType === 'None';
 }
 
-/** Starts Block's clock on the first tick it is up, and drops it once it is not. */
+/**
+ * Starts Block's clock on the first tick it is up. Leaving Block, by changing style or by equipping another
+ * weapon, drops the clock and locks the player's attacks for 8 ticks.
+ */
 export function updateBulwarkBlock(player: PlayerActor, tick: TickNumber): void {
-  if (!isBulwarkBlocking(player)) player.bulwarkBlockSinceTick = undefined;
-  else player.bulwarkBlockSinceTick ??= tick;
+  if (isBulwarkBlocking(player)) {
+    player.bulwarkBlockSinceTick ??= tick;
+  } else if (player.bulwarkBlockSinceTick !== undefined) {
+    player.bulwarkBlockSinceTick = undefined;
+    player.bulwarkAttackLockedUntilTick = tick + BULWARK_STANCE_DELAY_TICKS;
+  }
+}
+
+/** Whether leaving Block still keeps the player from attacking, with any weapon. */
+export function isBulwarkAttackLocked(player: PlayerActor, tick: TickNumber): boolean {
+  return player.bulwarkAttackLockedUntilTick !== undefined && tick < player.bulwarkAttackLockedUntilTick;
 }
 
 /** "incoming damage is reduced by 20%", from 8 ticks after switching to Block. Rounded down. */

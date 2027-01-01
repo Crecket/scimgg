@@ -499,11 +499,6 @@ export class CombatSystem {
     }
   }
 
-  /** Holds the actor's next attack back until `tick`, whether or not a cooldown is running; never brings it forward. */
-  delayNextAttackUntil(actorId: ActorId, tick: number): void {
-    this.nextAttackTickByActor.set(actorId, Math.max(tick, this.nextAttackTickByActor.get(actorId) ?? tick));
-  }
-
   getScheduledAttackCycle(actorId: ActorId): number | undefined {
     return this.scheduledAttackCycleByActor.get(actorId);
   }

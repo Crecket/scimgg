@@ -26,6 +26,20 @@ Other wiki pages add or contradict:
 
 ## Observed
 
+The player's own recording of 2027-01-01 (Scim recorder, `20270101-182857-manual`) has Dinh's blazing bulwark against Varrock guards in single combat and lizardmen on the Kourend Battlefront in multicombat. Ticks below are its own.
+
+- **Pummel.** Clip 7511, the special's, with sound 3454 on the swing, 2 of 2 (t162, t167, 5 ticks apart). RuneLite's `HUMAN_DINHS_BULWARK_CRUSH` (7507) is never played.
+- **Shield Bash.** The same clip with graphic 2623 at height 0 and no sound of its own, 3 of 3. In single combat it hits its target once (t156).
+- **Attacking on Block.** "Your bulwark gets in the way.", once for each, and the attack is dropped, 2 of 2 (t92, t144). At t144 the guard was 2 tiles away, so it is refused before the player walks up.
+- **Attack lock.** Leaving Block locks attacks, by changing style (left t104 and t147) or by equipping another weapon straight from Block (left t95, t100 and t123). An attack made 1, 1, 1, 2 and 6 ticks after is dropped without a message and is not made later. Attacks clicked 8 and 9 ticks after go through (t112, t132, t156). Nothing falls on the 7th, so 8 is the wiki's number and fits. Swapping from Pummel locks nothing (t117).
+- **Style kept.** Putting the bulwark back on returns to the style it was last on, Block included.
+- **Wielding.** Sound 2245 and graphic 2623 with no clip, 7 of 7, on either style. Changing to Block plays no graphic. The `GLOW_BLOCK` graphics, 1335 and 2622, never appear.
+- **Being hit.** Clip 7512 on either style.
+- **Max hit.** With nothing else worn and 99 Strength, the client marks 17 as the max hit on a Lizardman and 19 on Lizardman brutes, which have -2 flat armour. 17 is the plain formula with the bulwark's own +38: no bonus below the threshold, and no damage bonus on the special.
+- **Walls.** The two multicombat specials (t336, t348), against the scene's collision map: none of the 4 lizardmen in range but out of sight was hit, and 15 of 16 in sight were. The other was at the edge, 5 tiles away. The allied Soldiers were never hit.
+
+From other players and raids:
+
 - **Shield Bash's clip and graphic.** Animation 7511 (`HUMAN_DINHS_BULWARK_BASH`) with graphic 1336 (`DINHS_BULWARK_GLOW_IDLE`) at height 0 on the same cycle, on both specials in two Theatre of Blood recordings (Scim recorder, 2026-12-31).
 - **Speed and hit timing.** 67 specials in Blert's Nylocas rooms: no next attack came sooner than 5 ticks, and the target's hitpoints fell on the tick after the swing.
 - **Equip glow.** Graphic 1336 also plays at height 0 on the tick the bulwark is put on, with no animation, both times in the recordings (3 and 2 ticks before the special). The special starts it again.
@@ -40,17 +54,15 @@ Other wiki pages add or contradict:
 
 ### Limits of this evidence
 
-- Every observed special is in the Nylocas room, which has one wall layout. The Blert rooms give hitpoints only, so a miss and an enemy left out look the same there. Only the two recordings show splats.
+- The 9-enemy limit and the order in a crowd come from the Nylocas room alone. The Blert rooms give hitpoints only, so a miss and an enemy left out look the same there. Only the recordings show splats.
 - Teammates hit the same Nylocas. Those another player had targeted in the previous 4 ticks are left out of the Blert counts, but area attacks are not.
 - In 6 of the 67 specials the clicked Nylocas came after the first 9 in the order above. Whether 9 others are hit then is not settled; the simulator always takes 8.
-- No downloaded raid or recording shows Pummel, Block or an 8-tick delay.
+- No damage was taken on Block in any recording, so its reduction is the wiki's alone.
+- At the Battlefront 8 and 7 enemies were hit, never 9, so it does not test the limit.
 
 ### Still to record
 
-One recording of the wearer's own bulwark would settle most of it: a few Pummel hits, a Shield Bash, hits taken on Block before and after 8 ticks, a swap from Block to another weapon, and equipping it on Block. That gives Pummel's clip, both sounds, the rounding, whether the swap is delayed, and which glow Block plays (RuneLite names 1335 `DINHS_BULWARK_GLOW_BLOCK`).
-
-
-Pummel's clip, 7507, is RuneLite's `HUMAN_DINHS_BULWARK_CRUSH`. The ornament's special graphic, 2623, is its `LEAGUE_4_DINHS_BULWARK_GLOW_IDLE`. Neither is observed.
+Hits taken on Block before and after 8 ticks, from something with a known max hit. That gives the reduction, its rounding and its delay. An attack clicked every tick after leaving Block would confirm the 8.
 
 ## Simulator policy
 
@@ -59,10 +71,8 @@ The sources leave these open:
 - The Strength bonus and the reduced damage round down.
 - Block reduces every hit, typeless included, as it lands and before prayer. Poison and venom are not reduced.
 - The Strength bonus also counts for Shield Bash, which is made on Pummel.
-- Switching from Block straight to another weapon does not hold back its attack. The wiki names only the change of style.
+- Spells and the next weapon's attacks are locked alike after Block.
 - Outside multicombat Shield Bash hits its target once, since "These effects only occur in multicombat areas".
 - Each hit rolls its own accuracy and damage. Other targets are taken from the easternmost tile, which approximates the observed order without map areas or arrival times.
 - An enemy that melee cannot attack at all, such as TzKal-Zuk, is skipped and uses no place. Nothing observed covers this.
-- The equip glow is 1336 on either style, and the ornament's is 2623.
 - A miss or a hit for no damage drains nothing.
-- Both swings play the generic crush sound: the wiki page has no sound table, and the recordings do not carry another player's.

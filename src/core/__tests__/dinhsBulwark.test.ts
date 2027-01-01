@@ -68,19 +68,41 @@ describe("Dinh's bulwark in the engine", () => {
     expect(engine.getAdjustedTheoreticalDps()).toBeNull();
   });
 
-  it('holds back the attack for 8 ticks after Block changes to Pummel', () => {
-    const { attackTicks, to } = fight({ 1: [style(BLOCK)], 4: [style(PUMMEL), attackBoss] });
-    to(13);
-    expect(attackTicks[0]).toBe(12);
+  // docs/research/dinhs-bulwark.md: refused 6 ticks after the change, and made on the 8th.
+  it('drops an attack made within 8 ticks of Block changing to Pummel, and allows one on the 8th', () => {
+    const early = fight({ 1: [style(BLOCK)], 4: [style(PUMMEL), attackBoss], 11: [attackBoss] });
+    early.to(20);
+    expect(early.attackTicks).toEqual([]);
+
+    const ready = fight({ 1: [style(BLOCK)], 4: [style(PUMMEL)], 12: [attackBoss] });
+    ready.to(13);
+    expect(ready.attackTicks).toEqual([12]);
   });
 
-  it('keeps that delay on another weapon', () => {
-    const { attackTicks, to } = fight({
-      1: [style(BLOCK)],
-      4: [style(PUMMEL), { type: 'equipFromInventory', inventoryIndex: 0, itemId: WHIP, slot: 'weapon' }, attackBoss],
-    });
-    to(13);
-    expect(attackTicks[0]).toBe(12);
+  it.each([
+    { from: 'Pummel', before: [style(PUMMEL)] },
+    { from: 'Block', before: [] },
+  ])('locks the next weapon too, equipped after $from', ({ before }) => {
+    const equipWhip: EngineAction = { type: 'equipFromInventory', inventoryIndex: 0, itemId: WHIP, slot: 'weapon' };
+    const early = fight({ 1: [style(BLOCK)], 4: [...before, equipWhip], 11: [attackBoss] });
+    early.to(20);
+    expect(early.attackTicks).toEqual([]);
+
+    const ready = fight({ 1: [style(BLOCK)], 4: [...before, equipWhip], 12: [attackBoss] });
+    ready.to(13);
+    expect(ready.attackTicks).toEqual([12]);
+  });
+
+  it('says so once when told to attack on Block', () => {
+    const { engine, to } = fight({ 1: [style(BLOCK)], 3: [attackBoss] });
+    const messages: number[] = [];
+    for (let tick = 1; tick <= 6; tick++) {
+      to(tick);
+      for (const event of engine.getLastTickEvents())
+        if (isCoreEvent(event, 'game_message') && event.segments[0]?.text === 'Your bulwark gets in the way.')
+          messages.push(tick);
+    }
+    expect(messages).toEqual([3]);
   });
 
   it('reduces an NPC hit and a hazard from the 8th tick on Block', () => {

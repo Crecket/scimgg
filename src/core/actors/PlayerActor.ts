@@ -57,6 +57,8 @@ export interface PlayerActor extends ActorBase {
   powerOfDeathUntilTick?: number;
   /** The tick Dinh's bulwark went up on Block; absent while it is not (`dinhsBulwark.ts`). */
   bulwarkBlockSinceTick?: TickNumber;
+  /** The first tick the player can attack again after leaving Block (`dinhsBulwark.ts`). */
+  bulwarkAttackLockedUntilTick?: TickNumber;
   /** Soulreaper axe soul stacks; absent while there are none. */
   soulreaper?: SoulreaperState;
   /** The side the ascension crossbows last fired from; absent before their first shot. */
