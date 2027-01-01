@@ -169,7 +169,7 @@ describe('a practice phase jump', () => {
   const hurt = ({ health }: OlmPartnerView) => health.mage < 0.9 && health.melee < 0.9;
   /** A fight in which both hands have been hit, as the bars over them showed. */
   function fought(): Stage {
-    const stage = staged(BOTH, { olmStartPhase: '2' });
+    const stage = staged([...BOTH, runner(false)], { olmStartPhase: '2' });
     const [{ views }] = stage.minds;
     stage.until(
       'both hands hurt',
@@ -191,7 +191,7 @@ describe('a practice phase jump', () => {
       jump,
       { stage },
     );
-    expect(before.othersOn).toHaveLength(1);
+    expect(before.othersOn).not.toHaveLength(0);
     expect(before.health.mage).toBeLessThan(1);
     expect(after).toMatchObject({ phase: 2, health: { mage: 1, melee: 1 }, spheres: [], autoStyle: null });
     expect(after).toMatchObject({ othersOn: [], lastSetters: [], dropsOn: [], acid: [], led: true });

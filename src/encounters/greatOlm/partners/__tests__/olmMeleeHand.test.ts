@@ -20,6 +20,8 @@ beforeEach(() => clearResolvedArenaConfigs());
 
 const meleeHand: FightRole = { roleId: olmMeleeHand.id };
 const BOTH = [runner(), meleeHand] as const;
+/** Beside the user a team of four, where it is on the Melee Hand from the start. */
+const FOUR = [...BOTH, runner(false)] as const;
 
 const PHASES = [1, 2, 3, 'head'] as const;
 /** How long each phase is played before his health is cut. */
@@ -30,7 +32,7 @@ const STRETCH = 45;
  */
 function playTour() {
   const { mislead, hidden } = misleading();
-  const stage = staged(BOTH, { olmStartPhase: '1', olmSide: 'west' }, { seed: 4, mislead });
+  const stage = staged(FOUR, { olmStartPhase: '1', olmSide: 'west' }, { seed: 4, mislead });
   const { engine, olm, until, advance, cut } = stage;
   const from: number[] = [];
   for (const phase of PHASES) {
@@ -142,7 +144,7 @@ describe('fights', () => {
   });
 
   it('two on the one hand, both hitting it and dodging as one alone does', () => {
-    const { advance, swings, scores } = staged([meleeHand, meleeHand], { olmStartPhase: '2', olmSide: 'west' });
+    const { advance, swings, scores } = staged([meleeHand, meleeHand], { olmStartPhase: '3', olmSide: 'west' });
     advance(60);
     for (const { avoidable, inputs } of scores()) {
       expect(avoidable).toEqual([]);
@@ -159,7 +161,7 @@ describe('fights', () => {
 describe('a hand that cannot be hurt', () => {
   const TICKS = 16;
   it.each(['clenched', 'healing'] as const)('is left alone while it is %s, and the Mage Hand hit instead', (how) => {
-    const { engine, encounter, until, advance, swings } = staged(BOTH, { olmStartPhase: '2', olmSpecials: false });
+    const { engine, encounter, until, advance, swings } = staged(FOUR, { olmStartPhase: '2', olmSpecials: false });
     const its = (at: string, since: number) =>
       swings.filter((swing) => swing.by === 'partner:2' && swing.at === at && swing.tick > since);
     until('its first swings', () => its(OLM_LEFT_CLAW_ACTOR_ID, 0).length > 1, 40);
@@ -216,9 +218,18 @@ describe('P3', () => {
     expect(goes(0.5, 0)).toEqual(['mage', 'mage']);
   });
 
+  /** Another player beside the two: a team of four. */
+  const four = () => seen.map(({ party }) => [...party, { ...party[0], id: 'partner:3' }]);
+
   it('and only there', () => {
-    expect(goes(0.1, 0.5, 2)).toEqual(['mage', 'melee']);
-    expect(goes(0.5, 0.1, 2)).toEqual(['mage', 'melee']);
+    expect(goes(0.1, 0.5, 2, four())).toEqual(['mage', 'melee']);
+    expect(goes(0.5, 0.1, 2, four())).toEqual(['mage', 'melee']);
+  });
+
+  it('a trio is on the Mage Hand first in P1 and P2, where the other would clench, and on both in P3', () => {
+    for (const phase of [1, 2] as const) expect(goes(1, 1, phase)).toEqual(['mage', 'mage']);
+    expect(goes(1, 1, 3)).toEqual(['mage', 'melee']);
+    expect(goes(0, 1, 2)).toEqual(['melee', 'melee']);
   });
 
   it('with one of three dead, the two left are a duo, on the Mage Hand first', () => {

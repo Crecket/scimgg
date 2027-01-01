@@ -37,7 +37,7 @@ export const olmMeleeHand = partnerStrategy<OlmPartnerView, typeof OLM_PARAMS, R
   id: 'olm-melee-hand',
   label: 'Melee Hand',
   about:
-    'Attacks the Melee Hand from the far side, and the Mage Hand while the Melee Hand is clenched. In a team of two, kills the Mage Hand first.',
+    'Attacks the Melee Hand from the far side, and the Mage Hand while the Melee Hand is clenched. In a team of two or three, starts on the Mage Hand.',
   loadout: olmLoadout(PRESET, MELEE.worn),
   params: OLM_PARAMS,
   switchesTo: () => [MELEE, MAGIC, RANGED],
@@ -45,7 +45,7 @@ export const olmMeleeHand = partnerStrategy<OlmPartnerView, typeof OLM_PARAMS, R
     olmFighter(
       {
         goal: (view) => {
-          const part = partFor(view, inDuo(view) ? 'mage' : 'melee', params);
+          const part = partFor(view, mageHandFirst(view) ? 'mage' : 'melee', params);
           // Shut, the hand is left alone: the Mage Hand has the swings, unless P3 is waiting to finish both.
           const helps =
             part === OLM_LEFT_CLAW_ACTOR_ID &&
@@ -66,10 +66,14 @@ export const olmMeleeHand = partnerStrategy<OlmPartnerView, typeof OLM_PARAMS, R
 });
 
 /**
- * Two players left: one on each side is a tie, which goes to the hand that took more damage. The scythe on the Melee Hand
+ * In a duo, one player on each side is a tie, which goes to the hand that took more damage. The scythe on the Melee Hand
  * would win it and keep him from turning to the Mage Hand's side, so both hit the Mage Hand first, as recorded duos do.
+ * In a trio the runners turn him, but in P1 and P2 the scythe would only clench the hand. It goes by who is alive.
  */
-const inDuo = ({ party }: OlmPartnerView): boolean => party.filter(({ alive }) => alive).length === 1;
+function mageHandFirst({ party, phase }: OlmPartnerView): boolean {
+  const others = party.filter(({ alive }) => alive).length;
+  return others === 1 || (others === 2 && phase !== 3);
+}
 
 /**
  * With a runner to lead him, this player stays where it is and takes the attack that comes each loop, as recorded ones

@@ -90,10 +90,14 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
       return [died - 1, died];
     },
   },
-  'one on the Melee Hand beside a runner, through a clench': {
+  'one on the Melee Hand beside a runner': {
     ...{ phase: '2', team: [sets, meleeHand], ticks: 200 },
-    // While it helps at the Mage Hand.
+    // On the Mage Hand.
     handoffs: (states) => [firstWhere(states, (state) => partnersIn(state)[1].equipment.weapon === SHADOW) + 3],
+  },
+  'one on the Melee Hand in a team of four, through a clench': {
+    ...{ phase: '2', team: [sets, meleeHand, crosses], ticks: 110 },
+    handoffs: (states) => [firstWhere(states, (state) => olmIn(state).leftClaw.state === 'clenched') + 3],
   },
   'one on the Melee Hand with nobody to lead him, through an Auto-Heal': {
     ...{ phase: '3', team: [meleeHand], ticks: 130 },
@@ -140,13 +144,17 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=43,great_olm=10,partners=1': '3c124717',
     'engine=43,great_olm=10,partners=2': '3c124717',
   },
-  'one on the Melee Hand beside a runner, through a clench': {
+  'one on the Melee Hand beside a runner': {
     'engine=39,great_olm=10,partners=1': 'ef3df798',
     'engine=40,great_olm=10,partners=1': 'ef3df798',
     'engine=41,great_olm=10,partners=1': 'ef3df798',
     'engine=42,great_olm=10,partners=1': 'ef3df798',
     'engine=43,great_olm=10,partners=1': 'ef3df798',
-    'engine=43,great_olm=10,partners=2': 'ef3df798',
+    // In a trio it hits the Mage Hand first in P1 and P2.
+    'engine=43,great_olm=10,partners=2': 'bf02823f',
+  },
+  'one on the Melee Hand in a team of four, through a clench': {
+    'engine=43,great_olm=10,partners=2': '6eac4d84',
   },
   'one on the Melee Hand with nobody to lead him, through an Auto-Heal': {
     'engine=39,great_olm=10,partners=1': '4df2460a',
