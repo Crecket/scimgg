@@ -1,0 +1,78 @@
+import { getEquipmentCombatBaseId } from '../../../data/equipmentCombatFamilies';
+import { getWeaponCategory } from '../../../types/attackStyles';
+import type { EquipmentStats } from '../../../types/equipmentStats';
+import type { Coordinate, TickNumber } from '../../../types/simulation';
+import type { NpcActor } from '../../actors/NpcActor';
+import type { PlayerActor } from '../../actors/PlayerActor';
+import { chebyshevDistanceToRect } from '../distance';
+
+/**
+ * Dinh's bulwark and its ornament (/w/Dinh's_bulwark, rev 15445034): Pummel's Strength bonus, Block's
+ * damage reduction and Shield Bash. What the wiki leaves open, and the policy chosen for it, is in
+ * docs/research/dinhs-bulwark.md.
+ */
+const DINHS_BULWARK_ID = 21015;
+
+/** Both of the wiki's delays: before Block reduces damage, and before an attack after leaving Block. */
+export const BULWARK_STANCE_DELAY_TICKS = 8;
+
+/** "hits up to 10 enemies ... in a 11×11 area around the player", the target among them. */
+export const SHIELD_BASH_MAX_TARGETS = 10;
+const SHIELD_BASH_RADIUS = 5;
+
+type StyledWeapon = Readonly<{
+  equipment: Readonly<Pick<PlayerActor['equipment'], 'weapon'>>;
+  selectedAttackStyleIndex: number;
+}>;
+
+export function isDinhsBulwark(weaponId: number | undefined): boolean {
+  return weaponId !== undefined && getEquipmentCombatBaseId(weaponId) === DINHS_BULWARK_ID;
+}
+
+/** Whether the bulwark is worn on Block, with which "players lose the ability to attack". */
+export function isBulwarkBlocking(player: StyledWeapon): boolean {
+  if (!isDinhsBulwark(player.equipment.weapon)) return false;
+  return getWeaponCategory(player.equipment.weapon).styles[player.selectedAttackStyleIndex]?.attackType === 'None';
+}
+
+/** Starts Block's clock on the first tick it is up, and drops it once it is not. */
+export function updateBulwarkBlock(player: PlayerActor, tick: TickNumber): void {
+  if (!isBulwarkBlocking(player)) player.bulwarkBlockSinceTick = undefined;
+  else player.bulwarkBlockSinceTick ??= tick;
+}
+
+/** "incoming damage is reduced by 20%", from 8 ticks after switching to Block. Rounded down. */
+export function applyBulwarkBlock(damage: number, player: PlayerActor, tick: TickNumber): number {
+  const since = player.bulwarkBlockSinceTick;
+  if (since === undefined || tick < since + BULWARK_STANCE_DELAY_TICKS || !isBulwarkBlocking(player)) return damage;
+  return Math.floor((damage * 4) / 5);
+}
+
+/**
+ * Pummel's extra Strength bonus: "max(0, (Stab + Slash + Crush + Ranged Defence - 800) / 12 - 38)" over
+ * everything worn. The wiki gives no rounding; it is floored.
+ */
+export function bulwarkStrengthBonus(
+  stats: Readonly<Pick<EquipmentStats, 'defenceStab' | 'defenceSlash' | 'defenceCrush' | 'defenceRanged'>>,
+): number {
+  const defence = stats.defenceStab + stats.defenceSlash + stats.defenceCrush + stats.defenceRanged;
+  return Math.max(0, Math.floor((defence - 800) / 12) - 38);
+}
+
+/** Shield Bash's other targets: NPCs with a tile within 5 of the player, in `candidates` order. */
+export function selectShieldBashTargets(
+  player: Readonly<Coordinate>,
+  primary: Pick<NpcActor, 'id'>,
+  candidates: readonly NpcActor[],
+  canTarget: (candidate: NpcActor) => boolean,
+): readonly NpcActor[] {
+  return candidates
+    .filter(
+      (npc) =>
+        npc.id !== primary.id &&
+        chebyshevDistanceToRect(player[0], player[1], npc.position[0], npc.position[1], npc.size) <=
+          SHIELD_BASH_RADIUS &&
+        canTarget(npc),
+    )
+    .slice(0, SHIELD_BASH_MAX_TARGETS - 1);
+}

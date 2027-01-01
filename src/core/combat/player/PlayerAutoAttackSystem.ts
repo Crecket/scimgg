@@ -35,6 +35,7 @@ import {
 import { isAscensionCrossbows, nextAscensionCrossbowSide } from './ascensionCrossbows';
 import { getChinchompaArea } from './chinchompa';
 import { getConflictionAccuracyMode, resolveConflictionAttackIdentity } from './confliction';
+import { isBulwarkBlocking, isDinhsBulwark, selectShieldBashTargets } from './dinhsBulwark';
 import {
   type FirstPartyPlayerAttackOptions,
   planFirstPartyPlayerAttack,
@@ -270,6 +271,20 @@ export function processPlayerAutoAttack(player: PlayerActor, deps: PlayerAutoAtt
     player.autoAttackPause = null;
   } else if (pause?.targetId === npc.id) {
     return;
+  }
+
+  if (isDinhsBulwark(player.equipment.weapon)) {
+    // /w/Dinh's_bulwark, rev 15445034: no combat spell can be cast with it, and Block cannot attack.
+    if (player.manualCastSpell) {
+      deps.tickEvents.emit({
+        type: 'game_message',
+        kind: 'game',
+        segments: [{ text: 'Your bulwark gets in the way.' }],
+      });
+      clearPlayerAttackIntent(player);
+      return;
+    }
+    if (isBulwarkBlocking(player)) return;
   }
 
   const styleIndex = player.selectedAttackStyleIndex;
@@ -654,6 +669,16 @@ function selectAttackTargets(input: {
           scytheMaximumFractions: maximumFractions,
         },
       })),
+      sharesPrimaryAccuracy: false,
+    };
+  }
+  if (input.special?.profile === 'shieldBash') {
+    const others = selectShieldBashTargets(player.position, npc, deps.world.getNpcs(), canTakeMeleeSecondary);
+    return {
+      targets: [
+        { target: npc, options: { shieldBashDoubled: true } },
+        ...others.map((target) => ({ target, options: secondaryOptions })),
+      ],
       sharesPrimaryAccuracy: false,
     };
   }

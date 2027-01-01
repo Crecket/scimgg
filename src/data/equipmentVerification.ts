@@ -432,6 +432,11 @@ const MAGIC_SHORTBOW_LIMITATIONS: Gaps = [
   'Independent Snapshot rolls assumed.',
   'Arrow poison not simulated.',
 ];
+const BULWARK_LIMITATIONS: Gaps = [
+  'Pummel not observed; animation by name.',
+  'Swing and special sounds assumed.',
+  'Block rounding and damage types assumed.',
+];
 const SPECIAL_UNAVAILABLE: Gaps = ['Special attack unavailable.'];
 const VENATOR_BOW_GAPS: Gaps = [
   CHARGES_NOT_TRACKED,
@@ -583,6 +588,10 @@ export const WEAPON_VERIFICATION_LIMITATIONS: Readonly<Record<number, Gaps>> = {
   // Ascension crossbows: alternating right and left shots in `ascensionCrossbows.ts`, the halved bolt
   // effects in `enchantedBolts.ts`.
   34681: ['Only diamond bolts (e) observed; other bolt graphics by name.'],
+  // Dinh's bulwark and its blazing ornament (docs/research/dinhs-bulwark.md): the wiki's rules in
+  // `dinhsBulwark.ts`, Shield Bash's clip, graphic, speed and hit timing observed in game.
+  21015: BULWARK_LIMITATIONS,
+  28682: [...BULWARK_LIMITATIONS, 'Special graphic assumed.'],
   // Blue Moon spear (docs/research/blue-moon-spear.md): Bladed Staff styles and Break Shackles from the
   // wiki (`playerAttackProfileSelection.ts`, `registry.ts`). Break Shackles (clip, target graphic,
   // sound, hit timing), and so Fend's clip and sound, and the wield sound are captured (capture

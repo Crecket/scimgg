@@ -15,6 +15,7 @@ export interface NpcDebuffs {
    */
   attackDrain?: number;
   strengthDrain?: number;
+  rangedDrain?: number;
   /**
    * Half-open tick window `[boundFromTick, boundUntilTick)` over which the NPC cannot move.
    *

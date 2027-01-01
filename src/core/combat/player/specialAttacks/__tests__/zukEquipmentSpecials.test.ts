@@ -88,9 +88,10 @@ describe('Zuk equipment special attacks', () => {
     variantIds,
   }) => {
     const expected = getSpecialAttackDef(baseId);
-    // Only presentation differs: the Blazing blowpipe's and ornate godswords' clips and the Soulreaper
-    // axe (o)'s graphic.
+    // Only presentation differs: the Blazing blowpipe's and ornate godswords' clips, and the Blazing
+    // bulwark's and Soulreaper axe (o)'s graphics.
     const presentation: Readonly<Record<number, object>> = {
+      28682: { graphicId: 2623 },
       28688: { animationId: 10656 },
       33335: { graphicId: 4008 },
       20368: { animationId: 7645 },

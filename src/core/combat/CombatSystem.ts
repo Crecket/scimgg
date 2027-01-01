@@ -34,6 +34,7 @@ import {
 import { applyElysianDamageMitigation, ELYSIAN_SPIRIT_SHIELD_ID } from './elysian';
 import { applyNpcHealing } from './npcHealing';
 import { advanceNpcPoison } from './npcPoison';
+import { applyBulwarkBlock } from './player/dinhsBulwark';
 import { type EquipmentHitEffectsSnapshot, resolveEquipmentHitEffects } from './player/equipmentHitEffects';
 import { endPowerOfDeathOnDamage, powerOfDeathMeleeMultiplier } from './player/specialAttacks/instantSpecial';
 import {
@@ -496,6 +497,11 @@ export class CombatSystem {
     if (currentTick < current) {
       this.nextAttackTickByActor.set(actorId, current + delayTicks);
     }
+  }
+
+  /** Holds the actor's next attack back until `tick`, whether or not a cooldown is running; never brings it forward. */
+  delayNextAttackUntil(actorId: ActorId, tick: number): void {
+    this.nextAttackTickByActor.set(actorId, Math.max(tick, this.nextAttackTickByActor.get(actorId) ?? tick));
   }
 
   getScheduledAttackCycle(actorId: ActorId): number | undefined {
@@ -1703,6 +1709,7 @@ export class CombatSystem {
     if (bridge.incomingDamageMultiplier !== undefined && target.kind === 'player') {
       baseDamage = Math.max(0, Math.floor(baseDamage * bridge.incomingDamageMultiplier));
     }
+    if (this.isPlayerActor(target)) baseDamage = applyBulwarkBlock(baseDamage, target, tick);
     const prayerAdjustedDamage = this.calculateDamage(baseDamage, attackType, activePrayer, prayerReduction);
     const cappedDamage = capToCalculationHp(prayerAdjustedDamage, damageCapAtCalculation);
     const mitigatedDamage =

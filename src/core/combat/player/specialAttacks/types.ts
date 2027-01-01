@@ -33,6 +33,15 @@ type SharedSpecialAttackEffect =
       percent: number;
     }
   | {
+      /**
+       * Percent of the target's highest offensive stat, Attack and Strength together when they tie for
+       * it. Carried by a target's first hit only: Shield Bash's "drain does not apply to the doubled
+       * hit on the primary target" (/w/Dinh's_bulwark, rev 15445034).
+       */
+      effect: 'drain_highest_offensive';
+      percent: number;
+    }
+  | {
       /** Ordinary poison at this severity (/w/Smoke_spells); the 1/8 roll happens before launch. */
       effect: 'poison';
       severity: number;
@@ -140,7 +149,8 @@ export type SpecialAttackProfileKey =
   | 'snapshot'
   | 'sweep'
   | 'pulsate'
-  | 'breakShackles';
+  | 'breakShackles'
+  | 'shieldBash';
 
 export interface SpecialAttackDef {
   /** Goes off on the special attack click itself, with no attack or target (`instantSpecial.ts`). */

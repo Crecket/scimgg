@@ -87,6 +87,13 @@ function rollBranchedEffects(
   });
 }
 
+/** A target's later hits leave out what only its first hit carries (`drain_highest_offensive`). */
+function laterHitEffects(
+  effects: readonly SpecialAttackEffect[] | undefined,
+): readonly SpecialAttackEffect[] | undefined {
+  return effects?.filter(({ effect }) => effect !== 'drain_highest_offensive');
+}
+
 export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
   const random = input.deps.random ?? Math.random;
   const [firstHit, ...remainingHits] = input.hits;
@@ -304,7 +311,7 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
         ...hitLanding(hit, forcedMiss),
         usingSpecialAttack: input.isSpecialAttack,
         onKillEffect,
-        postHitEffects: rollPostHitEffects(),
+        postHitEffects: laterHitEffects(rollPostHitEffects()),
         equipmentHitEffects,
         sourceSelfDamageRatio: !forcedMiss && hit.accurate ? hit.procSelfDamageRatio : undefined,
         // Damage already dealt (the Twinflame staff's second spell) is not scaled again.

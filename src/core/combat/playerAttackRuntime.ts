@@ -16,6 +16,7 @@ import {
   type PlayerFormulaActor,
   type PlayerVoidSet,
 } from './formulas';
+import { bulwarkStrengthBonus, isBulwarkBlocking, isDinhsBulwark } from './player/dinhsBulwark';
 import { isTwinflameStaff, TWINFLAME_MAGIC_DAMAGE_PERCENT } from './player/twinflame';
 import { type PlayerAttackDelivery, type PlayerAttackProfile, planPlayerAttack } from './playerAttackPlanning';
 import { transformPlayerAttackPlan } from './playerAttackPlanTransforms';
@@ -190,6 +191,9 @@ function applyWeaponStatEffects(
     isQuiverStorableAmmo(input.resources.ammoId)
       ? { ...stats, attackRanged: stats.attackRanged + 10, rangedStrength: stats.rangedStrength + 1 }
       : stats;
+  if (isDinhsBulwark(weaponId) && !isBulwarkBlocking(input.player)) {
+    return { ...quiverStats, meleeStrength: quiverStats.meleeStrength + bulwarkStrengthBonus(quiverStats) };
+  }
   if (isEclipseAtlatl(weaponId)) return { ...quiverStats, rangedStrength: quiverStats.meleeStrength };
   if (
     isTwinflameStaff(weaponId) &&

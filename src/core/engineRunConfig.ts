@@ -139,9 +139,12 @@ export interface PartnerBootstrap {
 // setup could already carry them, which reflected nothing before. Version 38 plays back only.
 // Version 40: a poison or venom hit on a player lands on the tick after its counter steps, not on that tick.
 // Version 39 plays back only.
+// Version 41: Dinh's bulwark (21015, 28682) has its passives and Shield Bash, and cannot attack on Block or cast
+// combat spells; an imported setup could already carry it, which attacked on both styles before. Version 40
+// plays back only.
 // Simulated partners (`partners`, `partnerVersion`) came without a bump: a solo run has neither field and
 // re-simulates as before, and no recording had partners to be misread.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 40;
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 41;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

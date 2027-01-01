@@ -109,6 +109,12 @@ import { chebyshevDistanceToRect, isInAttackRange, isUnderNpc } from './combat/d
 import { advanceNpcHitpointRegen } from './combat/npcRegeneration';
 import { isConflictionAttackEligible } from './combat/player/confliction';
 import {
+  applyBulwarkBlock,
+  BULWARK_STANCE_DELAY_TICKS,
+  isBulwarkBlocking,
+  updateBulwarkBlock,
+} from './combat/player/dinhsBulwark';
+import {
   type FirstPartyPlayerAttackProjectionSummary,
   projectFirstPartyPlayerAttack,
 } from './combat/player/firstPartyPlayerAttack';
@@ -2010,6 +2016,7 @@ export class SimulationEngine {
 
     who.redemptionDamageCap = undefined;
     this.processInputBand(who, tick);
+    updateBulwarkBlock(this.actorOf(who), tick);
 
     // A self-damage item applied its HP loss mid-FIFO but could not adjudicate Redemption there,
     // because a prayer clicked after the item was not lit yet. Resolve it now, with the band
@@ -3561,7 +3568,7 @@ export class SimulationEngine {
         this.worldState.getNpcs().find((npc) => npc.role === 'boss'))
       : this.worldState.getNpcs().find((npc) => npc.role === 'boss');
 
-    if (!target || target.vitals.hp <= 0) {
+    if (!target || target.vitals.hp <= 0 || isBulwarkBlocking(player)) {
       return null;
     }
 
@@ -3761,7 +3768,13 @@ export class SimulationEngine {
 
   private selectAttackStyle(who: PlayerRuntime, index: number): void {
     const player = this.actorOf(who);
+    const wasBlocking = isBulwarkBlocking(player);
     player.selectedAttackStyleIndex = index;
+    // Changing Block to Pummel holds back the next attack, "even when switching to another weapon"
+    // (/w/Dinh's_bulwark, rev 15445034). The change takes effect on the coming tick.
+    if (wasBlocking && !isBulwarkBlocking(player)) {
+      this.combatSystem.delayNextAttackUntil(player.id, this.worldState.tick + 1 + BULWARK_STANCE_DELAY_TICKS);
+    }
     const categoryKey = getWeaponCategoryKey(player.equipment.weapon);
     who.attackStylePerCategory[categoryKey] = index;
   }
@@ -5558,6 +5571,7 @@ export class SimulationEngine {
     }
     const hpBefore = player.vitals.hp;
     if (attackType === 'melee') baseDamage = Math.floor(baseDamage * powerOfDeathMeleeMultiplier(player, tick));
+    if (damageOverTime === undefined) baseDamage = applyBulwarkBlock(baseDamage, player, tick);
     const effectiveDamage = capToCalculationHp(
       calculatePrayerDamage(baseDamage, attackType, overhead, prayerReduction),
       hpAtCalculation,

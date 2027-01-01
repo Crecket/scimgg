@@ -246,8 +246,8 @@ describe('findMatchingCustomEquipmentPreset', () => {
  * the catalog is what can be named, `verified` includes explicitly accepted limitations.
  */
 describe('gear catalog verification', () => {
-  /** Category `bulwark` with no attack animation anywhere: resolves to the unarmed punch. */
-  const DINHS_BULWARK = 21015;
+  /** A mapped category with no attack animation anywhere: resolves to the unarmed punch. */
+  const DUAL_MACUAHUITL = 28997;
   /** Powered staff with no projectile visuals: animation resolves, the shot draws nothing. */
   const ACCURSED_SCEPTRE = 27662;
   /** Mapped, animated, and its arrow comes from ammo, which is exempt. */
@@ -276,8 +276,8 @@ describe('gear catalog verification', () => {
    * because the others still leave mapped weapons unverified, so it locks nothing.
    */
   it('rejects a mapped weapon whose swing falls through to the bare-fist punch', () => {
-    expect(describeWeaponVerificationGaps(DINHS_BULWARK)).toContain('Attack animation missing.');
-    expect(weapon(DINHS_BULWARK).verified).toBe(false);
+    expect(describeWeaponVerificationGaps(DUAL_MACUAHUITL)).toContain('Attack animation missing.');
+    expect(weapon(DUAL_MACUAHUITL).verified).toBe(false);
   });
 
   it('rejects a mapped weapon that would fire nothing', () => {

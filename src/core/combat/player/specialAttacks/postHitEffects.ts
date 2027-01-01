@@ -43,7 +43,12 @@ export function appliesOnAccurateHit(effect: SpecialAttackEffect): boolean {
 
 /** Whether an effect lowers the target's combat stats (a stat-drain special or spell). */
 export function isStatDrainEffect(effect: SpecialAttackEffect): boolean {
-  return lowersDefence(effect) || effect.effect === 'drain_magic' || effect.effect === 'drain_attack';
+  return (
+    lowersDefence(effect) ||
+    effect.effect === 'drain_magic' ||
+    effect.effect === 'drain_attack' ||
+    effect.effect === 'drain_highest_offensive'
+  );
 }
 
 /** Whether a stat-drain effect lowers the target's Defence (`isStatDrainEffect`). */
@@ -144,6 +149,10 @@ function applyEffects(
         target.debuffs.attackDrain = drainOfCurrentLevel(target.formulaStats?.levels.attack ?? 1, 0, effect.percent);
         break;
       }
+      case 'drain_highest_offensive': {
+        drainHighestOffensiveStat(target, effect.percent);
+        break;
+      }
       case 'poison': {
         applyNpcPoison({ target, sourceId: player.id, severity: effect.severity, tick });
         break;
@@ -200,6 +209,33 @@ function applyEffects(
       default:
         assertNever(effect);
     }
+  }
+}
+
+/**
+ * "If all stats are equal, it will drain both Attack and Strength, then Ranged, then Magic in that
+ * order" (/w/Dinh's_bulwark, rev 15445034): the highest current level loses the percentage, a tie going
+ * to the earlier stat, except that Attack and Strength tied for highest are both drained.
+ */
+function drainHighestOffensiveStat(target: NpcActor, percent: number): void {
+  const levels = target.formulaStats?.levels;
+  if (levels === undefined) return;
+  target.debuffs ??= {};
+  const debuffs = target.debuffs;
+  const stats = [
+    { key: 'attackDrain', base: levels.attack },
+    { key: 'strengthDrain', base: levels.strength },
+    { key: 'rangedDrain', base: levels.ranged },
+    { key: 'magicDrain', base: levels.magic },
+  ] as const;
+  const current = stats.map(({ key, base }) => Math.max(0, base - (debuffs[key] ?? 0)));
+  const highest = Math.max(...current);
+  const first = current.indexOf(highest);
+  const drained = first === 0 && current[1] === highest ? [0, 1] : [first];
+  for (const index of drained) {
+    const { key, base } = stats[index];
+    const existing = debuffs[key] ?? 0;
+    debuffs[key] = existing + drainOfCurrentLevel(base, existing, percent);
   }
 }
 
