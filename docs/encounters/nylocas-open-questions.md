@@ -4,7 +4,7 @@ What no source settles, and what the room does in the meantime.
 
 | Open | For now |
 | --- | --- |
-| The exact hitpoints of a support in parties other than four, and whether it is the same for all four | 340, 290, 240, 190 and 140 for one to five players. 190 is measured in two recordings of a party of four. The others step by 50 a player, which an even step between the 330 and 130 of the 2018 update gives. That is near what was counted where one fell: about 350 in a solo room, about 300 in four duos and 256 in a trio, all counts that can be 11% too high |
+| The exact hitpoints of a support in parties other than four, and whether it is the same for all four | 340, 290, 240, 190 and 140 for one to five players. 190 is measured in two recordings of a party of four. The others step by 50 a player, which an even step between the 330 and 130 of the 2018 update gives. That is near what was counted where one fell: about 350 in a solo room, about 295 in ten duos and 256 in a trio, all counts that can be 11% too high |
 | How the damage of a collapse is rolled | 25 to 50 for everyone inside, 3 ticks later: the Wiki says up to 50, and one raid showed 31 |
 | Which rockfall graphic a collapse shows, and the player's animation when it hits | The game's own falling rocks (graphic 60) over each player. No animation |
 | What Nylocas on their way to a support do when it falls | They go for the players, as those already on it do |
