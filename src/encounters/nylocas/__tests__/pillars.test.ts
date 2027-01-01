@@ -79,7 +79,7 @@ class Run {
 }
 
 describe("the Nylocas room's supports", () => {
-  it('lose 1 of 400 hitpoints a tick after each swing, and show the four together over the room', () => {
+  it('lose 1 of 340 hitpoints a tick after each swing, and show the four together over the room', () => {
     const run = new Run();
     const swings = new Map<number, number>();
     for (let i = 0; i < 60; i++) {
@@ -89,9 +89,9 @@ describe("the Nylocas room's supports", () => {
       swings.set(run.state.currentTick, attackers.filter(({ actorId }) => atPillars.has(actorId)).length);
       const landed = [...swings].reduce((sum, [tick, n]) => (tick < run.state.currentTick ? sum + n : sum), 0);
       const left = NYLOCAS_PILLARS.reduce((sum, key) => sum + run.pillars[key].hp, 0);
-      expect(left).toBe(1600 - landed);
+      expect(left).toBe(1360 - landed);
       const shown = run.state.npcs.filter(({ hudName }) => hudName !== undefined);
-      expect(shown.map(({ hudVitals }) => hudVitals)).toEqual([{ hp: left, maxHp: 1600 }]);
+      expect(shown.map(({ hudVitals }) => hudVitals)).toEqual([{ hp: left, maxHp: 1360 }]);
     }
     expect([...swings.values()].reduce((sum, n) => sum + n, 0)).toBeGreaterThan(20);
   });
@@ -143,6 +143,29 @@ describe("the Nylocas room's supports", () => {
     expect(drawn(103, fallen)).toEqual([falling, standing, standing, standing]);
     expect(drawn(104, fallen)).toEqual([broken, standing, standing, standing]);
     expect(drawn(5, undefined)).toEqual([standing, standing, standing, standing]);
+  });
+});
+
+describe('an aggressive one', () => {
+  it('throws from up to 2 tiles away, and hits in melee only from beside', () => {
+    const run = new Run();
+    const world = run.engine['worldState'];
+    const from = { melee: new Set<number>(), thrown: new Set<number>() };
+    for (let i = 0; i < 400; i++) {
+      run.tick();
+      const [px, py] = run.state.playerPosition;
+      const visuals = run.drawn();
+      for (const npc of world.getAllNpcs()) {
+        if (!nylocasDefinition.getState(npc)?.aggressive) continue;
+        if (!visuals.some(({ animations }) => animations.some(({ actorId }) => actorId === npc.id))) continue;
+        const [x, y] = npc.position;
+        const reach = npc.size - 1;
+        const away = Math.max(x - px, px - x - reach, y - py, py - y - reach);
+        from[npc.combat.attackStyle === 'melee' ? 'melee' : 'thrown'].add(away);
+      }
+    }
+    expect([...from.melee]).toEqual([1]);
+    expect(Math.max(...from.thrown)).toBe(2);
   });
 });
 

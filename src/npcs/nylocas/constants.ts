@@ -73,6 +73,8 @@ export const NYLOCAS_REMOVAL_TICKS = { small: 1, big: 6 } as const;
 // https://oldschool.runescape.wiki/w/Nylocas_Ischyros?oldid=15359977 and
 // https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605
 export const NYLOCAS_ATTACK_SPEED = 3;
+/** How far an aggressive one's ranged and magic attacks reach. Its melee needs a tile beside its target. */
+export const NYLOCAS_THROW_REACH = 2;
 export const NYLOCAS_MAX_HIT = { small: 17, big: 24 } as const;
 
 /** The south-west tile of each 3 x 3 support. */
@@ -83,8 +85,11 @@ export const NYLOCAS_PILLAR_TILES: Readonly<Record<NylocasPillar, Coordinate>> =
   SE: [36, 18],
 };
 export const NYLOCAS_PILLAR_SIZE = 3;
-/** What a support takes before it falls. Every swing takes 1, whatever the size or style, a tick after it is made. */
-export const NYLOCAS_PILLAR_HP = 400;
+/**
+ * What a support takes before it falls, by raid scale from 1. Every swing takes 1, whatever the size or style, a
+ * tick after it is made. Measured for four players, and roughly for one; policy: 50 less for each player more.
+ */
+export const NYLOCAS_PILLAR_HP_BY_SCALE = [340, 290, 240, 190, 140] as const;
 export const NYLOCAS_SWING_DELAY = 1;
 
 /** The room's cross of floor, as rows of [first y, last y, first x, last x]. */

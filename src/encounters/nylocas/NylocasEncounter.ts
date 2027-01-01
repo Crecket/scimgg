@@ -30,7 +30,7 @@ import {
   NYLOCAS_BURST_REACH,
   NYLOCAS_DEATH_SPOTANIMS,
   NYLOCAS_LIFETIME,
-  NYLOCAS_PILLAR_HP,
+  NYLOCAS_PILLAR_HP_BY_SCALE,
   NYLOCAS_PILLARS,
   NYLOCAS_REMOVAL_TICKS,
   NYLOCAS_ROOM_FLOOR,
@@ -84,11 +84,11 @@ const seedsSchema = z.object({ encounterSeed: z.number().int().min(0).max(0xffff
 const drawSeed = (): number => Math.floor(Math.random() * 0x100000000);
 
 type Support = { hp: number; fellOn: number | null };
-const standingPillars = (): Record<NylocasPillar, Support> => ({
-  NW: { hp: NYLOCAS_PILLAR_HP, fellOn: null },
-  NE: { hp: NYLOCAS_PILLAR_HP, fellOn: null },
-  SW: { hp: NYLOCAS_PILLAR_HP, fellOn: null },
-  SE: { hp: NYLOCAS_PILLAR_HP, fellOn: null },
+const standingPillars = (hp: number): Record<NylocasPillar, Support> => ({
+  NW: { hp, fellOn: null },
+  NE: { hp, fellOn: null },
+  SW: { hp, fellOn: null },
+  SE: { hp, fellOn: null },
 });
 
 /** Tiles between a player and the nearest tile of an NPC, 0 under it. */
@@ -135,7 +135,7 @@ export class NylocasEncounter implements Encounter {
   /** Hit this tick by someone who is shut out of them. */
   private readonly shielded = new Set<ActorId>();
   private lastGoneTick = 0;
-  private pillars = standingPillars();
+  private pillars = standingPillars(this.pillarHp);
   /** Swings at the supports that have yet to land. */
   private swings: { readonly pillar: NylocasPillar; readonly lands: number }[] = [];
   /** The tick the boss drops in, once the waves are cleared. */
@@ -146,6 +146,10 @@ export class NylocasEncounter implements Encounter {
   constructor(encounterSeed = drawSeed()) {
     this.encounterSeed = encounterSeed >>> 0;
     this.random = mulberry32(this.encounterSeed);
+  }
+
+  private get pillarHp(): number {
+    return NYLOCAS_PILLAR_HP_BY_SCALE[this.raidScale - 1];
   }
 
   getDefaultPlayerStart(): Coordinate {
@@ -159,6 +163,7 @@ export class NylocasEncounter implements Encounter {
   configureRunStart(mechanics: Readonly<Partial<MechanicsConfig>>, ctx: EncounterRunStartContext): void {
     this.start = readNylocasStart(mechanics[NYLOCAS_START_KEY]);
     this.raidScale = effectiveRaidScale(mechanics, ctx.world.getPlayers().length, NYLOCAS_MAX_RAID_SCALE);
+    this.pillars = standingPillars(this.pillarHp);
   }
 
   createNpcs(): NpcActor[] {
@@ -179,7 +184,7 @@ export class NylocasEncounter implements Encounter {
     this.splitFrom = [];
     this.shielded.clear();
     this.lastGoneTick = 0;
-    this.pillars = standingPillars();
+    this.pillars = standingPillars(this.pillarHp);
     this.swings = [];
     this.bossTick = null;
     this.reflected = [];
@@ -407,7 +412,7 @@ export class NylocasEncounter implements Encounter {
     for (const { id, actor } of ctx.party) {
       if (id !== member.id && actor.position[1] === NYLOCAS_CORRIDOR.minY) this.passing.set(id, ctx.tick);
     }
-    for (const pillar of NYLOCAS_PILLARS) ctx.spawnNpc(createNylocasPillar(pillar, ctx.tick));
+    for (const pillar of NYLOCAS_PILLARS) ctx.spawnNpc(createNylocasPillar(pillar, ctx.tick, this.pillarHp));
     if (this.start === 'boss') {
       this.wave = NYLOCAS_WAVES.length;
       this.lastGoneTick = ctx.tick;
@@ -492,7 +497,7 @@ export class NylocasEncounter implements Encounter {
       npc.vitals.hp = this.pillars[pillar].hp;
       npc.alwaysShowHealthBar = npc.vitals.hp < npc.vitals.maxHp;
       npc.hudName = named ? undefined : 'Pillars';
-      npc.hudVitals = named ? undefined : { hp, maxHp: NYLOCAS_PILLAR_HP * NYLOCAS_PILLARS.length };
+      npc.hudVitals = named ? undefined : { hp, maxHp: this.pillarHp * NYLOCAS_PILLARS.length };
       named = true;
     }
   }

@@ -42,7 +42,7 @@ export const NYLOCAS_CONTROLS: EncounterControls = {
   ],
   debugActions: [],
   maxRaidScale: NYLOCAS_MAX_RAID_SCALE,
-  raidScaleHint: 'Nylocas and the boss have the same HP at scales 1–3.',
+  raidScaleHint: 'Nylocas and the boss have the same HP at scales 1–3. Pillars get weaker with each player.',
   routeQuery: {
     params: [ROLE_PARAM, START_PARAM, ...SCALE_QUERY.params],
     read: (search) => {

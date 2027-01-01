@@ -143,7 +143,7 @@ describe('the Nylocas room', () => {
     expect(touchesPillar(east.position, 1, 'NW')).toBe(true);
     expect(west.npcTypeId).toBe(nylocasNpcId('range', false, true));
     const [x, y] = run.engine.getState().playerPosition;
-    expect(Math.max(Math.abs(west.position[0] - x), Math.abs(west.position[1] - y))).toBe(1);
+    expect(Math.max(Math.abs(west.position[0] - x), Math.abs(west.position[1] - y))).toBe(2);
   });
 
   it('counts the style it had when the attack was made, not when the hit lands', () => {

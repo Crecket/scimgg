@@ -17,6 +17,7 @@ import {
   NYLOCAS_ROOM_FLOOR,
   NYLOCAS_STATS,
   NYLOCAS_STYLE_AGES,
+  NYLOCAS_THROW_REACH,
   type NylocasPillar,
   type NylocasStyle,
   nylocasLook,
@@ -68,6 +69,7 @@ function wear(actor: NpcActor, state: NylocasState, age: number): void {
   const style = nylocasStyleAt(state, age);
   actor.npcTypeId = nylocasNpcId(style, state.big, state.aggressive);
   actor.combat.attackStyle = style;
+  actor.combat.attackRange = state.aggressive && style !== 'melee' ? NYLOCAS_THROW_REACH : 1;
 }
 
 /** Its pillar fell: it goes for a player instead, at once if it is in the room. */
@@ -82,12 +84,11 @@ function stepTo(actor: NpcActor, tile: Coordinate | null): NpcMovementRequest[] 
   return tile === null ? [] : [{ npcId: actor.id, path: [tile] }];
 }
 
+/** An aggressive one goes for any living player, picked anew every tick. */
 function chooseTarget(actor: NpcActor, context: NpcDefinitionContext) {
-  const current = actor.combat.targetId === null ? undefined : context.world.getPlayerById(actor.combat.targetId);
-  if (current?.alive) return current;
   const alive = context.world.getPlayers().filter((player) => player.alive);
   const inside = alive.filter(({ position }) => NYLOCAS_ROOM_FLOOR.has(`${position[0]},${position[1]}`));
-  // Policy: whom it picks in a team is not known. Whoever is still outside is out of its reach.
+  // Policy: whoever is still outside is out of its reach.
   const living = inside.length > 0 ? inside : alive;
   const pick =
     living.length < 2
@@ -184,8 +185,9 @@ function tick({ actor, config, context }: Input): EncounterTickResult {
     }
     return NO_ACTION;
   }
-  const target = state.aggressive ? chooseTarget(actor, context) : undefined;
-  if (!target || !canReceiveNewAttack(target)) return NO_ACTION;
+  const { targetId } = actor.combat;
+  const target = state.aggressive && targetId !== null ? context.world.getPlayerById(targetId) : undefined;
+  if (!target?.alive || !canReceiveNewAttack(target)) return NO_ACTION;
   const style = nylocasStyleAt(state, age);
   const plan = attackPlan(style, state.big);
   if (!canNpcAttack(actor, target, plan)) return NO_ACTION;

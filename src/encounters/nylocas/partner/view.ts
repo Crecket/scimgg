@@ -125,8 +125,6 @@ export interface SeenNylocas extends Form {
   readonly foreseen: boolean;
   /** Whoever last attacked it in its style, or null. */
   readonly lastHit: { readonly by: ActorId; readonly tick: number } | null;
-  /** The last player it attacked, or null. */
-  readonly attacked: ActorId | null;
 }
 
 export interface NylocasPartnerView extends PartnerView {
@@ -179,7 +177,6 @@ export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>
         expires: !form.big && dimmedOn !== null && (old?.appearedOn ?? tick) <= dimmedOn,
         foreseen: facts.foreseen.includes(npc.id),
         lastHit: old?.lastHit ?? null,
-        attacked: attacks.find(({ sourceId }) => sourceId === npc.id)?.targetId ?? old?.attacked ?? null,
       });
     }
     for (const { sourceId, targetId, style, lands } of attacks) {

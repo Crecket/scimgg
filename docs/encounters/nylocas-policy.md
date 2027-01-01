@@ -5,15 +5,15 @@
 - Whether his first attack in a form comes on the 2nd or the 3rd tick is rolled by the odds in the facts. What decides it in the game is not known.
 - His ranged hits always land after 1 tick.
 - What a player takes from their own hit in the wrong style is not lowered by prayer.
-- A support has 400 hitpoints whatever the size of the party.
+- A support has 340 hitpoints for one player and 50 less for each one more, down to 140 for five. That keeps the step of the 2018 update, goes through the 190 measured for four, and is near the 350 counted for one.
 - A collapse does 25 to 50 to everyone inside. The sources say up to 50, and the one recorded did 31. Protection prayers do nothing against it. The last of the four kills everyone inside, on the same delay.
 - The falling rocks are graphic 60 (`ROCKFALL`), over each player from a tick before the hit. It starts 108 up, the height from which its model lands on the floor. No recording shows them: it is the game's usual rockfall, and which of its colors this room uses is not known.
 - Nylocas still on their way to a fallen support go for a player once they are in the room, as do later ones bound for it. Splits go for one that stands.
-- An aggressive one picks a random living player inside the room and stays on them until they die. Players still outside are picked only when nobody is inside. Its ranged and magic hits land a tick after it attacks.
+- Players still outside are picked by an aggressive one only when nobody is inside. Its ranged and magic hits land a tick after it attacks.
 - They walk through each other on the way and keep off each other's tiles where they stop (facts spec). In recordings a few wait beside a pillar for a tile to come free; here none does.
 - The style from age 26 of five big ones never seen that old (18 west, 20 south, 24 south, 26 west, 30 east) is the one they had before.
 - Four pillars of waves 4 to 7, of Nylocas no room let live long enough, follow the way they were walking.
-- One glows (`TOB_NYLOCAS_SHIELDED`) each time a hit lands on it from a player who is already shut out of it. When it shows is the maintainer's report, not yet seen in a recording.
+- One glows (`TOB_NYLOCAS_SHIELDED`) each time a hit lands on it from a player who is already shut out of it, also when that hit is part of an attack on another.
 - A thrall hurts one of any style, and never shuts its owner out.
 
 ## Partners

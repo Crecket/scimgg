@@ -165,12 +165,43 @@ describe('the Nylocas room with a party', () => {
     expect(aggressive.combat.targetId).toBe(PLAYER_ACTOR_ID);
   });
 
-  it('turns an aggressive one on someone else when its target dies', () => {
+  it('has an aggressive one pick any player anew every tick', () => {
+    const room = new Room(3);
+    room.tick(4);
+    room.enter();
+    const aggressive = room.firstNylocas(true);
+    while (aggressive.combat.targetId === null) room.tick();
+    const picked: (string | null)[] = [];
+    for (let i = 0; i < 24; i++) {
+      picked.push(aggressive.combat.targetId);
+      room.tick();
+    }
+    expect(new Set(picked).size).toBe(4);
+    const kept = picked.filter((id, i) => i > 0 && id === picked[i - 1]).length;
+    expect(kept).toBeLessThan(12);
+  });
+
+  it.each([
+    [1, 340],
+    [2, 290],
+    [3, 240],
+    [4, 190],
+    [5, 140],
+  ])('gives the supports of a party of %i %i hitpoints', (players, hp) => {
+    const room = new Room(players - 1);
+    const encounter = room.engine['encounter'] as NylocasEncounter;
+    encounter.configureRunStart({}, { world: room.world } as Parameters<NylocasEncounter['configureRunStart']>[1]);
+    room.tick(4);
+    room.enter();
+    const supports = room.world.getAllNpcs().filter(({ archetypeId }) => archetypeId === 'Support');
+    expect(supports.map(({ vitals }) => vitals)).toEqual(Array(4).fill({ hp, maxHp: hp }));
+  });
+
+  it('leaves an aggressive one the living when a player dies', () => {
     const room = new Room(1, 1);
     room.tick(4);
     room.enter();
     const aggressive = room.firstNylocas(true);
-    aggressive.combat.targetId = 'partner:1';
     for (let i = 0; i < 40 && room.world.getPlayerById('partner:1')?.alive; i++) {
       room.place('partner:1', [aggressive.position[0] + 1, aggressive.position[1]]);
       room.tick();

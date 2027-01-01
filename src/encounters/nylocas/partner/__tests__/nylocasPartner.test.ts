@@ -389,7 +389,7 @@ describe('whom to attack', () => {
   };
   const nylo = (id: string, tile: readonly [number, number], change: Partial<SeenNylocas> = {}): SeenNylocas => ({
     ...{ id, tile, before: tile, style: 'magic', big: false, aggressive: false, clickable: true },
-    ...{ appearedOn: 90, planned: null, health: 1, shutOut: [], incoming: [], attacked: null },
+    ...{ appearedOn: 90, planned: null, health: 1, shutOut: [], incoming: [] },
     ...{ expires: false, foreseen: false, lastHit: null },
     ...change,
   });

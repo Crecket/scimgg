@@ -6,7 +6,12 @@ import { supplySlot } from '../../../core/partners/supplies';
 import type { Tile } from '../../../core/partners/view';
 import type { PlayableAction, PlayerInput } from '../../../core/playerInput';
 import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
-import { NYLOCAS_STYLES, type NylocasLane, type NylocasStyle } from '../../../npcs/nylocas/constants';
+import {
+  NYLOCAS_STYLES,
+  NYLOCAS_THROW_REACH,
+  type NylocasLane,
+  type NylocasStyle,
+} from '../../../npcs/nylocas/constants';
 import { PrayerType } from '../../../types/simulation';
 import { instanceTimerAt } from '../../instanceTimer';
 import { NYLOCAS_BARRIER, NYLOCAS_BARRIER_KEY, NYLOCAS_CORRIDOR } from '../constants';
@@ -143,12 +148,14 @@ function protect({ nylocas, self, tick, cleared, boss }: NylocasPartnerView): Pr
   let worst = 0;
   let prayer: PrayerType | null = null;
   for (const nylo of nylocas) {
-    if (!nylo.aggressive || !nylo.clickable || distanceTo(nylo.tile, nylo.big, self.tile) > THREAT_REACH) continue;
-    const onSelf = nylo.attacked === self.id ? 4 : nylo.attacked === null ? 2 : 0;
-    const threat = onSelf * (nylo.big ? 1.5 : 1);
+    const away = distanceTo(nylo.tile, nylo.big, self.tile);
+    if (!nylo.aggressive || !nylo.clickable || away > THREAT_REACH) continue;
+    // It picks anew every tick, so whom it attacked last says nothing. One that reaches after a step comes first.
+    const style = styleOn(nylo, tick + 1);
+    const threat = (away <= (style === 'melee' ? 1 : NYLOCAS_THROW_REACH) + 1 ? 2 : 1) * (nylo.big ? 1.5 : 1);
     if (threat <= worst) continue;
     worst = threat;
-    prayer = PROTECTION[styleOn(nylo, tick + 1)];
+    prayer = PROTECTION[style];
   }
   return prayer;
 }
