@@ -146,7 +146,9 @@ export interface PartnerBootstrap {
 // Version 42: Spellbook Swap (`castSpellbookSwap`), whose cast holds the player's clicks and hits, and Cure Me
 // (`castCureMe`); a spell clicked on an NPC is cast only while its spellbook is the active one. Version 41 plays
 // back only.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 42;
+// Version 43: a Phoenix necklace (11090) heals and breaks at 20% of the wearer's hitpoints or below; before, it did
+// nothing. Version 42 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 43;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

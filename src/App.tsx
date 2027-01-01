@@ -175,6 +175,7 @@ import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/run
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
 import type { SetupContextControls } from './types/setupContext';
 import { type MechanicsConfig, PrayerType } from './types/simulation';
+import { sotetsegDisplayEdits, sotetsegReplacedSounds } from './types/sotetsegAdditions';
 import type { TileGridStyle } from './types/tileGrid';
 import { DEFAULT_TILE_MARKER_WIDTH } from './types/tileMarkers';
 import { vardorvisDisplayEdits } from './types/vardorvisAdditions';
@@ -478,6 +479,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // A fight or replay the player cannot see does not carry on: held, as under a modal, from the
   // moment the view stops drawing (the overlay's delay is display-only) until it reports `ok`.
   const graphicsHeld = effectiveRendererType === 'webgl' && renderStatus.kind !== 'ok';
+  const [loadingScreenShown, setLoadingScreenShown] = useState(!harnessMode);
   const activeRenderScale =
     gpuStatus.status === 'hardware' ? settings.renderScaleHardware : settings.renderScaleSoftware;
   const [tutorialPickerOpen, setTutorialPickerOpen] = useState(false);
@@ -1359,6 +1361,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     // The lobby has no fight to hold, so it keeps ticking (and the player walking) under a modal.
     modalPaused: (modalCoversFight || openEncounterTools > 0) && sceneState.kind !== 'lobby',
     graphicsHeld,
+    loadingScreenShown,
     replayPracticeHeld: replayPracticeTutorialRef,
     replayPracticeUnavailableReason: tutorialMode ? 'Replay practice is unavailable during lesson setup.' : null,
     // Tutorial Mode's runs have their own hold.
@@ -1437,6 +1440,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     vardorvisAdditions,
     whispererAdditionsEnabled,
     whispererAdditions,
+    sotetsegAdditionsEnabled,
+    sotetsegAdditions,
     attackTimerMetronomeEnabled,
     attackTimerMetronomeShowBar,
     attackTimerMetronomeShowTicks,
@@ -1524,7 +1529,23 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     whispererAdditions,
   );
   const whispererEdits = useMemo(() => whispererDisplayEdits(activeWhispererAdditions), [activeWhispererAdditions]);
-  const displayEdits = activeWhispererAdditions ? whispererEdits : vardorvisEdits;
+  const activeSotetsegAdditions = encounterPluginOptions(
+    'sotetsegAdditions',
+    settledEncounterKind,
+    sotetsegAdditionsEnabled,
+    sotetsegAdditions,
+  );
+  const sotetsegEdits = useMemo(() => sotetsegDisplayEdits(activeSotetsegAdditions), [activeSotetsegAdditions]);
+  const replacedSounds = sotetsegReplacedSounds(activeSotetsegAdditions);
+  useEffect(() => {
+    audioEngine.setReplacedSounds(replacedSounds);
+    return () => audioEngine.setReplacedSounds(null);
+  }, [audioEngine, replacedSounds]);
+  const displayEdits = activeWhispererAdditions
+    ? whispererEdits
+    : activeSotetsegAdditions
+      ? sotetsegEdits
+      : vardorvisEdits;
   // Each recorded half is built once per recording, so its lists keep their identity through playback
   // while the viewer's hooks go on returning new wrappers.
   const recordedNpcHighlights = useMemo(
@@ -3351,7 +3372,12 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
         {/* Nothing to load in the harness, and the screen holds a full-viewport
           "Welcome to Gielinor" beat for ~3s that would block every interaction. */}
         {!harnessMode && (
-          <LoadingScreen cacheState={cacheDownloadState} isFullyLoaded={isFullyLoaded} onRetry={handleCacheRetry} />
+          <LoadingScreen
+            cacheState={cacheDownloadState}
+            isFullyLoaded={isFullyLoaded}
+            onRetry={handleCacheRetry}
+            onShownChange={setLoadingScreenShown}
+          />
         )}
         <MobileEntry entry={mobileEntry} frame={mobileMenuFrame} />
         {gpuStatus.status !== 'hardware' && (
@@ -4520,6 +4546,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             }
             whispererAdditions={whispererAdditions}
             onWhispererAdditionsChange={(options) => updatePluginSetting('whispererAdditions', options)}
+            sotetsegAdditionsEnabled={sotetsegAdditionsEnabled}
+            onSotetsegAdditionsToggle={() => updatePluginSetting('sotetsegAdditionsEnabled', !sotetsegAdditionsEnabled)}
+            sotetsegAdditions={sotetsegAdditions}
+            onSotetsegAdditionsChange={(options) => updatePluginSetting('sotetsegAdditions', options)}
             uiScale={uiScale}
             stretchedModePluginEnabled={stretchedModePluginEnabled}
             onStretchedModePluginToggle={() =>

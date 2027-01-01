@@ -155,6 +155,36 @@ describe('RuneLite markers across several map squares', () => {
   });
 });
 
+describe('RuneLite markers of a square loaded from another of its levels', () => {
+  const ARENA = (51 << 8) | 67;
+  const SHADOW_REALM = (52 << 8) | 67;
+  const point = { regionX: 32, regionY: 21, color: '#FF5D98AB' };
+  const importPoints = (points: readonly unknown[]) => importRuneLiteMarkers(JSON.stringify(points), 'sotetseg');
+
+  it('carries that level out and back, and 0 for the square beside it', () => {
+    const markers = [
+      { x: 96, y: 21, color: '#5D98AB', opacity: 1, label: 'runner' },
+      { x: 32, y: 21, color: '#5D98AB', opacity: 1 },
+    ];
+    const json = exportRuneLiteMarkers(markers, 'sotetseg') ?? '';
+    expect(JSON.parse(json)).toEqual([
+      { regionId: SHADOW_REALM, ...point, z: 3, label: 'runner' },
+      { regionId: ARENA, ...point, z: 0 },
+    ]);
+    expect(importRuneLiteMarkers(json, 'sotetseg')).toEqual(markers);
+  });
+
+  it('leaves out the markers of its other levels, which are other rooms', () => {
+    expect(importPoints([0, 1, 2, '3', null, undefined].map((z) => ({ regionId: SHADOW_REALM, ...point, z })))).toEqual(
+      [],
+    );
+  });
+
+  it.each([0, 1, 3, '0', null, undefined])('ignores z %j in a square loaded as it is', (z) => {
+    expect(importPoints([{ regionId: ARENA, ...point, z }])).toEqual([{ x: 32, y: 21, color: '#5D98AB', opacity: 1 }]);
+  });
+});
+
 describe('RuneLite markers of an arena that trades its map square', () => {
   const ARENA = 10595;
   const SHADOW = 9571;

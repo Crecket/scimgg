@@ -3,13 +3,14 @@ import { resolveOptions, resolveParams } from '../core/partners/params';
 import {
   type OptionChoices,
   type ParamOverrides,
+  type PartnerBoosts,
   type PartnerRole,
   type PartnerSupport,
   partnerRole,
 } from '../core/partners/partner';
 import { type PartnerSetup, resolvePartnerRoster } from '../core/players/partnerSetup';
 import { combatSuppliesEqual, normalizeCombatSupplies } from '../types/encounterLoadout';
-import { createDefaultStats } from '../types/playerState';
+import { createDefaultStats, type PlayerStats } from '../types/playerState';
 import type { MechanicsConfig } from '../types/simulation';
 import { partnersForKind } from './modules';
 
@@ -24,6 +25,14 @@ export interface PartnerRequest {
   readonly options?: OptionChoices;
 }
 
+/** Level 99 in everything, with a role's `boosts` on top. */
+function boostedStats(boosts: PartnerBoosts = {}): PlayerStats {
+  const stats = createDefaultStats();
+  for (const skill of Object.keys(boosts) as (keyof PlayerStats)[])
+    stats[skill] = { ...stats[skill], current: stats[skill].current + (boosts[skill] ?? 0) };
+  return stats;
+}
+
 /** The partners a new run asks for, on their roles' own loadouts. Throws on any the encounter does not offer. */
 export function requestedPartners(kind: string, requests: readonly PartnerRequest[]): readonly PartnerSetup[] {
   return roster(kind, requests, ({ slot, roleId, params, options }, role, { label, startTile }) =>
@@ -34,7 +43,7 @@ export function requestedPartners(kind: string, requests: readonly PartnerReques
       params: resolveParams(role.params, params),
       options: resolveOptions(role.options ?? {}, options),
       loadout: role.loadout,
-      stats: createDefaultStats(),
+      stats: boostedStats(role.boosts),
       startTile,
     }),
   );
@@ -75,7 +84,7 @@ function setupOf(role: PartnerRole, partner: Omit<PartnerSetup, 'createControlle
   // tick. So one is made and thrown away here, where a bad combination can still be refused.
   createController();
   requireSwitches(role, partner);
-  return { ...partner, createController };
+  return { ...partner, ...(role.opensIn === undefined ? {} : { opensIn: role.opensIn }), createController };
 }
 
 /** Throws when a piece of gear the role changes into is neither carried nor worn, before the fight comes to need it. */

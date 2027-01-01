@@ -22,6 +22,7 @@ Scim.GG runs locally in your browser. No account or backend is required.
 | Great Olm (Beta) | All phases, at raid scales 1 to 7 |
 | General Graardor | Solo Graardor and his three sergeants |
 | Verzik Vitur (Beta) | Normal Mode for one to five players, from Phase 2, Phase 3, webs or enrage |
+| Sotetseg (Beta) | Normal Mode for one to five players, from a ranged or melee start, or the maze |
 | Xarpus (Beta) | Normal Mode for one to five players, from the poison phase or enrage |
 | Tumeken's Warden (Beta) | Solo enrage with 1–9 rows left, at raid levels 0–600 |
 | Doom of Mokhaiotl (Beta) | Delve 8 |

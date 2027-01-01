@@ -52,6 +52,8 @@ export interface MechanicsConfig {
   zulrahAttacks?: boolean;
   zulrahClouds?: boolean;
   xarpusBounces?: boolean;
+  /** Sotetseg: teammates leave the death ball to whoever it is for, who has to tick eat it. */
+  sotetsegTickEat?: boolean;
   zulrahSnakelings?: boolean;
   zulrahVenom?: boolean;
   solHereditSand?: boolean;
@@ -165,6 +167,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'zulrahAttacks',
   'zulrahClouds',
   'xarpusBounces',
+  'sotetsegTickEat',
   'zulrahSnakelings',
   'zulrahVenom',
   'solHereditSand',

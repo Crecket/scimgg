@@ -106,6 +106,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,xarpus=2,partners=10': 'a82bb82a',
     'engine=41,xarpus=2,partners=10': 'a82bb82a',
     'engine=42,xarpus=2,partners=10': 'a82bb82a',
+    'engine=43,xarpus=2,partners=10': 'a82bb82a',
   },
   'four, while he spits': {
     'engine=39,xarpus=2,partners=1': 'f77ab7f9',
@@ -122,6 +123,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,xarpus=2,partners=10': '64716f91',
     'engine=41,xarpus=2,partners=10': '64716f91',
     'engine=42,xarpus=2,partners=10': '64716f91',
+    'engine=43,xarpus=2,partners=10': '64716f91',
   },
   'one of each, while he stares': {
     'engine=39,xarpus=2,partners=1': '8ad1ba57',
@@ -138,6 +140,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,xarpus=2,partners=10': '2830dec7',
     'engine=41,xarpus=2,partners=10': '2830dec7',
     'engine=42,xarpus=2,partners=10': '2830dec7',
+    'engine=43,xarpus=2,partners=10': '2830dec7',
   },
   'one who dies': {
     'engine=39,xarpus=2,partners=1': '3573605a',
@@ -154,6 +157,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,xarpus=2,partners=10': 'e838c63c',
     'engine=41,xarpus=2,partners=10': 'e838c63c',
     'engine=42,xarpus=2,partners=10': 'e838c63c',
+    'engine=43,xarpus=2,partners=10': 'e838c63c',
   },
 };
 

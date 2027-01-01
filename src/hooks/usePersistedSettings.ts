@@ -46,6 +46,11 @@ import {
 } from '../types/pillarAdditions';
 import { BOOLEAN_MECHANICS_KEY_SET, type MechanicsConfig } from '../types/simulation';
 import {
+  DEFAULT_SOTETSEG_ADDITIONS_OPTIONS,
+  parseSotetsegAdditionsOptions,
+  type SotetsegAdditionsOptions,
+} from '../types/sotetsegAdditions';
+import {
   clampTileGridWidth,
   DEFAULT_TILE_GRID_COLOR,
   DEFAULT_TILE_GRID_OPACITY,
@@ -582,6 +587,9 @@ export interface PersistedSettings {
   /** Whisperer Additions plugin: DT2 Boss Utilities' projectile swap for her volley. Presentation only. */
   whispererAdditionsEnabled: boolean;
   whispererAdditions: WhispererAdditionsOptions;
+  /** Sotetseg Additions plugin: ToB QoL's options for him and Boss Wall Remover's. Presentation only. */
+  sotetsegAdditionsEnabled: boolean;
+  sotetsegAdditions: SotetsegAdditionsOptions;
   /**
    * Zuk set timer overlay position. `null` = never dragged, so the overlay's own
    * default slot applies. Replay presentation frames carry it as `panels.zukSetTimer` on a strict
@@ -897,6 +905,8 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   vardorvisAdditions: DEFAULT_VARDORVIS_ADDITIONS_OPTIONS,
   whispererAdditionsEnabled: false,
   whispererAdditions: DEFAULT_WHISPERER_ADDITIONS_OPTIONS,
+  sotetsegAdditionsEnabled: false,
+  sotetsegAdditions: DEFAULT_SOTETSEG_ADDITIONS_OPTIONS,
   zukSetTimerPosition: DEFAULT_ZUK_SET_TIMER_POSITION,
   compactOrbsEnabled: false,
   compactOrbsLayout: DEFAULT_COMPACT_ORBS_LAYOUT,
@@ -1437,6 +1447,8 @@ const PersistedSettingsShape = {
   vardorvisAdditions: z.unknown().transform(parseVardorvisAdditionsOptions),
   whispererAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.whispererAdditionsEnabled),
   whispererAdditions: z.unknown().transform(parseWhispererAdditionsOptions),
+  sotetsegAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.sotetsegAdditionsEnabled),
+  sotetsegAdditions: z.unknown().transform(parseSotetsegAdditionsOptions),
   zukSetTimerPosition: z.unknown().transform(parseStoredPosition),
   compactOrbsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.compactOrbsEnabled),
   compactOrbsLayout: z.unknown().transform(normalizeCompactOrbsLayout),

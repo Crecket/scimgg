@@ -311,6 +311,11 @@ the minimap read that level; an encounter on an upper floor also lists it in its
 `locRender.levels` so the level's own locs are drawn. General Graardor's room is on level 2, 480
 units above level 0.
 
+A second room that the map keeps on another level of a square is declared with that offset's
+`sourceLevel`: the level is loaded as the square's level 0, without its others, so the arena stays on
+one level. A room that cannot be walked to from the collision seed needs a tile in
+`collision.extraSeeds`. Sotetseg's Shadow Realm uses both.
+
 **The origin is the arena's south-west square.** Every arena offset has `dx >= 0` and `dy >= 0`,
 and some arena square sits in the origin's column and some in its row, so the arena's tiles all
 lie in `0 <= x < width`, `0 <= y < height`. Scenery-only squares may lie anywhere, the origin

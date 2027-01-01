@@ -52,6 +52,21 @@ describe('LoadingScreen', () => {
     expect(screen.getByText('5 of 100 MB')).toBeTruthy();
   });
 
+  it('says it covers the page until it is gone, a while after everything has loaded', () => {
+    vi.useFakeTimers();
+    const onShownChange = vi.fn();
+    const screenAt = (isFullyLoaded: boolean) => (
+      <LoadingScreen cacheState={{ status: 'success' }} isFullyLoaded={isFullyLoaded} onShownChange={onShownChange} />
+    );
+    const { rerender, container } = render(screenAt(false));
+    rerender(screenAt(true));
+    act(() => vi.advanceTimersByTime(3000));
+    expect(onShownChange.mock.calls).toEqual([[true]]);
+    act(() => vi.advanceTimersByTime(400));
+    expect(onShownChange.mock.lastCall).toEqual([false]);
+    expect(container.childElementCount).toBe(0);
+  });
+
   it('derives the status line from the cache state', () => {
     const { rerender } = render(<LoadingScreen cacheState={{ status: 'idle' }} isFullyLoaded={false} />);
     expect(screen.getByText('Initializing...')).toBeTruthy();

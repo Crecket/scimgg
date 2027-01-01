@@ -264,6 +264,10 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   onWhispererAdditionsToggle: noop,
   whispererAdditions: PERSISTED_SETTINGS_DEFAULTS.whispererAdditions,
   onWhispererAdditionsChange: noop,
+  sotetsegAdditionsEnabled: PERSISTED_SETTINGS_DEFAULTS.sotetsegAdditionsEnabled,
+  onSotetsegAdditionsToggle: noop,
+  sotetsegAdditions: PERSISTED_SETTINGS_DEFAULTS.sotetsegAdditions,
+  onSotetsegAdditionsChange: noop,
   uiScale: PERSISTED_SETTINGS_DEFAULTS.uiScale,
   onUiScaleChange: noop,
   stretchedModePluginEnabled: PERSISTED_SETTINGS_DEFAULTS.stretchedModePluginEnabled,
@@ -1042,6 +1046,46 @@ describe('PluginsPanel Whisperer Additions', () => {
       [{ ...defaults, projectileStyle: 'inferno' }],
       [{ ...defaults, pillarHitpoints: false }],
     ]);
+  });
+});
+
+describe('PluginsPanel Sotetseg Additions', () => {
+  it('shows only at Sotetseg, off by default, and offers the ball only in a style that has one', () => {
+    const onChange = vi.fn();
+    const defaults = PERSISTED_SETTINGS_DEFAULTS.sotetsegAdditions;
+    const { container, rerender } = render(
+      <PluginsPanel {...baseProps} encounterKind="sotetseg" onSotetsegAdditionsChange={onChange} />,
+    );
+    expect(outline(container).slice(0, 3)).toEqual(['# Sotetseg', 'Sotetseg Additions', '# General']);
+    expect(PERSISTED_SETTINGS_DEFAULTS.sotetsegAdditionsEnabled).toBe(false);
+    const row = expandPluginRow(container, 'Sotetseg Additions');
+    const style = within(row).getByRole('combobox', { name: 'Projectile style' }) as HTMLSelectElement;
+    expect(Array.from(style.options, (option) => option.textContent)).toEqual(['Default', 'Inferno', 'CoX', 'ToA']);
+    fireEvent.change(style, { target: { value: 'toa' } });
+    const labels = [
+      'Replace death ball',
+      'Death ball alarm',
+      'Hide walls',
+      'Hide white screen',
+      'Hide Shadow Realm rocks',
+    ];
+    for (const label of labels) fireEvent.click(checkboxByLabel(row, label));
+    expect(onChange.mock.calls).toEqual([
+      [{ ...defaults, projectileStyle: 'toa' }],
+      [{ ...defaults, replaceDeathBall: false }],
+      [{ ...defaults, deathBallAlarm: true }],
+      [{ ...defaults, hideWalls: false }],
+      [{ ...defaults, hideWhiteScreen: true }],
+      [{ ...defaults, hideShadowRealmRocks: true }],
+    ]);
+    rerender(
+      <PluginsPanel
+        {...baseProps}
+        encounterKind="sotetseg"
+        sotetsegAdditions={{ ...defaults, projectileStyle: 'cox' }}
+      />,
+    );
+    expect(checkboxByLabel(row, 'Replace death ball')).toBeDisabled();
   });
 });
 
@@ -2217,7 +2261,9 @@ describe('PluginsPanel settings-search anchors', () => {
         availableLinePresets: [{ ...preset, lines: [] }],
       },
       { encounterKind: 'sol_heredit', fixedLayout: true },
-      ...['leviathan', 'vardorvis', 'whisperer', 'verzik', 'xarpus'].map((encounterKind) => ({ encounterKind })),
+      ...['leviathan', 'vardorvis', 'whisperer', 'sotetseg', 'verzik', 'xarpus'].map((encounterKind) => ({
+        encounterKind,
+      })),
     ];
     const { container, rerender } = render(<PluginsPanel {...baseProps} />);
     for (const props of shown) {

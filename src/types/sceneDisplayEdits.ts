@@ -1,6 +1,6 @@
 /**
  * What an encounter plugin changes in how the scene is drawn, and nothing else: LOCs left undrawn,
- * projectile spotanims drawn as others and hitpoints written over NPCs. Collision, line of sight, timing and the replayed state
+ * projectile spotanims drawn as others, hitpoints written over NPCs and the encounter's flashes left out. Collision, line of sight, timing and the replayed state
  * never read it. The plugin builds it (for example `vardorvisDisplayEdits`), so the scene needs no
  * knowledge of which encounter or plugin asked.
  */
@@ -13,6 +13,8 @@ export interface SceneDisplayEdits {
   readonly projectileSpotAnims: ReadonlyMap<number, number>;
   /** NPC types whose current hitpoints are written over them while their health bar is drawn. */
   readonly hpTextNpcTypeIds: ReadonlySet<number>;
+  /** The encounter's on-screen interface (`EncounterPresentationModule.interfaceOverlay`) leaves out the light it flashes over the view. */
+  readonly hideScreenFlash: boolean;
 }
 
 const NO_IDS: ReadonlySet<number> = new Set();
@@ -22,6 +24,7 @@ export const NO_SCENE_DISPLAY_EDITS: SceneDisplayEdits = {
   outlinedLocIds: NO_IDS,
   projectileSpotAnims: new Map(),
   hpTextNpcTypeIds: NO_IDS,
+  hideScreenFlash: false,
 };
 
 const unions = new WeakMap<ReadonlySet<number>, WeakMap<ReadonlySet<number>, ReadonlySet<number>>>();

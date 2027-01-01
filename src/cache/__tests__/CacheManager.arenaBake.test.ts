@@ -1,12 +1,13 @@
 // Its own file: CacheManager.test.ts mocks the map loader module for the whole suite, and this bake
 // needs the real collision rules over synthetic map squares.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setArenaConfig } from '../../core/constants';
 import { canMoveInDirection } from '../../core/pathfinder';
 import { CollisionFlag } from '../../rs/collision/CollisionFlag';
 import type { CollisionLocInput, LocCollisionInfo } from '../../rs/collision/WalkabilityAnalyzer';
 import { LocModelType } from '../../rs/config/loctype/LocModelType';
 import type { MapSquareData, MapSquareLocations } from '../../rs/map/MapLoader';
+import { log } from '../../util/Logger';
 import { CacheManager } from '../CacheManager';
 
 afterEach(() => setArenaConfig({ bounds: null, walkableTiles: null, collisionMap: null }, true));
@@ -121,6 +122,58 @@ describe('the multi-square collision bake across a playable seam', () => {
     const arena = await bakeTwoSquareArena([loc(TALL_OBJECT, 50, 63, LocModelType.NORMAL)]);
     expect(arena.collisionMap?.hasFlag(50, 64, CollisionFlag.OBJECT)).toBe(true);
     expect(arena.walkableTiles?.has('50,64')).toBe(false);
+  });
+});
+
+describe('the collision bake of an arena with a second room', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Two rooms two squares apart, so neither can be walked to from the other. */
+  function bakeTwoRooms({ hasSecondSquare = true, secondLocs = [] as readonly CollisionLocInput[] } = {}) {
+    const manager = new CacheManager();
+    Reflect.set(manager, 'mapLoader', {
+      loadMapSquare: async (mapX: number, mapY: number) =>
+        mapX === ORIGIN.x || hasSecondSquare ? openSquare(mapX, mapY) : null,
+      loadLocations: async (mapX: number, mapY: number): Promise<MapSquareLocations> => ({
+        mapX,
+        mapY,
+        locations: mapX === ORIGIN.x ? [] : [...secondLocs],
+      }),
+    });
+    Reflect.set(manager, 'locTypeLoader', { load: (id: number) => LOC_TYPES[id] });
+    return manager.buildArenaConfig({
+      mapX: ORIGIN.x,
+      mapY: ORIGIN.y,
+      seedX: 5,
+      seedY: 5,
+      extraSeeds: [[2 * 64 + 7, 9]],
+      mapSquareOffsets: [
+        { dx: 0, dy: 0 },
+        { dx: 2, dy: 0 },
+      ],
+    });
+  }
+
+  it('makes both rooms walkable, and nothing between them', async () => {
+    const arena = await bakeTwoRooms();
+    expect(arena.walkableTiles?.size).toBe(2 * 64 * 64);
+    for (const [tile, walkable] of [
+      ['5,5', true],
+      ['135,9', true],
+      ['70,9', false],
+    ] as const) {
+      expect(arena.walkableTiles?.has(tile), tile).toBe(walkable);
+    }
+    expect(arena.bounds).toMatchObject({ minX: 0, maxX: 3 * 64 - 1 });
+  });
+
+  it.each([
+    ['its square does not load', { hasSecondSquare: false }],
+    ['its seed is blocked', { secondLocs: [loc(TALL_OBJECT, 7, 9, LocModelType.NORMAL)] }],
+  ])('is a build miss, not half an arena, when %s', async (_name, room) => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {});
+    expect(await bakeTwoRooms(room)).toEqual({ bounds: null, walkableTiles: null, collisionMap: null });
+    expect(warn).toHaveBeenCalledExactlyOnceWith('Cache', expect.stringContaining('extra seed (135, 9)'));
   });
 });
 

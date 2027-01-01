@@ -17,6 +17,7 @@ import {
   ownedModifierSelection,
 } from '../encounters/practiceChrome';
 import { encounterPresentationModuleForKind } from '../encounters/presentationModules';
+import { RAID_SCALE_KEY } from '../encounters/raidScale';
 import type { PartnerChoice } from '../hooks/partnerChoices';
 import { setupDefaultPreset } from '../hooks/useEncounterEquipment';
 import { ESC_PRIORITY, useEscapeLayer } from '../hooks/useEscapeLayer';
@@ -232,7 +233,7 @@ export const EncounterPanel: React.FC<EncounterPanelProps> = ({
   // keys it owns leave every generic list here, so no choice is offered twice on the card.
   const setupControls = encounterSetupControlsForKind(encounterKind);
   const offeredPartners = partnersForKind(encounterKind);
-  const { maxRaidScale, raidScaleHint } = encounterControlsForKind(encounterKind) ?? {};
+  const { maxRaidScale, raidScaleHint, defaultMechanicsConfig } = encounterControlsForKind(encounterKind) ?? {};
   const players = 1 + partners.length;
   const raidScale = raidScaleForKind(encounterKind, mechanicsConfig, players);
   // The set as this setup presents it: named for the setup where its default follows it (a Colosseum
@@ -534,6 +535,7 @@ export const EncounterPanel: React.FC<EncounterPanelProps> = ({
                   onConfigChange={onMechanicsConfigChange}
                   maxScale={maxRaidScale}
                   hint={raidScaleHint}
+                  hasDefault={defaultMechanicsConfig?.[RAID_SCALE_KEY] !== undefined}
                   players={players}
                   scale={raidScale}
                   runningScale={restartsRunningFight ? runningRaidScale : undefined}

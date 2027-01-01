@@ -35,7 +35,10 @@ const PLAYER: [number, number] = [42, 25];
 
 function played(cue: VardorvisAudioCue, position?: [number, number]) {
   const play = vi.fn();
-  const player = new EventAudioPlayer({ play } as unknown as AudioEngine, vardorvisAudioRules);
+  const player = new EventAudioPlayer(
+    { play, isSoundReplaced: () => false } as unknown as AudioEngine,
+    vardorvisAudioRules,
+  );
   player.onEvents(
     [{ type: VARDORVIS_AUDIO_EVENT, eventId: 1, tick: 10, cue, ...(position ? { position } : {}) }],
     PLAYER,

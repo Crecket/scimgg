@@ -8,12 +8,14 @@ import { EventAudioPlayer, pass, play, ruleSoundIds, silent } from '../EventAudi
 describe('EventAudioPlayer', () => {
   let mockAudioEngine: {
     play: ReturnType<typeof vi.fn>;
+    isSoundReplaced: (soundId: number) => boolean;
     warmSounds: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
     mockAudioEngine = {
       play: vi.fn(),
+      isSoundReplaced: () => false,
       warmSounds: vi.fn(),
     };
   });

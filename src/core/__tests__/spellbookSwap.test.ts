@@ -624,6 +624,20 @@ describe('hits around a Spellbook Swap', () => {
     expect(player.prayerState.points).toBe(0);
   });
 
+  it('sets off a Phoenix necklace as a held hit lands, not as it came due', () => {
+    const { encounter, player, cast, eachTick } = boot();
+    player.vitals.hp = 25;
+    player.equipment = { ...player.equipment, amulet: 11090 };
+    const castTick = cast();
+    encounter.hazards.set(castTick + 1, hazard(10));
+    expect(eachTick(3, () => [player.vitals.hp, player.equipment.amulet])).toEqual([
+      [25, 11090],
+      [25, 11090],
+      // 30% of 99 on top of the 15 left.
+      [44, undefined],
+    ]);
+  });
+
   it('holds a poison hit too', () => {
     const { engine, player, cast, eachTick, splats } = boot();
     player.poisonState = { ...player.poisonState, poisonVarp: 20, poisonTickCounter: 2 };

@@ -57,6 +57,7 @@ import type {
 } from '../types/playerState';
 import {
   cloneBaseStats,
+  clonePlayerStats,
   createDefaultRunEnergy,
   createDefaultStats,
   LIGHTBEARER_ITEM_ID,
@@ -115,6 +116,7 @@ import {
 } from './combat/damageCalculation';
 import { chebyshevDistanceToRect, isInAttackRange, isUnderNpc } from './combat/distance';
 import { advanceNpcHitpointRegen } from './combat/npcRegeneration';
+import { phoenixNecklaceHeal } from './combat/phoenixNecklace';
 import { isConflictionAttackEligible } from './combat/player/confliction';
 import {
   type FirstPartyPlayerAttackProjectionSummary,
@@ -784,6 +786,7 @@ export class SimulationEngine {
       rollCombat: who.random,
       setProtectionPrayer: (prayer) => this.forceSetProtectionPrayer(prayer, who),
       disableProtectionPrayersUntil: (untilTick) => this.disableProtectionPrayersUntil(who, untilTick),
+      hpBeforeNecklace: (tick) => (who.necklaceHeal?.tick === tick ? who.necklaceHeal.hpBefore : undefined),
       teleport: (position, facing, options) => this.teleportPlayer(who, position, facing, options),
       forceMove: (position, options) => this.forceMovePlayer(who, position, options),
       walkTo: (position) => this.walkPlayerTo(who, position),
@@ -1173,7 +1176,7 @@ export class SimulationEngine {
       resolveCreditedTargetHits: rules?.resolveCreditedTargetHits === true,
       npcHitProtectionOverride: this.npcHitProtectionRule(victim),
       onDamageApplied: (info) => this.onCombatDamageApplied(info),
-      onSourceSelfDamageApplied: () => this.tryRedemption(this.worldState.tick, dealer),
+      onSourceSelfDamageApplied: () => this.reactToHit(this.worldState.tick, dealer),
       ...overrides,
     };
   }
@@ -1265,6 +1268,8 @@ export class SimulationEngine {
         const npc = this.worldState.getNpc(npcId);
         if (!npc) return;
         this.worldState.removeActor(npcId);
+        // The practice HP control may have killed it before the run was set up again.
+        this.pendingNpcDefeats = this.pendingNpcDefeats.filter((pending) => pending.actor !== npc);
         this.npcDefinitions.notifyDespawn(npc, this.buildNpcDefinitionContext());
       },
       placePlayer: (position) => {
@@ -1390,18 +1395,31 @@ export class SimulationEngine {
 
   private addPartner(who: PlayerRuntime, setup: PartnerSetup): void {
     const [x, y] = setup.startTile(this.mechanicsConfig);
-    const { inventory, equipment, supplies } = setup.loadout;
-    const partner = createPlayerActor(
-      who.id,
-      [x, y],
-      setup.stats,
-      inventory.map((slot) => (slot === null ? null : { ...slot })),
-    );
+    const partner = createPlayerActor(who.id, [x, y], setup.stats, []);
+    // A role may start with its levels boosted.
+    partner.stats = clonePlayerStats(setup.stats);
     partner.facing = this.openingFacing();
-    partner.equipment = { ...equipment };
-    partner.combatSupplies = cloneCombatSupplies(supplies);
+    partner.combatSupplies = cloneCombatSupplies(setup.loadout.supplies);
     this.worldState.actors.set(partner.id, partner);
     this.worldState.occupancy.add(partner);
+    this.dressPartner(who, setup);
+  }
+
+  /** Puts an unstarted partner in its loadout, changed into what this run's setup opens in. */
+  private dressPartner(who: PlayerRuntime, { loadout, opensIn }: PartnerSetup): void {
+    const equipment = { ...loadout.equipment };
+    const inventory = loadout.inventory.map((slot) => (slot === null ? null : { ...slot }));
+    const worn = opensIn?.(this.mechanicsConfig) ?? {};
+    for (const slot of Object.keys(worn) as (keyof PlayerEquipment)[]) {
+      const at = inventory.findIndex((item) => item !== null && item.id === worn[slot]);
+      if (at === -1) continue;
+      const taken = equipment[slot];
+      equipment[slot] = worn[slot];
+      inventory[at] = taken === undefined ? null : { id: taken };
+    }
+    const partner = this.actorOf(who);
+    partner.equipment = equipment;
+    partner.inventory = inventory;
     this.recalculateEquipmentStats(who);
     this.syncAttackStyleForCurrentWeapon(who);
   }
@@ -1540,6 +1558,7 @@ export class SimulationEngine {
         const partner = this.actorOf(who);
         const [x, y] = who.partner.setup.startTile(this.mechanicsConfig);
         if (partner.position[0] !== x || partner.position[1] !== y) this.openOn(partner, [x, y]);
+        if (who.partner.setup.opensIn) this.dressPartner(who, who.partner.setup);
       }
       if (this.encounter.configureRunStart) {
         this.encounter.configureRunStart(this.mechanicsConfig, this.runStartContext());
@@ -2121,10 +2140,10 @@ export class SimulationEngine {
     if (who.spellbookSwap?.castTick === tick) who.spellbookSwap.chasedNpcId = chasedNpcId;
     player.pendingInputOps.push(...heldPrayerClicks);
 
-    // A self-damage item applied its HP loss mid-FIFO but could not adjudicate Redemption there,
-    // because a prayer clicked after the item was not lit yet. Resolve it now, with the band
-    // drained and before any other damage source runs: deferring further would let a hazard or NPC
-    // hit land in between and kill a player whose proc was already earned.
+    // A self-damage item applied its HP loss mid-FIFO, where a worn Phoenix necklace answers it
+    // (`applyItemOp`) but Redemption cannot, because a prayer clicked after the item was not lit yet.
+    // Resolve it now, with the band drained and before any other damage source runs: deferring further
+    // would let a hazard or NPC hit land in between and kill a player whose proc was already earned.
     if (who.selfDamageHitPending !== null) {
       const { hpBeforeStall } = who.selfDamageHitPending;
       who.selfDamageHitPending = null;
@@ -3081,7 +3100,7 @@ export class SimulationEngine {
         this.endPartner(victim, partner, info.tick);
       // Redemption resolves here, after the death check above: it cannot save a lethal hit, and it
       // must see the hit that was just applied. Every combat hit is eligible, including 0-damage.
-      this.tryRedemption(info.tick, victim);
+      this.reactToHit(info.tick, victim);
       if (typeof info.applyPoison === 'number' && this.isActing(victim)) {
         this.applyPoisonToPlayer(victim, info.applyPoison);
       }
@@ -4716,12 +4735,17 @@ export class SimulationEngine {
       // undocumented either way, and are included as a deliberate call that all three are one
       // mechanism. Revisit if a capture settles them.
       //
-      // Deferred until the input FIFO finishes draining: a Redemption clicked after the item on
-      // this same tick is not lit yet.
-      who.selfDamageHitPending = {
-        hpBeforeStall:
-          track === undefined && def.consume.type === 'none' ? state.playerHP : who.selfDamageHitPending?.hpBeforeStall,
-      };
+      // The necklace answers now, with what is worn and the hitpoints left at this click. Redemption is
+      // deferred until the input FIFO finishes draining: one clicked after the item on this same tick
+      // is not lit yet.
+      who.selfDamageHitPending = this.tryPhoenixNecklace(this.worldState.tick, who)
+        ? null
+        : {
+            hpBeforeStall:
+              track === undefined && def.consume.type === 'none'
+                ? state.playerHP
+                : who.selfDamageHitPending?.hpBeforeStall,
+          };
     }
 
     player.inventory = this.consumeInventoryItem(who, player.inventory, action.inventoryIndex, def);
@@ -4988,7 +5012,7 @@ export class SimulationEngine {
       hitsplatType: dealt > 0 ? 'damage' : 'block',
     });
     this.killPlayerIfDepleted(who, tick, 'Overload');
-    this.tryRedemption(tick, who);
+    this.reactToHit(tick, who);
   }
 
   /**
@@ -5310,6 +5334,25 @@ export class SimulationEngine {
     this.tickEvents.emit({ type: 'prayer_depleted', actorId: player.id });
   }
 
+  /** What a hit just taken sets off. A Phoenix necklace goes before Redemption, which then does nothing (/w/Phoenix_necklace). */
+  private reactToHit(tick: number, who: PlayerRuntime): void {
+    if (!this.tryPhoenixNecklace(tick, who)) this.tryRedemption(tick, who);
+  }
+
+  /** Breaks a worn Phoenix necklace for its heal; false if it holds. Hits on their way still land (maintainer). */
+  private tryPhoenixNecklace(tick: number, who: PlayerRuntime): boolean {
+    const player = this.actorOf(who);
+    const heal = phoenixNecklaceHeal(player);
+    if (heal === null) return false;
+    who.necklaceHeal = { tick, hpBefore: player.vitals.hp };
+    player.vitals.hp = Math.min(player.vitals.maxHp, player.vitals.hp + heal);
+    const { amulet: _broken, ...equipment } = player.equipment;
+    player.equipment = equipment;
+    this.tickEvents.setTick(tick);
+    this.syncVitalsToStats(who);
+    return true;
+  }
+
   /**
    * Redemption: a hit leaving the player under 10% of max HP heals and burns every prayer point.
    *
@@ -5625,6 +5668,7 @@ export class SimulationEngine {
         world: this.worldState,
         releasePlayerMovementBind: () => this.releaseMovementBinds(),
         resetPlayerHostileTargets: () => this.resetPlayerHostileTargets(),
+        dropPartnerInputs: () => this.dropPartnerInputs(),
         // Encounter commands are the practice aids, so everything they spawn is tagged here, once,
         // for every encounter. Mechanic toggles then leave these instances alone.
         spawnNpc: (actor) => {
@@ -5651,6 +5695,18 @@ export class SimulationEngine {
   /** For a command that replaces the fight: whatever held anyone in the old one is gone. */
   private releaseMovementBinds(): void {
     for (const who of this.players) this.releasePlayerMovementBind(who);
+  }
+
+  /** See {@link EncounterCommandContext.dropPartnerInputs}. */
+  private dropPartnerInputs(): void {
+    for (const who of this.players) {
+      const { partner } = who;
+      if (!partner?.controller || !this.isActing(who)) continue;
+      // Asked all the same: a controller remembers its choices, and a live run may have asked it already
+      // ({@link decideAhead}) where a rebuilt one has not.
+      if (partner.decided === null) partner.controller.decide();
+      partner.decided = [];
+    }
   }
 
   /** See {@link EncounterCommandContext.resetPlayerHostileTargets}. */
@@ -5724,6 +5780,7 @@ export class SimulationEngine {
         replacePlayerInventoryItem: (slotIndex, withId) =>
           this.replacePlayerInventoryItem(this.user, slotIndex, withId),
         resetPlayerHostileTargets: () => this.resetPlayerHostileTargets(),
+        dropPartnerInputs: () => this.dropPartnerInputs(),
       },
       phase,
     );
@@ -5897,9 +5954,8 @@ export class SimulationEngine {
     // including a 0-damage one" but never classify damage-over-time pulses, and those pulses only
     // reach this generic path incidentally. Excluding them keeps an unsettled rule from being
     // decided by routing; the attack that applied the poison still procs normally.
-    if (damageOverTime === undefined) {
-      this.tryRedemption(tick, who);
-    }
+    if (damageOverTime === undefined) this.reactToHit(tick, who);
+    else this.tryPhoenixNecklace(tick, who);
 
     this.notifyEncounterPlayerDamageTaken(who, {
       sourceKind: 'environment',

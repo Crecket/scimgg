@@ -20,6 +20,7 @@ describe('isEncounterPluginShown', () => {
     expect(shownIn('whisperer')).toEqual(['whispererAdditions']);
     expect(shownIn('verzik')).toEqual(['tobMistakes']);
     expect(shownIn('xarpus')).toEqual(['annoyanceMute']);
+    expect(shownIn('sotetseg')).toEqual(['sotetsegAdditions']);
     expect(shownIn('yama_p3')).toEqual([]);
     expect(shownIn('lobby')).toEqual([]);
     expect(shownIn(null)).toEqual([]);

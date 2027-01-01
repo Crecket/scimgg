@@ -129,6 +129,8 @@ interface UseSimulationWiringParams {
    * useViewportInteraction, world clicks. Released as soon as the view reports it is drawing again.
    */
   readonly graphicsHeld?: boolean;
+  /** The page's loading screen still covers the fight, so its countdown waits to be seen. */
+  readonly loadingScreenShown?: boolean;
   readonly replayPracticeUnavailableReason?: string | null;
   readonly replayPracticeHeld?: { readonly current: boolean };
   /**
@@ -574,6 +576,7 @@ export function useSimulationWiring({
   pauseWhenUnfocused,
   modalPaused,
   graphicsHeld = false,
+  loadingScreenShown = false,
   replayPracticeUnavailableReason = null,
   replayPracticeHeld,
   fightStartCountdownTicks,
@@ -1189,7 +1192,7 @@ export function useSimulationWiring({
     // A manually stepped fight has no real-time start to count down to, and its step would not wait.
     countdownTicks: !autoAdvance ? null : fightStartCountdownTicks,
     speedMultiplier,
-    covered: modalPaused || focusPaused || graphicsHeld,
+    covered: modalPaused || focusPaused || graphicsHeld || loadingScreenShown,
     introActive: simulationState.introActive,
     waitForIntro: countdownMovementAllowed,
     getIntroRemainingMs: (expectedSpeedMultiplier) => getIntroAnimationRemainingMs?.(expectedSpeedMultiplier),
@@ -1595,6 +1598,7 @@ export function useSimulationWiring({
     setSimulationState(current.getState());
     // The edited setup's own boss stands in place of the one a phase chip had set up, so the start is the setup's again.
     if (bossReplaced) {
+      replay.discardPendingBossHp();
       setStartOpening((shown) => (shown !== null && typeof shown === 'object' && 'preset' in shown ? 'setup' : shown));
     }
     // A tick-zero edit can move a fresh opening between the player's own first choice and a fight (a
@@ -1603,7 +1607,7 @@ export function useSimulationWiring({
     if (opening?.engine === current && current.currentTick === SIMULATION_START_TICK && countsDown() !== countedDown) {
       startFightStartCountdown(opening.start);
     }
-  }, [activeMechanicsConfig, startFightStartCountdown]);
+  }, [activeMechanicsConfig, startFightStartCountdown, replay.discardPendingBossHp]);
 
   // Mirror the engine's live loadout into the refs that seed a fresh engine. The
   // engine owns the loadout once a fight is running (gear swaps, eaten food,
@@ -1734,7 +1738,7 @@ export function useSimulationWiring({
   const preparationStartsAtMs = timedCountdown?.startsAtMs ?? 0;
   const preparationTickMs = timedCountdown?.tickMs ?? 0;
   const preparationTickCount = timedCountdown?.tickCount ?? 0;
-  const preparationCovered = modalPaused || focusPaused || graphicsHeld;
+  const preparationCovered = modalPaused || focusPaused || graphicsHeld || loadingScreenShown;
   useEffect(() => {
     const session = startPreparationRef.current;
     if (session && countdownMovementAllowed) session.offered = true;

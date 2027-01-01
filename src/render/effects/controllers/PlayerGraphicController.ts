@@ -72,9 +72,8 @@ export class PlayerGraphicController {
 
   consumeEvents(events: GameEvent[]): void {
     for (const event of events) {
-      if (isCoreEvent(event, 'player_graphic_applied') && eventPlayerActorId(event) === PLAYER_ACTOR_ID) {
-        this.triggerGraphic(event.spotAnimId, event.tick);
-      }
+      if (!isCoreEvent(event, 'player_graphic_applied') || eventPlayerActorId(event) !== PLAYER_ACTOR_ID) continue;
+      if (event.spotAnimId !== undefined) this.triggerGraphic(event.spotAnimId, event.tick);
     }
   }
 

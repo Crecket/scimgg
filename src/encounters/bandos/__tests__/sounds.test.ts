@@ -41,7 +41,11 @@ const MS_PER_CYCLE = 20;
 /** What the last tick's events play through the live rules, as `[id, channel, delay in cycles]`. */
 function heard(run: TraceRun, listener?: Coordinate): [number, string, number][] {
   const playSound = vi.fn();
-  const player = new EventAudioPlayer({ play: playSound } as unknown as AudioEngine, bandosAudioRules, coreAudioRules);
+  const player = new EventAudioPlayer(
+    { play: playSound, isSoundReplaced: () => false } as unknown as AudioEngine,
+    bandosAudioRules,
+    coreAudioRules,
+  );
   player.onEvents(run.engine.getLastTickEvents(), listener ?? run.world.getPlayer()!.position);
   return playSound.mock.calls
     .filter(([id]) => ROOM_SOUND_IDS.has(id))

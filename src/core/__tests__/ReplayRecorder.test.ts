@@ -770,9 +770,15 @@ describe('ReplayRecorder loaded plugin settings', () => {
     }
   });
 
-  it('keeps the plugins of a recording from before Whisperer Additions, with that plugin off', () => {
+  it('keeps the plugins of a recording from before Whisperer and Sotetseg Additions, with those plugins off', () => {
     const plugins = validPlugins();
-    const { whispererAdditionsEnabled: _enabled, whispererAdditions: _options, ...settings } = plugins.settings;
+    const {
+      whispererAdditionsEnabled: _whisperer,
+      whispererAdditions: _whispererOptions,
+      sotetsegAdditionsEnabled: _sotetseg,
+      sotetsegAdditions: _sotetsegOptions,
+      ...settings
+    } = plugins.settings;
     const recorder = new ReplayRecorder();
 
     recorder.load(recordingWith({ ...plugins, settings: { ...settings, tileGridEnabled: true } }));
@@ -782,6 +788,15 @@ describe('ReplayRecorder loaded plugin settings', () => {
       tileGridEnabled: true,
       whispererAdditionsEnabled: false,
       whispererAdditions: { pillarHitpoints: true, projectileStyle: 'cox' },
+      sotetsegAdditionsEnabled: false,
+      sotetsegAdditions: {
+        projectileStyle: 'inferno',
+        replaceDeathBall: true,
+        hideWalls: true,
+        hideWhiteScreen: false,
+        hideShadowRealmRocks: false,
+        deathBallAlarm: false,
+      },
     });
   });
 
@@ -2454,6 +2469,21 @@ describe('ReplayRecorder core recording', () => {
 
       expect(recorder.getFrame(0)?.actions).toEqual([actionA, actionB]);
       expect(recorder.getFrame(1)?.actions).toEqual([]);
+    });
+
+    it('forgets the boss HP changes waiting for the first frame, and nothing else', () => {
+      const recorder = new ReplayRecorder();
+      recorder.startRun(makeRunConfig());
+      const kept: EngineAction = { type: 'runToggle' };
+      recorder.recordAction({ type: 'applyBossHpPreset', hp: 100, phase: 'late' });
+      recorder.recordAction(kept);
+      recorder.recordAction({ type: 'setBossHp', hp: 0 });
+      recorder.discardPendingBossHp();
+      const later: EngineAction = { type: 'setBossHp', hp: 50 };
+      recorder.recordAction(later);
+      recorder.recordFrame(1, [31, 37], makeState(1), []);
+
+      expect(recorder.getFrame(0)?.actions).toEqual([kept, later]);
     });
 
     it('records Guzzle distinctly and retains the health target when seeking snapshots', () => {

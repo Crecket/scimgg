@@ -24,6 +24,8 @@ export interface PlayerRuntime {
   /** The remaining input may still change the prayer this check is judged against. */
   selfDamageHitPending: { readonly hpBeforeStall: number | undefined } | null;
   redemptionDamageCap: number | undefined;
+  /** The tick a Phoenix necklace last healed on, and the hitpoints it healed from; null for none. */
+  necklaceHeal: { readonly tick: TickNumber; readonly hpBefore: number } | null;
   /** The poison or venom hit the counter's last step dealt, which lands on the next tick; null for none. */
   poisonHitDue: { readonly damage: number; readonly kind: 'poison' | 'venom' } | null;
   /** The tick Cure Me was last cast on, which can take only one; null before the first. */
@@ -112,6 +114,7 @@ export function createPlayerRuntime(
     protectionPrayersDisabledUntilTick: Number.NEGATIVE_INFINITY,
     selfDamageHitPending: null,
     redemptionDamageCap: undefined,
+    necklaceHeal: null,
     poisonHitDue: null,
     cureMeTick: null,
     pendingEncounterInputs: createEncounterInputs(),

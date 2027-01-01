@@ -539,6 +539,16 @@ export class ReplayRecorder {
     this.pendingActions.push(action);
   }
 
+  /**
+   * Forget the practice HP changes waiting for the first frame, for a tick-zero setup edit that replaced the boss they
+   * were made to. A rebuild applies the frame's setup before its actions, so it would make them to the new one.
+   */
+  discardPendingBossHp(): void {
+    this.pendingActions = this.pendingActions.filter(
+      ({ type }) => type !== 'setBossHp' && type !== 'applyBossHpPreset',
+    );
+  }
+
   recordFrame(
     tick: number,
     input: Coordinate,

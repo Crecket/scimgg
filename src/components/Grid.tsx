@@ -3637,6 +3637,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                       onClick={onInterfaceClick}
                       presses={interfacePresses}
                       onSounds={onInterfaceSounds}
+                      hideFlash={displayEdits?.hideScreenFlash}
                       viewSize={{ width: visibleSceneRect.width, height: visibleSceneRect.height }}
                       clearArea={encounterInterfaceClearArea}
                       models={interfaceModels}

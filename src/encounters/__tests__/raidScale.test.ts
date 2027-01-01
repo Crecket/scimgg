@@ -62,11 +62,14 @@ describe('an encounter with a raid scale', () => {
     expect(scaled.filter(({ kind }) => kind.startsWith('yama'))).toEqual([]);
   });
 
-  it.each(scaled)('$kind keeps it with the run, has room for its party and opens on Auto', ({ kind, maxScale }) => {
+  it.each(scaled)('$kind keeps it with the run, has room for its party and opens on Auto unless it names a scale', ({
+    kind,
+    maxScale,
+  }) => {
     const encounter = encounterRegistry.create(kind);
     expect(encounter.runStartMechanicsKeys).toContain(RAID_SCALE_KEY);
     expect(maxScale).toBeGreaterThanOrEqual(1 + (encounter.maxPartners ?? 0));
-    expect(encounter.getDefaultMechanicsConfig()).not.toHaveProperty(RAID_SCALE_KEY);
+    expect(encounter.getDefaultMechanicsConfig()[RAID_SCALE_KEY]).toBe(kind === 'sotetseg' ? '3' : undefined);
   });
 });
 

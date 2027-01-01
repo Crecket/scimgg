@@ -327,6 +327,26 @@ const ReplayPluginSettingValuesSchema = z
       })
       .strict()
       .default({ pillarHitpoints: true, projectileStyle: 'cox' }),
+    // Defaulted, as Whisperer Additions is.
+    sotetsegAdditionsEnabled: z.boolean().default(false),
+    sotetsegAdditions: z
+      .object({
+        projectileStyle: z.enum(['default', 'inferno', 'cox', 'toa']),
+        replaceDeathBall: z.boolean(),
+        hideWalls: z.boolean(),
+        hideWhiteScreen: z.boolean(),
+        hideShadowRealmRocks: z.boolean(),
+        deathBallAlarm: z.boolean(),
+      })
+      .strict()
+      .default({
+        projectileStyle: 'inferno',
+        replaceDeathBall: true,
+        hideWalls: true,
+        hideWhiteScreen: false,
+        hideShadowRealmRocks: false,
+        deathBallAlarm: false,
+      }),
     attackTimerMetronomeEnabled: z.boolean(),
     attackTimerMetronomeShowBar: z.boolean(),
     attackTimerMetronomeShowTicks: z.boolean(),

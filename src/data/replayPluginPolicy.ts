@@ -20,6 +20,7 @@ export const REPLAY_PLUGIN_POLICY = {
   colosseumAdditions: 'snapshot',
   infernoAdditions: 'snapshot',
   leviathanAdditions: 'snapshot',
+  sotetsegAdditions: 'snapshot',
   tobMistakes: 'snapshot',
   tzhaarHpTracker: 'snapshot',
   setTimer: 'unavailable',

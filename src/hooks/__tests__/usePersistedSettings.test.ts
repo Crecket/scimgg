@@ -298,6 +298,8 @@ const MALFORMED_SETTINGS = {
   vardorvisAdditions: { hidePillars: 'true', headProjectileStyle: 'zuk' },
   whispererAdditionsEnabled: 'yes',
   whispererAdditions: { projectileStyle: 'zuk' },
+  sotetsegAdditionsEnabled: 'yes',
+  sotetsegAdditions: { projectileStyle: 'tob' },
   zukSetTimerPosition: { x: 'left', y: 0 },
   compactOrbsEnabled: 'false',
   compactOrbsLayout: 'diagonal',
@@ -514,7 +516,8 @@ describe('usePersistedSettings exhaustive untrusted boundary', () => {
             great_olm: [],
           },
         }).partnersPerEncounter,
-      ).toEqual({ yama_p3: kept });
+        // Nobody is a choice too, for an encounter that starts with someone.
+      ).toEqual({ yama_p3: kept, great_olm: [] });
     });
 
     it('is idempotent, and a Blasphemy III saved at the current version stays explicit', () => {
