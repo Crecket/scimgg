@@ -10,11 +10,12 @@ import { EventAudioPlayer } from '../EventAudioPlayer';
 import { ALL_SOUND_IDS } from '../soundNames';
 
 describe('coreAudioRules', () => {
-  let mockAudioEngine: { play: ReturnType<typeof vi.fn> };
+  let mockAudioEngine: { play: ReturnType<typeof vi.fn>; isSoundReplaced: () => boolean };
 
   beforeEach(() => {
     mockAudioEngine = {
       play: vi.fn(),
+      isSoundReplaced: () => false,
     };
   });
 

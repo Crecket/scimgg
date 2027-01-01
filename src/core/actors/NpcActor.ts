@@ -139,6 +139,14 @@ export interface NpcActor<State extends object = object> extends ActorBase {
    * over 50 becomes 45-50). Applied at impact, before the remaining-HP clamp. Absent means no cap.
    */
   incomingHitCap?: IncomingHitCap;
+  /**
+   * Whether this NPC's hitpoints are the boss's own, which Infinite Boss Health holds ({@link isHealthHeld}). Absent,
+   * its role says. True for another part whose death ends a phase (Great Olm's claws); false while the boss's bar is
+   * something else's (the Doom's demonic shield).
+   */
+  bossHealth?: boolean;
+  /** Infinite Boss Health is on. The engine alone sets it, on every NPC; read it through {@link isHealthHeld}. */
+  bossHealthHeld?: true;
   spawnTick?: TickNumber;
   despawnTick?: TickNumber;
   /** Encounter-owned respawn lifecycle retains this corpse until revival or explicit despawn. */
@@ -156,8 +164,10 @@ export interface NpcActor<State extends object = object> extends ActorBase {
    * a far-future tick: ticks reach replay clocks, which must stay finite.
    */
   untargetable?: true;
-  /** Neither a recoil ring nor Echo boots reflect anything onto this NPC (`CombatSystem.queueRecoil`). */
+  /** No recoil ring, Echo boots or Vengeance reflects anything onto this NPC (`CombatSystem.queueRecoil`). */
   readonly immuneToRecoil?: true;
+  /** Blood spells heal nobody off this NPC (/w/Blood_spells); the amulet of blood fury still does. */
+  readonly immuneToLifeLeech?: true;
   /**
    * The despawn timer bar completes this many ticks before `despawnTick` and holds full for the
    * remainder. Absent means it completes on `despawnTick` itself.

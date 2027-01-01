@@ -39,6 +39,8 @@ export interface EncounterInterfaceOverlaySlotProps {
    * The part of the slot box the chrome leaves clear, in CSS pixels local to the box (`interfaceClearArea`); the overlay gets it divided by `scale` as `clearArea`. Also on the box as `data-clear-area`, for the UI harness's preview, which mounts a slot of its own outside the game's tree.
    */
   readonly clearArea?: InterfaceClearArea | null;
+  /** See {@link EncounterInterfaceOverlayProps.hideFlash}. */
+  readonly hideFlash?: boolean;
   /** The cache loaders interface models are drawn from; null until the cache has loaded. */
   readonly models?: WidgetModelSource | null;
   /** Where the slot sits; it centres the overlay inside. */
@@ -73,6 +75,7 @@ function MountedOverlay({
   viewSize,
   clearArea,
   models,
+  hideFlash,
   style,
   Overlay,
 }: EncounterInterfaceOverlaySlotProps & {
@@ -115,6 +118,7 @@ function MountedOverlay({
           viewSize={viewSize ? { width: viewSize.width / scale, height: viewSize.height / scale } : null}
           clearArea={overlayClearArea}
           models={models ?? null}
+          hideFlash={hideFlash}
           presses={presses ?? NO_PRESSES}
           onClick={press}
           onSounds={onSounds}

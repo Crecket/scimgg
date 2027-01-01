@@ -1,4 +1,4 @@
-import type { OffsetInput, Take, TakeInput, Tech, Variation } from '../../model';
+import type { LessonTeaching, OffsetInput, Take, TakeInput, Tech, Variation } from '../../model';
 import { tech } from '../../tech';
 import { phase3 } from './binding';
 import { HOME, MAGE_TILES } from './learnerPath';
@@ -27,7 +27,7 @@ const WORLDS = [
 ] as const;
 type World = (typeof WORLDS)[number];
 
-function plan(world: World) {
+function plan(world: World, firstLine?: string) {
   const layers = { fireballs: true, fireballStart: world.start } as const;
   const route = phase3.route({
     section: 'burst',
@@ -37,7 +37,8 @@ function plan(world: World) {
     fireballSeed: FIREBALL_SEED,
     home: HOME,
   });
-  const example: OffsetInput[] = route.inputs;
+  const example: OffsetInput[] =
+    firstLine === undefined ? route.inputs : phase3.withLines(route.inputs, AIMED, { [AIMED]: firstLine });
   const situation = phase3.situation({
     loadout: 'max-mage',
     layers,
@@ -60,10 +61,18 @@ export function burstTech(definition: {
   readonly buildsOn?: string;
   /** Judge a perfect dodge of each line, not only taking no damage. */
   readonly perfect: boolean;
-  readonly summary: string;
+  /** What the example's figure says for the first step, in place of which way the line runs. */
+  readonly firstLine?: string;
+  /**
+   * The same for both worlds: which way the first line runs is what the learner reads at the tell,
+   * so no world says it beforehand.
+   */
+  readonly teaching: LessonTeaching;
+  /** Other words a learner searches it by. */
+  readonly aliases?: readonly string[];
   readonly evidence: readonly string[];
 }): Tech {
-  const plans = WORLDS.map(plan);
+  const plans = WORLDS.map((world) => plan(world, definition.firstLine));
   const variations: Variation[] = WORLDS.map((world, index) =>
     index === 0
       ? { name: world.name }
@@ -76,6 +85,8 @@ export function burstTech(definition: {
     purpose: 'drill',
     topic: 'Shadow Crash',
     about: definition.about,
+    teaching: definition.teaching,
+    ...(definition.aliases === undefined ? {} : { aliases: definition.aliases }),
     ...(definition.buildsOn === undefined ? {} : { buildsOn: definition.buildsOn }),
     evidence: [
       'docs/encounters/yama-facts-spec.md#5-phase-3-damage-numbers',
@@ -87,7 +98,7 @@ export function burstTech(definition: {
       ...definition.evidence,
     ],
     situation: plans[0].situation,
-    places: MAGE_TILES,
+    markers: { places: MAGE_TILES },
     tips: [phase3.tips.crash(HOME)],
     guidance: phase3.guidance(
       plans.map((plan) => plan.route.steps),
@@ -102,7 +113,6 @@ export function burstTech(definition: {
         id: 'burst',
         start: phase3.burstAimed(),
         example: plans[0].example,
-        summary: definition.summary,
         goal: phase3.burstGoal(definition.perfect),
       },
     ],

@@ -12,6 +12,7 @@ import {
   type ReplayFrameTiming,
   type ReplayModifierSample,
   type ReplayOpeningPosition,
+  type ReplayPrayerClick,
   ReplayRecorder,
   type ReplayRecorderData,
   type ReplayRecordFrameOptions,
@@ -184,7 +185,7 @@ export interface UseReplayParams {
   /**
    * `state` is the restored anchor (the tick before the one the viewer chose), and
    * `resumeTarget` is the move target that anchor tick was advanced with, or null when that tick
-   * discarded it (`SimulationEngine.didLastTickDiscardWalkTarget`), as live play would have, or the
+   * discarded it (`SimulationEngine.walkTargetAfterTick`), as live play would have, or the
    * player had no destination (`ReplayUiState.destinationTile` recorded as null). The
    * live tick loop reads its own target ref on the very next tick, so without it a takeover
    * inherits whatever tile the viewer had queued before entering replay and walks the player off
@@ -279,6 +280,8 @@ export interface UseReplayReturn {
   /** Keep slow-delivery diagnostics on the newest frame; see {@link ReplayRecorder.recordFrameTiming}. */
   recordFrameTiming: (timing: ReplayFrameTiming) => void;
   recordAction: (action: EngineAction) => void;
+  /** See {@link ReplayRecorder.discardPendingBossHp}. */
+  discardPendingBossHp: () => void;
   recordCursorClick: (
     clientX: number,
     clientY: number,
@@ -286,6 +289,8 @@ export interface UseReplayReturn {
     nowMs?: number,
     viewportState?: ReplayViewportState,
   ) => void;
+  /** Time a prayer click, to record once the engine takes it; see {@link ReplayRecorder.pressPrayerClick}. */
+  pressPrayerClick: (kind: ReplayPrayerClick['kind'], clickAtMs: number) => (arrivalAtMs: number) => void;
   recordViewportSample: (nowMs?: number, viewportState?: ReplayViewportState) => void;
   recordPresentationState: (state: ReplayPresentationState, nowMs?: number) => void;
   loadExternalReplay: (data: ReplayRecorderData) => void;
@@ -353,6 +358,9 @@ export interface UseReplayReturn {
 
 /** Why the run is recorded: an ordinary fight, or a training drill (display history only). */
 export type RunPurpose = 'normal' | 'training';
+
+/** For a prayer click that is not recorded. */
+const IGNORE_ARRIVAL = (): void => {};
 
 const TRAINING_REPLAY_REASON = 'Replay practice is unavailable during a lesson.';
 
@@ -708,6 +716,8 @@ export function useReplay({
     recorderRef.current.recordAction(action);
   }, []);
 
+  const discardPendingBossHp = useCallback(() => recorderRef.current.discardPendingBossHp(), []);
+
   const recordCursorClick = useCallback(
     (clientX: number, clientY: number, type: ReplayClickType, nowMs?: number, viewportState?: ReplayViewportState) => {
       if (replayModeRef.current || runPurposeRef.current === 'training') return;
@@ -730,6 +740,15 @@ export function useReplay({
       );
       // No re-render: the track is read from the recorder when replay is entered or exported,
       // and a notification here would re-render the whole App on every click and tap.
+    },
+    [speedMultiplier],
+  );
+
+  const pressPrayerClick = useCallback(
+    (kind: ReplayPrayerClick['kind'], clickAtMs: number) => {
+      if (replayModeRef.current || runPurposeRef.current === 'training') return IGNORE_ARRIVAL;
+      if (!recorderRef.current.hasRecording() || isSyntheticInput()) return IGNORE_ARRIVAL;
+      return recorderRef.current.pressPrayerClick(speedMultiplier, clickAtMs, kind);
     },
     [speedMultiplier],
   );
@@ -1003,6 +1022,7 @@ export function useReplay({
       recorderRef.current.getDisplayFrames(),
       recorderRef.current.getMenuTrack(),
       recorderRef.current.getCapture(),
+      recorderRef.current.getPrayerClickTrack(),
     );
     setReplayPlayheadMs(recordingDurationMs(recorderRef.current));
   }, [onEnterReplay, setReplayPlayheadMs, setReplayPlaying, clearReplayRestoreErrors]);
@@ -1313,8 +1333,9 @@ export function useReplay({
       // The frame records the target its tick was given, even one that tick discarded, and the tile the
       // player stood on where a click on an NPC had cleared the walk. A recorded "no destination" says
       // so; recordings from before destinations have no field and keep their input.
-      const walkCleared = newEngine.didLastTickDiscardWalkTarget() || targetFrame.uiState.destinationTile === null;
-      const resumeTarget = walkCleared ? null : targetFrame.input;
+      const resumeTarget = newEngine.walkTargetAfterTick(
+        targetFrame.uiState.destinationTile === null ? null : targetFrame.input,
+      );
       onTakeOver(newEngine, reconstructed, targetFrame.uiState, resumeTarget, recorder.getDisplayFrames());
       recordLivePresentationBaseline(forkTimeMs);
       return true;
@@ -1546,6 +1567,7 @@ export function useReplay({
         recorderRef.current.getDisplayFrames(),
         recorderRef.current.getMenuTrack(),
         recorderRef.current.getCapture(),
+        recorderRef.current.getPrayerClickTrack(),
       );
       setReplayPlayheadMs(0);
     },
@@ -1760,7 +1782,9 @@ export function useReplay({
     releaseLiveClock,
     recordFrameTiming,
     recordAction,
+    discardPendingBossHp,
     recordCursorClick,
+    pressPrayerClick,
     recordViewportSample,
     recordPresentationState,
     loadExternalReplay,

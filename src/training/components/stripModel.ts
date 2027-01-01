@@ -6,19 +6,24 @@
  */
 import type { HelpToggle } from '../help';
 import type { EntryState } from '../judge';
+import type { CountBeat } from '../model';
 import { MIN_READ_TICKS, readingTicks } from '../reading';
 import {
   type CycleReportView,
   type CycleView,
+  countNumber,
   cycleName,
   type JudgedUnit,
   MISS_LEAD,
   REFERENCE_LEAD,
   type RecentResult,
+  type ResultReceipt,
   type SectionNames,
   type SkippedBeatView,
   type StatsView,
+  type StudyView,
   type TrainingSessionView,
+  type TransportView,
   type VerdictView,
 } from '../sessionView';
 
@@ -40,7 +45,7 @@ export const HELP_LABELS = {
  */
 export function helpOrder(mode: TrainingSessionView['mode']): readonly HelpToggle[] {
   return [
-    ...(mode === 'review' ? [] : (['rhythmBar'] as const)),
+    ...(mode === 'review' || mode === 'watch' ? [] : (['rhythmBar'] as const)),
     'markedTiles',
     mode === 'solo' ? 'drillStepMarkers' : 'stepMarkers',
     mode === 'watch' ? 'pointer' : 'ghost',
@@ -63,6 +68,11 @@ export interface StripMessage {
   readonly text: string;
   /** Changes when a new verdict arrives, so the line flashes once; null when it shows no verdict. */
   readonly flashKey: string | null;
+}
+
+/** What a Drill is like, before it starts: whether it goes on by itself (`drillRepeats`) or rests at its end. */
+export function drillDetail(repeats: boolean): string {
+  return repeats ? 'Play at full speed. Repeats automatically.' : 'Play at full speed. Pause for results.';
 }
 
 export function verdictKey(verdict: VerdictView): string {
@@ -101,8 +111,16 @@ function verdictMessage(
   return { tone: 'miss', lead: where === null ? 'Missed.' : `${where} missed.`, text: reason, flashKey };
 }
 
+/** The count the rail draws, for a lesson that is one of its numbers (`TickCount.beat`); null while none runs. */
+export function beatCount(view: TrainingSessionView): { now: number; of: number; beat: CountBeat } | null {
+  const now = countNumber(view);
+  return view.count?.beat && now !== null ? { now, of: view.count.length, beat: view.count.beat } : null;
+}
+
+/** Nothing to say. */
+const QUIET: StripMessage = { tone: 'neutral', lead: null, text: '', flashKey: null };
+
 export function stripMessage(view: TrainingSessionView): StripMessage {
-  const summary = view.summary ?? view.title;
   if (view.phase === 'error') {
     return {
       tone: 'error',
@@ -115,7 +133,7 @@ export function stripMessage(view: TrainingSessionView): StripMessage {
     const text = view.mode === 'watch' ? 'Setting up the example.' : 'Setting up the fight.';
     return { tone: 'muted', lead: null, text, flashKey: null };
   }
-  // The ready face is a choice, not the first tell. The lesson summary stays in Options.
+  // The ready face is a choice, not the first tell, so it shows no prompt.
   if (view.phase === 'ready') {
     // Set up again after a Guided run: its result stays until the learner picks what comes next.
     if (view.mode === 'guided' && view.guided?.playedThrough) {
@@ -130,7 +148,7 @@ export function stripMessage(view: TrainingSessionView): StripMessage {
   }
   if (view.mode === 'review') {
     const anchor = view.review;
-    if (anchor === null) return { tone: 'neutral', lead: null, text: summary, flashKey: null };
+    if (anchor === null) return QUIET;
     const where =
       view.stats.unit === 'cycle' ? `${cycleLabel(view.sectionNames, anchor.sectionId, anchor.cycle)}: ` : '';
     return {
@@ -140,23 +158,27 @@ export function stripMessage(view: TrainingSessionView): StripMessage {
       flashKey: null,
     };
   }
-  if (view.mode === 'guided') return guidedMessage(view, summary);
-  if (view.mode === 'watch') {
-    if (view.transport?.ended) {
-      return { tone: 'neutral', lead: 'Example finished.', text: '', flashKey: null };
+  if (view.attemptEnd) {
+    const { passed, reason, fight, continued } = view.attemptEnd;
+    // Only what the player fought on into leaves the verdict behind; an end that cut the attempt off is it.
+    if (continued) {
+      const lead = fight === 'playing' ? 'Free practice.' : 'Fight ended.';
+      return { tone: 'neutral', lead, text: 'The lesson is complete.', flashKey: null };
     }
-    const prompt = view.prompt;
-    if (prompt?.now) return { tone: 'live', lead: 'Now:', text: prompt.text, flashKey: null };
-    if (prompt) return { tone: 'neutral', lead: 'Next:', text: prompt.text, flashKey: null };
-    return { tone: 'neutral', lead: null, text: summary, flashKey: null };
+    return passed
+      ? { tone: 'pass', lead: 'Clean run.', text: 'You passed every check in this lesson.', flashKey: null }
+      : { tone: 'miss', lead: 'Missed.', text: reason ?? 'You missed a step.', flashKey: null };
+  }
+  if (view.mode === 'guided') return guidedMessage(view);
+  if (view.mode === 'watch') {
+    const { lead, text } = watchCue(view).active;
+    return { tone: 'neutral', lead, text, flashKey: null };
   }
   // Solo.
   if (view.phase === 'live') {
     // A slip is an observation, not another judgment. Its own cue can coexist with a new
     // decision; the unit's older verdict must not narrate this moment in its place.
-    return view.prompt?.now
-      ? { tone: 'live', lead: 'Now:', text: view.prompt.text, flashKey: null }
-      : { tone: 'neutral', lead: null, text: '', flashKey: null };
+    return view.prompt?.now ? { tone: 'live', lead: 'Now:', text: view.prompt.text, flashKey: null } : QUIET;
   }
   const ending = view.phase === 'verdict' ? view.ending : null;
   if (view.lastVerdict !== null) {
@@ -164,11 +186,11 @@ export function stripMessage(view: TrainingSessionView): StripMessage {
   }
   // Ended before any cycle was decided: the ending alone.
   if (ending !== null) return { tone: 'neutral', lead: null, text: ending, flashKey: null };
-  return { tone: 'neutral', lead: null, text: summary, flashKey: null };
+  return QUIET;
 }
 
 /** Guided's line. Never a verdict: Guided is not judged, and a Drill verdict from before stays out of it. */
-function guidedMessage(view: TrainingSessionView, summary: string): StripMessage {
+function guidedMessage(view: TrainingSessionView): StripMessage {
   const guided = view.guided;
   const hold = guided?.hold ?? null;
   if (view.phase === 'holding' && hold !== null) {
@@ -186,11 +208,9 @@ function guidedMessage(view: TrainingSessionView, summary: string): StripMessage
   }
   if (view.phase === 'live') {
     const prompt = view.prompt;
-    return prompt?.now
-      ? { tone: 'live', lead: 'Now:', text: prompt.text, flashKey: null }
-      : { tone: 'neutral', lead: null, text: '', flashKey: null };
+    return prompt?.now ? { tone: 'live', lead: 'Now:', text: prompt.text, flashKey: null } : QUIET;
   }
-  return { tone: 'neutral', lead: null, text: summary, flashKey: null };
+  return QUIET;
 }
 
 /**
@@ -307,19 +327,41 @@ export function syncNote(view: TrainingSessionView): { readonly lead: string; re
   if (view.outOfSync === null || view.mode === 'watch') return null;
   if (view.mode !== 'review' && !view.help.ghost) return null;
   if (view.outOfSync.reference === true) return { lead: REFERENCE_LEAD, text: view.outOfSync.reason };
-  const ghost = view.help.ghost ? ' The ghost is hidden until they match again.' : '';
-  return { lead: 'Example out of step.', text: `${view.outOfSync.reason}${ghost}` };
+  const lead = view.help.ghost
+    ? "You're doing this differently from the example, so the ghost is hidden."
+    : 'Your fight differs from the example.';
+  return { lead, text: view.outOfSync.reason };
 }
 
-/** The assisted drill's tag: this unit is shown but not recorded. Null when the drill records. */
-export function assistedTag(view: TrainingSessionView): { readonly text: string; readonly short: string } | null {
+/** Name active aids here. Their effect on scoring belongs with the switches and the result. */
+export function assistedTag(view: TrainingSessionView): string | null {
   if (!view.assisted || view.mode !== 'solo') return null;
-  const text = view.help.ghost
-    ? 'Ghost on · not counted'
-    : view.help.drillStepMarkers
-      ? 'Step markers on · not counted'
-      : 'Assisted · not counted';
-  return { text, short: 'Not counted' };
+  return view.help.ghost ? 'Ghost on' : view.help.drillStepMarkers ? 'Step markers on' : 'Assisted';
+}
+
+/** The running session's numbering, never the lifetime count of unaided attempts. */
+export function runningLabel(view: TrainingSessionView): string | null {
+  if (view.mode !== 'solo' || view.phase !== 'live' || view.authoring?.state === 'recording') return null;
+  if (view.stats.unit === 'cycle') {
+    const cycle = view.cycle;
+    return cycle ? `${cycleLabel(view.sectionNames, cycle.sectionId, cycle.number)} running` : null;
+  }
+  const previous = view.latestJudged?.unit;
+  const attempt = view.runningAttempt === undefined && previous != null ? previous + 1 : view.runningAttempt;
+  return attempt == null ? null : `Attempt ${attempt} running`;
+}
+
+/** The settled unit remembers its aids even when the learner has since turned them off. */
+export function unrecordedReason(receipt: ResultReceipt): string {
+  const { ghost, stepMarkers } = receipt.aids ?? {};
+  const cause = ghost
+    ? stepMarkers
+      ? 'The ghost and step markers were on'
+      : 'The ghost was on'
+    : stepMarkers
+      ? 'Step markers were on'
+      : 'Aids were on';
+  return `${cause}, so this ${receipt.cycle === null ? 'Drill' : 'cycle'} didn't count toward progress.`;
 }
 
 export const ENTRY_LABELS = {
@@ -358,7 +400,6 @@ export function showsTrack(view: TrainingSessionView): boolean {
   if (view.awaitsRestart) return false;
   if (view.mode === 'solo') return view.phase === 'live' || view.phase === 'verdict';
   if (view.mode === 'guided') return view.phase === 'live' || view.phase === 'holding';
-  if (view.mode === 'watch') return view.phase === 'watching' || view.phase === 'paused';
   return false;
 }
 
@@ -508,27 +549,55 @@ export function reportTag(model: ReportModel): string {
   return `${model.lead}: ${first.label}${more}`;
 }
 
-/** "the other fight" or "the next fight" when Watch's next viewing shows another world; else null. */
-function otherFight(view: TrainingSessionView): string | null {
-  const variation = view.variation ?? null;
-  if (view.mode !== 'watch' || variation === null || variation.count < 2) return null;
-  return variation.count === 2 ? 'the other fight' : 'the next fight';
-}
-
-/**
- * The name of the world shown, where the strip may say it: Watch (with which of how many, since each
- * viewing shows the next), Review (the one played) and a recording. Null in a drill, which never says.
- */
+/** Never give away the answer in practice, even if a view still carries the example's world. */
 export function variationLabel(view: TrainingSessionView): string | null {
-  const variation = view.variation ?? null;
-  if (variation === null) return null;
-  return view.mode === 'watch' && variation.count > 1
-    ? `${variation.name} · ${variation.index + 1} of ${variation.count}`
-    : variation.name;
+  return view.mode === 'watch' || view.mode === 'review' || view.authoring?.state === 'recording'
+    ? (view.variation?.name ?? null)
+    : null;
 }
 
-/** What playing Watch again does when it shows another world ("Watch the other fight"); else null. */
-export function watchAgainLabel(view: TrainingSessionView): string | null {
-  const other = otherFight(view);
-  return other === null ? null : `Watch ${other}`;
+/** The clip can start partway through the reference, or include some lead-in before the cycle.
+ * A mapped mark ties the two tick scales together. Keep unplayable context on the same axis. */
+export function studyAxis(study: StudyView | null, transport: TransportView) {
+  const anchor = study?.marks.find((mark) => mark.frame !== null);
+  const start = anchor ? anchor.offset - (anchor.frame ?? 0) : 0;
+  const origin = Math.max(0, -start);
+  const right = Math.max(
+    start + transport.length - 1,
+    study?.lengthTicks ?? 0,
+    ...(study?.marks.map((m) => m.offset) ?? []),
+  );
+  const span = Math.max(1, right + origin);
+  return { span, firstFrame: start + origin, origin };
+}
+
+/** A shared frame can carry two observations. Only an explicit selection overrides the session's
+ * preferred mark; passing a mark in motion never starts a stream of captions. */
+export function watchCue(view: TrainingSessionView, selected?: number | null) {
+  const { study, teaching } = view.watch ?? {};
+  const state = view.watch?.state ?? (view.transport?.ended ? 'ended' : view.transport?.playing ? 'playing' : 'paused');
+  const overview = {
+    key: 'overview',
+    lead: null,
+    text: [teaching?.opening, teaching?.focus].filter(Boolean).join(' ') || view.title,
+  };
+  const ending = { key: 'ending', lead: null, text: teaching?.ending ?? teaching?.focus ?? 'Example finished.' };
+  const observations =
+    study?.marks.flatMap((mark, key) =>
+      mark.frame === null ? [] : [{ key, lead: mark.label, text: mark.observation, frame: mark.frame }],
+    ) ?? [];
+  const index = selected ?? (state === 'paused' ? study?.current : null);
+  const inspected =
+    (state === 'paused' || state === 'ended') &&
+    observations.find((mark) => mark.key === index && mark.frame === view.transport?.position);
+  return {
+    state,
+    readings: [overview, ending, ...observations],
+    active: inspected || (state === 'ended' ? ending : overview),
+    current: inspected
+      ? inspected.key
+      : study?.current == null || study.marks[study.current].frame === null
+        ? null
+        : study.current,
+  };
 }

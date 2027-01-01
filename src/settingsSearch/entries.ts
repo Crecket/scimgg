@@ -117,6 +117,10 @@ const AT_LEVIATHAN = {
   whenUnavailable: { reason: 'Available at the Leviathan.' },
   availability: 'At the Leviathan',
 } as const;
+const AT_SOTETSEG = {
+  whenUnavailable: { reason: 'Available at Sotetseg.' },
+  availability: 'At Sotetseg',
+} as const;
 const AT_VARDORVIS = {
   whenUnavailable: { reason: 'Available at Vardorvis.' },
   availability: 'At Vardorvis',
@@ -797,6 +801,49 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['pathfinder colour', 'pathfinder color', 'marker colour', 'marker color'],
   }),
 
+  plugin('sotetsegAdditions', 'Sotetseg Additions', {
+    ...AT_SOTETSEG,
+    keywords: [
+      'sotetseg',
+      'sote',
+      'theatre of blood',
+      'tob qol',
+      'clearer projectiles',
+      'colorblind',
+      'swap projectiles',
+      'projectile swapper',
+    ],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Projectile style', {
+    ...AT_SOTETSEG,
+    description: "Whose projectiles his orbs are drawn as: his own, the Inferno's, CoX's or ToA's.",
+    keywords: ['sotetseg orbs', 'cox', 'chambers of xeric', 'toa', 'tombs of amascut'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Replace death ball', {
+    ...AT_SOTETSEG,
+    description: 'Draws his death ball in the Inferno or ToA style too. CoX has none, so it keeps his own.',
+    keywords: ['death ball', 'zuk ball', 'big ball', 'red ball'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Death ball alarm', {
+    ...AT_SOTETSEG,
+    description: 'Plays the Barbarian Assault horn when he shoots his death ball, in place of its own sound.',
+    keywords: ['death ball sound', 'ball warning', 'horn', 'big ball', 'tob qol'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Hide walls', {
+    ...AT_SOTETSEG,
+    description: 'Stops drawing the curved wall around him. It still blocks movement.',
+    keywords: ['boss wall remover', 'sotetseg wall', 'invisible walls'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Hide white screen', {
+    ...AT_SOTETSEG,
+    description: 'Leaves out the white light as his maze begins.',
+    keywords: ['white flash', 'maze flash', 'white light', 'tob qol'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Hide Shadow Realm rocks', {
+    ...AT_SOTETSEG,
+    description: "Stops drawing the rocks around the runner's maze in the Shadow Realm.",
+    keywords: ['underworld rocks', 'maze rocks', 'shadow realm', 'tob qol'],
+  }),
   plugin('tobMistakes', 'ToB Mistake Tracker', {
     availability: 'At Verzik Vitur',
     whenUnavailable: { reason: 'Available at Verzik Vitur.' },
@@ -974,6 +1021,43 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   pluginOption('antiDrag', 'Anti Drag', 'Drag delay', {
     description: 'How long to hold an item before it drags, in milliseconds.',
     keywords: ['drag time', 'ms'],
+  }),
+
+  plugin('arceuusTimers', 'Arceuus Timers', {
+    keywords: [
+      'arceuus',
+      'spell timers',
+      'spell cooldown',
+      'infobox timers',
+      'buff timers',
+      'death charge',
+      'thrall',
+      'mark of darkness',
+    ],
+  }),
+  pluginOption('arceuusTimers', 'Arceuus Timers', 'Show Active Charge', {
+    description: 'The kills your Death Charge can still pay out on.',
+    keywords: ['death charge', 'charges', 'spec restore'],
+  }),
+  pluginOption('arceuusTimers', 'Arceuus Timers', 'Show Death Charge Cooldown', {
+    description: 'The time until you can cast Death Charge again.',
+    keywords: ['recast', 'dc cooldown'],
+  }),
+  pluginOption('arceuusTimers', 'Arceuus Timers', 'Show Thrall Timer', {
+    description: 'The time your thrall has left.',
+    keywords: ['resurrect', 'ghost', 'skeleton', 'zombie', 'summon'],
+  }),
+  pluginOption('arceuusTimers', 'Arceuus Timers', 'Show Thrall Cooldown', {
+    description: 'The time until you can cast a Resurrect spell again.',
+    keywords: ['resurrect', 'recast'],
+  }),
+  pluginOption('arceuusTimers', 'Arceuus Timers', 'Show Mark of Darkness Timer', {
+    description: 'The time your Mark of Darkness has left.',
+    keywords: ['mod', 'demonbane'],
+  }),
+  pluginOption('arceuusTimers', 'Arceuus Timers', 'Show Mark of Darkness Cooldown', {
+    description: 'The time until you can cast Mark of Darkness again.',
+    keywords: ['mod', 'recast'],
   }),
 
   plugin('attackTimerMetronome', 'Attack Timer Metronome', {
@@ -1181,10 +1265,21 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
       'hide projectiles',
       'hide dead',
       'hide attackers',
+      'hide thralls',
+      'hide partners',
+      'hide other players',
       'invisible',
       'declutter',
       'entity hider',
     ],
+  }),
+  pluginOption('entityHider', 'Entity Hider', 'Hide others', {
+    description: 'Stops drawing your partners.',
+    keywords: ['hide partners', 'hide other players', 'hide teammates', 'invisible partners'],
+  }),
+  pluginOption('entityHider', 'Entity Hider', "Hide others' 2D", {
+    description: "Hides your partners' names, health bars, hitsplats and overhead prayers.",
+    keywords: ['hide partner names', 'hide hitsplats', 'hide health bars', 'hide overhead prayers'],
   }),
   pluginOption('entityHider', 'Entity Hider', 'Hide local player', {
     description: 'Stops drawing your own character.',
@@ -1195,7 +1290,7 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['hide hitsplats', 'hide health bar', 'hide overhead prayer', 'my hitsplats'],
   }),
   pluginOption('entityHider', 'Entity Hider', 'Hide NPCs', {
-    description: 'Stops drawing NPC models. They cannot be clicked while hidden.',
+    description: 'Stops drawing NPC models, apart from thralls. They cannot be clicked while hidden.',
     keywords: ['hide monsters', 'hide npc models', 'invisible npcs'],
   }),
   pluginOption('entityHider', 'Entity Hider', 'Hide NPCs 2D', {
@@ -1213,6 +1308,10 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   pluginOption('entityHider', 'Entity Hider', 'Hide dead NPCs', {
     description: 'Stops drawing an NPC from the tick it dies, death animation included.',
     keywords: ['hide dead', 'hide corpses', 'death animation', 'dying npcs'],
+  }),
+  pluginOption('entityHider', 'Entity Hider', 'Hide thralls', {
+    description: 'Stops drawing thralls. They still attack.',
+    keywords: ['hide thrall', 'hide summons', 'ghost', 'skeleton', 'zombie', 'resurrect'],
   }),
 
   plugin('instantInventory', 'Instant Inventory', {

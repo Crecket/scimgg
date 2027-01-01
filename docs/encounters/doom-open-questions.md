@@ -355,6 +355,12 @@ boss during the melee punish phase" (W-D), so the hit counts as a punish. Neithe
 **Choice (policy 36):** it does not. **Would settle it:** a clip or capture of a swing on that tick. **Teaches** how
 late a punish may be swung.
 
+## 39. Whether his car slam and trample can be returned
+
+The Wiki's pages on him do not say whether recoil rings, Echo boots or Vengeance return them (read 2026-12-28).
+**Choice:** both count as hazards, so neither is returned and Vengeance stays up. **Would settle it:** each taken with
+Vengeance up, in a phase without his shield. **Teaches** little: a few points of his health.
+
 ## The most valuable missing observation
 
 An **uncut normal-mode clip of delve 8 from a Rock Throw's shatter to the last shockwave**, with true-tile

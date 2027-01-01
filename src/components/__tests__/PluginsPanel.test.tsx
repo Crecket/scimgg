@@ -232,6 +232,10 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   onStatusBarsToggle: noop,
   statusBarsShowValues: PERSISTED_SETTINGS_DEFAULTS.statusBarsShowValues,
   onStatusBarsShowValuesToggle: noop,
+  arceuusTimersEnabled: PERSISTED_SETTINGS_DEFAULTS.arceuusTimersEnabled,
+  onArceuusTimersToggle: noop,
+  arceuusTimers: PERSISTED_SETTINGS_DEFAULTS.arceuusTimers,
+  onArceuusTimersChange: noop,
   entityHiderEnabled: PERSISTED_SETTINGS_DEFAULTS.entityHiderEnabled,
   onEntityHiderToggle: noop,
   entityHider: PERSISTED_SETTINGS_DEFAULTS.entityHider,
@@ -264,6 +268,10 @@ const baseProps: React.ComponentProps<typeof PluginsPanel> = {
   onWhispererAdditionsToggle: noop,
   whispererAdditions: PERSISTED_SETTINGS_DEFAULTS.whispererAdditions,
   onWhispererAdditionsChange: noop,
+  sotetsegAdditionsEnabled: PERSISTED_SETTINGS_DEFAULTS.sotetsegAdditionsEnabled,
+  onSotetsegAdditionsToggle: noop,
+  sotetsegAdditions: PERSISTED_SETTINGS_DEFAULTS.sotetsegAdditions,
+  onSotetsegAdditionsChange: noop,
   uiScale: PERSISTED_SETTINGS_DEFAULTS.uiScale,
   onUiScaleChange: noop,
   stretchedModePluginEnabled: PERSISTED_SETTINGS_DEFAULTS.stretchedModePluginEnabled,
@@ -815,12 +823,62 @@ describe('PluginsPanel Animation Smoothing', () => {
   });
 });
 
+describe('PluginsPanel Arceuus Timers', () => {
+  const defaults = PERSISTED_SETTINGS_DEFAULTS.arceuusTimers;
+  const optionRow = (row: HTMLElement, label: string) => {
+    const found = row.querySelector<HTMLElement>(`[data-search-id="${pluginSearchId('arceuusTimers', label)}"]`);
+    if (!found) throw new Error(`No ${label} row`);
+    return found;
+  };
+
+  it('groups a timer and a cooldown toggle under each spell, all on, and credits the Hub plugin', () => {
+    const { container } = render(<PluginsPanel {...baseProps} />);
+    const row = expandPluginRow(container, 'Arceuus Timers');
+    expect(
+      Array.from(row.querySelectorAll('.plugin-group'), (group) => [
+        group.querySelector('.plugin-group-label')?.textContent,
+        ...Array.from(group.querySelectorAll('.osrs-checkbox__label'), (label) => label.textContent),
+      ]),
+    ).toEqual([
+      ['Death Charge', 'Show Active Charge', 'Show Cooldown'],
+      ['Resurrected Thralls', 'Show Thrall Timer', 'Show Cooldown'],
+      ['Mark of Darkness', 'Show Timer', 'Show Cooldown'],
+    ]);
+    const checked = Array.from(row.querySelectorAll('[role="checkbox"]'), (box) => box.getAttribute('aria-checked'));
+    expect(checked).toEqual(Array(6).fill('true'));
+    expect(row.querySelector('.plugin-credit')?.textContent).toContain('Arceuus Timers by Mantic');
+    expect(getByLabel('[role="switch"]', 'Arceuus Timers').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it.each([
+    ['Show Active Charge', 'deathCharge'],
+    ['Show Death Charge Cooldown', 'deathChargeCooldown'],
+    ['Show Thrall Timer', 'thrall'],
+    ['Show Thrall Cooldown', 'thrallCooldown'],
+    ['Show Mark of Darkness Timer', 'markOfDarkness'],
+    ['Show Mark of Darkness Cooldown', 'markOfDarknessCooldown'],
+  ] as const)('%s toggles %s alone, and resets it', (label, key) => {
+    const onArceuusTimersChange = vi.fn();
+    const props = { ...baseProps, onArceuusTimersChange };
+    const { container, rerender } = render(<PluginsPanel {...props} />);
+    const row = expandPluginRow(container, 'Arceuus Timers');
+    fireEvent.click(optionRow(row, label).querySelector('[role="checkbox"]')!);
+    expect(onArceuusTimersChange).toHaveBeenLastCalledWith({ ...defaults, [key]: false });
+
+    rerender(<PluginsPanel {...props} arceuusTimers={{ ...defaults, [key]: false }} />);
+    fireEvent.click(optionRow(row, label).querySelector('.setting-row__reset')!);
+    expect(onArceuusTimersChange).toHaveBeenLastCalledWith(defaults);
+  });
+});
+
 describe('PluginsPanel Entity Hider', () => {
   it('lists the RuneLite options in config order, all off, toggling one by key', () => {
     const onEntityHiderOptionToggle = vi.fn();
     const { container } = render(<PluginsPanel {...baseProps} onEntityHiderOptionToggle={onEntityHiderOptionToggle} />);
     const row = expandPluginRow(container, 'Entity Hider');
     const labels = [
+      'Hide others',
+      "Hide others' 2D",
       'Hide local player',
       'Hide local player 2D',
       'Hide NPCs',
@@ -828,12 +886,13 @@ describe('PluginsPanel Entity Hider', () => {
       'Hide attackers',
       'Hide projectiles',
       'Hide dead NPCs',
+      'Hide thralls',
     ];
 
     for (const label of labels) expect(checkboxByLabel(row, label).getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(checkboxByLabel(row, 'Hide attackers'));
+    fireEvent.click(checkboxByLabel(row, 'Hide thralls'));
 
-    expect(onEntityHiderOptionToggle).toHaveBeenCalledExactlyOnceWith('hideAttackers');
+    expect(onEntityHiderOptionToggle).toHaveBeenCalledExactlyOnceWith('hideThralls');
   });
 });
 
@@ -1042,6 +1101,46 @@ describe('PluginsPanel Whisperer Additions', () => {
       [{ ...defaults, projectileStyle: 'inferno' }],
       [{ ...defaults, pillarHitpoints: false }],
     ]);
+  });
+});
+
+describe('PluginsPanel Sotetseg Additions', () => {
+  it('shows only at Sotetseg, off by default, and offers the ball only in a style that has one', () => {
+    const onChange = vi.fn();
+    const defaults = PERSISTED_SETTINGS_DEFAULTS.sotetsegAdditions;
+    const { container, rerender } = render(
+      <PluginsPanel {...baseProps} encounterKind="sotetseg" onSotetsegAdditionsChange={onChange} />,
+    );
+    expect(outline(container).slice(0, 3)).toEqual(['# Sotetseg', 'Sotetseg Additions', '# General']);
+    expect(PERSISTED_SETTINGS_DEFAULTS.sotetsegAdditionsEnabled).toBe(false);
+    const row = expandPluginRow(container, 'Sotetseg Additions');
+    const style = within(row).getByRole('combobox', { name: 'Projectile style' }) as HTMLSelectElement;
+    expect(Array.from(style.options, (option) => option.textContent)).toEqual(['Default', 'Inferno', 'CoX', 'ToA']);
+    fireEvent.change(style, { target: { value: 'toa' } });
+    const labels = [
+      'Replace death ball',
+      'Death ball alarm',
+      'Hide walls',
+      'Hide white screen',
+      'Hide Shadow Realm rocks',
+    ];
+    for (const label of labels) fireEvent.click(checkboxByLabel(row, label));
+    expect(onChange.mock.calls).toEqual([
+      [{ ...defaults, projectileStyle: 'toa' }],
+      [{ ...defaults, replaceDeathBall: false }],
+      [{ ...defaults, deathBallAlarm: true }],
+      [{ ...defaults, hideWalls: false }],
+      [{ ...defaults, hideWhiteScreen: true }],
+      [{ ...defaults, hideShadowRealmRocks: true }],
+    ]);
+    rerender(
+      <PluginsPanel
+        {...baseProps}
+        encounterKind="sotetseg"
+        sotetsegAdditions={{ ...defaults, projectileStyle: 'cox' }}
+      />,
+    );
+    expect(checkboxByLabel(row, 'Replace death ball')).toBeDisabled();
   });
 });
 
@@ -1565,8 +1664,10 @@ describe('PluginsPanel replay plugin settings', () => {
   });
 
   it('says what a replay cannot show, and keeps its toggle', () => {
-    const { container } = render(<PluginsPanel {...baseProps} replaying prayerFlickEnabled />);
-    const row = expandPluginRow(container, 'Prayer Flick Helper');
+    const { container } = render(
+      <PluginsPanel {...baseProps} encounterKind="inferno" replaying setTimer={{ enabled: true, onToggle: vi.fn() }} />,
+    );
+    const row = expandPluginRow(container, 'Zuk Set Timer');
     expect(row.textContent).toContain('Not available in replays.');
     expect(toggleOf(row)).toHaveAttribute('aria-checked', 'true');
     expect(toggleOf(row)).toBeDisabled();
@@ -1588,6 +1689,30 @@ describe('PluginsPanel replay plugin settings', () => {
     expect(row.textContent).not.toContain('Changes apply when enabled');
     expect(getByLabel('button', 'Export', row)).toBeEnabled();
     expect(row.querySelector('.setting-row__reset')).toBeNull();
+  });
+
+  it('locks the tile markers a lesson hides, saying so, and leaves the line markers editable', () => {
+    const { container } = render(
+      <PluginsPanel
+        {...baseProps}
+        lessonHidesTileMarkers
+        showTileMarkers={false}
+        tileMarkers={[{ x: 1, y: 2, color: '#123456', opacity: 1 }]}
+        lineMarkers={[{ x: 1, y: 2, orientation: 'vertical', color: '#123456', opacity: 1 }]}
+      />,
+    );
+    expect(lockedKeys(container)).toEqual(['tileMarkers']);
+    const tiles = expandPluginRow(container, 'Tile Markers');
+    expect(tiles.textContent).toContain('Your tile markers are hidden during lessons.');
+    expect(tiles.textContent).not.toContain('Changes apply when enabled');
+    const open = [...tiles.querySelectorAll<HTMLButtonElement>('.plugin-body :is(button, input)')].filter(
+      (control) => !control.disabled && !control.closest('[inert]'),
+    );
+    expect(new Set(open.map((control) => control.textContent))).toEqual(new Set(['Export']));
+
+    const lines = expandPluginRow(container, 'Line Markers');
+    expect(lines.querySelector('.tile-marker-io-status')).toBeNull();
+    for (const name of ['Clear All', 'Import']) expect(getByLabel('button', name, lines)).toBeEnabled();
   });
 
   it('paints a recorded swatch as a color only, never as an image to load', () => {
@@ -2215,7 +2340,9 @@ describe('PluginsPanel settings-search anchors', () => {
         availableLinePresets: [{ ...preset, lines: [] }],
       },
       { encounterKind: 'sol_heredit', fixedLayout: true },
-      ...['leviathan', 'vardorvis', 'whisperer', 'verzik', 'xarpus'].map((encounterKind) => ({ encounterKind })),
+      ...['leviathan', 'vardorvis', 'whisperer', 'sotetseg', 'verzik', 'xarpus'].map((encounterKind) => ({
+        encounterKind,
+      })),
     ];
     const { container, rerender } = render(<PluginsPanel {...baseProps} />);
     for (const props of shown) {

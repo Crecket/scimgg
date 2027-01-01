@@ -1,3 +1,4 @@
+import { exploreControlsShareRow } from '../render/scene/lobby/lobbyExploreCamera';
 import type { BossCard } from './EncounterPicker';
 import type { LobbyStarts } from './lobbyStarts';
 
@@ -35,14 +36,15 @@ export function galleryFrame(sections: readonly GallerySection[], at: number, wi
   const modeled = section?.modeled ?? 0;
   const start = local < modeled ? 0 : modeled;
   const end = local < modeled ? modeled : (section?.members.length ?? 0);
-  // Keep a quartet together. Share any longer section evenly across views.
+  // Keep a quartet together. Share any longer section evenly across views, the later ones taking what is left over:
+  // in Raids that keeps the three Theatre bosses together after Olm and the Warden.
   const count = end - start;
   if (!count) return { section, first: 0, last: -1, cards: [], closeUpOnPick: false };
   const views = Math.ceil(count / 4);
-  const view = Math.floor(((local - start) * views) / count);
-  const offset = start + Math.ceil((view * count) / views);
+  const view = Math.ceil(((local - start + 1) * views) / count) - 1;
+  const offset = start + Math.floor((view * count) / views);
   const first = (section?.first ?? 0) + offset;
-  const cards = section?.members.slice(offset, start + Math.ceil(((view + 1) * count) / views)) ?? [];
+  const cards = section?.members.slice(offset, start + Math.floor(((view + 1) * count) / views)) ?? [];
   const closeUpOnPick = cards.length > 1 && width < 570 && (width < height || width < 480);
   return { section, first, cards, last: first + cards.length - 1, closeUpOnPick };
 }
@@ -56,6 +58,7 @@ export function galleryLayout(
   anchors: readonly { x: number; y: number; captionY?: number }[],
   selectedIndex: number,
   preferredPanelWidth = 300,
+  hasStarts = true,
 ) {
   const compact = height < 590;
   const tight = height < 410;
@@ -65,7 +68,8 @@ export function galleryLayout(
   const foot = tight ? 54 : compact ? 64 : height < 700 ? 102 : 128;
   const head = compact ? 56 : 78;
   const ceiling = height - foot;
-  const controls = 2 * (row + gap) + (compact ? 0 : 6);
+  const oneRow = exploreControlsShareRow(width, height);
+  const controls = (oneRow ? 1 : 2) * (row + gap) + (compact ? 0 : 6);
   const gutter = width < 332 && anchors.length === 4 ? 3 : width < 570 && anchors.length > 1 ? 4 : 8;
   let edge = gutter;
   const columns = anchors.map(({ x }, i) => {
@@ -133,10 +137,16 @@ export function galleryLayout(
   // Stay local when the controls fit, otherwise let them extend below the
   // other names. The figures and their buttons never move to make room.
   const selected = stations[selectedIndex];
-  const layout = { stations, compact, tight, row, gap, foot, head };
+  // Under a phone browser's bars an open chooser takes the header's place too, or a wave row would not fit in it.
+  const chooserHead = height < 334 ? 2 : head;
+  const layout = { stations, compact, tight, row, gap, foot, head, chooserHead };
   if (!selected) return { ...layout, panel: undefined };
-  const shared = narrowest < 294;
-  const panelWidth = Math.min(preferredPanelWidth, shared ? width - 16 : selected.width);
+  const sideBySide = oneRow && hasStarts;
+  const shared = sideBySide || narrowest < 294;
+  const preferred = sideBySide ? 2 * preferredPanelWidth + gap : preferredPanelWidth;
+  const panelWidth = Math.min(preferred, shared ? width - 16 : selected.width);
+  // What the start picker and the launch buttons each have.
+  const column = sideBySide ? (panelWidth - gap) / 2 : panelWidth;
   const center = selected.left + selected.width / 2 + (shared ? selected.captionX : 0);
   const left = Math.max(8, Math.min(width - 8 - panelWidth, Math.round(center - panelWidth / 2)));
   const bottom = shared
@@ -144,7 +154,7 @@ export function galleryLayout(
     : selected.labelTop + selected.caption;
   // On a short touch screen leave the chooser two complete rows above its key, if the rail allows.
   const chooserTop = mobile && tight ? Math.min(room + gap, head + 4 + 164) : 0;
-  return { ...layout, panel: { left, top: Math.max(bottom + gap, chooserTop), width: panelWidth, shared } };
+  return { ...layout, panel: { left, top: Math.max(bottom + gap, chooserTop), width: panelWidth, column, sideBySide } };
 }
 
 /** Keep the chooser over its key, widening into the scene only where the

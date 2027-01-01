@@ -1,3 +1,4 @@
+import type { PlayerEquipment } from '../../rs/model/PlayerModelLoader';
 import type { Coordinate, MechanicsConfig } from '../../types/simulation';
 import type { PartnerBootstrap } from '../engineRunConfig';
 import type { PartnerControllerInstance } from '../partners/partner';
@@ -12,6 +13,8 @@ export interface PartnerSetup extends Omit<PartnerBootstrap, 'startPosition'> {
    * keeps that, and gives everything else the viewer's own settings.
    */
   readonly startTile: (mechanics: Readonly<Partial<MechanicsConfig>>) => Readonly<Coordinate>;
+  /** What it has changed into by then, out of its loadout; asked again with {@link startTile}, and under the same rule. */
+  readonly opensIn?: (mechanics: Readonly<Partial<MechanicsConfig>>) => Readonly<Partial<PlayerEquipment>>;
   /** What plays it, on its {@link params} and {@link options}. Called once for each run played, so no fight reads another's memory. */
   readonly createController: () => PartnerControllerInstance;
 }

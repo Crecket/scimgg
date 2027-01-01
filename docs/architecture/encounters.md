@@ -150,7 +150,7 @@ name, not the combat options of the NPC that supplies the model.
 [`LOBBY_BOSS_NPCS`](../../src/encounters/lobby/metadata.ts) gives each statue its actor
 ID, footprint and facing. The [walkable floor](../../src/encounters/lobby/LobbyEncounter.ts),
 rendered NPCs and picking all use those same positions. A selection never moves a blocker.
-Fourteen statues stand on one arc about 21 tiles from the center of the 25-tile floor.
+Fifteen statues stand on one arc about 21 tiles from the center of the 25-tile floor.
 From west to east the groups are Awakened, Raids, Waves and Bosses. Raids extends across
 the view of the broken causeway. Verzik and Zuk leave three walkable lanes between them:
 the center column of the floor and the next two to its east. The player arrives inside
@@ -179,7 +179,7 @@ The [opening camera](../../src/encounters/presentationModules.ts) looks straight
 causeway and zooms in only as far as the width leaves room beside the arc. A short
 landscape phone turns a little to keep Zulrah clear of the orbs. Fixed with chat shown
 fits both serpents. With chat hidden it is too narrow for them at the widest
-lens, so the camera centers the twelve figures between them. In a small resizable window
+lens, so the camera centers the thirteen figures between them. In a small resizable window
 the minimap can cover Graardor and Zulrah, and an upright phone keeps only the middle
 figures in view. Turning the camera or opening Explore reaches the rest.
 
@@ -204,16 +204,23 @@ the game controls and gives Explore the full frame, including in Fixed.
 The [gallery](../../src/components/lobbyExploreLayout.ts) keeps the same order at every
 size. A swipe or wheel step from Awakened goes to Raids on a phone just as it does on
 desktop. The section name opens the group; a mark beneath it picks a particular boss.
-Raids frames Great Olm, Tumeken's Warden, Xarpus and Verzik Vitur together. Bosses
-also keeps all four figures in one view, with wrapped names on phones. Below 410px of
+Raids has two views. Great Olm and Tumeken's Warden come first, then the three
+Theatre of Blood bosses in fight order: Sotetseg, Xarpus and Verzik Vitur. From a
+close-up, **Back to Raids** returns to the view containing that boss. Awakened and
+Bosses each keep all four figures in one view, with wrapped names on phones. Below 410px of
 height the camera leaves a second line for a group of four's names, so they stay clear of
 the figures' feet. Encounters
 without statues get their own views so their labels never point at the wrong figure.
 
-The [camera](../../src/render/scene/lobby/lobbyExploreCamera.ts) uses the gallery section's
-name to choose a group shot. A single figure always gets a straight-on close-up.
+The [camera](../../src/render/scene/lobby/lobbyExploreCamera.ts) chooses its angle and lens
+by section and, in Raids, by group size. A single figure always gets a straight-on close-up.
 The camera fits the figures' idle poses, not just
-their tile footprints: a foot can reach well below the tile center on screen. The same
+their tile footprints: a foot can reach well below the tile center on screen. It always
+keeps a least height for them, because backing away to fit any less would take it out of
+the lobby and under the floor. A phone held sideways gets that short once its browser's bars
+are counted, which device presets leave out: check 844 x 300 and 740 x 260 as well as the
+full screen. Below 334px of height the start picker sits beside the launch buttons, where
+the width allows, to leave the figures more room, and the open picker covers the header. The same
 projection places each name below its figure. On narrow screens, selecting a boss can
 bring it closer to make room for its controls. Tap the boss again or the group name
 to see the others. When adding or resizing a statue, check
@@ -310,6 +317,11 @@ collision bake, the scene's height grid under actors, the ground a projectile or
 the minimap read that level; an encounter on an upper floor also lists it in its render config's
 `locRender.levels` so the level's own locs are drawn. General Graardor's room is on level 2, 480
 units above level 0.
+
+A second room that the map keeps on another level of a square is declared with that offset's
+`sourceLevel`: the level is loaded as the square's level 0, without its others, so the arena stays on
+one level. A room that cannot be walked to from the collision seed needs a tile in
+`collision.extraSeeds`. Sotetseg's Shadow Realm uses both.
 
 **The origin is the arena's south-west square.** Every arena offset has `dx >= 0` and `dy >= 0`,
 and some arena square sits in the origin's column and some in its row, so the arena's tiles all
@@ -546,6 +558,16 @@ single-boss encounters still write their own outcome.
 Raw HP edits synchronize phase state without spawning actors. Named phase presets rebuild their
 actors, removing dead and living remnants. An adjudicated defeat cannot be revived by HP edit or
 spawn command (reset instead); reviving before the defeat is adjudicated is supported.
+
+**Infinite Boss Health** (`infiniteBossHealth`) holds the boss's hitpoints where the slider, a phase chip or the
+fight's own opening put them. Hits land in full, at 1 hitpoint too, and count for DPS and experience, but no hit,
+burn, poison, heal or regeneration moves them, whoever it comes from. The engine puts the run's setting on every NPC
+(`NpcActor.bossHealthHeld`) and `isHealthHeld` (`npcHealthHold.ts`) says which it holds: those with the `boss`
+role, unless the actor's `bossHealth` says otherwise. It is true on Great Olm's claws, whose deaths end his phases, and
+false while the Doom's bar is his demonic shield's. An encounter that changes a boss's hitpoints outside
+`CombatSystem` and `applyNpcHealing` during the fight has to ask `isHealthHeld` too, and one that caps a hit at the
+boss's health uses `damageableHitpoints`. A step into a phase with a health of its own still happens: it sets the
+hitpoints outright, or heals with `applyNpcHealing(..., 'phase')`.
 
 Named practice entries skip the transitions before them, keep the playable preparation that is useful
 to practise, and then run the real cadence. The encounter owns the schedule each entry opens on, and

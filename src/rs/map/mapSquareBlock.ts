@@ -1,15 +1,21 @@
-import { MAP_SQUARE_SIZE, type MapSquareData } from './MapLoader';
+import { MAP_SQUARE_SIZE, type MapSquareData, type MapSquareLocations } from './MapLoader';
 
 export interface MapSquareBlockEntry {
   readonly dx: number;
   readonly dy: number;
   readonly tileOffsetX: number;
   readonly tileOffsetY: number;
+  readonly sourceLevel?: number;
 }
 
 export interface MapSquareOffset {
   readonly dx: number;
   readonly dy: number;
+  /**
+   * The square's own level that is loaded as its level 0, for a second room of a level-0 arena that the map keeps on
+   * another level. Nothing else of the square is loaded. Omitted: every level, as it is.
+   */
+  readonly sourceLevel?: number;
 }
 
 export type MapSquareOffsets = readonly [MapSquareOffset, ...MapSquareOffset[]];
@@ -25,7 +31,8 @@ const CENTER_MAP_SQUARE: MapSquareOffsets = [{ dx: 0, dy: 0 }];
 export const TERRAIN_CONTEXT_BORDER = 6;
 
 export function getMapSquareBlock(offsets: MapSquareOffsets = CENTER_MAP_SQUARE): readonly MapSquareBlockEntry[] {
-  return offsets.map(({ dx, dy }) => ({
+  return offsets.map(({ dx, dy, sourceLevel }) => ({
+    ...(sourceLevel === undefined ? {} : { sourceLevel }),
     dx,
     dy,
     tileOffsetX: dx * MAP_SQUARE_SIZE,
@@ -80,13 +87,49 @@ export function getTerrainContextLoadOffsets(renderedOffsets: MapSquareOffsets):
         const key = `${dx},${dy}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        result.push({ dx, dy });
+        result.push(renderedOffsets.find((offset) => offset.dx === dx && offset.dy === dy) ?? { dx, dy });
       }
     }
   }
   const first = result[0];
   if (!first) return CENTER_MAP_SQUARE;
   return [first, ...result.slice(1)];
+}
+
+const relevelled = new WeakMap<MapSquareData, Map<number, MapSquareData>>();
+
+/** `square` with its level `sourceLevel` as level 0 and nothing on the others ({@link MapSquareOffset.sourceLevel}). */
+export function mapSquareFromLevel<T extends MapSquareData | null | undefined>(square: T, sourceLevel?: number): T {
+  if (!square || sourceLevel === undefined) return square;
+  const known = relevelled.get(square) ?? new Map<number, MapSquareData>();
+  relevelled.set(square, known);
+  let result = known.get(sourceLevel);
+  if (!result) {
+    const only = <P extends Uint8Array | Uint16Array | Int16Array>(planes: P[][]): P[][] =>
+      planes.map((plane, level) => (level === 0 ? planes[sourceLevel] : plane.map((row) => row.slice().fill(0) as P)));
+    result = {
+      ...square,
+      tileHeights: square.tileHeights.map(() => square.tileHeights[sourceLevel]),
+      tileUnderlays: only(square.tileUnderlays),
+      tileOverlays: only(square.tileOverlays),
+      tileShapes: only(square.tileShapes),
+      tileRotations: only(square.tileRotations),
+      tileRenderFlags: only(square.tileRenderFlags),
+      tileLightOcclusions: only(square.tileLightOcclusions),
+    };
+    known.set(sourceLevel, result);
+  }
+  return result as T;
+}
+
+/** The objects {@link mapSquareFromLevel} leaves in a square. */
+export function locationsFromLevel<T extends MapSquareLocations | null | undefined>(
+  square: T,
+  sourceLevel?: number,
+): T {
+  if (!square || sourceLevel === undefined) return square;
+  const locations = square.locations.filter(({ level }) => level === sourceLevel).map((loc) => ({ ...loc, level: 0 }));
+  return { ...square, locations };
 }
 
 export function createTerrainContext(center: MapSquareData, lookup: MapSquareLookup): TerrainContext {

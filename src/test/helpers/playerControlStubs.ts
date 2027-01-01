@@ -55,6 +55,7 @@ export function createSoloParty(world: WorldState, position: Coordinate): readon
       },
       setProtectionPrayer: () => {},
       disableProtectionPrayersUntil: () => {},
+      hpBeforeNecklace: () => undefined,
       teleport: () => unexpected('teleportPlayer'),
       forceMove: () => unexpected('forceMovePlayer'),
       walkTo: () => unexpected('walkPlayerTo'),

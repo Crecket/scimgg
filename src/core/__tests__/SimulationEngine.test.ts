@@ -1453,6 +1453,24 @@ describe('SimulationEngine Redemption', () => {
     engine['applyDamage'](damage, 'typeless', 'Poison', engine.currentTick, undefined, undefined, options);
   }
 
+  // /w/Phoenix_necklace, oldid=15386858.
+  it('gives way to a Phoenix necklace, which heals 30% at 20% or below and breaks', () => {
+    const { engine, player } = makeRedemptionEngine({ hp: 25 });
+    player.equipment = { ...player.equipment, amulet: 11090 };
+    hitPlayer(engine, 5);
+    expect([player.vitals.hp, player.equipment.amulet]).toEqual([20, 11090]);
+    hitPlayer(engine, 15);
+    expect([player.vitals.hp, player.equipment.amulet]).toEqual([5 + 29, undefined]);
+    expect(player.prayerState.points).toBe(40);
+  });
+
+  it('is no help, and neither is a Phoenix necklace, against a killing hit', () => {
+    const { engine, player } = makeRedemptionEngine({ hp: 15 });
+    player.equipment = { ...player.equipment, amulet: 11090 };
+    hitPlayer(engine, 15);
+    expect([player.vitals.hp, player.alive]).toEqual([0, false]);
+  });
+
   it('heals floor(basePrayer * 0.25) and burns every prayer point when a hit drops HP below 10%', () => {
     const { engine, player } = makeRedemptionEngine({ hp: 15, prayerPoints: 40 });
 
@@ -1667,6 +1685,55 @@ describe('SimulationEngine Redemption', () => {
       // Guzzle removes floor(10 / 10) + 1, then Redemption restores 24.
       expect(player.vitals.hp).toBe(32);
       expect(engine.prayerState.points).toBe(0);
+    });
+
+    describe('with a Phoenix necklace', () => {
+      const NECKLACE_ID = 11090;
+      const ORB = (engine: SimulationEngine) => engine.queueItemAction(0);
+      const EQUIP = (engine: SimulationEngine) => engine.queueEquipFromInventory(1, NECKLACE_ID, 'amulet');
+      const UNEQUIP = (engine: SimulationEngine) => engine.queueUnequip('amulet');
+      const EAT = (engine: SimulationEngine) => engine.queueItemAction(1);
+      const PRAY = (engine: SimulationEngine) => engine.queueProtectionPrayer(PrayerType.Redemption);
+
+      /** One tick of `clicks`, with the orb in slot 1 and `second` beside it; the orb takes 10. */
+      function clickInOneTick(
+        start: { hp: number; second?: number; worn?: boolean; lit?: boolean },
+        clicks: readonly ((engine: SimulationEngine) => void)[],
+      ) {
+        const { hp, second, worn = false, lit = false } = start;
+        const { engine, player } = makeRedemptionEngine({ hp, lit });
+        engine.setInventory([{ id: LOCATOR_ORB_ID }, second === undefined ? null : { id: second }]);
+        if (worn) player.equipment = { ...player.equipment, amulet: NECKLACE_ID };
+        for (const click of clicks) click(engine);
+        engine.advanceTick(engine.playerPosition);
+        return [player.vitals.hp, player.equipment.amulet, player.prayerState.points];
+      }
+
+      it('heals only from one worn when the orb was used', () => {
+        const start = { hp: 29, second: NECKLACE_ID };
+        expect(clickInOneTick(start, [EQUIP, ORB])).toEqual([19 + 29, undefined, 40]);
+        expect(clickInOneTick(start, [ORB, EQUIP])).toEqual([19, NECKLACE_ID, 40]);
+      });
+
+      it('heals before one is taken off, and not after', () => {
+        const start = { hp: 29, worn: true };
+        expect(clickInOneTick(start, [ORB, UNEQUIP])).toEqual([19 + 29, undefined, 40]);
+        expect(clickInOneTick(start, [UNEQUIP, ORB])).toEqual([19, undefined, 40]);
+      });
+
+      it('is judged on the hitpoints the orb leaves, whatever is eaten after it', () => {
+        const start = { hp: 29, second: 385, worn: true };
+        expect(clickInOneTick(start, [ORB, EAT])).toEqual([19 + 29 + 20, undefined, 40]);
+        expect(clickInOneTick(start, [EAT, ORB])).toEqual([29 + 20 - 10, NECKLACE_ID, 40]);
+      });
+
+      it('goes before a Redemption lit before the orb or after it', () => {
+        const start = { hp: 15, worn: true };
+        expect(clickInOneTick(start, [PRAY, ORB])).toEqual([5 + 29, undefined, 40]);
+        expect(clickInOneTick(start, [ORB, PRAY])).toEqual([5 + 29, undefined, 40]);
+        // Put on too late, it leaves the orb's hit to Redemption.
+        expect(clickInOneTick({ hp: 15, second: NECKLACE_ID }, [ORB, EQUIP, PRAY])).toEqual([5 + 24, NECKLACE_ID, 0]);
+      });
     });
 
     it('procs when the orb is clicked FIRST and Redemption is lit later in the same tick', () => {

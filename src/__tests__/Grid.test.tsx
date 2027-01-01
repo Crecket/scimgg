@@ -19,7 +19,7 @@ import * as menuBuilders from '../components/ContextMenu/contextMenuBuilders';
 import * as chatLog from '../components/chatLog';
 import { EncounterTitleCard } from '../components/EncounterTitleCard';
 import type { BarTextTarget, BarValuePaintSpec } from '../components/GamePanel/statusBarsPaint';
-import { drawnTileMarkers, Grid, getSceneBuilderLifecycleKey } from '../components/Grid';
+import { Grid, getSceneBuilderLifecycleKey } from '../components/Grid';
 import {
   presentationTimelineKey,
   replayNpcHighlightResolver,
@@ -61,6 +61,7 @@ import type { NpcTypeLoader } from '../rs/config/npctype/NpcTypeLoader';
 import { yamaSnapshot } from '../test/helpers/encounterSnapshot';
 import { defaultOsmFrame } from '../test/helpers/osmFrame';
 import { TUTORIAL_REPLAY_ENTERED_EVENT } from '../tutorial/events';
+import { DEFAULT_ARCEUUS_TIMERS_OPTIONS } from '../types/arceuusTimers';
 import { createEmptyCombatSupplies } from '../types/encounterLoadout';
 import { DEFAULT_ENTITY_HIDER_OPTIONS, type EntityHiderOptions } from '../types/entityHider';
 import { createEmptyStats as createEmptyEquipmentStats } from '../types/equipmentStats';
@@ -476,6 +477,54 @@ describe('Grid', () => {
     rerender(<Grid {...inferno} simulationState={at(0, '30')} />);
     const waves = encounterDefaultCamera('inferno', { infernoStartWave: '30' });
     expect(view()).toEqual({ yaw: waves.yaw, pitch: waves.pitch, fovScale: waves.zoom ?? OSRS_DEFAULT_FOV_SCALE });
+  });
+
+  it('opens a lesson on its own view though its tick is not the first, and keeps the player’s on the same view', () => {
+    const inferno = { ...gridProps, rendererType: 'webgl' as const, encounterKind: 'inferno' };
+    const at = (currentTick: number, infernoStartWave: string): SimulationState => ({
+      ...mockState,
+      currentTick,
+      mechanicsConfig: { ...mockState.mechanicsConfig, infernoStartWave },
+    });
+    /** The world a lesson set up, published with its state. */
+    const opened = (wave: string) => {
+      const simulationState = at(18, wave);
+      const { encounter, mechanicsConfig } = simulationState;
+      return { simulationState, lessonOpening: { encounter, mechanicsConfig } };
+    };
+    const { rerender } = render(<Grid {...inferno} simulationState={at(10, '30')} />);
+    const projection = viewportProps.current?.projection3D;
+    if (!projection) throw new Error('Expected the 3D viewport props');
+    const view = () => {
+      const { yaw, pitch, fovScale } = projection.getCameraState();
+      return { yaw, pitch, fovScale };
+    };
+    const openingView = (infernoStartWave: string) => {
+      const { yaw, pitch, zoom } = encounterDefaultCamera('inferno', { infernoStartWave });
+      return { yaw, pitch, fovScale: zoom ?? OSRS_DEFAULT_FOV_SCALE };
+    };
+    projection.updateCamera({ yaw: 77, pitch: -40, fovScale: 300 });
+    const own = view();
+
+    // The same view: the player's camera carries over, into the lesson and through its retries.
+    rerender(<Grid {...inferno} {...opened('30')} />);
+    rerender(<Grid {...inferno} {...opened('30')} />);
+    expect(view()).toEqual(own);
+    // Another view, on the same late tick.
+    const zuk = opened('69');
+    rerender(<Grid {...inferno} {...zuk} />);
+    expect(view()).toEqual(openingView('69'));
+    projection.updateCamera({ yaw: 33 });
+    const turned = view();
+    // The same opening again is no new one, whatever tick is shown beside it.
+    rerender(<Grid {...inferno} {...zuk} simulationState={at(25, '69')} />);
+    rerender(<Grid {...inferno} {...zuk} simulationState={at(19, '69')} />);
+    expect(view()).toEqual(turned);
+    // The fight shown moved to another view since, and back: the next opening is aimed at afresh.
+    rerender(<Grid {...inferno} {...zuk} simulationState={at(30, '30')} />);
+    expect(view()).toEqual(turned);
+    rerender(<Grid {...inferno} {...opened('69')} />);
+    expect(view()).toEqual(openingView('69'));
   });
 
   it('opens a Retry Wave made during the wave 68 to 69 cutscene on wave 69’s view, not the cutscene’s leftovers', () => {
@@ -1324,6 +1373,7 @@ describe('Grid', () => {
       width = 765,
       chatboxVisible = true,
       onChatboxVisibleChange = vi.fn(),
+      infoboxes: Partial<ComponentProps<typeof Grid>> = {},
     ) {
       vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
       vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height);
@@ -1341,6 +1391,7 @@ describe('Grid', () => {
           mechanicsToggles={[{ key: 'waves', label: 'Waves' }]}
           debugActions={[]}
           onExecuteEncounterCommand={vi.fn()}
+          {...infoboxes}
         />,
       );
       return { view };
@@ -1362,6 +1413,25 @@ describe('Grid', () => {
 
     it('drops the Chatbox infoboxes with the chat when it collapses', () => {
       expect(infoboxStrip(renderSmallTools('fixed', 503, 765, false).view)).toEqual({ left: 8, top: 480 - 4 - 32 });
+    });
+
+    it('starts an unmoved Free strip above the chat in Fixed, clear of the minimap, until it is moved', () => {
+      const free = { infoboxPinTarget: 'free', infoboxPosition: null } as const;
+      const strip = (...args: Parameters<typeof renderSmallTools>) => {
+        const { view } = renderSmallTools(...args);
+        const at = infoboxStrip(view);
+        view.unmount();
+        return at;
+      };
+      expect(strip('fixed', 503, 765, true, vi.fn(), free)).toEqual({ left: 8, top: 338 - 4 - 32 });
+      expect(strip('fixed', 503, 765, false, vi.fn(), free)).toEqual({ left: 8, top: 480 - 4 - 32 });
+      const saved = { x: 300, y: 100, anchorX: 'left', anchorY: 'top' } as const;
+      expect(strip('fixed', 503, 765, true, vi.fn(), { ...free, infoboxPosition: saved })).toEqual({
+        left: 300,
+        top: 100,
+      });
+      // The resizable layouts keep it over the side panel, which has room above it.
+      expect(strip('modern', 839, 1280, true, vi.fn(), free).left).toBe(1280 - 204);
     });
 
     it.each(['modern', 'classic'] as const)('sits the %s Chatbox infoboxes on top of the open chatbox', (mode) => {
@@ -2103,6 +2173,38 @@ describe('Grid', () => {
     });
   });
 
+  it.each([
+    ['desktop', 'modern'],
+    ['Mobile', 'mobile'],
+  ] as const)('shows the Arceuus Timers boxes its options leave on, and none while it is off: %s', (_name, clientLayoutMode) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1280);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(720);
+    const combatTimers = { ...mockState.combatTimers, deathChargeCooldownTicks: 50, markOfDarknessCooldownTicks: 5 };
+    const grid = (arceuusTimers: ComponentProps<typeof Grid>['arceuusTimers']) => (
+      <Grid
+        {...gridProps}
+        simulationState={{ ...mockState, combatTimers }}
+        clientLayoutMode={clientLayoutMode}
+        arceuusTimers={arceuusTimers}
+        mechanicsConfig={defaultMechanicsConfig}
+        onMechanicsConfigChange={vi.fn()}
+        mechanicsToggles={[]}
+        debugActions={[]}
+        onExecuteEncounterCommand={vi.fn()}
+      />
+    );
+    const shown = () =>
+      ['mark-of-darkness-cooldown', 'death-charge-cooldown'].filter((id) =>
+        document.querySelector(`[data-infobox-id="${id}"]`),
+      );
+    const { rerender } = render(grid(DEFAULT_ARCEUUS_TIMERS_OPTIONS));
+    expect(shown()).toEqual(['mark-of-darkness-cooldown', 'death-charge-cooldown']);
+    rerender(grid({ ...DEFAULT_ARCEUUS_TIMERS_OPTIONS, deathChargeCooldown: false }));
+    expect(shown()).toEqual(['mark-of-darkness-cooldown']);
+    rerender(grid(null));
+    expect(shown()).toEqual([]);
+  });
+
   describe('the tick reset key', () => {
     afterEach(() => localStorage.clear());
 
@@ -2142,6 +2244,31 @@ describe('Grid', () => {
       rerender(grid(3, { visualTicks }));
       expect([infobox(), visualTick()]).toEqual(['3', '3']);
       expect(overheadOrigin()).toBe(1);
+    });
+
+    it('leaves a lesson’s count alone, which only the Tick Counter shows and only where it is on', () => {
+      const overhead = () => viewportProps.current?.playerOverheadNumbers?.tickCounter;
+      const lesson = (value: number | null) => ({ visualTicks, tickCounterNumber: { value, max: 7 } });
+      const { rerender } = render(grid(7, lesson(6)));
+      expect([infobox(), visualTick()]).toEqual(['6', '3']);
+      expect(overhead()?.count).toEqual({ value: 6, max: 7 });
+
+      // The key still restarts Visual Ticks.
+      fireEvent.keyDown(document.body, { key: 't' });
+      expect([infobox(), visualTick()]).toEqual(['6', '1']);
+      expect(overhead()?.count).toEqual({ value: 6, max: 7 });
+
+      rerender(grid(8, lesson(null)));
+      expect([infobox(), visualTick()]).toEqual(['-', '2']);
+      rerender(grid(8, { ...lesson(6), showTickCounterInfobox: false }));
+      expect(infobox()).toBeUndefined();
+      rerender(grid(8, { ...lesson(6), showTickCounter: false }));
+      expect([infobox(), overhead()]).toEqual([undefined, null]);
+
+      // The lesson over and its fight set up afresh: the plugin's own cycle.
+      rerender(grid(2, { visualTicks }));
+      expect([infobox(), visualTick()]).toEqual(['2', '2']);
+      expect(overhead()?.count).toBeUndefined();
     });
 
     it('works with either plugin on alone', () => {
@@ -2285,7 +2412,7 @@ describe('Grid', () => {
       ...mockState,
       encounter: { kind: 'whisperer', state: { shadowRealm } } as unknown as SimulationState['encounter'],
     });
-    const arena = (tileMarkers: TileMarker[], shadowRealm: boolean, callbacks: ReturnType<typeof edits>) => (
+    const arena = (tileMarkers: TileMarker[], shadowRealm: boolean, callbacks: Partial<ReturnType<typeof edits>>) => (
       <Grid
         {...gridProps}
         rendererType="webgl"
@@ -2320,6 +2447,39 @@ describe('Grid', () => {
       expect(openMenu()).toEqual(['Mark tile']);
       choose(/^Mark/);
       expect(callbacks.onMarkTile).toHaveBeenCalledExactlyOnceWith([30, 30], SHADOW);
+    });
+
+    it('draws tiles it is given no way to mark, a lesson’s, and offers no entry to edit them', () => {
+      const { onMarkTile: _none, ...callbacks } = edits();
+      render(arena([over], false, callbacks));
+      expect(viewportProps.current).toMatchObject({ tileMarkers: [over], showTileMarkers: true });
+      expect(openMenu()).toEqual([]);
+    });
+
+    it('closes an open menu and both tile editors when the tiles stop being editable, for good', () => {
+      const editable = edits();
+      const { onMarkTile: _none, ...locked } = editable;
+      const show = (callbacks: Partial<ReturnType<typeof edits>>) => arena([over], false, callbacks);
+      const { rerender } = render(show(editable));
+      const surfaces = [
+        { entry: null, shown: () => screen.queryByRole('menu') },
+        { entry: /^Label/, shown: () => screen.queryByDisplayValue('over') },
+        { entry: /^Color/, shown: () => screen.queryByText('Tile Marker Color') },
+      ];
+      for (const { entry, shown } of surfaces) {
+        openMenu();
+        if (entry) choose(entry);
+        expect(shown()).not.toBeNull();
+        rerender(show(locked));
+        expect(shown()).toBeNull();
+        rerender(show(editable));
+        expect(shown()).toBeNull();
+      }
+      // Only as it changes: a menu opened while locked stays.
+      rerender(show(locked));
+      openMenu();
+      rerender(show({ ...locked }));
+      expect(screen.getByRole('menuitem', { name: /^Walk here/ })).toBeInTheDocument();
     });
 
     it('marks a tile neither region marks in both', () => {
@@ -2471,8 +2631,7 @@ describe('Grid', () => {
 
       // Every statue is drawn from the same tables; that each has a card is LobbyEncounter.test.ts's.
       it('names what a statue opens, clicks it by its own id and place, and lists that same option in its menu', () => {
-        const [first, second] = LOBBY_BOSS_NPCS;
-        for (const { actorId, position } of [first, second, LOBBY_BOSS_NPCS[LOBBY_BOSS_NPCS.length - 1]]) {
+        for (const { actorId, position } of LOBBY_BOSS_NPCS) {
           const { hover, screenPx, onTileClick, openMenu } = drawing(actorId);
           hover();
           const option = hoverText() ?? expect.fail(actorId);
@@ -2929,26 +3088,6 @@ describe('Grid', () => {
 });
 
 describe("Grid's helpers", () => {
-  describe('drawnTileMarkers', () => {
-    const own = { x: 30, y: 38, color: '#00FFFF', opacity: 1 };
-    const place = (x: number, y: number) => ({ x, y, color: '#FFD700', opacity: 0.9 });
-
-    it("draws a training-only tile with the player's markers hidden, and none of the player's", () => {
-      expect(drawnTileMarkers([own], [place(30, 40)], false)).toEqual({ markers: [place(30, 40)], show: true });
-    });
-
-    it("draws an overlapping place over the player's own marker only while those are shown", () => {
-      expect(drawnTileMarkers([own], [place(30, 38)], false)).toEqual({ markers: [place(30, 38)], show: true });
-      expect(drawnTileMarkers([own], [place(30, 38)], true)).toEqual({ markers: [own, place(30, 38)], show: true });
-    });
-
-    it('is the player list, as is, with no places', () => {
-      const markers = [own];
-      expect(drawnTileMarkers(markers, [], false)).toEqual({ markers, show: false });
-      expect(drawnTileMarkers(markers, [], true).markers).toBe(markers);
-    });
-  });
-
   describe('getSceneBuilderLifecycleKey', () => {
     it('changes for same-encounter reloads', () => {
       expect(getSceneBuilderLifecycleKey('yama_p3', 1)).not.toBe(getSceneBuilderLifecycleKey('yama_p3', 2));

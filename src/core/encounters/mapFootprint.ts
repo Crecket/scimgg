@@ -64,7 +64,8 @@ export function getArenaTileExtent(arenaBlock: readonly MapSquareBlockEntry[]): 
 const ORIGIN_ONLY: EncounterMapSquareOffsets = [{ dx: 0, dy: 0 }];
 const resolved = new WeakMap<EncounterMapFootprintSource, EncounterMapFootprint>();
 
-const plainOffset = ({ dx, dy }: MapSquareOffset): MapSquareOffset => ({ dx, dy });
+const plainOffset = ({ dx, dy, sourceLevel }: MapSquareOffset): MapSquareOffset =>
+  sourceLevel === undefined ? { dx, dy } : { dx, dy, sourceLevel };
 
 /** Resolved once per descriptor object, so every consumer shares the same blocks by identity. */
 export function resolveEncounterMapFootprint(descriptor: EncounterMapFootprintSource): EncounterMapFootprint {

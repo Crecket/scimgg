@@ -168,9 +168,12 @@ function candidates({ center, angle }: CrashSet): { readonly name: string; reado
 
 describe('ordinary avoidance and the perfect dodge agree with what the fight resolves', () => {
   // The clicks below are played in one lesson's worlds, and stand for the other's while this holds.
+  // What the example's figure says may differ between them.
   it('is one fight in both lessons: the same worlds, played by the same example', () => {
+    const clicks = (world: Tech) =>
+      Object.entries(exampleTake(world)).map(([id, inputs]) => [id, inputs.map(({ say: _, ...click }) => click)]);
     const fights = [crashRead, perfectDodge].map((tech) =>
-      variationsOf(tech).map((world) => ({ situation: world.situation, take: exampleTake(world) })),
+      variationsOf(tech).map((world) => ({ situation: world.situation, clicks: clicks(world) })),
     );
     expect(fights[1]).toEqual(fights[0]);
   });
@@ -272,7 +275,7 @@ describe('the answers a learner meets', () => {
     expect(await answer([29, 36])).toEqual({ accepted: true });
     expect(await answer([32, 36])).toEqual({
       accepted: false,
-      reason: 'Not a perfect dodge. Only the tile exactly one step to the side of the center fireball counts.',
+      reason: 'For a perfect dodge, step exactly one tile to the side of the center fireball.',
     });
   });
 
@@ -309,16 +312,16 @@ describe('the answers a learner meets', () => {
     expect(sets.map(crashInstruction)).toEqual([
       'Fireballs north–south: step to either side.',
       'Fireballs east–west: step to either side.',
-      'Fireballs diagonal: step to either side.',
-      'Fireballs diagonal: step to either side.',
+      'Diagonal fireballs: step to either side.',
+      'Diagonal fireballs: step to either side.',
     ]);
     expect(sets.map(perfectInstruction)).toEqual([
       'One tile east or west of the center fireball.',
       'One tile north or south of the center fireball.',
-      'One tile north-east or south-west of the center fireball.',
-      'One tile north-west or south-east of the center fireball.',
+      'One tile northeast or southwest of the center fireball.',
+      'One tile northwest or southeast of the center fireball.',
     ]);
-    const fallbacks = ['No Mark of Darkness: step to either side.', 'No perfect tile reachable: step to either side.'];
+    const fallbacks = ['No Mark of Darkness: step to either side.', 'No perfect dodge in reach. Step to either side.'];
     for (const text of [...sets.map(crashInstruction), ...sets.map(perfectInstruction), ...fallbacks]) {
       expect(text.split(' ').length, text).toBeLessThanOrEqual(9);
     }

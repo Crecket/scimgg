@@ -17,6 +17,7 @@ import type { GameEvent } from '../core/events/types';
 import type { ReplayClickType, ReplayCursorTrack, ReplayViewportState } from '../core/ReplayRecorder';
 import { resolveReplayMobileChromeScale, resolveReplaySafeAreaInsets } from '../core/replayPresentation';
 import type { SimulationEngine } from '../core/SimulationEngine';
+import type { SwappableSpellbook } from '../core/spellbookSwap';
 import type { EncounterPluginKey } from '../data/encounterPlugins';
 import type { ItemActionOption } from '../data/itemEffects';
 import { weaponHasSimulatedSpecialAttack } from '../data/specialAttacks';
@@ -24,6 +25,7 @@ import { withProfile } from '../debug/renderProfiler';
 import { LOBBY_BOSS_NPCS, LOBBY_NPC_ENCOUNTERS } from '../encounters/lobby/metadata';
 import { type EncounterCameraConfig, encounterDefaultCamera } from '../encounters/presentationModules';
 import { loadUnifiedKeybindStore } from '../hooks/keybindStore';
+import type { LessonOpening } from '../hooks/trainingHost';
 import { type CameraKeybindMap, DEFAULT_CAMERA_KEYBINDS } from '../hooks/useCameraKeybinds';
 import { ESC_PRIORITY, useEscapeLayer } from '../hooks/useEscapeLayer';
 import type { GamePanelTab } from '../hooks/useGamePanelShortcuts';
@@ -128,6 +130,7 @@ import type { PlayerModelLoader } from '../rs/model/PlayerModelLoader';
 import type { SpotAnimModelLoader } from '../rs/model/SpotAnimModelLoader';
 import type { TextureLoader } from '../rs/texture/TextureLoader';
 import { TUTORIAL_REPLAY_ENTERED_EVENT } from '../tutorial/events';
+import type { ArceuusTimersOptions } from '../types/arceuusTimers';
 import type { CompactOrbId, CompactOrbsLayout } from '../types/compactOrbs';
 import { type CustomMenuSwap, parseCustomMenuSwaps } from '../types/customMenuSwaps';
 import type { EntityHiderOptions } from '../types/entityHider';
@@ -161,7 +164,7 @@ import { DEFAULT_VISUAL_TICKS_OPTIONS, layoutVisualTicks, type VisualTicksOption
 import { readActualZukSetCountdown } from '../types/zukSetTimer';
 import { matchesKeyboardKey } from '../util/hotkey';
 import { equipmentEqual } from '../util/loadoutUtils';
-import type { TickColorOverrides } from '../util/tickColor';
+import type { TickColorOverrides, TickCounterNumber } from '../util/tickColor';
 import { toElementLocalPoint } from '../util/viewportBounds';
 import { HUD_TOOL_GAP, uncoveredCentreX } from '../util/viewportLayout';
 import { BOSS_HEALTH_BAR_WIDTH, BossHealthBarOverlay } from './BossHealthBarOverlay';
@@ -457,20 +460,26 @@ function sameCameraConfig(a: EncounterCameraConfig, b: EncounterCameraConfig): b
   return a.yaw === b.yaw && a.pitch === b.pitch && a.zoom === b.zoom;
 }
 
-const NO_TEACHING_MARKERS: TileMarker[] = [];
-
-/**
- * The tiles the world view draws: the player's markers while shown, plus any teaching tiles, which
- * draw even with the player's hidden. Editing (the right-click menu, the edit defaults) reads only
- * the player's own list.
- */
-export function drawnTileMarkers(
-  player: TileMarker[],
-  teaching: TileMarker[],
-  showPlayer: boolean,
-): { readonly markers: TileMarker[]; readonly show: boolean } {
-  if (teaching.length === 0) return { markers: player, show: showPlayer };
-  return { markers: showPlayer ? [...player, ...teaching] : teaching, show: true };
+/** Aims the orbit camera at a view, on the player. */
+function aimCamera(
+  projection: Projection3D,
+  minimap: MinimapHandle | null,
+  cam: EncounterCameraConfig,
+  [x, y]: Coordinate,
+): void {
+  // A cutscene from the run this one replaced (a Retry Wave during the wave 68 to 69 intro) would
+  // swallow the new opening view: the projection freezes yaw, pitch and zoom under a script. That
+  // script is obsolete; the viewport's next frame re-applies one only if the new run has its own.
+  projection.setScriptedCamera(null);
+  projection.updateCamera({
+    pitch: cam.pitch,
+    yaw: cam.yaw,
+    fovScale: cam.zoom ?? OSRS_DEFAULT_FOV_SCALE,
+    targetX: x + 0.5,
+    targetY: y + 0.5,
+    targetZ: projection.getFollowHeight(),
+  });
+  minimap?.setCameraYaw(cam.yaw);
 }
 
 export function getSceneBuilderLifecycleKey(encounterKind: string, sceneLoadId = 0): string {
@@ -608,6 +617,9 @@ export interface GridProps {
   onQuickPrayerSelectionsReady?: (selections: string[]) => void;
   onMarkOfDarknessCast?: () => void;
   onDeathChargeCast?: () => void;
+  onVengeanceCast?: () => void;
+  onCureMeCast?: () => void;
+  onSpellbookSwapCast?: (book: SwappableSpellbook) => void;
   onThrallCast?: (spellName: string) => void;
   onRunToggle: () => void;
   onSpecialAttackToggle: () => void;
@@ -815,6 +827,8 @@ export interface GridProps {
   tickCounterOffsetY?: number;
   showTickCounterInfobox?: boolean;
   tickCounterMax?: number;
+  /** The Arceuus Timers plugin's infoboxes, null while it is off. */
+  arceuusTimers?: ArceuusTimersOptions | null;
   infoboxTextOutlineColor?: string;
   infoboxTextOutlineEnabled?: boolean;
   tickCounterFontSize?: number;
@@ -866,12 +880,24 @@ export interface GridProps {
   eventOverrides?: GameEvent[];
   /** A frame the world view shows instead of `simulationState` (training's Watch and Review); the HUD stays on `simulationState`. */
   sceneState?: SimulationState;
+  /**
+   * The world a lesson last set up for the learner, a new object for each: the camera is aimed at its
+   * opening view when that is another view than the last opening's. Null or absent before any.
+   */
+  lessonOpening?: LessonOpening | null;
+  /**
+   * The world of the miss a lesson's Review shows, while it is open; null or absent otherwise. One on
+   * another view than the current attempt's is seen from its own, and the player's camera comes back after.
+   */
+  reviewedWorld?: LessonOpening | null;
   /** The presentation-only secondary player (training's ghost) both world views draw; null or absent for none. */
   ghostActor?: GhostActorInput | null;
   /** Presentation-only floor marks where to step (training's step markers) both world views draw; null for none. */
   stepMarks?: StepMarksInput | null;
   /** Presentation-only lines the player says over its head (training's demonstrator) in both world views; null for none. */
   playerSpeech?: PlayerSpeechInput | null;
+  /** What the Tick Counter shows in place of its own cycle, wherever it is on (a lesson's count); absent, its cycle. */
+  tickCounterNumber?: TickCounterNumber;
   /** Receives the mounted world view's {@link WorldToClient}, and null when none is mounted (training's pointer). */
   onWorldToClientChange?: (project: WorldToClient | null) => void;
   /**
@@ -899,8 +925,6 @@ export interface GridProps {
   quickPrayerSetupRequest?: number;
   tileMarkers?: TileMarker[];
   showTileMarkers?: boolean;
-  /** Teaching tiles (a training Tech's places): drawn with `tileMarkers`, never part of the editable list. */
-  teachingTileMarkers?: TileMarker[];
   npcHighlights?: NpcHighlightEntry[];
   showNpcHighlights?: boolean;
   /** The highlights the scene draws (`sceneNpcHighlights`): the player's while their plugin is on, plus the encounter's declared ones. Absent, the scene draws the player's while `showNpcHighlights`. The menu and panel read only `npcHighlights`. */
@@ -914,7 +938,11 @@ export interface GridProps {
   customMenuSwaps?: string;
   showTileMarkerLabels?: boolean;
   tileMarkerWidth?: number;
-  /** `regionId`: the marker's own region (`TileMarker.regionId`), as in the marker edits below. */
+  /**
+   * Absent: the tiles drawn are not the player's to edit (a lesson's, a replay's). The right-click menu
+   * offers no tile-marker entry, and an open menu or tile editor closes as it goes.
+   * `regionId`: the marker's own region (`TileMarker.regionId`), as in the marker edits below.
+   */
   onMarkTile?: (tile: Coordinate, regionId?: number) => void;
   onUnmarkTile?: (tile: Coordinate, regionId?: number) => void;
   lineMarkers?: LineMarker[];
@@ -1055,6 +1083,11 @@ const ViewportContextMenuBridge: React.FC<{
   useEffect(() => {
     if (covered && visible) hideContextMenu();
   }, [covered, visible, hideContextMenu]);
+  // An open menu keeps the callbacks it was built with, so one offering tile edits must not outlive them.
+  const tilesEditable = onMarkTile !== undefined;
+  useEffect(() => {
+    if (!tilesEditable) hideContextMenu();
+  }, [tilesEditable, hideContextMenu]);
   const hasMarker = useCallback(
     (tile: Coordinate) => {
       return tileMarkers.some((marker) => marker.x === tile[0] && marker.y === tile[1]);
@@ -1481,6 +1514,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     onQuickPrayerSelectionsReady,
     onMarkOfDarknessCast,
     onDeathChargeCast,
+    onVengeanceCast,
+    onCureMeCast,
+    onSpellbookSwapCast,
     onThrallCast,
     onRunToggle,
     onSpecialAttackToggle,
@@ -1622,6 +1658,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     tickCounterOffsetY,
     showTickCounterInfobox,
     tickCounterMax,
+    arceuusTimers,
     infoboxTextOutlineColor,
     infoboxTextOutlineEnabled,
     tickCounterFontSize,
@@ -1648,9 +1685,12 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     onZukSetTimerPositionChange,
     eventOverrides,
     sceneState,
+    lessonOpening = null,
+    reviewedWorld = null,
     ghostActor = null,
     stepMarks = null,
     playerSpeech = null,
+    tickCounterNumber,
     onWorldToClientChange,
     onTooltipProbeChange,
     replayPaused,
@@ -1665,7 +1705,6 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     quickPrayerSetupOpen,
     quickPrayerSetupRequest,
     tileMarkers = [],
-    teachingTileMarkers = NO_TEACHING_MARKERS,
     showTileMarkers = true,
     npcHighlights = [],
     showNpcHighlights = true,
@@ -1740,10 +1779,6 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
   const scenePlayerConfig = useMemo(
     () => (playerConfig && shownEquipment ? { ...playerConfig, equipment: shownEquipment } : playerConfig),
     [playerConfig, shownEquipment],
-  );
-  const drawnMarkers = useMemo(
-    () => drawnTileMarkers(tileMarkers, teachingTileMarkers, showTileMarkers),
-    [tileMarkers, teachingTileMarkers, showTileMarkers],
   );
   // What the scene draws of the player's list, by its own memoized rule, so a hidden region's marker is not offered.
   // The scene still gets the whole list: it filters for the snapshot it draws, and a replay scrub never commits that here.
@@ -1985,6 +2020,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     ? selectInfoboxes(simulationState, {
         showTickCounterInfobox: (showTickCounter ?? true) && (showTickCounterInfobox ?? true),
         tickCounterMax,
+        arceuusTimers,
       }).length
     : 0;
   const mobileSide = useMemo(
@@ -2102,7 +2138,12 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
   const bottomLeftReadoutsRef = useRef<HTMLDivElement>(null);
   const [bottomLeftReadoutsHeight, setBottomLeftReadoutsHeight] = useState(0);
   const [chatboxInfoboxHeight, setChatboxInfoboxHeight] = useState(0);
-  const infoboxesAtChatbox = displayedInfoboxPinTarget === 'hud' && !isMobileLayout && chatboxInfoboxes !== null;
+  // An unmoved Free strip starts there too in Fixed, whose side panel has the minimap and its orbs
+  // right above it, unless the Mobile tool window has the corner.
+  const freeInfoboxesAtChatbox =
+    isFixedLayout && toolsFrame === null && displayedInfoboxPinTarget === 'free' && !infoboxPosition;
+  const infoboxesAtChatbox =
+    (displayedInfoboxPinTarget === 'hud' || freeInfoboxesAtChatbox) && !isMobileLayout && chatboxInfoboxes !== null;
   const bottomLeftBottom = size.height - (chatboxInfoboxes?.bottom ?? chatTop - HUD_TOOL_GAP) + chatboxInfoboxHeight;
   // Reported rather than duplicated: the window-fixed toast cannot see the chatbox's clearance, the
   // rows, the readouts or the frame's place in the window, and hardcoding any of them is what leaves
@@ -2508,6 +2549,54 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
   // Present only while the live engine is one adopted from a replay (Take Over), which its next
   // fresh run replaces (GridProviders).
   const restoredBoundary = simulationContext?.restoredPresentation !== undefined;
+  // Whether what has been displayed since that opening ever called for another view (Olm changed walls
+  // mid-fight, or a replay of the other wall was shown): the camera may no longer face the opening's.
+  const viewStrayedRef = useRef(false);
+  // A lesson's opening is told apart by the signal, not by its tick, which is wherever its quiet seek
+  // ended. In a layout effect, so no frame of the new world is drawn from the last one's view. The same
+  // view keeps the player's own camera: example, Guided, Drill and their retries on one wall.
+  const seenLessonOpeningRef = useRef(lessonOpening);
+  // Review's loan of the camera: the player's own as it was, and the view it is lent to. It ends with
+  // Review however that is left, before the opening of whatever comes next is considered.
+  const reviewLoanRef = useRef<{ own: EncounterCameraConfig; view: EncounterCameraConfig } | null>(null);
+  const reviewing = reviewedWorld !== null;
+  useLayoutEffect(() => {
+    const loan = reviewLoanRef.current;
+    const view =
+      reviewedWorld &&
+      encounterDefaultCamera(
+        encounterKind,
+        reviewedWorld.mechanicsConfig,
+        reviewedWorld.encounter,
+        openingViewportRef.current ?? cameraScene,
+      );
+    if (view === null || sameCameraConfig(openingCameraRef.current, view)) {
+      if (loan === null) return;
+      reviewLoanRef.current = null;
+      aimCamera(projection3DRef.current, minimapRef.current, loan.own, simulationState.playerPosition);
+      return;
+    }
+    // Each frame of the miss comes here: the learner may turn the camera while they look.
+    if (loan !== null && sameCameraConfig(loan.view, view)) return;
+    const { yaw, pitch, fovScale } = projection3DRef.current.getCameraState();
+    reviewLoanRef.current = { own: loan?.own ?? { yaw, pitch, zoom: fovScale }, view };
+    aimCamera(projection3DRef.current, minimapRef.current, view, simulationState.playerPosition);
+  }, [reviewedWorld, encounterKind, cameraScene, simulationState.playerPosition]);
+  useLayoutEffect(() => {
+    // One set up under Review waits for it: until then the camera is on the miss.
+    if (reviewing || lessonOpening === null || seenLessonOpeningRef.current === lessonOpening) return;
+    seenLessonOpeningRef.current = lessonOpening;
+    const cam = encounterDefaultCamera(
+      encounterKind,
+      lessonOpening.mechanicsConfig,
+      lessonOpening.encounter,
+      openingViewportRef.current ?? cameraScene,
+    );
+    if (!viewStrayedRef.current && sameCameraConfig(openingCameraRef.current, cam)) return;
+    openingCameraRef.current = cam;
+    viewStrayedRef.current = false;
+    aimCamera(projection3DRef.current, minimapRef.current, cam, simulationState.playerPosition);
+  }, [lessonOpening, reviewing, encounterKind, cameraScene, simulationState.playerPosition]);
   useEffect(() => {
     // The run's setup is the new encounter's here: the kind, mechanics and encounter state arrive in one
     // snapshot (the state carries what the run drew, such as Olm's Random wall).
@@ -2529,6 +2618,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
       simulationState.currentTick === SIMULATION_START_TICK &&
       !sameCameraConfig(openingCameraRef.current, cam);
     if (!kindChanged && !openingViewChanged) {
+      if (!sameCameraConfig(openingCameraRef.current, cam)) viewStrayedRef.current = true;
       return;
     }
     previousEncounterKindRef.current = encounterKind;
@@ -2539,19 +2629,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
 
     // The viewport leaves freeform itself on a scene load; a restart only re-aims the orbit view.
     if (kindChanged) projection3DRef.current.setCameraMode('orbit');
-    // A cutscene from the run this one replaced (a Retry Wave during the wave 68 to 69 intro) would
-    // swallow the new opening view: the projection freezes yaw, pitch and zoom under a script. That
-    // script is obsolete; the viewport's next frame re-applies one only if the new run has its own.
-    projection3DRef.current.setScriptedCamera(null);
-    projection3DRef.current.updateCamera({
-      pitch: cam.pitch,
-      yaw: cam.yaw,
-      fovScale: cam.zoom ?? OSRS_DEFAULT_FOV_SCALE,
-      targetX: simulationState.playerPosition[0] + 0.5,
-      targetY: simulationState.playerPosition[1] + 0.5,
-      targetZ: projection3DRef.current.getFollowHeight(),
-    });
-    minimapRef.current?.setCameraYaw(cam.yaw);
+    viewStrayedRef.current = false;
+    aimCamera(projection3DRef.current, minimapRef.current, cam, simulationState.playerPosition);
   }, [
     encounterKind,
     replaying,
@@ -3168,6 +3247,13 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     setLabelEditorState(null);
   }, []);
 
+  const tilesEditable = onMarkTile !== undefined;
+  useEffect(() => {
+    if (tilesEditable) return;
+    setColorPickerState(null);
+    setLabelEditorState(null);
+  }, [tilesEditable]);
+
   const [lineLabelEditorState, setLineLabelEditorState] = useState<{
     ref: TileEdgeRef;
     tile: Coordinate;
@@ -3224,6 +3310,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
             offsetX: tickCounterOffsetX ?? 0,
             offsetY: tickCounterOffsetY ?? 0,
             colors: tickCounterColors,
+            count: tickCounterNumber,
           }
         : null,
       attackCooldown: attackCooldownTicks,
@@ -3237,6 +3324,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
       tickCounterOffsetX,
       tickCounterOffsetY,
       tickCounterColors,
+      tickCounterNumber,
       attackCooldownTicks,
     ],
   );
@@ -3375,8 +3463,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         showCoordinates={showCoordinates}
                         tileGrid={tileGrid}
                         encounterDebugFlags={encounterDebugFlags}
-                        showTileMarkers={drawnMarkers.show}
-                        tileMarkers={drawnMarkers.markers}
+                        showTileMarkers={showTileMarkers}
+                        tileMarkers={tileMarkers}
                         tileIndicatorConfig={tileIndicatorConfig}
                         showNpcHighlights={drawnNpcHighlights.length > 0}
                         npcHighlights={drawnNpcHighlights}
@@ -3473,8 +3561,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         sceneInputBlocked={sceneInputBlocked}
                         showCoordinates={showCoordinates}
                         encounterDebugFlags={encounterDebugFlags}
-                        showTileMarkers={drawnMarkers.show}
-                        tileMarkers={drawnMarkers.markers}
+                        showTileMarkers={showTileMarkers}
+                        tileMarkers={tileMarkers}
                         tileIndicatorConfig={tileIndicatorConfig}
                         showNpcHighlights={drawnNpcHighlights.length > 0}
                         npcHighlights={drawnNpcHighlights}
@@ -3552,6 +3640,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                       onClick={onInterfaceClick}
                       presses={interfacePresses}
                       onSounds={onInterfaceSounds}
+                      hideFlash={displayEdits?.hideScreenFlash}
                       viewSize={{ width: visibleSceneRect.width, height: visibleSceneRect.height }}
                       clearArea={encounterInterfaceClearArea}
                       models={interfaceModels}
@@ -3929,6 +4018,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         onQuickPrayerSelectionsReady={onQuickPrayerSelectionsReady}
                         onMarkOfDarknessCast={onMarkOfDarknessCast}
                         onDeathChargeCast={onDeathChargeCast}
+                        onVengeanceCast={onVengeanceCast}
+                        onCureMeCast={onCureMeCast}
+                        onSpellbookSwapCast={onSpellbookSwapCast}
                         onThrallCast={onThrallCast}
                         onHomeTeleportCast={encounterKind !== 'lobby' ? onReturnToLobby : undefined}
                         inventory={inventory}
@@ -3969,6 +4061,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         mobileHotkeysOpenOnLeft={mobileHotkeysOpenOnLeft}
                         onAttackStyleChange={onAttackStyleChange}
                         spellbook={simulationState.playerCombatSupplies.spellbook}
+                        swappedSpellbook={simulationState.swappedSpellbook?.book}
                         onSelectedSpellChange={onSelectedSpellChange}
                         armedSpell={armedSpell}
                         onArmSpell={onArmSpell}
@@ -3978,6 +4071,9 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                           runePouch: simulationState.playerCombatSupplies.runePouch,
                           // Boosted level: a Magic potion lets you cast above base.
                           magicLevel: simulationState.stats.magic.current,
+                          vengeanceCooldownTicks: simulationState.combatTimers.vengeanceCooldownTicks,
+                          deathChargeCooldownTicks: simulationState.combatTimers.deathChargeCooldownTicks,
+                          resurrectCooldownTicks: simulationState.combatTimers.resurrectCooldownTicks,
                         }}
                         objTypeLoader={objTypeLoader}
                         enumTypeLoader={enumTypeLoader}
@@ -4023,6 +4119,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                             tickCounterMax,
                             tickCounterOrigin: tickCycleOrigin,
                             tickCounterColors,
+                            tickCounterNumber,
+                            arceuusTimers,
                             infoboxTextOutlineColor,
                             infoboxTextOutlineEnabled,
                           }}
@@ -4076,6 +4174,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                           tickCounterMax,
                           tickCounterOrigin: tickCycleOrigin,
                           tickCounterColors,
+                          tickCounterNumber,
+                          arceuusTimers,
                           infoboxTextOutlineColor,
                           infoboxTextOutlineEnabled,
                         }}
@@ -4159,6 +4259,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                       <PrayerFlickOverlay
                         overlayScale={effectiveOverlayScale}
                         enabled={prayerFlickEnabled}
+                        replaying={replayControls?.isReplaying ?? false}
                         position={prayerFlickPosition ?? mobileHud?.aid('prayerFlick')}
                         onPositionChange={mobileHud && !mobileLayoutEditing ? undefined : onPrayerFlickPositionChange}
                         locked={mobileHud !== null && !mobileLayoutEditing}

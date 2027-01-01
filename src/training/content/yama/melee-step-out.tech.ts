@@ -30,8 +30,8 @@ const LOOP_START = phase3.firstLoopTick - LEAD;
 
 /** The fights the learner meets: Yama's first cast is either style (facts spec §1). */
 const WORLDS = [
-  { opener: 'range', name: 'Yama opens with shadow' },
-  { opener: 'magic', name: 'Yama opens with fire' },
+  { opener: 'range', name: 'Yama opens with shadow', aliases: ['shadow first'] },
+  { opener: 'magic', name: 'Yama opens with fire', aliases: ['fire first'] },
 ] as const;
 
 const byOffset = (inputs: readonly OffsetInput[]) =>
@@ -68,13 +68,26 @@ const loop = phase3.stepOuts({
   outside: OUTSIDE,
 });
 
+/**
+ * Said once each: why the step out cannot wait, then, on the first attack on a beat that is Shadow Crash
+ * in the real fight (the beat on 25), why he attacks on every one here.
+ */
+const OPENING_LINES = {
+  24: 'Out on 7 is too late.',
+  26: 'No Shadow Crash here, so he attacks every 7 ticks.',
+};
+
 function example(opener: 'range' | 'magic'): Take {
   return {
-    opening: openingPair(
-      byOffset([
-        ...opening.inputs,
-        ...phase3.prayerSwitches({ startTick: OPENING_START, ticks: phase3.openingTicks, opener, everyBeat: true }),
-      ]),
+    opening: phase3.withLines(
+      openingPair(
+        byOffset([
+          ...opening.inputs,
+          ...phase3.prayerSwitches({ startTick: OPENING_START, ticks: phase3.openingTicks, opener, everyBeat: true }),
+        ]),
+      ),
+      OPENING_START,
+      OPENING_LINES,
     ),
     loop: byOffset([
       ...loop.inputs,
@@ -99,17 +112,23 @@ const situation = (opener: 'range' | 'magic') =>
 const shadowFirst = example('range');
 const variations: Variation[] = WORLDS.map((world, index) =>
   index === 0
-    ? { name: world.name }
-    : { name: world.name, situation: situation(world.opener), example: example(world.opener) },
+    ? { name: world.name, aliases: world.aliases }
+    : { name: world.name, aliases: world.aliases, situation: situation(world.opener), example: example(world.opener) },
 );
 
 export default tech({
   id: 'yama-melee-step-out',
-  title: 'Step out before he attacks',
+  title: "Step out of reach of Yama's axe",
   goalVersion: 4,
   purpose: 'method',
   topic: 'Melee',
-  about: 'Melee Yama without taking his axe: step out of melee range before he attacks, then step back in to hit.',
+  about: 'Attack Yama in melee each cycle. Step out to avoid his axe and pray against every Magic and Ranged attack.',
+  aliases: ['melee range', 'step back in'],
+  teaching: {
+    opening: "Yama's axe hits through prayer. In melee range, he swings every seven ticks.",
+    focus: 'Click Yama to step in. Count his attack as 1. Click out on 6 and click Yama again on 7.',
+    ending: 'Yama picks his attack before you see it. Stepping out early made him use Magic or Ranged instead.',
+  },
   evidence: [
     'src/npcs/yama/yama.ts',
     'src/npcs/yama/timing.ts',
@@ -118,7 +137,8 @@ export default tech({
     'src/data/playerPresets.ts',
   ],
   situation: situation('range'),
-  places: [INSIDE, OUTSIDE],
+  markers: { places: [INSIDE, OUTSIDE] },
+  count: phase3.beatCount(),
   tips: [phase3.tips.melee, phase3.tips.prayers],
   guidance: phase3.guidance(WORLDS.map(() => [...opening.steps, ...loop.steps])),
   comparability: phase3.castOrder(
@@ -131,8 +151,6 @@ export default tech({
       name: 'Opening',
       start: phase3.phaseStart(LEAD),
       example: shadowFirst.opening,
-      summary:
-        'Next to Yama, he swings his axe every seven ticks, and it hits through prayer. He picks the axe a tick before you see it, so stepping out as he swings is too late. Step out two ticks before each swing, then click him to step back in and hit.',
       goal: phase3.meleeGoal(phase3.openingTicks),
     },
     {
@@ -142,8 +160,6 @@ export default tech({
       endsWhen: phase3.practiceEnds(),
       start: phase3.loopStart(LEAD),
       example: shadowFirst.loop,
-      summary:
-        'Out of range he uses magic or ranged instead, and the right prayer blocks nearly all of it: switch prayer each time. Here he attacks on every turn. In the real fight some of those turns are Shadow Crash.',
       goal: phase3.meleeGoal(phase3.loopTicks),
     },
   ],

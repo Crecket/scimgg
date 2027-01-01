@@ -31,7 +31,7 @@ function toRuneCatalogItem([key, id]: readonly [string, number]): RuneCatalogIte
 /**
  * Derived from the same two tables the cast checker resolves against, rather than listed by
  * hand here: a hand-kept list lets the picker offer a rune `hasRune` does not accept. It is
- * also why every entry is verified. `runeAvailability` resolves all 21, substitutes included.
+ * also why every entry is verified. `runeAvailability` resolves all 22, substitutes included.
  */
 export const SUPPORTED_RUNES: readonly RuneCatalogItem[] = [
   ...Object.entries(RUNE),
@@ -58,7 +58,7 @@ function runeGroup(id: string, ids: readonly number[]): RuneGroup {
 /**
  * Grouped rather than name-ordered like {@link SUPPORTED_RUNES}, and NOT to be re-sorted into
  * agreement with it: the picker's cells draw a sprite and no name, so name order puts Dust
- * between Death and Earth and leaves recognizing one disc among twenty-one as the only way in.
+ * between Death and Earth and leaves recognizing one disc among twenty-two as the only way in.
  *
  * Aether sits with the catalytics despite being a combination rune: its components are cosmic
  * and soul (`COMBINATION_RUNE_ELEMENTS`), so nobody reaches for it among the elements.
@@ -78,6 +78,7 @@ export const RUNE_GROUPS: readonly [RuneGroup, RuneGroup, RuneGroup] = [
     RUNE.body,
     RUNE.cosmic,
     RUNE.chaos,
+    RUNE.astral,
     RUNE.nature,
     RUNE.law,
     RUNE.death,

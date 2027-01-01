@@ -1,628 +1,494 @@
-import { type CSSProperties, Fragment, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { baseEncounterKind } from '../encounters/catalog';
+import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ESC_PRIORITY, useEscapeLayer } from '../hooks/useEscapeLayer';
-import type { TrainingStartMode } from '../hooks/useTraining';
 import { TrainingChevron } from '../training/components/TrainingChevron';
-import type { TechListing } from '../training/sessionView';
+import type { ExampleBookmark, LessonLaunch, LessonSelection, PendingLeave } from '../training/lessonLaunch';
+import { type ActiveSetupFilter, EVERY_SETUP } from '../training/model';
+import type { TrainingControls } from '../training/session';
+import type { TechListing, TrainingSessionView } from '../training/sessionView';
+import { watchOpensOn } from '../training/tech';
 import { getStartableTutorials, TRAINING_COURSES } from '../tutorial/content';
-import { loadTutorialProgress } from '../tutorial/persistence';
-import { type TrainingFight, trainingFights, trainingIndex } from './trainingCourses';
+import { coursePlan, firstLesson, LessonCourse, pausedWorld, worlds } from './LessonCourse';
+import { LessonStudy } from './LessonStudy';
+import { LauncherIcon } from './launcher/launcherIcons';
+import { type LessonSearchResult, searchLessons } from './lessonSearch';
+import { type NextStep, type TrainingFight, trainingFights } from './trainingCourses';
 import { useBackdropDismiss } from './ui/backdropDismiss';
 import { CloseButton } from './ui/CloseButton';
 import { sheet } from './ui/mobileSheet';
-import { OsrsButton } from './ui/OsrsButton';
 import { useCenteredModalSnap } from './ui/useCenteredModalSnap';
 import './TutorialPickerModal.css';
 
-type Start = Exclude<TrainingStartMode, 'solo'>;
-/**
- * The docked panel's width (TutorialPickerModal.css `.tp-overlay[data-presentation="panel"]`): App
- * reserves it beside the scene.
- */
+/** App reserves this width beside the scene. */
 export const TRAINING_PANEL_WIDTH_PX = 440;
-const starts = [
-  ['guided', 'Guided', 'Play with pauses at each decision.'],
-  ['drill', 'Drill', 'Play at full speed. Repeats automatically.'],
-] as const;
-
-// Short chooser labels and outcomes; the tours themselves own their step copy.
-const tourCopy: Record<string, readonly [string, string]> = {
-  main: ['Getting started', 'Explore the lobby and find your first fight.'],
-  advanced: ['Advanced tools', 'Review replays and customize prayers and spells.'],
-  plugins: ['Plugins', 'See how the Plugins panel works.'],
-};
 
 export interface TutorialPickerModalProps {
   open: boolean;
   fights?: readonly TrainingFight[];
   initialCourseId?: string | null;
-  currentSceneKind?: string | null;
+  initialTechId?: string | null;
+  initialFromStart?: boolean;
+  initialFilter?: ActiveSetupFilter | null;
+  /** The example to open `initialTechId` on, by index; absent, its paused one or its usual one. */
+  initialVariation?: number | null;
+  pausedExamples?: readonly ExampleBookmark[];
   runningTourId?: string | null;
   runningTechId?: string | null;
   onClose: () => void;
-  onStart: (id: string) => void;
-  onStartTech?: (id: string, mode: Start) => void;
-  onEndPreview?: () => void;
-  /**
-   * Where the chooser may dock beside the live scene (a wide Resizable layout): its encounter page
-   * then shows as a panel there, and a lesson's example plays in the scene while it is
-   * selected. Null: always the centred, pausing page.
-   */
+  onLaunch?: (launch: LessonLaunch) => void;
+  onSelectLesson?: (selection: LessonSelection | null) => void;
+  next?: NextStep | null;
+  lastMiss?: { techId: string; title: string; reason?: string } | null;
+  session?: { view: TrainingSessionView; controls: TrainingControls } | null;
+  protectedActivity?: string | null;
+  pendingLeave?: PendingLeave | null;
+  onConfirmLeave?: () => void;
+  onCancelLeave?: () => void;
   dock?: { readonly right: number } | null;
-  /** Whether it shows docked now; App reserves the panel's width. Only an intentional preview runs. */
   onDockedChange?: (docked: boolean) => void;
-  /** A player's own fight runs (no training session): the first preview ends it, so it asks first. */
-  fightInProgress?: boolean;
-  /** The Tech a running preview shows, if one runs. */
-  previewTechId?: string | null;
+  onSignKeyChange?: (open: boolean) => void;
 }
 
-/** The paused planning page is separate from the small rail used while playing. */
-export function TutorialPickerModal(props: TutorialPickerModalProps) {
-  if (!props.open) return null;
-  const fights = props.onStartTech ? (props.fights ?? trainingFights()) : [];
-  const id = props.initialCourseId ?? baseEncounterKind(props.currentSceneKind ?? '');
-  return (
-    <Picker key={props.initialCourseId} {...props} fights={fights} initial={fights.find((f) => f.id === id) ?? null} />
-  );
-}
+// Short chooser labels; the tours themselves own their step copy.
+const tourCopy: Record<string, readonly [string, string]> = {
+  main: ['Getting Started', 'Choose a boss and start a fight.'],
+  advanced: ['Advanced tools', 'Review replays and customize prayers and spells.'],
+  plugins: ['Plugins', 'Find and adjust plugins.'],
+};
+const tours = TRAINING_COURSES.filter((c) => c.surface === 'app').flatMap(getStartableTutorials);
 
 function Choice({
   label,
   detail,
-  onClick,
-  primary = false,
-  id,
+  action,
   status,
-  node,
-  topic,
-  watch = false,
-  next = false,
-  selected = false,
+  primary,
 }: {
   label: string;
-  detail?: string | null;
-  onClick: () => void;
-  primary?: boolean;
-  id?: string;
+  detail?: string;
+  action: () => void;
   status?: string;
-  /** A place on the learning path: its step number, or `end` for the fight the path leads to. */
-  node?: string;
-  topic?: string;
-  watch?: boolean;
-  next?: boolean;
-  /** The lesson selected in the docked panel (its example plays, or waits for the leave confirm). */
-  selected?: boolean;
+  primary?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      tabIndex={-1}
-      className="tp-choice"
-      aria-current={selected || undefined}
-      data-selected={selected || undefined}
-      data-primary={primary || undefined}
-      data-tech-id={id}
-      data-node={node}
-      onClick={onClick}
-    >
-      {node && (
-        <span className="tp-node" aria-hidden={node === 'end' || undefined}>
-          {node === 'end' ? '' : node}
-        </span>
-      )}
-      {topic !== undefined && <span className="tp-topic-label">{topic}</span>}
+    <button type="button" tabIndex={-1} className="tp-choice" data-primary={primary || undefined} onClick={action}>
       <span className="tp-choice-text">
         <b>{label}</b>
-        {status && <small>{status}</small>}
         {detail && <span>{detail}</span>}
       </span>
-      {next && <span className="tp-next">Next</span>}
-      <span className={watch ? 'tp-watch' : 'tp-arrow'} aria-hidden={watch ? undefined : true}>
-        {watch ? 'Watch' : <TrainingChevron />}
-      </span>
+      {status && <small>{status}</small>}
+      <TrainingChevron />
     </button>
   );
 }
 
-function SearchField({ label, value, onChange }: { label: string; value: string; onChange: (s: string) => void }) {
+function SearchField({
+  course,
+  value,
+  change,
+}: {
+  course?: TrainingFight;
+  value: string;
+  change: (q: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const mouse = useRef(false);
+  const open = expanded || !!value;
+  const label = course ? `Search ${course.title} lessons` : 'Search all lessons';
+  useLayoutEffect(() => {
+    if (expanded && mouse.current) input.current?.focus();
+  }, [expanded]);
   return (
-    <div className="tp-search">
-      <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true">
-        <circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" strokeWidth="1.5" />
-        <path d="m10 10 4 4" stroke="currentColor" strokeWidth="1.5" />
-      </svg>
+    <div className="tp-search" data-open={open || undefined}>
+      <button
+        type="button"
+        tabIndex={-1}
+        className="tp-search-toggle"
+        aria-label={label}
+        aria-expanded={open}
+        onPointerDown={(event) => {
+          mouse.current = event.pointerType === 'mouse';
+        }}
+        onClick={() => {
+          if (value) change('');
+          setExpanded(!open);
+        }}
+      >
+        <LauncherIcon glyph="search" />
+      </button>
       <input
+        ref={input}
+        hidden={!open}
         type="text"
         tabIndex={-1}
         aria-label={label}
-        placeholder={label}
+        placeholder={course ? 'Search' : 'Boss, lesson, weapon or tour'}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => change(e.target.value)}
       />
       {value && (
-        <button type="button" tabIndex={-1} className="tp-link" aria-label="Clear search" onClick={() => onChange('')}>
-          Clear
-        </button>
+        <CloseButton
+          tabIndex={-1}
+          aria-label="Clear search"
+          onClick={() => {
+            setExpanded(false);
+            change('');
+          }}
+        />
       )}
     </div>
   );
 }
 
-function matches(query: string, ...words: (string | null | undefined)[]) {
-  const text = words.join(' ').toLowerCase();
-  return query
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .every((word) => text.includes(word));
-}
-
-type LessonRowOptions = { node?: string; topic?: string; descriptions: boolean; recommended: boolean; next?: boolean };
-
-/** Browse the lesson index without owning or starting a session. Home's stage query follows only if it also names lessons here. */
-function LessonDirectory({
-  course,
-  lessons,
-  library,
-  homeQuery,
-  row: renderRow,
-  onBrowse,
-}: {
-  course: TrainingFight;
-  lessons: readonly TechListing[];
-  library: boolean;
-  homeQuery: string;
-  row: (t: TechListing, options: LessonRowOptions) => ReactNode;
-  onBrowse: () => void;
+function Home({
+  fights,
+  next,
+  lastMiss,
+  pausedExamples,
+  runningTourId,
+  showTours,
+  setShowTours,
+  openCourse,
+  startTour,
+}: Pick<TutorialPickerModalProps, 'next' | 'lastMiss' | 'runningTourId' | 'pausedExamples'> & {
+  fights: readonly TrainingFight[];
+  showTours: boolean;
+  setShowTours: (show: boolean) => void;
+  openCourse: (course: TrainingFight, techId?: string, fromStart?: boolean) => void;
+  startTour: (id: string) => void;
 }) {
-  const index = useMemo(() => trainingIndex(lessons, course.topicOrder), [lessons, course]);
-  const canCompare = lessons.length > 1 && lessons.some((t) => t.about || t.summary);
-  const matchesLesson = (query: string, t: TechListing) =>
-    matches(query, t.title, t.about ?? t.summary, t.topic, t.topicLine ?? course.topicLines[t.topic ?? '']);
-  const [lessonQuery, setLessonQuery] = useState(() =>
-    library && homeQuery && !matches(homeQuery, course.title) && lessons.some((t) => matchesLesson(homeQuery, t))
-      ? homeQuery
-      : '',
-  );
-  const [group, setGroup] = useState('all');
-  const [descriptions, setDescriptions] = useState(false);
-  const results = useRef<HTMLDivElement>(null);
-  const groups = [
-    {
-      heading: null,
-      items:
-        index.path.length || index.fights.length
-          ? [{ id: 'path', name: index.path.length ? 'Learn the fight' : 'Whole fight' }]
-          : [],
-    },
-    { heading: 'Methods', items: index.methods.map((m) => ({ id: `method:${m.key}`, name: m.topic })) },
-    {
-      heading: 'Mechanics',
-      items: Array.from(index.topics.keys(), (t) => ({ id: `topic:${t}`, name: t || 'Other lessons' })),
-    },
-  ].filter((section) => section.items.length);
-  const showIndex = library && (groups.length > 1 || groups[0]?.items.length > 1);
-  function updateSearch(text: string) {
-    setLessonQuery(text);
-    setGroup('all');
-    onBrowse();
-    if (results.current) results.current.scrollTop = 0;
-  }
-  function chooseGroup(id: string) {
-    setGroup(id);
-    setLessonQuery('');
-    onBrowse();
-    if (results.current) results.current.scrollTop = 0;
-  }
-  const visible = (t: TechListing) => matchesLesson(lessonQuery, t);
-  const path = group === 'all' || group === 'path' ? index.path.filter(visible) : [];
-  const fights = group === 'all' || group === 'path' ? index.fights.filter(visible) : [];
-  const methods = index.methods.flatMap((method) => {
-    if (group !== 'all' && group !== `method:${method.key}`) return [];
-    const steps = method.steps.filter(visible);
-    return steps.length ? [{ method, steps }] : [];
-  });
-  const topics = new Map<string, TechListing[]>();
-  for (const [topic, rows] of index.topics) {
-    const found = rows.filter(visible);
-    if (found.length && (group === 'all' || group === `topic:${topic}`)) topics.set(topic, found);
-  }
-  const hasIntro = path.length + fights.length > 0;
-  const hasPaths = hasIntro || methods.length > 0;
-  // A group selection limits the recommendation, but a text search only filters the existing rows.
-  const suggested = group.startsWith('method:') ? methods[0]?.method.next : index.suggested;
-  const row = (t: TechListing, options: Pick<LessonRowOptions, 'node' | 'topic' | 'next'>) =>
-    renderRow(t, { descriptions, recommended: t === suggested || lessons.length === 1, ...options });
-  function heading(label: string, first: boolean) {
-    return (
-      <>
-        <div className="tp-lesson-head">
-          <h2>{label}</h2>
-          {first && canCompare && (
-            <button
-              type="button"
-              tabIndex={-1}
-              className="tp-link"
-              aria-expanded={descriptions}
-              onClick={() => setDescriptions(!descriptions)}
-            >
-              {descriptions ? 'Hide descriptions' : 'Show descriptions'}
-            </button>
-          )}
-        </div>
-        {first && course.intro && <p className="tp-course-intro">{course.intro}</p>}
-      </>
-    );
-  }
-  const lessonRows = (
-    <div
-      className="tp-columns"
-      data-paired={(!library && hasPaths && topics.size > 0) || undefined}
-      data-compact={!descriptions || undefined}
-    >
-      {hasPaths && (
-        <section>
-          {hasIntro && (
-            <>
-              {heading(path.length ? 'Learn the fight' : 'Whole fight', true)}
-              <div className="tp-path">{path.map((t) => row(t, { node: String(index.path.indexOf(t) + 1) }))}</div>
-              {fights.length > 0 && (
-                <div className="tp-destination">
-                  {fights.map((t) => row(t, { node: path.length ? 'end' : undefined }))}
-                </div>
-              )}
-            </>
-          )}
-          {methods.length > 0 && heading('Methods', !hasIntro)}
-          {methods.map(({ method, steps }) => {
-            const numbered = method.steps.length > 1;
-            const started = method.steps.some((t) => t.progress?.attempts);
-            return (
-              <section key={method.key} className="tp-topic" aria-label={method.topic}>
-                {(numbered || descriptions) && (
-                  <div className="tp-topic-head">
-                    <h3>{method.topic}</h3>
-                    {numbered && method.line && <p>{method.line}</p>}
-                  </div>
-                )}
-                {numbered ? (
-                  <div className="tp-path">
-                    {steps.map((t) =>
-                      row(t, {
-                        node: String(method.steps.indexOf(t) + 1),
-                        next: started && t === method.next && t !== suggested,
-                      }),
-                    )}
-                  </div>
-                ) : (
-                  row(steps[0], { topic: descriptions ? undefined : method.topic })
-                )}
-              </section>
-            );
-          })}
-        </section>
-      )}
-      {topics.size > 0 && (
-        <section>
-          {heading('Mechanics', !hasPaths)}
-          {[...topics].map(([topic, rows]) => (
-            <section key={topic} className="tp-topic" aria-label={topic || undefined}>
-              {descriptions && topic && (
-                <div className="tp-topic-head">
-                  <h3>{topic}</h3>
-                  {rows.length > 1 && course.topicLines[topic] && <p>{course.topicLines[topic]}</p>}
-                </div>
-              )}
-              {rows.map((t, i) => row(t, { topic: !descriptions && topic ? (i === 0 ? topic : '') : undefined }))}
-            </section>
-          ))}
-        </section>
-      )}
-    </div>
-  );
-  return library ? (
-    <div className="tp-library" data-index={showIndex || undefined}>
-      {showIndex && (
-        <nav className="tp-library-rail" aria-label="Lesson groups">
-          <button type="button" tabIndex={-1} aria-pressed={group === 'all'} onClick={() => chooseGroup('all')}>
-            All lessons
+  const large = fights.length > 6;
+  const active = next && fights.find((f) => f.id === next.courseId && f.lessons().some((t) => t.id === next.techId));
+  const start = fights.find((f) => f.startHere);
+  const pinned = active || start;
+  const missed = lastMiss && fights.find((f) => f.lessons().some((t) => t.id === lastMiss.techId));
+  const paused = useMemo(() => {
+    for (const bookmark of pausedExamples ?? []) {
+      for (const course of fights) {
+        const lesson = course.lessons().find((t) => t.id === bookmark.techId);
+        if (lesson && pausedWorld(lesson, pausedExamples)) return { course, lesson };
+      }
+    }
+  }, [pausedExamples, fights]);
+  const name = (c: TrainingFight) => [c.title, c.subtitle].filter(Boolean).join(' · ');
+  return (
+    <div className="tp-home">
+      {large && (
+        <nav className="tp-tabs" aria-label="Lesson directory">
+          <button type="button" tabIndex={-1} aria-pressed={!showTours} onClick={() => setShowTours(false)}>
+            Boss lessons ({fights.length})
           </button>
-          {groups.map(({ heading, items }) => (
-            <Fragment key={heading ?? 'path'}>
-              {heading && <h2>{heading}</h2>}
-              {items.map(({ id, name }) => (
-                <button
-                  key={id}
-                  type="button"
-                  tabIndex={-1}
-                  aria-pressed={group === id}
-                  onClick={() => chooseGroup(id)}
-                >
-                  {name}
-                </button>
-              ))}
-            </Fragment>
-          ))}
+          <button type="button" tabIndex={-1} aria-pressed={showTours} onClick={() => setShowTours(true)}>
+            Simulator tours
+          </button>
         </nav>
       )}
-      <div className="tp-library-main">
-        <div className="tp-library-tools">
-          {showIndex && (
-            <select
-              className="tp-compact-groups"
-              aria-label="Lesson group"
-              tabIndex={-1}
-              value={group}
-              onChange={(e) => chooseGroup(e.target.value)}
-            >
-              <option value="all">All lessons</option>
-              {groups.map(({ heading, items }) => {
-                const options = items.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ));
-                return heading ? (
-                  <optgroup key={heading} label={heading}>
-                    {options}
-                  </optgroup>
-                ) : (
-                  options
-                );
-              })}
-            </select>
+      {(!large || !showTours) && fights.length > 0 && (
+        <section>
+          {!large && <h2>Boss lessons</h2>}
+          {(pinned || paused || missed) && (
+            <div className="tp-pinned">
+              {pinned && (
+                <Choice
+                  primary
+                  label={name(pinned)}
+                  detail={active && next ? `${next.revisit ? 'Revisit' : 'Next'}: ${next.title}` : pinned.summary}
+                  status={active ? 'Continue' : 'Start here'}
+                  action={() => openCourse(pinned, active ? next?.techId : pinned.startHere?.techId, true)}
+                />
+              )}
+              {paused && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  className="tp-bookmark"
+                  onClick={() => openCourse(paused.course, paused.lesson.id)}
+                >
+                  <TrainingChevron /> Paused example: {paused.lesson.title}
+                </button>
+              )}
+              {missed && lastMiss && (
+                <Choice
+                  label={`Last miss: ${lastMiss.title}`}
+                  detail={lastMiss.reason}
+                  action={() => openCourse(missed, lastMiss.techId)}
+                />
+              )}
+            </div>
           )}
-          <SearchField label="Search all lessons" value={lessonQuery} onChange={updateSearch} />
-        </div>
-        <div className="tp-results" ref={results}>
-          {hasPaths || topics.size ? lessonRows : <p className="tp-empty">No lessons found.</p>}
-        </div>
-      </div>
+          {fights.map(
+            (course) =>
+              course !== pinned && (
+                <Choice
+                  key={course.id}
+                  label={name(course)}
+                  detail={course.summary}
+                  action={() => openCourse(course)}
+                />
+              ),
+          )}
+        </section>
+      )}
+      {(!large || showTours) && (
+        <section className="tp-tours">
+          {!large && <h2>Simulator tours</h2>}
+          {tours.map((tour) => (
+            <Choice
+              key={tour.id}
+              label={tourCopy[tour.id]?.[0] ?? tour.title}
+              detail={tourCopy[tour.id]?.[1] ?? tour.description}
+              status={runningTourId === tour.id ? 'Resume tour' : undefined}
+              action={() => startTour(tour.id)}
+            />
+          ))}
+        </section>
+      )}
     </div>
-  ) : (
-    lessonRows
   );
 }
 
+function SearchResults({
+  fights,
+  course,
+  query,
+  choose,
+  clear,
+}: {
+  fights: readonly TrainingFight[];
+  course?: TrainingFight;
+  query: string;
+  choose: (hit: LessonSearchResult) => void;
+  clear: () => void;
+}) {
+  const { results, notation, sharedIntro } = useMemo(
+    () => searchLessons(fights, tours, query, course && { courseId: course.id }),
+    [fights, query, course],
+  );
+  return (
+    <section className="tp-matches">
+      {notation ? (
+        <>
+          <h2>No lesson for this one yet.</h2>
+          <p>The first number is how many times you attack. The second is how many times the boss attacks.</p>
+        </>
+      ) : results.length ? (
+        <h2>
+          {results.length} {results.length === 1 ? 'match' : 'matches'}
+        </h2>
+      ) : (
+        <>
+          <h2>No matching lessons</h2>
+          <p>Try a boss, weapon or attack name.</p>
+        </>
+      )}
+      {sharedIntro && <p>{sharedIntro}</p>}
+      {!results.length && (
+        <button type="button" tabIndex={-1} className="tp-link" onClick={clear}>
+          {course ? 'Show all lessons' : 'Show all bosses'}
+        </button>
+      )}
+      {results.map((hit) => (
+        <Choice
+          key={`${hit.kind}:${hit.courseId}:${hit.techId ?? hit.tourId ?? hit.title}:${hit.variation}`}
+          label={hit.tourId ? (tourCopy[hit.tourId]?.[0] ?? hit.title) : hit.title}
+          detail={hit.subtitle}
+          action={() => choose(hit)}
+        />
+      ))}
+    </section>
+  );
+}
+
+interface Visit {
+  course?: TrainingFight;
+  methodKey?: string;
+  showTours?: boolean;
+  techId?: string;
+  fromStart?: boolean;
+  variation?: number;
+  filter?: ActiveSetupFilter | null;
+  mode?: LessonSearchResult['mode'];
+  lapPart?: string;
+  tourId?: string;
+}
+
+/** Resolve on entry, not on every playback tick. Retiring a bookmark when Watch ends
+ * must not change the world underneath Replay. An explicit search world always wins. */
+function openVisit(visit: Visit, pausedExamples?: readonly ExampleBookmark[]): Visit {
+  if (!visit.course || !visit.techId || visit.fromStart || visit.variation !== undefined || !pausedExamples?.length)
+    return visit;
+  const lesson = visit.course.lessons().find((t) => t.id === visit.techId);
+  const saved = lesson && pausedWorld(lesson, pausedExamples, visit.filter);
+  return saved ? { ...visit, variation: saved.variation } : visit;
+}
+
+export function TutorialPickerModal(props: TutorialPickerModalProps) {
+  if (!props.open) return null;
+  return (
+    <Picker
+      {...props}
+      key={`${props.initialTechId}:${!!props.initialFromStart}`}
+      fights={props.fights ?? trainingFights()}
+    />
+  );
+}
+
+/** One navigation owner across the two presentations. Only explicit mode and tour buttons
+ * request a launch; App owns permission to replace an activity and the pending command. */
 function Picker({
-  initial,
-  fights: fightList,
-  runningTechId,
-  runningTourId = null,
-  onStartTech,
-  onEndPreview,
-  onStart,
+  fights,
+  initialCourseId,
+  initialTechId,
+  initialFromStart,
+  initialFilter,
+  initialVariation,
+  pausedExamples,
+  dock,
+  runningTourId,
+  session,
+  next,
+  lastMiss,
+  protectedActivity,
+  onSignKeyChange,
   onClose,
-  dock = null,
   onDockedChange,
-  fightInProgress = false,
-  previewTechId = null,
-}: TutorialPickerModalProps & { initial: TrainingFight | null; fights: readonly TrainingFight[] }) {
-  const [course, setCourse] = useState(initial);
-  const [mainFinished] = useState(() => loadTutorialProgress('main')?.completed === true);
-  const [fightQuery, setFightQuery] = useState('');
-  const results = useRef<HTMLDivElement>(null);
-  const homePosition = useRef(0);
-  const lessons = useMemo(() => course?.lessons() ?? [], [course]);
-  // Six fights fit the short landscape home. At 21 lessons the mixed stress course's first
-  // mechanic no longer fits below its path in the 900px dock; offer the index on every layout.
-  const library = course ? lessons.length > 20 : fightList.length > 6;
-  const [selected, setSelected] = useState(previewTechId);
-  const [armed, setArmed] = useState<string | null>(null);
-  const leaveAgreed = useRef(false);
+  onLaunch,
+  onSelectLesson,
+  pendingLeave,
+  onCancelLeave,
+  onConfirmLeave,
+}: TutorialPickerModalProps & { fights: readonly TrainingFight[] }) {
+  const [visit, setVisit] = useState<Visit>(() => {
+    const initial = initialTechId && fights.find((c) => c.lessons().some((t) => t.id === initialTechId));
+    return openVisit(
+      {
+        course: initial || fights.find((c) => c.id === initialCourseId),
+        techId: initialTechId ?? undefined,
+        fromStart: initialFromStart,
+        filter: initialFilter,
+        variation: initialVariation ?? undefined,
+      },
+      pausedExamples,
+    );
+  });
+  const { course, filter, tourId } = visit;
+  const tour = tours.find((t) => t.id === tourId);
+  const [query, setQuery] = useState('');
+  const [origin, setOrigin] = useState<{ visit: Visit; query: string } | null>(null);
+  const [filtering, setFiltering] = useState(false);
+  const plan = useMemo(() => course && coursePlan(course, filter), [course, filter]);
+  const lesson = plan && (plan.lessons.find((t) => t.id === visit.techId) ?? firstLesson(plan, next));
+  const selection = useMemo(() => {
+    if (!lesson) return null;
+    const eligible = worlds(lesson, filter);
+    const world = eligible.find((v) => v.index === visit.variation) ?? watchOpensOn(eligible);
+    return {
+      techId: lesson.id,
+      variation: world?.index ?? 0,
+      filter: filter ?? null,
+      ...(visit.fromStart ? { fromStart: true } : {}),
+    };
+  }, [lesson, filter, visit]);
   const shell = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const question = useRef<HTMLDivElement>(null);
-  // A modal suspends Driver's spotlight and input; a non-modal dock cannot.
-  const docked = !!(course && dock && !runningTourId);
-  useLayoutEffect(() => onDockedChange?.(docked), [docked, onDockedChange]);
-  useLayoutEffect(() => () => onDockedChange?.(false), [onDockedChange]);
+  const homeScroll = useRef(0);
+  const docked = !!dock && !runningTourId;
+  const searching = !!query.trim();
   const dismiss = useBackdropDismiss(shell, onClose);
   useCenteredModalSnap(shell, !docked);
-  useEscapeLayer(ESC_PRIORITY.ENCOUNTER_PICKER, true, onClose);
+  useEscapeLayer(ESC_PRIORITY.ENCOUNTER_PICKER, true, pendingLeave ? () => onCancelLeave?.() : onClose);
+  useLayoutEffect(() => onDockedChange?.(docked), [docked, onDockedChange]);
+  useLayoutEffect(() => () => onDockedChange?.(false), [onDockedChange]);
   useLayoutEffect(() => {
-    if (body.current) body.current.scrollTop = 0;
-    if (results.current) results.current.scrollTop = course ? 0 : homePosition.current;
-  }, [course]);
+    if (body.current) body.current.scrollTop = !course && !tour && !query ? homeScroll.current : 0;
+  }, [course, query, tour]);
   useLayoutEffect(() => {
-    if (armed) question.current?.scrollIntoView({ block: 'nearest' });
-  }, [armed]);
-  function browse(next: TrainingFight | null) {
-    if (!course) homePosition.current = results.current?.scrollTop ?? 0;
-    if (selected) onEndPreview?.();
-    setSelected(null);
-    setArmed(null);
-    leaveAgreed.current = false;
-    setCourse(next);
+    // A fresh course starts with the fight, not the preselected example below it.
+    if (!searching && lesson && (visit.techId || next?.techId === lesson.id))
+      body.current?.querySelector('[data-tech-id][aria-current]')?.scrollIntoView({ block: 'nearest' });
+  }, [searching, lesson, visit.techId, next?.techId]);
+  // Search hides the player, not the live session. Leave its real playhead held.
+  const hideWatch =
+    searching && !protectedActivity && session?.view.mode === 'watch' && session.view.transport?.playing;
+  const pause = session?.controls.pause;
+  useLayoutEffect(() => {
+    if (hideWatch) pause?.();
+  }, [hideWatch, pause]);
+
+  // Do not seek or re-prepare an example on a layout change, playback tick or search keystroke.
+  const sent = useRef<LessonSelection | null>(null);
+  useLayoutEffect(() => {
+    if (searching || protectedActivity || !onSelectLesson) return;
+    const prior = sent.current;
+    if (
+      prior?.techId === selection?.techId &&
+      prior?.fromStart === selection?.fromStart &&
+      prior?.variation === selection?.variation &&
+      prior?.filter === selection?.filter
+    )
+      return;
+    sent.current = selection;
+    onSelectLesson(selection);
+  }, [searching, protectedActivity, selection, onSelectLesson]);
+
+  function cancelPending() {
+    if (pendingLeave) onCancelLeave?.();
+    setFiltering(false);
   }
-  function launch(id: string, mode: Start) {
-    onStartTech?.(id, mode);
-    onClose();
+  function navigate(to: Visit, text = '') {
+    if (!course && !tour && !query) homeScroll.current = body.current?.scrollTop ?? 0;
+    cancelPending();
+    setVisit(openVisit(to, pausedExamples));
+    setQuery(text);
   }
-  function choose(id: string, start: () => void, fromPractice = false) {
-    if (!leaveAgreed.current && (fightInProgress || runningTourId || fromPractice)) setArmed(id);
-    else start();
+  function select(t: TechListing) {
+    const currentMethod = plan?.methods.find((m) => lesson && m.steps.includes(lesson));
+    // Reselecting the current row is also an explicit request for its saved frame.
+    if (t === lesson) sent.current = null;
+    navigate({ course, filter, techId: t.id, methodKey: currentMethod?.key ?? visit.methodKey });
   }
-  function notice(id: string, action: string, start: () => void) {
-    if (armed !== id) return null;
-    return (
-      <div className="tp-notice" data-leave-fight="" ref={question}>
-        <span>
-          {runningTourId
-            ? 'This ends your current tour.'
-            : runningTechId
-              ? 'This ends your current lesson.'
-              : 'This leaves your current fight.'}
-        </span>
-        <div className="tp-notice-actions">
-          <button
-            type="button"
-            tabIndex={-1}
-            className="tp-link"
-            data-confirm-leave=""
-            onClick={() => {
-              leaveAgreed.current = true;
-              setArmed(null);
-              start();
-            }}
-          >
-            {action}
-          </button>
-          <button type="button" tabIndex={-1} className="tp-link" onClick={() => setArmed(null)}>
-            Cancel
-          </button>
-        </div>
-      </div>
-    );
+  function search(text: string) {
+    cancelPending();
+    setQuery(text);
+    setOrigin(null);
   }
-  let title = 'Lessons',
-    subtitle: string | undefined,
-    content: ReactNode,
-    preview: ReactNode = null;
-  if (course) {
-    const shown = docked && armed === null ? lessons.find((t) => t.id === selected) : undefined;
-    const row = (t: TechListing, { node, topic, descriptions, recommended, next }: LessonRowOptions) => {
-      const watch = recommended && !armed && !shown;
-      const start = () => {
-        if (docked) {
-          setSelected(t.id);
-          onStartTech?.(t.id, 'preview');
-        } else launch(t.id, 'watch');
-      };
-      return (
-        <Fragment key={t.id}>
-          <Choice
-            id={t.id}
-            node={node}
-            topic={topic}
-            watch={watch}
-            next={next && runningTechId !== t.id && shown !== t}
-            label={t.title}
-            detail={(descriptions || watch || armed === t.id) && t !== shown ? (t.about ?? t.summary) : undefined}
-            primary={recommended}
-            status={runningTechId === t.id ? 'In progress' : undefined}
-            selected={armed === t.id || (docked && selected === t.id)}
-            onClick={() => choose(t.id, start)}
-          />
-          {notice(t.id, docked ? 'Play example' : 'Watch lesson', start)}
-        </Fragment>
-      );
-    };
-    title = `${course.title} lessons`;
-    subtitle = course.subtitle;
-    content = (
-      <LessonDirectory
-        key={course.id}
-        course={course}
-        lessons={lessons}
-        library={library}
-        homeQuery={fightQuery}
-        onBrowse={() => setArmed(null)}
-        row={row}
-      />
-    );
-    if (shown) {
-      // The lesson playing beside the panel: what it teaches, and the two ways to try it.
-      preview = (
-        <div className="tp-preview" data-preview-tech-id={shown.id}>
-          <p>
-            Watching: <b>{shown.title}</b>
-            {(shown.about ?? shown.summary) && (
-              <span className="tp-preview-outcome">{shown.about ?? shown.summary}</span>
-            )}
-          </p>
-          {starts.map(([mode, label, detail]) => (
-            <div key={mode} className="tp-start" data-start-mode={mode}>
-              <OsrsButton
-                variant={mode === 'guided' ? 'primary' : 'secondary'}
-                describedBy={`tp-preview-detail-${mode}`}
-                onClick={() => launch(shown.id, mode)}
-              >
-                {label}
-              </OsrsButton>
-              <span id={`tp-preview-detail-${mode}`}>{detail}</span>
-            </div>
-          ))}
-        </div>
-      );
-    }
-  } else {
-    const tours = TRAINING_COURSES.filter((c) => c.surface === 'app').flatMap(getStartableTutorials);
-    const found = fightList.filter((f) => matches(fightQuery, f.title, f.subtitle, f.summary, f.keywords));
-    const fightRows = found.map((c) => (
-      <Choice
-        key={c.id}
-        label={[c.title, c.subtitle].filter(Boolean).join(' · ')}
-        detail={c.summary}
-        primary={mainFinished && !runningTourId && fightList.length === 1}
-        onClick={() => browse(c)}
-      />
-    ));
-    content = (
-      <div
-        className={library ? 'tp-library tp-large-home' : 'tp-columns tp-home'}
-        data-paired={fightList.length > 0 || undefined}
-      >
-        <section className={library ? 'tp-simulator' : undefined}>
-          <h2>Simulator tours</h2>
-          {tours.map((t) => {
-            const [label, detail] = tourCopy[t.id] ?? [t.title, t.description];
-            const start = () => {
-              onClose();
-              onStart(t.id);
-            };
-            return (
-              <Fragment key={t.id}>
-                <Choice
-                  label={label}
-                  detail={detail}
-                  primary={t.id === (runningTourId ?? (mainFinished ? null : 'main'))}
-                  status={runningTourId === t.id ? 'Resume tour' : undefined}
-                  selected={armed === t.id}
-                  onClick={runningTourId === t.id ? onClose : () => choose(t.id, start, !!runningTechId)}
-                />
-                {notice(t.id, 'Start tour', start)}
-              </Fragment>
-            );
-          })}
-        </section>
-        {library ? (
-          <section className="tp-library-main">
-            <div className="tp-library-tools">
-              <h2>Boss lessons</h2>
-              <SearchField
-                label="Search encounters"
-                value={fightQuery}
-                onChange={(q) => {
-                  setFightQuery(q);
-                  if (results.current) results.current.scrollTop = 0;
-                }}
-              />
-            </div>
-            <div className="tp-results tp-fight-results" ref={results}>
-              {found.length ? fightRows : <p>No encounters found.</p>}
-            </div>
-          </section>
-        ) : (
-          fightList.length > 0 && (
-            <section>
-              <h2>Boss lessons</h2>
-              {fightRows}
-            </section>
-          )
-        )}
-      </div>
-    );
+  function choose(hit: LessonSearchResult) {
+    const destination = fights.find((c) => c.id === hit.courseId);
+    setOrigin({ visit, query });
+    const applied = hit.filter ?? (destination === course ? filter : null);
+    navigate({
+      course: destination,
+      techId: hit.techId,
+      filter: applied,
+      variation: hit.variation,
+      mode: hit.mode,
+      lapPart: hit.lapPart,
+      tourId: hit.tourId,
+    });
+  }
+  function back() {
+    if (origin) {
+      navigate(origin.visit, origin.query);
+      setOrigin(null);
+    } else navigate({});
+  }
+  function startTour(id: string) {
+    if (id === runningTourId) onClose();
+    else onLaunch?.({ kind: 'tour', tourId: id });
   }
   const presentation = docked ? 'panel' : 'centered';
+  const detail = !!(course || tour);
+  const study = !searching && lesson && selection;
+  const protectedBookmark =
+    protectedActivity && study && !study.fromStart
+      ? pausedExamples?.find((b) => b.techId === study.techId && b.variation === study.variation)
+      : undefined;
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the backdrop accepts a completed outside press, not keyboard focus.
+    // biome-ignore lint/a11y/noStaticElementInteractions: only a completed outside press dismisses the chooser.
     <div
       className="tp-overlay"
       data-presentation={presentation}
-      // Docked, it is the panel's box beside the scene: no scrim, and a press on the fight is the fight's.
-      style={docked ? ({ '--tp-dock-right': `${dock?.right ?? 0}px` } as CSSProperties) : undefined}
+      style={docked ? ({ '--tp-dock-right': `${dock.right}px` } as CSSProperties) : undefined}
       {...(docked ? {} : { ...sheet.overlay, ...dismiss })}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -630,7 +496,6 @@ function Picker({
         className={docked ? 'tp-shell' : 'tp-shell centered-modal-snap'}
         data-page={course ? 'course' : 'home'}
         data-presentation={presentation}
-        data-library={library || undefined}
         data-training-menu=""
         {...(docked ? {} : sheet.card)}
         ref={shell}
@@ -642,26 +507,106 @@ function Picker({
         }}
       >
         <header className="tp-head" {...sheet.head}>
-          <div className="tp-identity">
-            <h1 id="training-page-title">{title}</h1>
-            {subtitle && <span className="tp-subtitle">{subtitle}</span>}
-          </div>
-          <div className="tp-head-actions">
-            {course && (
-              <>
-                <button className="tp-link tp-home-link" type="button" tabIndex={-1} onClick={() => browse(null)}>
-                  <TrainingChevron back /> Lessons home
-                </button>
-                <span className="tp-head-divider" aria-hidden="true" />
-              </>
-            )}
-            <CloseButton {...sheet.close} tabIndex={-1} aria-label="Close lessons" onClick={onClose} />
-          </div>
+          <h1 id="training-page-title" aria-label={course && `${course.title} lessons`}>
+            {course?.title ?? 'Lessons'}
+          </h1>
+          {detail && (
+            <button className="tp-link" type="button" tabIndex={-1} onClick={back}>
+              <TrainingChevron back /> {origin ? 'Results' : 'Lessons'}
+            </button>
+          )}
+          {!tour && <SearchField key={`${course?.id}:${!!origin}`} course={course} value={query} change={search} />}
+          <CloseButton {...sheet.close} tabIndex={-1} aria-label="Close lessons" onClick={onClose} />
         </header>
-        <div className="tp-body" {...sheet.body} ref={body}>
-          {content}
+        <div className="tp-workspace" data-study={!!study || undefined}>
+          <div className="tp-body" ref={body} {...sheet.body}>
+            {searching ? (
+              <SearchResults fights={fights} course={course} query={query} choose={choose} clear={() => search('')} />
+            ) : course && plan ? (
+              <LessonCourse
+                course={course}
+                plan={plan}
+                lesson={lesson}
+                methodKey={visit.methodKey}
+                next={next}
+                pausedExamples={pausedExamples}
+                select={select}
+                filter={filter}
+                filtering={filtering}
+                toggleFilter={() => {
+                  cancelPending();
+                  setFiltering(!filtering);
+                }}
+                applyFilter={(choice) => {
+                  const current = course.lessons().find((t) => t.id === visit.techId);
+                  const usual = watchOpensOn(current?.variations ?? []);
+                  const saved = current && pausedWorld(current, pausedExamples);
+                  // One setup restores its own paused example. The default and every setup mixed open the
+                  // usual one, so a pause on another setup does not keep the learner there.
+                  const elsewhere =
+                    (!choice || choice === EVERY_SETUP) &&
+                    saved &&
+                    current.variations?.find((v) => v.index === saved.variation)?.setup !== usual?.setup;
+                  const encounter = course.lessons().find((t) => t.filter?.key === course.filter?.key)?.encounter;
+                  navigate({
+                    ...visit,
+                    fromStart: false,
+                    variation: elsewhere ? usual?.index : undefined,
+                    filter: choice && course.filter && encounter ? { encounter, key: course.filter.key, choice } : null,
+                  });
+                }}
+              />
+            ) : tour ? (
+              <section className="tp-tour">
+                <h2>{tourCopy[tour.id]?.[0] ?? tour.title}</h2>
+                <p>{tour.description}</p>
+                <button className="tp-action" type="button" tabIndex={-1} onClick={() => startTour(tour.id)}>
+                  {runningTourId === tour.id ? 'Resume tour' : 'Start tour'}
+                </button>
+              </section>
+            ) : (
+              <Home
+                fights={fights}
+                next={next}
+                lastMiss={lastMiss}
+                pausedExamples={pausedExamples}
+                runningTourId={runningTourId}
+                showTours={!!visit.showTours}
+                setShowTours={(showTours) => navigate({ showTours })}
+                openCourse={(destination, techId, fromStart) => navigate({ course: destination, techId, fromStart })}
+                startTour={startTour}
+              />
+            )}
+          </div>
+          {pendingLeave ? (
+            <div className="tp-notice" data-leave-fight="">
+              <h2>Leave {pendingLeave.current}?</h2>
+              <p>{pendingLeave.destination}</p>
+              <button type="button" tabIndex={-1} className="tp-action" data-confirm-leave="" onClick={onConfirmLeave}>
+                Leave · {pendingLeave.action}
+              </button>
+              <button type="button" tabIndex={-1} className="tp-action" onClick={onCancelLeave}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            study &&
+            lesson && (
+              <LessonStudy
+                key={`${study.techId}:${study.variation}`}
+                lesson={lesson}
+                selection={study}
+                preferred={visit.mode}
+                lapPart={visit.lapPart}
+                session={!protectedActivity ? session : null}
+                onSignKeyChange={onSignKeyChange}
+                protectedBookmark={protectedBookmark}
+                onLaunch={onLaunch}
+                changeExample={(variation) => navigate({ ...visit, fromStart: false, variation })}
+              />
+            )
+          )}
         </div>
-        {preview && <footer className="tp-foot">{preview}</footer>}
       </div>
     </div>
   );

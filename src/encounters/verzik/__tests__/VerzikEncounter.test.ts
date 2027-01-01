@@ -2367,6 +2367,66 @@ describe('Verzik Phase 3', () => {
     ]);
   });
 
+  it('rebuilds the opening practice wave from its seeds and clears it on a fresh run', () => {
+    const engine = new SimulationEngine({
+      encounter: new VerzikEncounter(),
+      enableIntro: false,
+      mechanics: { [VERZIK_START_KEY]: 'phase-two-combat' },
+      startPos: [36, 25],
+      combatSeed: 7,
+    });
+    const run = engine.getRunConfig();
+    const seeds = { openingNylocas: 3, openingLayout: 1 };
+    engine.reset([36, 25], { ...run, encounter: { ...run.encounter, seeds } });
+    expect(engine.getRunConfig().encounter.seeds).toEqual(seeds);
+    const rebuilt = createSimulationEngineFromRunConfig(engine.getRunConfig(), null)!;
+    advance(engine, 3);
+    advance(rebuilt, 3);
+    expect(rebuilt.getState().npcs).toEqual(engine.getState().npcs);
+    expect(engine.getState().npcs.map((npc) => npc.position)).toEqual(
+      expect.arrayContaining([
+        [21, 27],
+        [40, 27],
+        [31, 32],
+      ]),
+    );
+    engine.reset([36, 25]);
+    expect(engine.getRunConfig().encounter.seeds).toEqual({});
+    engine.reset([36, 25], run);
+    advance(engine, 3);
+    expect(engine.getState().npcs).toHaveLength(2);
+  });
+
+  it('keeps the practice layout for the first purple turn after ordinary turns and rebuilds it from the run seed', () => {
+    const engine = new SimulationEngine({
+      encounter: new VerzikEncounter(),
+      enableIntro: false,
+      mechanics: { [VERZIK_START_KEY]: 'phase-two-combat', infiniteHealth: true },
+      startPos: [36, 25],
+      combatSeed: 7,
+    });
+    const run = engine.getRunConfig();
+    const seeds = { openingNylocas: 3, openingLayout: 1, openingPurpleTurn: 3 };
+    engine.reset([36, 25], { ...run, encounter: { ...run.encounter, seeds } });
+    expect(engine.getRunConfig().encounter.seeds).toEqual(seeds);
+    const rebuilt = createSimulationEngineFromRunConfig(engine.getRunConfig(), null)!;
+    for (const attempt of [engine, rebuilt]) {
+      advance(attempt, 10, [36, 25]);
+      expect(attempt.getState().npcs).toHaveLength(1);
+      advance(attempt, 11, [36, 25]);
+      expect(attempt.getState().npcs.map((npc) => npc.position)).toEqual(
+        expect.arrayContaining([
+          [21, 27],
+          [40, 27],
+          [31, 32],
+        ]),
+      );
+      advance(attempt, 15);
+      expect(attempt.getState().npcs.filter((npc) => npc.spawnTick === 15)).toHaveLength(0);
+    }
+    expect(engine.getState().npcs).toEqual(rebuilt.getState().npcs);
+  });
+
   it.each(NYLO_NORTH_SPAWN.npcTypeIds)('spawns solo Nylocas %s on the north tile', (npcTypeId) => {
     const engine = setup({
       tile: [32, 29],
@@ -3750,6 +3810,23 @@ describe('Verzik Phase 2 combat', () => {
     expect(engine.playerPosition).toEqual([32, 20]);
   });
 
+  it('returns an urnbomb to Vengeance', () => {
+    const engine = setup({ start: 'phase-two-combat', tile: [32, 21], roll: () => 0.9 });
+    advance(engine, 5);
+    const player = engine['worldState'].getPlayer()!;
+    player.combatTimers = { ...player.combatTimers, vengeanceActive: true };
+    advance(engine, 6);
+    const urn = engine.getDamageHistory().find(({ source }) => source === 'Verzik urnbomb')!;
+    expect(player.combatTimers.vengeanceActive).toBe(false);
+    expect(engine['worldState'].pendingHits).toContainEqual(
+      expect.objectContaining({
+        targetId: VERZIK_ACTOR_ID,
+        recoil: true,
+        rolledDamage: Math.floor(urn.effectiveDamage * 0.75),
+      }),
+    );
+  });
+
   it('casts lightning after four urns and crosses into Phase 3 on defeat', () => {
     const trace = PHASE_THREE_TRANSITION_RESTORE;
     const engine = setup({
@@ -5120,6 +5197,8 @@ describe('Verzik add stats', () => {
     expect(nylo.formulaStats).toMatchObject({
       poisonResistance: 100,
       elementalWeakness: { element: 'fire', percent: 15 },
+      // Not the infoboxes' 0.
+      levels: { attack: 1, strength: 1, defence: 1, ranged: 1, magic: 1 },
     });
     expect(web.formulaStats?.poisonResistance).toBeUndefined();
     expect(web.formulaStats?.elementalWeakness).toBeUndefined();

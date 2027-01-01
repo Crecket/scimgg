@@ -16,6 +16,9 @@ const CLIENT_TICKS_PER_GAME_TICK = 30;
 export const PLAYER_GRAPHIC_PRELOAD_IDS = [
   SpotAnimID.VFX_PLAYER_SATURATED_HEART_INVIGORATE,
   SpotAnimID.VFX_PLAYER_MARK_OF_DARKNESS,
+  SpotAnimID.VFX_PLAYER_VENGEANCE,
+  SpotAnimID.VFX_PLAYER_CURE_ME,
+  SpotAnimID.VFX_PLAYER_SPELLBOOK_SWAP,
   SpotAnimID.VFX_TELEPORT_CASTING,
 ];
 
@@ -69,9 +72,8 @@ export class PlayerGraphicController {
 
   consumeEvents(events: GameEvent[]): void {
     for (const event of events) {
-      if (isCoreEvent(event, 'player_graphic_applied') && eventPlayerActorId(event) === PLAYER_ACTOR_ID) {
-        this.triggerGraphic(event.spotAnimId, event.tick);
-      }
+      if (!isCoreEvent(event, 'player_graphic_applied') || eventPlayerActorId(event) !== PLAYER_ACTOR_ID) continue;
+      if (event.spotAnimId !== undefined) this.triggerGraphic(event.spotAnimId, event.tick);
     }
   }
 

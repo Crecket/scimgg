@@ -303,34 +303,30 @@ export function createHarnessControls(
       ui().openModifiers();
     },
     'quick-search': () => ui().openQuickSearch(),
-    // Select a real row to reach its inline question or the docked example it starts.
+    // Open a real lesson's held example. Only a deliberate Play can ask to leave.
     training: async (arg, signal) => {
       const [presentation, state, id, ...extra] = (arg ?? '').split(':');
       if (presentation !== '' && presentation !== 'panel' && presentation !== 'centred')
         throw new Error('Choose training:panel or training:centred');
-      if (state && (!id || extra.length || (state !== 'confirm' && !(presentation === 'panel' && state === 'preview'))))
-        throw new Error('Choose confirm:<Tech id> or, for the docked panel, preview:<Tech id>');
-      ui().openTutorialPicker(presentation || undefined);
+      if (
+        state &&
+        (!id ||
+          extra.length ||
+          (state !== 'lesson' && state !== 'confirm' && !(presentation === 'panel' && state === 'preview')))
+      )
+        throw new Error('Choose lesson:<Tech id>, confirm:<Tech id> or, for the docked panel, preview:<Tech id>');
+      ui().openTutorialPicker(presentation || undefined, id);
       if (!state) return;
       await waitFor(() => !!HARNESS_SURFACES.training.find(), 'the training chooser', OPEN_TIMEOUT_MS, signal);
       if (stopped(signal)) return;
-      const row = [...document.querySelectorAll<HTMLButtonElement>('[data-training-menu] [data-tech-id]')].find(
-        (el) => el.dataset.techId === id,
-      );
-      if (!row) throw new Error(`No '${id}' lesson on this encounter's training page`);
-      row.click();
       const confirm = () => document.querySelector<HTMLButtonElement>('[data-training-menu] [data-confirm-leave]');
       const preview = () => document.querySelector<HTMLElement>('[data-preview-tech-id]')?.dataset.previewTechId === id;
-      await waitFor(
-        () => !!confirm() || (state === 'preview' && preview()),
-        'the selected lesson',
-        OPEN_TIMEOUT_MS,
-        signal,
-      );
-      if (state === 'preview' && !stopped(signal)) {
-        confirm()?.click();
-        await waitFor(preview, 'the docked preview', OPEN_TIMEOUT_MS, signal);
-      }
+      await waitFor(preview, 'the selected lesson', OPEN_TIMEOUT_MS, signal);
+      if (state !== 'confirm' || stopped(signal)) return;
+      const play = document.querySelector<HTMLButtonElement>('[data-training-menu] .ts-watch-actions button');
+      if (!play) throw new Error('Selected lesson has no Play button');
+      play.click();
+      await waitFor(() => !!confirm(), 'the leave question', OPEN_TIMEOUT_MS, signal);
     },
     shortcuts: () => ui().openShortcuts(),
     credits: () => ui().openCredits(),

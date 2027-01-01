@@ -708,9 +708,10 @@ describe('simulated partners in the engine', () => {
       expect(theirs).toStrictEqual({ ...mine, sourceId: ONE });
     });
 
-    it('refuses a partner a thrall and every control that is not a character’s own', () => {
+    it('refuses a partner a thrall, a Spellbook Swap and every control that is not a character’s own', () => {
       for (const action of [
         { type: 'castThrall', spellName: 'Resurrect Greater Ghost' },
+        { type: 'castSpellbookSwap', book: 'ancient' },
         { type: 'setBossHp', hp: 1 },
       ]) {
         const inputs = { 1: act(action as PlayableAction) };
@@ -796,6 +797,59 @@ describe('simulated partners in the engine', () => {
       ]);
       expect(engine.getState()).toMatchObject({ playerHP: 99, prayerState: { points: 99 } });
       expect(actorOf(engine, USER).stats.hitpoints.current).toBe(99);
+    });
+
+    it('gives Vengeance to the character who cast it, and spends it on a hit to them alone', () => {
+      const { engine, to, events } = fight({
+        script: {
+          npcs: [boss()],
+          ticks: { 3: { npcAttacks: () => [cast(USER)] }, 5: { npcAttacks: () => [cast(ONE)] } },
+        },
+        partners: [
+          partner(1, {
+            inventory: [RUNE.earth, RUNE.astral, RUNE.death],
+            supplies: { spellbook: 'lunar' },
+            inputs: { 1: act({ type: 'castVengeance' }) },
+          }),
+        ],
+      });
+      to(4);
+      expect(eventsOf(events, 'spell_self_cast')).toMatchObject([{ actorId: ONE }]);
+      expect(actorOf(engine, USER).combatTimers).toMatchObject({ vengeanceActive: false, vengeanceCooldownTicks: 0 });
+      expect(actorOf(engine, ONE).combatTimers.vengeanceActive).toBe(true);
+      expect(eventsOf(events, 'overhead_text')).toEqual([]);
+      to(6);
+      expect(actorOf(engine, ONE).combatTimers.vengeanceActive).toBe(false);
+      expect(eventsOf(events, 'overhead_text')).toMatchObject([
+        { anchor: { kind: 'actor', actorId: ONE }, overheadText: 'Taste vengeance!' },
+      ]);
+      expect(engine.getDamageHistory().at(-1)).toMatchObject({ sourceId: ONE, targetId: 'boss', effectiveDamage: 15 });
+    });
+
+    it("keeps the replies to a partner's casts on cooldown to themselves", () => {
+      const clicks = act({ type: 'castVengeance' });
+      const { engine, to, events } = fight({
+        script: { npcs: [boss()] },
+        partners: [
+          partner(1, {
+            inventory: [RUNE.earth, RUNE.astral, RUNE.death],
+            supplies: { spellbook: 'lunar' },
+            inputs: { 1: clicks, 3: clicks },
+          }),
+          partner(2, {
+            inventory: [RUNE.death, RUNE.blood, RUNE.soul, RUNE.cosmic],
+            supplies: { spellbook: 'arceuus' },
+            inputs: {
+              1: act({ type: 'castDeathCharge' }, { type: 'castMarkOfDarkness' }),
+              3: act({ type: 'castDeathCharge' }, { type: 'castMarkOfDarkness' }),
+            },
+          }),
+        ],
+      });
+      to(5);
+      expect(eventsOf(events, 'spell_self_cast')).toHaveLength(3);
+      expect(actorOf(engine, ONE).combatTimers.vengeanceCooldownTicks).toBeGreaterThan(0);
+      expect(eventsOf(events, 'game_message')).toEqual([]);
     });
 
     it('makes a hazard say whom it hits once there is anyone else to hit', () => {

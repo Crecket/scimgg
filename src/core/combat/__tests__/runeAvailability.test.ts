@@ -3,12 +3,15 @@ import { EQUIPMENT_COMBAT_FAMILIES } from '../../../data/equipmentCombatFamilies
 import { getAutocastableSpells, isCastableSpell } from '../../../data/spellCatalog';
 import {
   COMBINATION_RUNE,
+  CURE_ME_SPELL,
   DEATH_CHARGE_SPELL,
   getSpellLevelRequirement,
   getSpellRuneRequirement,
   MARK_OF_DARKNESS_SPELL,
   RUNE,
   SPELL_RUNE_REQUIREMENTS,
+  SPELLBOOK_SWAP_SPELL,
+  VENGEANCE_SPELL,
 } from '../../../data/spellRunes';
 import type { RunePouch } from '../../../types/encounterLoadout';
 import type { Inventory } from '../../../types/inventory';
@@ -192,15 +195,19 @@ describe('rune requirement coverage', () => {
   // Bounds the table to spells the simulator can actually resolve, so a typo'd or aspirational
   // entry cannot sit here looking authoritative. Self-casts are the deliberate exception: the
   // engine resolves them on the player rather than through the autocast catalog, and they are
-  // gated on this table just the same.
+  // gated on this table just the same. So is Humidify, which the Great Olm's Douse casts.
   it('only lists spells the simulator can cast', () => {
-    const selfCast: readonly string[] = [
+    const castWithoutAutocast: readonly string[] = [
       MARK_OF_DARKNESS_SPELL,
       DEATH_CHARGE_SPELL,
+      VENGEANCE_SPELL,
+      CURE_ME_SPELL,
+      SPELLBOOK_SWAP_SPELL,
+      'Humidify',
       ...THRALL_VARIANTS.map((variant) => variant.spellName),
     ];
     for (const spellName of Object.keys(SPELL_RUNE_REQUIREMENTS)) {
-      if (selfCast.includes(spellName)) continue;
+      if (castWithoutAutocast.includes(spellName)) continue;
       expect(isCastableSpell(spellName), `${spellName} is not a castable spell`).toBe(true);
     }
   });

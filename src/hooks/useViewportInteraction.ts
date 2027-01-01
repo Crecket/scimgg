@@ -42,6 +42,8 @@ interface UseViewportInteractionArgs {
   previewTargetTile: (target: Coordinate | null) => () => void;
   /** Training has blocked the learner's own input (`useSimulationWiring`'s `isLearnerInputBlocked`). */
   isLearnerInputBlocked?: () => boolean;
+  /** Whether a due tick may run (`useSimulationWiring`'s `tickMayRun`): asked before a manual step. */
+  tickMayRun?: () => boolean;
   /**
    * Gameplay intent ingress (`useSimulationWiring`'s `admitLearnerIntent`): how each click is
    * dispatched, or null to drop it. Absent, a click is dropped only while input is blocked.
@@ -104,6 +106,7 @@ export function useViewportInteraction({
   setArmedSpell,
   previewTargetTile,
   isLearnerInputBlocked,
+  tickMayRun,
   admitLearnerIntent = () => (isLearnerInputBlocked?.() ? null : dispatchInput),
   presentationAttempt,
   getPresentationAttempt,
@@ -118,15 +121,17 @@ export function useViewportInteraction({
       autoAdvance ||
       graphicsHeldRef.current ||
       !engineRef.current.canAdvance() ||
-      engineRef.current.isTutorialPaused()
+      engineRef.current.isTutorialPaused() ||
+      tickMayRun?.() === false
     )
       return;
     engineRef.current.advanceTick(moveTarget);
     // As in the live loop: a click dropped by an action lock (or ended by a teleport) must not stay
     // queued (and marked) for the next step or for auto-advance to walk to.
-    if (engineRef.current.didLastTickDiscardWalkTarget()) {
-      setTargetTile(null);
-      targetTileRef.current = null;
+    const walkTarget = engineRef.current.walkTargetAfterTick(targetTileRef.current);
+    if (walkTarget !== targetTileRef.current) {
+      setTargetTile(walkTarget);
+      targetTileRef.current = walkTarget;
     }
     const newState = engineRef.current.getState();
     const tickEvents = engineRef.current.getLastTickEvents();
@@ -178,6 +183,14 @@ export function useViewportInteraction({
     shownAttemptRef.current = presentationAttempt;
     setArmedSpell(null);
   }, [presentationAttempt, setArmedSpell]);
+  // Nor can a spell be aimed once its spellbook is gone: a borrowed one ran out, or the player chose another.
+  const spellbook = simulationState.swappedSpellbook?.book ?? simulationState.playerCombatSupplies.spellbook;
+  const shownSpellbookRef = useRef(spellbook);
+  useEffect(() => {
+    if (shownSpellbookRef.current === spellbook) return;
+    shownSpellbookRef.current = spellbook;
+    setArmedSpell(null);
+  }, [spellbook, setArmedSpell]);
   /** This render shows an attempt that has since been replaced (the state above lags a render). */
   const attemptReplaced = (): boolean =>
     getPresentationAttempt !== undefined &&

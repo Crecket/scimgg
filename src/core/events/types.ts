@@ -275,13 +275,16 @@ export type CoreGameEvent =
     } & BaseGameEvent)
   | ({
       type: 'player_graphic_applied';
-      spotAnimId: number;
+      /** Absent when the player only plays {@link sequenceId}. */
+      spotAnimId?: number;
       /**
        * The sequence the player plays with the graphic (an overload's shock). It takes the slot as a
        * flinch does, only from a sequence of no higher forced priority, and a same-tick attack
        * keeps it. Absent for a graphic alone, and in recordings made before it existed.
        */
       sequenceId?: number;
+      /** Ends the sequence after this many client cycles, for one that holds its last frame until the server ends it. */
+      sequenceCycles?: number;
     } & PlayerEventOwner &
       BaseGameEvent)
   | ({
@@ -298,11 +301,13 @@ export type CoreGameEvent =
   | ({
       /**
        * The player plays `animationId`, with `spotAnimId` on them (-1 for none), for something that is
-       * not an attack: a self-cast spell, or an encounter's own action such as a Great Olm Douse.
+       * not an attack: a self-cast spell, or an encounter's own action such as a Great Olm Douse. `height` lifts
+       * the graphic; absent, it stands on the floor under them.
        */
       type: 'spell_self_cast';
       animationId: number;
       spotAnimId: number;
+      height?: number;
     } & PlayerEventOwner &
       BaseGameEvent)
   | ({

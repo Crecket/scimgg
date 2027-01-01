@@ -9,13 +9,16 @@ export type PartnerChoice = Pick<PartnerRequest, 'slot' | 'roleId' | 'options'>;
 /**
  * The saved `choices` that `kind` can start with today. One for a slot, role or option it does not
  * offer is dropped, which leaves the slot off or the option at its default; an option equal to its
- * default is dropped too, so equal rosters read the same. None for a kind without partners.
+ * default is dropped too, so equal rosters read the same. With nothing saved it is the
+ * encounter's own default roster; an empty list is a choice too. None for a kind without partners.
  */
-export function offeredPartners(kind: string, choices: readonly PartnerChoice[] = []): readonly PartnerChoice[] {
-  const support = partnersForKind(kind)?.support;
-  if (!support) return [];
+export function offeredPartners(kind: string, saved?: readonly PartnerChoice[]): readonly PartnerChoice[] {
+  const partners = partnersForKind(kind);
+  if (!partners) return [];
+  const { support, defaults = [] } = partners;
+  const choices = saved ?? defaults;
   const bySlot = new Map<number, PartnerChoice>();
-  for (const { slot, roleId, options = {} } of choices) {
+  for (const { slot, roleId, options = {} } of choices as readonly PartnerChoice[]) {
     const role = support.roles.find(({ id }) => id === roleId);
     if (!role || slot > support.maxPartners || bySlot.has(slot)) continue;
     const changed = Object.entries(role.options ?? {}).flatMap(([id, spec]) => {
@@ -25,6 +28,24 @@ export function offeredPartners(kind: string, choices: readonly PartnerChoice[] 
     bySlot.set(slot, { slot, roleId, ...(changed.length > 0 ? { options: Object.fromEntries(changed) } : {}) });
   }
   return [...bySlot.values()].sort((a, b) => a.slot - b.slot);
+}
+
+/** Whether two rosters, both as {@link offeredPartners} gives them, are the same. */
+export function samePartners(a: readonly PartnerChoice[], b: readonly PartnerChoice[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every(({ slot, roleId, options = {} }, index) => {
+      const other = b[index];
+      const otherOptions = other.options ?? {};
+      const ids = Object.keys(options);
+      return (
+        other.slot === slot &&
+        other.roleId === roleId &&
+        ids.length === Object.keys(otherOptions).length &&
+        ids.every((id) => options[id] === otherOptions[id])
+      );
+    })
+  );
 }
 
 /** Whether the run `bootstrap` describes has exactly `choices` (as {@link offeredPartners} gives them) in it. */
@@ -76,7 +97,7 @@ export function parsePartnersPerEncounter(value: unknown): Record<string, readon
       );
       return [{ slot, roleId, ...(switches.length > 0 ? { options: Object.fromEntries(switches) } : {}) }];
     });
-    if (choices.length > 0) result[kind] = choices;
+    if (choices.length > 0 || stored.length === 0) result[kind] = choices;
   }
   return result;
 }

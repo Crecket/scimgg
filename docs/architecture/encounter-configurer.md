@@ -91,8 +91,8 @@ leave either. Opened there from the picker it keeps Start Encounter. Replays dis
   (`mechanicsConfigPerEncounter`), modifiers (`modifiersPerEncounter`), starting hitpoints
   (`startingHpPerEncounter`) and simulated partners (`partnersPerEncounter`, see [Simulated partners](#simulated-partners)), resolved as defaults -> variant's saved entry -> account toggles
   (`__player__`). Opening or closing a surface never resets anything. Practice aids (Infinite
-  Health, Infinite Prayer, Infinite Special Attack, Infinite Run Energy, Auto-Prepot) are remembered
-  like any other choice.
+  Health, Infinite Boss Health, Infinite Prayer, Infinite Special Attack, Infinite Run Energy,
+  Auto-Prepot) are remembered like any other choice.
 - **Edits save at once** from the configurer, desktop and mobile Practice and the Inferno layout
   workbench.
 - **Modifiers** are saved per encounter kind as the whole selection: `{}` is "every modifier off",
@@ -527,8 +527,8 @@ Settings search does not index it, as it indexes no control of this panel.
 
 ### Raid scale
 
-`RaidScaleField` follows the partners for encounters that declare `maxRaidScale` (7 for the Great Olm, 5 for Verzik
-and Xarpus). **Auto** follows the party size and takes the place of 1. A number sets a minimum. The numbers
+`RaidScaleField` follows the partners for encounters that declare `maxRaidScale` (7 for the Great Olm, 5 for Verzik,
+Xarpus and Sotetseg). **Auto** follows the party size and takes the place of 1. A number sets a minimum. The numbers
 stay in place; those below the party size are dimmed and unavailable. At maximum size the whole row is
 read-only and shows the maximum scale, without changing the saved choice. The hint stays below the row,
 with the encounter's `raidScaleHint` on its own line when present. The field is not in Practice.
@@ -544,7 +544,7 @@ with the encounter's `raidScaleHint` on its own line when present. The field is 
 - **`?scale=5`** on the encounter's address opens it at that scale and saves it, and the address shows a chosen one.
   An address without `scale` leaves the saved scale alone, and an unreadable one is Auto. Olm's address carries
   nothing else, so his saved phase, wall and element always stay. Where the address also carries the start (Verzik,
-  Xarpus), one without `phase` opens at the default start, `?scale=5` included, as it did before there were scales.
+  Xarpus, Sotetseg), one without `phase` opens at the default start, `?scale=5` included, as it did before there were scales.
 
 ## Stepped choices
 
