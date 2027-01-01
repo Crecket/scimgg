@@ -31,7 +31,7 @@ The player's own recording of 2027-01-01 (Scim recorder, `20270101-182857-manual
 - **Pummel.** Clip 7511, the special's, with sound 3454 on the swing, 2 of 2 (t162, t167, 5 ticks apart). RuneLite's `HUMAN_DINHS_BULWARK_CRUSH` (7507) is never played.
 - **Shield Bash.** The same clip with graphic 2623 at height 0 and no sound of its own, 3 of 3. In single combat it hits its target once (t156).
 - **Attacking on Block.** "Your bulwark gets in the way.", once for each, and the attack is dropped, 2 of 2 (t92, t144). At t144 the guard was 2 tiles away, so it is refused before the player walks up.
-- **Attack lock.** Leaving Block locks attacks, by changing style (left t104 and t147) or by equipping another weapon straight from Block (left t95, t100 and t123). An attack made 1, 1, 1, 2 and 6 ticks after is dropped without a message and is not made later. Attacks clicked 8 and 9 ticks after go through (t112, t132, t156). Nothing falls on the 7th, so 8 is the wiki's number and fits. Swapping from Pummel locks nothing (t117).
+- **Attack lock.** Leaving Block locks attacks, by changing style (left t104 and t147) or by equipping another weapon straight from Block (left t95, t100 and t123). An attack made 1, 1, 1, 2 and 6 ticks after is dropped without a message and is not made later. Attacks clicked 8 and 9 ticks after go through (t112, t132, t156). This fits the wiki's 8. Swapping from Pummel locks nothing (t117).
 - **Style kept.** Putting the bulwark back on returns to the style it was last on, Block included.
 - **Wielding.** Sound 2245 and graphic 2623 with no clip, 7 of 7, on either style. Changing to Block plays no graphic. The `GLOW_BLOCK` graphics, 1335 and 2622, never appear.
 - **Being hit.** Clip 7512 on either style.
@@ -62,7 +62,7 @@ From other players and raids:
 
 ### Still to record
 
-Hits taken on Block before and after 8 ticks, from something with a known max hit. That gives the reduction, its rounding and its delay. An attack clicked every tick after leaving Block would confirm the 8.
+Hits taken on Block before and after 8 ticks, from something with a known max hit. That gives the reduction, its rounding and its delay.
 
 ## Simulator policy
 
