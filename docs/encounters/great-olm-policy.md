@@ -268,5 +268,6 @@ with up to three.
 - **A partner who dies** stays dead for the rest of the run. In the game they can come back.
 - **What a partner does** is its role's own choice: see
   [the Head Runner](../architecture/simulated-partners.md#a-role-whose-job-is-where-it-stands) and
-  [the Melee Hand](../architecture/simulated-partners.md#olms-melee-hand). Two of the Melee Hand's are not what most
-  recorded players do: it crosses the room when nobody else does, and always in the Head Phase.
+  [the Melee Hand](../architecture/simulated-partners.md#olms-melee-hand). Three of the Melee Hand's are not what most
+  recorded players do: it crosses the room when nobody else does, and always in the Head Phase, and in a trio it kills the
+  Mage Hand first in P1 and P2, as hits on the Melee Hand would clench it.
