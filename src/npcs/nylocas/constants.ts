@@ -87,10 +87,9 @@ export const NYLOCAS_PILLAR_TILES: Readonly<Record<NylocasPillar, Coordinate>> =
 export const NYLOCAS_PILLAR_SIZE = 3;
 /**
  * What a support takes before it falls, by raid scale from 1. Every swing takes 1, whatever the size or style, a
- * tick after it is made. Measured for four players, and roughly for one and two. Three have what two do (the maintainer), and
- * five 50 less than four (policy).
+ * tick after it is made. Measured for four players, and roughly for one; policy: 50 less for each player more.
  */
-export const NYLOCAS_PILLAR_HP_BY_SCALE = [340, 290, 290, 190, 140] as const;
+export const NYLOCAS_PILLAR_HP_BY_SCALE = [340, 290, 240, 190, 140] as const;
 export const NYLOCAS_SWING_DELAY = 1;
 
 /** The room's cross of floor, as rows of [first y, last y, first x, last x]. */

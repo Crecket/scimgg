@@ -264,7 +264,7 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     variantKinds: [],
     slug: 'nylocas',
     registered: true,
-    replayVersion: 8,
+    replayVersion: 7,
     partnerReplayVersion: 8,
   },
 ];
