@@ -7,12 +7,12 @@ import type { NpcActor } from '../../../actors/NpcActor';
 import { setArenaConfig } from '../../../constants';
 import type { EncounterEngineRules } from '../../../encounters/types';
 import { TickEvents } from '../../../events/TickEvents';
-import { isCoreEvent } from '../../../events/types';
 import { WorldState } from '../../../WorldState';
 import { CombatSystem } from '../../CombatSystem';
 import {
   applyBulwarkBlock,
   BULWARK_STANCE_DELAY_TICKS,
+  bulwarkAttackRefusal,
   bulwarkStrengthBonus,
   selectShieldBashTargets,
   updateBulwarkBlock,
@@ -131,26 +131,15 @@ describe("Dinh's bulwark on Pummel", () => {
     expect(attack(player, [beside(player, 'primary', 1)]).nextAttackTick).toBe(TICK + 5);
   });
 
-  it('refuses a combat spell', () => {
-    const player = wearer(PUMMEL, { manualCastSpell: 'Fire Bolt' });
-    const { world, events } = attack(player, [beside(player, 'primary', 1)]);
-    expect(world.pendingHits).toHaveLength(0);
-    expect(player.manualCastSpell).toBeNull();
-    expect(events.find((event) => isCoreEvent(event, 'game_message'))).toMatchObject({
-      segments: [{ text: 'Your bulwark gets in the way.' }],
-    });
+  it('refuses a combat spell, and no other weapon does', () => {
+    expect(bulwarkAttackRefusal(wearer(PUMMEL, { manualCastSpell: 'Fire Bolt' }), TICK)).toBe('message');
+    expect(bulwarkAttackRefusal(wearer(PUMMEL), TICK)).toBeUndefined();
+    const whip = wearer(PUMMEL, { equipment: { weapon: WHIP }, manualCastSpell: 'Fire Bolt' });
+    expect(bulwarkAttackRefusal(whip, TICK)).toBeUndefined();
   });
 });
 
 describe("Dinh's bulwark on Block", () => {
-  it('cannot attack, and keeps an armed special', () => {
-    const player = wearer(BLOCK, { isSpecialAttackActive: true });
-    const { world, nextAttackTick } = attack(player, [beside(player, 'primary', 1)]);
-    expect(world.pendingHits).toHaveLength(0);
-    expect(nextAttackTick).toBeUndefined();
-    expect(player.isSpecialAttackActive).toBe(true);
-  });
-
   it('takes a fifth off damage from 8 ticks after it goes up, and restarts once it has come down', () => {
     const player = wearer(BLOCK);
     expect(applyBulwarkBlock(50, player, TICK)).toBe(50);
@@ -207,7 +196,7 @@ describe('Shield Bash', () => {
     expect(world.pendingHits.map((hit) => hit.targetId)).toEqual(['primary']);
   });
 
-  it('stops at 10 targets, the clicked one among them', () => {
+  it('stops at 9 targets, the clicked one among them', () => {
     const player = armed();
     const npcs = Array.from({ length: 15 }, (_, index) => beside(player, `npc-${index}`, 2));
     const primary = beside(player, 'primary', 1);

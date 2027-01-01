@@ -29,8 +29,8 @@ Other wiki pages add or contradict:
 The player's own recording of 2027-01-01 (Scim recorder, `20270101-182857-manual`) has Dinh's blazing bulwark against Varrock guards in single combat and lizardmen on the Kourend Battlefront in multicombat. Ticks below are its own.
 
 - **Pummel.** Clip 7511, the special's, with sound 3454 on the swing, 2 of 2 (t162, t167, 5 ticks apart). RuneLite's `HUMAN_DINHS_BULWARK_CRUSH` (7507) is never played.
-- **Shield Bash.** The same clip with graphic 2623 at height 0 and no sound of its own, 3 of 3. In single combat it hits its target once (t156).
-- **Attacking on Block.** "Your bulwark gets in the way.", once for each, and the attack is dropped, 2 of 2 (t92, t144). At t144 the guard was 2 tiles away, so it is refused before the player walks up.
+- **Shield Bash.** The same clip and sound with graphic 2623 at height 0, all on the same cycle, 3 of 3. The sound is an area sound with range 5 here, and a plain one on Pummel. In single combat it hits its target once (t156).
+- **Attacking on Block.** "Your bulwark gets in the way.", once for each, and the attack is dropped, 2 of 2 (t92, t144). At t144 the guard was 2 tiles away, and the player turned to it without taking a step. An attack dropped by the lock takes none either (t153).
 - **Attack lock.** Leaving Block locks attacks, by changing style (left t104 and t147) or by equipping another weapon straight from Block (left t95, t100 and t123). An attack made 1, 1, 1, 2 and 6 ticks after is dropped without a message and is not made later. Attacks clicked 8 and 9 ticks after go through (t112, t132, t156). This fits the wiki's 8. Swapping from Pummel locks nothing (t117).
 - **Style kept.** Putting the bulwark back on returns to the style it was last on, Block included.
 - **Wielding.** Sound 2245 and graphic 2623 with no clip, 7 of 7, on either style. Changing to Block plays no graphic. The `GLOW_BLOCK` graphics, 1335 and 2622, never appear.
@@ -40,7 +40,7 @@ The player's own recording of 2027-01-01 (Scim recorder, `20270101-182857-manual
 
 From other players and raids:
 
-- **Shield Bash's clip and graphic.** Animation 7511 (`HUMAN_DINHS_BULWARK_BASH`) with graphic 1336 (`DINHS_BULWARK_GLOW_IDLE`) at height 0 on the same cycle, on both specials in two Theatre of Blood recordings (Scim recorder, 2026-12-31).
+- **Shield Bash's clip and graphic.** Animation 7511 (`HUMAN_DINHS_BULWARK_BASH`) with graphic 1336 (`DINHS_BULWARK_GLOW_IDLE`) at height 0 and sound 3454 on the same cycle, on both specials in two Theatre of Blood recordings (Scim recorder, 2026-12-31).
 - **Speed and hit timing.** 67 specials in Blert's Nylocas rooms: no next attack came sooner than 5 ticks, and the target's hitpoints fell on the tick after the swing.
 - **Equip glow.** Graphic 1336 also plays at height 0 on the tick the bulwark is put on, with no animation, both times in the recordings (3 and 2 ticks before the special). The special starts it again.
 - **Poses.** Stand 7508, run 7509 and walk 7510 in the same recordings.

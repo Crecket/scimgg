@@ -49,9 +49,15 @@ export function updateBulwarkBlock(player: PlayerActor, tick: TickNumber): void 
   }
 }
 
-/** Whether leaving Block still keeps the player from attacking, with any weapon. */
-export function isBulwarkAttackLocked(player: PlayerActor, tick: TickNumber): boolean {
-  return player.bulwarkAttackLockedUntilTick !== undefined && tick < player.bulwarkAttackLockedUntilTick;
+/**
+ * How an attack in hand is refused: no combat spell with the bulwark and no attack on Block, each with the
+ * message, and none with any weapon within 8 ticks of leaving Block, without one.
+ */
+export function bulwarkAttackRefusal(player: PlayerActor, tick: TickNumber): 'message' | 'silent' | undefined {
+  if (isBulwarkBlocking(player) || (isDinhsBulwark(player.equipment.weapon) && player.manualCastSpell)) {
+    return 'message';
+  }
+  return tick < (player.bulwarkAttackLockedUntilTick ?? 0) ? 'silent' : undefined;
 }
 
 /** "incoming damage is reduced by 20%", from 8 ticks after switching to Block. Rounded down. */

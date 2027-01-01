@@ -2102,7 +2102,9 @@ describe('coreAudioRules', () => {
   });
 
   // docs/research/dinhs-bulwark.md, recorded on the ornament.
-  it.each([21015, 28682])("plays bulwark %i's own Pummel and wield sounds, and none on Shield Bash", (weaponId) => {
+  it.each([
+    21015, 28682,
+  ])("plays bulwark %i's swing sound on Pummel and Shield Bash, and its wield sound", (weaponId) => {
     const swing: GameEvent = {
       type: 'attack_started',
       eventId: 1,
@@ -2119,7 +2121,7 @@ describe('coreAudioRules', () => {
       return mockAudioEngine.play.mock.calls.map(([id]) => id);
     };
     expect(heard(swing)).toEqual([3454]);
-    expect(heard({ ...swing, usingSpecialAttack: true })).toEqual([]);
+    expect(heard({ ...swing, usingSpecialAttack: true })).toEqual([3454]);
     expect(
       heard({ type: 'item_equipped', eventId: 2, tick: 0, slot: 'weapon', itemId: weaponId, equipSound: 'fun' }),
     ).toEqual([2245]);

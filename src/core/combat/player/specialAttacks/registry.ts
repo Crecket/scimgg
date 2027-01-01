@@ -556,7 +556,7 @@ export const SPECIAL_ATTACK_REGISTRY: SpecialAttackRegistry = {
 
   // DINHS_BULWARK
   21015: SHIELD_BASH,
-  // The blazing ornament's own glow, by gameval name (LEAGUE_4_DINHS_BULWARK_GLOW_IDLE); not observed.
+  // The blazing ornament's own glow, LEAGUE_4_DINHS_BULWARK_GLOW_IDLE: all 3 of its recorded specials.
   28682: { ...SHIELD_BASH, graphicId: 2623 },
 
   // DARK_BOW

@@ -26,12 +26,13 @@ const attackBoss: EngineAction = { type: 'attackTarget', targetId: 'boss' };
 function fight(
   actions: Readonly<Record<number, readonly EngineAction[]>>,
   ticks: Readonly<Record<number, ScriptedTick>> = {},
+  distance = 1,
 ) {
   const inventory = createEmptyInventory();
   inventory[0] = { id: WHIP };
   const engine = new SimulationEngine({
     encounter: new ScriptedEncounter({
-      npcs: [scriptedNpc({ id: 'boss', position: [START[0], START[1] + 1] })],
+      npcs: [scriptedNpc({ id: 'boss', position: [START[0], START[1] + distance] })],
       ticks,
     }),
     startPos: START,
@@ -103,6 +104,23 @@ describe("Dinh's bulwark in the engine", () => {
           messages.push(tick);
     }
     expect(messages).toEqual([3]);
+  });
+
+  // Recorded at t144 (Block) and t153 (locked): the player turns to the target and takes no step.
+  it.each([
+    { name: 'on Block', change: [] },
+    { name: 'in the lock after it', change: [style(PUMMEL)] },
+  ])('takes no step toward a target out of reach when refused $name', ({ change }) => {
+    const { engine, to } = fight({ 1: [style(BLOCK)], 3: [...change, attackBoss] }, {}, 5);
+    to(6);
+    expect(engine.playerPosition).toEqual(START);
+  });
+
+  it('keeps an armed special when refused', () => {
+    const { engine, attackTicks, to } = fight({ 1: [style(BLOCK), { type: 'specialAttackToggle' }], 3: [attackBoss] });
+    to(5);
+    expect(attackTicks).toEqual([]);
+    expect(engine.getState().isSpecialAttackActive).toBe(true);
   });
 
   it('reduces an NPC hit and a hazard from the 8th tick on Block', () => {

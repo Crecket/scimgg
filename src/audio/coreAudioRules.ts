@@ -593,7 +593,7 @@ const STYLE_ATTACK_SOUNDS: Record<number, Partial<Record<AttackKind, number>>> =
   // slash, as their clips are (`weaponAnimations.ts`).
   28988: ZAMORAKIAN_SPEAR_STYLE_SOUNDS,
   29849: ZAMORAKIAN_SPEAR_STYLE_SOUNDS,
-  [DINHS_BULWARK]: { melee_crush: 3454 }, // Pummel, both swings recorded: docs/research/dinhs-bulwark.md.
+  [DINHS_BULWARK]: { melee_crush: 3454 }, // Pummel and Shield Bash, 7 of 7 recorded: docs/research/dinhs-bulwark.md.
 };
 
 /**
@@ -798,8 +798,6 @@ function resolvePlayerAttackSound(event: GameEvent): SoundRuleValue | null {
       );
     }
     if (usingSpecialAttack) {
-      // Shield Bash has no sound of its own, 3 of 3 recorded.
-      if (weaponId === DINHS_BULWARK) return null;
       if (TOXIC_BLOWPIPE_WEAPONS.has(weaponId)) return TOXIC_BLOWPIPE_SPEC;
       if (DRAGON_CLAWS_WEAPONS.has(weaponId)) return DRAGON_CLAWS_SPEC;
       if (SPEC_SOUND_GODSWORD_WEAPONS.has(weaponId)) return GODSWORD_SPEC;

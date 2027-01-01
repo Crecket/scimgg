@@ -108,7 +108,12 @@ import {
 import { chebyshevDistanceToRect, isInAttackRange, isUnderNpc } from './combat/distance';
 import { advanceNpcHitpointRegen } from './combat/npcRegeneration';
 import { isConflictionAttackEligible } from './combat/player/confliction';
-import { applyBulwarkBlock, isBulwarkBlocking, updateBulwarkBlock } from './combat/player/dinhsBulwark';
+import {
+  applyBulwarkBlock,
+  bulwarkAttackRefusal,
+  isBulwarkBlocking,
+  updateBulwarkBlock,
+} from './combat/player/dinhsBulwark';
 import {
   type FirstPartyPlayerAttackProjectionSummary,
   projectFirstPartyPlayerAttack,
@@ -2062,6 +2067,7 @@ export class SimulationEngine {
 
     // A bound player drops the walk target, keeping the attack intent (EncounterContext.bindPlayerMovementUntil).
     if (tick < who.movementUnbindTick) who.walkTargetDiscarded = true;
+    this.refuseBulwarkAttack(who, player, tick);
     const npc = this.getNpcInteractionTarget(who, player);
     const loc = this.getLocInteractionTarget(player);
     this.movePlayer(who, player, tick, walkTarget, npc, loc);
@@ -2100,6 +2106,18 @@ export class SimulationEngine {
       player.pendingLocInteraction = undefined;
       this.encounter.onLocInteraction?.({ kind: 'locInteraction', key: loc.key }, ctx, who.id);
     }
+  }
+
+  /** Drops an attack Dinh's bulwark does not allow, before any step toward its target: the player only turns to it. */
+  private refuseBulwarkAttack(who: PlayerRuntime, player: PlayerActor, tick: number): void {
+    if (!player.alive || player.attackTarget === null || !player.attackInteractionActive) return;
+    const refusal = bulwarkAttackRefusal(player, tick);
+    const target = this.worldState.getNpc(player.attackTarget);
+    if (refusal === undefined || !target || !canPlayerStartAttackOn(player, target)) return;
+    facePlayerTowardNpc(player, target);
+    clearPlayerAttackIntent(player);
+    who.walkTargetDiscarded = true;
+    if (refusal === 'message') this.sendGameMessage(who, [{ text: 'Your bulwark gets in the way.' }]);
   }
 
   /** One player's steps for the tick: to an object, an NPC or an attack target in hand, else the walk target. */

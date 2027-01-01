@@ -35,7 +35,7 @@ import {
 import { isAscensionCrossbows, nextAscensionCrossbowSide } from './ascensionCrossbows';
 import { getChinchompaArea } from './chinchompa';
 import { getConflictionAccuracyMode, resolveConflictionAttackIdentity } from './confliction';
-import { isBulwarkAttackLocked, isBulwarkBlocking, isDinhsBulwark, selectShieldBashTargets } from './dinhsBulwark';
+import { selectShieldBashTargets } from './dinhsBulwark';
 import {
   type FirstPartyPlayerAttackOptions,
   planFirstPartyPlayerAttack,
@@ -270,22 +270,6 @@ export function processPlayerAutoAttack(player: PlayerActor, deps: PlayerAutoAtt
   if (pause && deps.world.tick >= pause.resumeTick) {
     player.autoAttackPause = null;
   } else if (pause?.targetId === npc.id) {
-    return;
-  }
-
-  // docs/research/dinhs-bulwark.md: no combat spell with it and no attack on Block, each refused with the
-  // message. Within 8 ticks of leaving Block an attack is dropped without one, and has to be made again.
-  if (isBulwarkBlocking(player) || (isDinhsBulwark(player.equipment.weapon) && player.manualCastSpell)) {
-    deps.tickEvents.emit({
-      type: 'game_message',
-      kind: 'game',
-      segments: [{ text: 'Your bulwark gets in the way.' }],
-    });
-    clearPlayerAttackIntent(player);
-    return;
-  }
-  if (isBulwarkAttackLocked(player, deps.world.tick)) {
-    clearPlayerAttackIntent(player);
     return;
   }
 
