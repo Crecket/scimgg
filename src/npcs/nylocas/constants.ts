@@ -109,6 +109,9 @@ export const NYLOCAS_ROOM_FLOOR: ReadonlySet<string> = new Set(
   ),
 );
 
+/** An Ice Barrage of 32 ticks holds one for 12: 66 of 66 that were iced in a lane of Blert's rooms and lived walked on then. */
+const NYLOCAS_FREEZE_RESISTANCE = 60;
+
 /** Both sizes have the same levels in every style. Magic strength is the Wiki's, though each attack states its own max hit. */
 export const NYLOCAS_STATS: Readonly<Record<'small' | 'big', NpcFormulaStats>> = {
   small: {
@@ -117,6 +120,7 @@ export const NYLOCAS_STATS: Readonly<Record<'small' | 'big', NpcFormulaStats>> =
     defensive: { stab: 0, slash: 0, crush: 0, rangedLight: 0, rangedStandard: 0, rangedHeavy: 0, magic: 0 },
     elementalWeakness: { element: 'fire', percent: 15 },
     poisonResistance: 100,
+    freezeResistance: NYLOCAS_FREEZE_RESISTANCE,
   },
   big: {
     levels: { attack: 250, strength: 230, defence: 20, ranged: 250, magic: 20 },
@@ -124,12 +128,13 @@ export const NYLOCAS_STATS: Readonly<Record<'small' | 'big', NpcFormulaStats>> =
     defensive: { stab: 0, slash: 0, crush: 0, rangedLight: 0, rangedStandard: 0, rangedHeavy: 0, magic: 0 },
     elementalWeakness: { element: 'fire', percent: 15 },
     poisonResistance: 100,
+    freezeResistance: NYLOCAS_FREEZE_RESISTANCE,
   },
 };
 
 /**
  * The glow on one that is hit again by a player who is shut out of it. That it shows then is the maintainer's report; the id is
- * `TOB_NYLOCAS_SHIELDED` in RuneLite's `runelite-api/src/main/java/net/runelite/api/gameval/SpotanimID.java` (BSD-2-Clause).
+ * `TOB_NYLOCAS_SHIELDED` in RuneLite's `runelite-api/src/main/java/net/runelite/api/gameval/SpotanimID.java`.
  */
 export const NYLOCAS_SHIELDED_SPOTANIM = 1558;
 

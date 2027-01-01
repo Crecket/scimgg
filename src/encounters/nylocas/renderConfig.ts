@@ -6,7 +6,12 @@ import {
   nylocasNpcId,
 } from '../../npcs/nylocas/constants';
 import { NYLOCAS_PILLAR_NPC_ID } from '../../npcs/nylocas/pillars';
-import { VASILIAS_ARRIVING_NPC_ID, VASILIAS_NPC_IDS, VASILIAS_SEQS } from '../../npcs/nylocas/vasilias';
+import {
+  VASILIAS_ARRIVE_SEQ,
+  VASILIAS_ARRIVING_NPC_ID,
+  VASILIAS_NPC_IDS,
+  VASILIAS_SEQS,
+} from '../../npcs/nylocas/vasilias';
 import type { AuthoredEncounterRenderConfig } from '../../render/scene/encounterRenderConfig';
 import {
   NYLOCAS_MAP_LEVEL,
@@ -20,8 +25,9 @@ import { NylocasSceneObjectController } from './sceneObjects';
 const bossForm = (npcTypeId: number, style: keyof typeof VASILIAS_SEQS) => ({
   npcTypeId,
   idleSeqId: VASILIAS_SEQS[style].idle,
-  attackClips: { attack: VASILIAS_SEQS[style].attack },
+  attackClips: { attack: VASILIAS_SEQS[style].attack, arrive: VASILIAS_ARRIVE_SEQ },
   deathSeqId: VASILIAS_SEQS[style].death,
+  bossDeathAnimationEnabled: true,
   holdDeathUntilRemoved: true,
 });
 

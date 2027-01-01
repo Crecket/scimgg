@@ -19,6 +19,8 @@ export const VASILIAS_SIZE = 4;
 
 /** What he drops in as, before he can be attacked. */
 export const VASILIAS_ARRIVING_NPC_ID = 8354;
+/** His drop from the ceiling, the whole of his arrival long: both recordings of a party of four. */
+export const VASILIAS_ARRIVE_SEQ = 8075;
 export const VASILIAS_NPC_IDS = { melee: 8355, magic: 8356, range: 8357 } as const satisfies Record<
   NylocasStyle,
   number

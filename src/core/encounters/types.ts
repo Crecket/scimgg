@@ -179,6 +179,11 @@ export interface EncounterEngineRules {
   playerAttackAlwaysAccurate?(attack: EncounterPlayerAttackRef, ctx: EncounterEngineContext): boolean;
   validateAttack?(attackKind: AttackKind, targetId: ActorId, ctx: EncounterEngineContext): boolean | null;
   /**
+   * Whether an attack made now can gain experience from `target`. `false` is for one whose damage `resolveTargetHitDamage`
+   * will take away as it lands: experience is shown as the attack is made. It must be side-effect free.
+   */
+  grantsExperience?(target: Readonly<NpcActor>, style: DamageType, ctx: EncounterEngineContext): boolean;
+  /**
    * Whether the player's attack on `attack.targetId` may start while their attack delay is still running: one that
    * "may be attacked on attack cooldown". `attack.style` is the one it will be delivered in, a special attack's or a
    * manual cast's included. The attack then launches as any other, and adds its own delay from its tick, which

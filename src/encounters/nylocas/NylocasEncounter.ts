@@ -40,6 +40,7 @@ import {
   NYLOCAS_SWING_DELAY,
   type NylocasPillar,
 } from '../../npcs/nylocas/constants';
+import { nylocasShutsOut } from '../../npcs/nylocas/foreseenDeath';
 import {
   createNylocas,
   losePillar,
@@ -232,6 +233,8 @@ export class NylocasEncounter implements Encounter {
 
   getEngineRules(): EncounterEngineRules {
     return {
+      grantsExperience: (target, style, { player, tick, world }) =>
+        !nylocasShutsOut(target as NpcActor, player.id, style, { tick, pendingHits: world.pendingHits }),
       resolveTargetHitDamage: ({ target, style, damage, launchTick }, { player, tick }) => {
         const boss = vasiliasDefinition.getState(target as NpcActor);
         if (boss) {
@@ -367,7 +370,14 @@ export class NylocasEncounter implements Encounter {
     }
     if (this.wave === NYLOCAS_WAVES.length && this.alive === 0) {
       this.bossTick ??= nextInstanceCycle(this.lastGoneTick) + NYLOCAS_BOSS_DELAY;
-      if (ctx.tick === this.bossTick) ctx.spawnNpc(createVasilias(ctx.tick, this.raidScale));
+      if (ctx.tick === this.bossTick) {
+        ctx.spawnNpc(createVasilias(ctx.tick, this.raidScale));
+        emitEncounterVisual(ctx.tickEvents, {
+          animations: [{ actorId: VASILIAS_ID, clipId: 'arrive', delayCycles: 0 }],
+          projectiles: [],
+          graphics: [],
+        });
+      }
     }
     this.showPillars(ctx);
     return [];
@@ -378,7 +388,8 @@ export class NylocasEncounter implements Encounter {
     this.outcome = {
       phase: 'resolving',
       decisiveTick: defeat.tick,
-      completionTick: defeat.tick + VASILIAS_REMOVAL_TICKS + 1,
+      // The room is over on the first tick of a cycle once he is gone.
+      completionTick: nextInstanceCycle(defeat.tick + VASILIAS_REMOVAL_TICKS + 1),
       primaryActorId: VASILIAS_ID,
       completionActorIds: [VASILIAS_ID],
     };
@@ -397,7 +408,7 @@ export class NylocasEncounter implements Encounter {
       if (member.actor.alive) this.enter(member, ctx);
     }
     if (this.startTick === null) emitInstanceTimer(ctx.tickEvents, PLAYER_ACTOR_ID, ctx.tick);
-    if (this.outcome.phase === 'resolving' && !ctx.world.getAllNpcs().some(({ id }) => id === VASILIAS_ID)) {
+    if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick) {
       this.outcome = { ...this.outcome, phase: 'victory' };
     }
     return reflected;

@@ -1,5 +1,5 @@
 /**
- * Nyloer: the Nylocas room's wave numbers, after the plugin-hub plugin of that name (EIKOOT/nyloer, BSD-2-Clause, at
+ * Nyloer: the Nylocas room's wave numbers, after the plugin-hub plugin of that name (EIKOOT/nyloer at
  * 9b400ec733fb7d83c261affee4b8edf4feb3fb5f), drawn only. What it draws is `encounters/nylocas/nyloer.ts`.
  *
  * Its role comes from the room's own role setting. Its fonts, symbols, color codes and menu rules typed in as text are left out.

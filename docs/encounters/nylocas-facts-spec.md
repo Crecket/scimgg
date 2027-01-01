@@ -7,7 +7,7 @@ Unless a line names another source, it was measured in 60 trio rooms from [Blert
 ## Clock
 
 - The instance runs on a cycle of 4 ticks. Waves come only on the first tick of a cycle, and the first one on the second such tick after going in: room tick 4 from a perfect entry, 5 to 7 from a late one.
-- Ticks from each wave to the next, 1 to 30: 4 4 4 4 16 4 12 4 12 8 8 8 8 8 8 4 12 8 12 16 8 12 8 8 8 4 8 4 4 4. Nyloer ([EIKOOT/nyloer](https://github.com/EIKOOT/nyloer), BSD-2-Clause) and Blert's plugin have the same.
+- Ticks from each wave to the next, 1 to 30: 4 4 4 4 16 4 12 4 12 8 8 8 8 8 8 4 12 8 12 16 8 12 8 8 8 4 8 4 4 4. Nyloer ([EIKOOT/nyloer](https://github.com/EIKOOT/nyloer)) and Blert's plugin have the same.
 - A wave waits 4 ticks more while at least 12 Nylocas are left, or 24 once wave 20 is out. Everything not removed yet counts, dying ones included, and a big one counts once.
 - The boss drops in on the fifth cycle start after the last one is gone.
 
@@ -30,7 +30,9 @@ Unless a line names another source, it was measured in 60 trio rooms from [Blert
 
 ## Splits
 
-Two small ones appear on the tick a big one is gone, each in any of the three styles with equal odds. From the big one's last tile they appear at (0, 0) and (1, 1). In the west lane both are a tile further east, and in the east lane a tile further west. At the two lane mouths, x = 25 and x = 37, they share the column that is inside.
+Two small ones appear on the tick a big one is gone, each in any of the three styles with equal odds. From the big one's last tile they appear at (0, 0) and (1, 1). In the west lane both are a tile further east, and in the east lane a tile further west. At the two lane mouths, x = 25 and x = 37, they share the column that is inside. One born in a lane walks it to the end like any other: none of 711 in the recordings and raids stood still there.
+
+A new one looks along its lane into the room, and a split inside the room the way it is about to step.
 
 They are never aggressive and go for any of the four pillars. Nyloer gives them the number of the next wave, or that of a wave that spawns on the same tick.
 
@@ -50,7 +52,9 @@ N is two recordings of Normal Mode rooms with four players, `20261231-160227-reg
 - When it fell, every Nylocas at it turned aggressive on one tick and set off after the player on the next. The player lost 31 hitpoints 3 ticks after they turned, with nothing else in reach.
 - A collapse hurts everyone in the room, for up to 50, and everyone dies once all four are down ([Strategies](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605), [Support](https://oldschool.runescape.wiki/w/Support_(Theatre_of_Blood)?oldid=15201834)). Rocks fall from the roof on the players.
 - The bar over the room is the four together until the boss comes (E).
-- Object 32862 is one standing, 32863 one falling and 32864 one that is down. The fall is sequence 8074, 4 ticks long: `NYLOCAS_PILLAR_COLLAPSE` in RuneLite's `gameval/AnimationID.java` (BSD-2-Clause).
+- Object 32862 is one standing, 32863 one falling and 32864 one that is down. The fall is sequence 8074, 4 ticks long: `NYLOCAS_PILLAR_COLLAPSE` in RuneLite's `gameval/AnimationID.java`.
+- One swings every 3 ticks, and first 3 ticks after it arrives: all 155 in three recordings.
+- An Ice Barrage holds one for 12 ticks, where others are held for 32: 66 of 66 that were iced in a lane and lived. While it is frozen it does not swing. In a recording one swung at ages 7 and 10, was iced at 11, and swung again at 25 and every 3 ticks from there.
 
 ## Projectiles
 
@@ -76,12 +80,13 @@ Measured in 74 rooms from Blert: the 60 trios, 4 more that wiped on him, and 10 
 - He appears at (30, 23), 4 tiles wide, as NPC 8354. At age 2 he becomes 8355, his melee form, and can be attacked. 8356 is his magic form and 8357 his ranged one.
 - He changes form at age 11 and every 10 ticks from there, always to one of the other two, about evenly. He stops once he has no hitpoints left.
 - Hitpoints: 1,875 for up to three players, 2,187 for four, 2,500 for five. Levels, bonuses, the max hit of 70 and the fire weakness are from [Nylocas Vasilias](https://oldschool.runescape.wiki/w/Nylocas_Vasilias).
+- He drops from the ceiling (animation 8075) for the 2 ticks before he can be attacked.
 - He attacks every 4 ticks, twice in each form: at ages 3 and 7, and after a change from the 2nd or the 3rd tick on. The 2nd was 13 of 58 times after the first form, 125 of 167 after a ranged one and 181 of 337 after the others.
 - He attacks from beside his target in every form, and walks only to one he cannot reach. Each attack is on any living player: in a trio the same one again 35% of the time.
 - A melee hit lands on the tick of the attack, a magic one a tick later, a ranged one 1 or sometimes 2 ticks later. The right overhead blocks melee and lets up to 17 of a ranged or magic hit through.
 - A hit in the wrong style heals him by its damage and does the same to whoever made it ([Strategies](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies)). The form he had when the attack was made counts.
 - Everyone stops attacking him when he changes.
-- He is gone 5 or 6 ticks after he reaches 0 hitpoints, as a big Nylocas is.
+- He is gone 5 or 6 ticks after he reaches 0 hitpoints, as a big Nylocas is, and the room is complete on the next tick that starts a cycle (3 of 3 recordings). The room's time runs from the tick the supports appear to that one.
 
 ## Room
 

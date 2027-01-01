@@ -21,6 +21,8 @@ export interface NylocasWeapon {
   readonly clump?: true;
   /** Swings through what stands beside its target, across from whoever swings it. */
   readonly sweeps?: true;
+  /** Worth its slow speed for the first hit on one that has just come in. */
+  readonly opens?: true;
   /** Hits like this only with a spell of that reach selected. */
   readonly casts?: true;
 }
@@ -35,7 +37,7 @@ const reach = (attackRange: number, attackSpeed: number): GearSet['attack'] => (
 });
 const WEAPONS: readonly NylocasWeapon[] = [
   { id: 12926, style: 'range', attack: reach(5, 2), kills: { small: 0.73, big: 0.47 } }, // Toxic blowpipe
-  { id: 20997, style: 'range', attack: reach(10, 5), kills: { small: 0.87, big: 0.77 } }, // Twisted bow
+  { id: 20997, style: 'range', attack: reach(10, 5), kills: { small: 0.87, big: 0.77 }, opens: true }, // Twisted bow
   { id: 11959, style: 'range', attack: reach(9, 3), kills: { small: 0.68, big: 0.35 }, clump: true }, // Black chinchompa
   { id: 31113, style: 'magic', attack: reach(8, 3), kills: { small: 0.75, big: 0.5 } }, // Eye of Ayak
   { id: 21006, style: 'magic', attack: reach(10, 5), kills: { small: 0.8, big: 0.6 }, clump: true, casts: true }, // Kodai wand

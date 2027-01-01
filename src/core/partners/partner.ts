@@ -31,6 +31,8 @@ export interface PartnerRole {
   /** How this role fights, shown beside its options in the configurer. */
   readonly about?: string;
   readonly loadout: EncounterLoadout;
+  /** What it comes with instead in a party of `players`, the user included, where that differs. */
+  readonly loadoutFor?: (players: number) => EncounterLoadout;
   /** What the user may choose about how it plays, by id; absent when there is nothing to choose. */
   readonly options?: OptionSpecs;
   readonly params: ParamSpecs;
@@ -82,6 +84,7 @@ export function partnerStrategy<
   readonly label: string;
   readonly about?: string;
   readonly loadout: EncounterLoadout;
+  readonly loadoutFor?: (players: number) => EncounterLoadout;
   readonly options?: Options;
   readonly params: Params;
   readonly switchesTo?: (options: OptionsOf<Options>) => readonly GearSet[];

@@ -6,7 +6,7 @@ import { NO_SCENE_DISPLAY_EDITS, type SceneDisplayEdits } from './sceneDisplayEd
  * its collision and line-of-sight blocking; nothing here reaches the fight. A recording carries it
  * for display (`ReplayPluginSettings`).
  *
- * The three hide options are ToB QoL's "Hide Objects" (BSD-2, damencs/tob-qol
+ * The three hide options are ToB QoL's "Hide Objects" (damencs/tob-qol
  * 1dcf317412e5ecabfc8f2f337539d5db3c153e01, `rooms/nylocas/NylocasHandler.java`), one switch each
  * instead of a list of combinations, and Recolor menu is its option of that name. Draw pillars is Vardorvis Additions' option: it outlines the
  * pillars' tiles while they are hidden, since they still block.

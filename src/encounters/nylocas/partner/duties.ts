@@ -13,7 +13,7 @@ type Part = (typeof PARTS)[keyof typeof PARTS];
 /**
  * Who takes each spawn of a wave, in the order of `waves.ts`. They go for it in this order, a capital whatever the
  * others do and a small letter only to help, and `-` is left to whoever has nothing else. A number is the age it is left alone
- * until, so that its splits come after the wave check that they would hold up. From the trio guide on
+ * until, so that its splits come after the wave check that they would hold up, or what comes before it is done first. From the trio guide on
  * https://blert.io/guides/tob/nylocas/trio (2026-12-29), and where that says nothing or gives a choice, what most of 40
  * trios with a boss spawn by 2:57.6 did on https://blert.io.
  */
@@ -25,7 +25,7 @@ const DUTIES: readonly string[] = [
   'G M RM', // 5
   'M R G',
   'M G RG',
-  'R M GR',
+  'R8 M GR',
   'G RG M',
   'Gr G R R R R', // 10
   'G G G G MR',
@@ -80,24 +80,53 @@ export const nylocasDuty = (wave: number, index: number): Duty => PLAN[wave - 1]
 
 const PART_OF_STYLE = { magic: 'mage', range: 'ranger', melee: 'melee' } as const satisfies Record<NylocasStyle, Part>;
 
-/** A team without one of the three parts has its Melee Freeze play it. In a team with all of them that one has the east lane. */
+/** In a party this large the Melee Freeze is a second Mage. */
+export const SECOND_MAGE_FROM = 5;
+
+type Member = Pick<Player, 'id' | 'role'>;
+
+/**
+ * Whether `member` has this part of a Nylocas. A team without one of the three parts has its Melee Freeze play it, and in
+ * a party of four with all of them that one has the east lane. Two who play the same part share the lanes, one the east
+ * and one the others, as in 12 rooms of five with a boss spawn by 2:54 on https://blert.io. There both Mages went for
+ * most of the big magic ones.
+ */
 function plays(
-  role: NylocasRole,
+  { id, role }: Member,
   part: Part,
-  lane: NylocasSpawn['lane'] | null,
-  team: ReadonlySet<NylocasRole>,
+  { lane = null, big = false }: { readonly lane?: NylocasSpawn['lane'] | null; readonly big?: boolean },
+  team: readonly Member[],
+  players: number,
 ): boolean {
-  if (part === 'ranger' || !team.has('freezer')) return role === part;
-  const own = !team.has(part) || (lane === 'east' && team.has('mage') && team.has('melee'));
-  return own ? role === 'freezer' : role === part;
+  const has = (wanted: NylocasRole) => team.some((member) => member.role === wanted);
+  const second = players >= SECOND_MAGE_FROM && has('mage');
+  if (has('freezer') && !second && part !== 'ranger') {
+    const own = !has(part) || (lane === 'east' && has('mage') && has('melee'));
+    if (own) return role === 'freezer';
+  }
+  const partOf = (member: Member) => (member.role === 'freezer' ? (second ? 'mage' : null) : member.role);
+  if (partOf({ id, role }) !== part) return false;
+  const sharing = team.filter((member) => partOf(member) === part);
+  if (sharing.length < 2 || lane === null || (part === 'mage' && big)) return true;
+  // The Mage before the Melee Freeze, and otherwise in the order they were picked.
+  const order = [...sharing].sort((a, b) =>
+    a.role === b.role ? (a.id < b.id ? -1 : 1) : a.role === 'freezer' ? 1 : -1,
+  );
+  return (lane === 'east' ? order[1] : order[0]).id === id;
 }
 
 /** Whether the guide has this one go for it, whatever the others do. */
-export function isJob({ self, party, roles }: NylocasPartnerView, { planned }: Pick<SeenNylocas, 'planned'>): boolean {
+export function isJob(
+  { self, party, roles }: NylocasPartnerView,
+  { planned, big }: Pick<SeenNylocas, 'planned' | 'big'>,
+): boolean {
   const role = roles[self.id];
   if (!planned || !role) return false;
-  const team = new Set([self, ...party].flatMap(({ id, alive }) => (alive && roles[id] ? [roles[id]] : [])));
-  return planned.duty.parts.some(({ part, helps }) => !helps && plays(role, part, planned.lane, team));
+  const team = [self, ...party].flatMap(({ id, alive }) => (alive && roles[id] ? [{ id, role: roles[id] }] : []));
+  return planned.duty.parts.some(
+    ({ part, helps }) =>
+      !helps && plays({ id: self.id, role }, part, { lane: planned.lane, big }, team, party.length + 1),
+  );
 }
 
 interface Player {
@@ -124,12 +153,12 @@ export function turnsFor(
   const players = [self, ...party].flatMap(({ id, tile, alive }): Player[] =>
     alive && roles[id] && !idle.includes(id) ? [{ id, tile, role: roles[id] }] : [],
   );
-  const team = new Set(players.map(({ role }) => role));
   const claim = (nylo: SeenNylocas, { id, tile, role }: Player): number => {
-    const lane = nylo.planned?.lane ?? null;
     const duty = nylo.planned?.duty.parts.map(({ part }) => part) ?? [PART_OF_STYLE[nylo.style]];
     const finishing = nylo.lastHit?.by === id && tick - nylo.lastHit.tick <= FINISHES;
-    const part = duty.findIndex((wanted) => plays(role, wanted, lane, team));
+    const part = duty.findIndex((wanted) =>
+      plays({ id, role }, wanted, { lane: nylo.planned?.lane, big: nylo.big }, players, party.length + 1),
+    );
     return (finishing ? 0 : part === -1 ? 3000 : 1000 * (part + 1)) + distanceTo(nylo.tile, nylo.big, tile);
   };
   const lines = open.map((nylo) => ({

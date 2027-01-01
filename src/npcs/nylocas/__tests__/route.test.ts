@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Coordinate } from '../../../types/simulation';
-import { bearingToPillar, nextTileToPillar, type Standing } from '../route';
+import { bearingToPillar, nextTileToPillar, type Standing, spawnBearing } from '../route';
 
 const small = (x: number, y: number): Standing => ({ position: [x, y], size: 1 });
 /** The last step of a small one coming to the north-west pillar from the west lane. */
@@ -28,6 +28,16 @@ describe('where a Nylocas stops at its pillar', () => {
     const next = nextTileToPillar({ position, size: 1, pillar: 'NW', others: [small(29, 26)], random: () => 0 });
     expect(next).toEqual([29, 26]);
   });
+});
+
+it.each<[string, Coordinate, number]>([
+  ['the west lane', [17, 24], 1536],
+  ['the south lane', [31, 9], 1024],
+  ['the east lane', [46, 25], 512],
+  ['a lane, as a split', [32, 16], 1024],
+  ['inside the room, as a split', [30, 25], 768],
+])('a new one in %s looks where it goes', (_, tile, angle) => {
+  expect(spawnBearing(tile, 1, 'NW')).toBe(angle);
 });
 
 // Read off a recording: `20261229-143250-region-13122.jsonl`.

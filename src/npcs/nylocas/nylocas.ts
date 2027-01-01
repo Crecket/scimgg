@@ -1,4 +1,4 @@
-import type { NpcActor } from '../../core/actors/NpcActor';
+import { isNpcBound, type NpcActor } from '../../core/actors/NpcActor';
 import type { ActorId } from '../../core/actors/types';
 import { isNpcActionReady, scheduleNpcAction } from '../../core/combat/npcActionClock';
 import { type AttackPlan, canNpcAttack, resolveAttackRequest } from '../../core/combat/npcAttackRequest';
@@ -24,7 +24,7 @@ import {
   nylocasNpcId,
 } from './constants';
 import { nylocasDeathForeseen } from './foreseenDeath';
-import { bearingToPillar, nextTileInLane, nextTileToPillar, nylocasLaneAt, touchesPillar } from './route';
+import { bearingToPillar, nextTileInLane, nextTileToPillar, nylocasLaneAt, spawnBearing, touchesPillar } from './route';
 import { thrownAt } from './throwAt';
 
 export interface NylocasState {
@@ -39,6 +39,8 @@ export interface NylocasState {
   /** The lane and row or column it came along, as `west-24`. */
   readonly cameAlong?: string;
   inLane: boolean;
+  /** It has reached its pillar. */
+  atPillar: boolean;
   aggressive: boolean;
   /** Players who attacked it in the wrong style, and can no longer hurt it. */
   readonly nulledBy: ActorId[];
@@ -178,11 +180,16 @@ function tick({ actor, config, context }: Input): EncounterTickResult {
     scheduleNpcAction(actor.combat, context.tick, NYLOCAS_ATTACK_SPEED);
   };
   if (state.pillar !== null) {
-    if (touchesPillar(actor.position, actor.size, state.pillar)) {
-      actor.facing = bearingToPillar(actor.position, actor.size, state.pillar);
-      swing();
-      config.swingAtPillar(state.pillar, context.tick);
+    if (!touchesPillar(actor.position, actor.size, state.pillar)) return NO_ACTION;
+    actor.facing = bearingToPillar(actor.position, actor.size, state.pillar);
+    // Its first swing comes a full swing after it arrives, and one that falls while it is frozen is lost.
+    if (!state.atPillar || isNpcBound(actor, context.tick)) {
+      state.atPillar = true;
+      scheduleNpcAction(actor.combat, context.tick, NYLOCAS_ATTACK_SPEED);
+      return NO_ACTION;
     }
+    swing();
+    config.swingAtPillar(state.pillar, context.tick);
     return NO_ACTION;
   }
   const { targetId } = actor.combat;
@@ -223,7 +230,13 @@ export interface NylocasOptions
 export function createNylocas({ id, position, spawnTick, raidScale, ...identity }: NylocasOptions) {
   const size = identity.big ? 'big' : 'small';
   const hp = NYLOCAS_HP_BY_SCALE[raidScale - 1][size];
-  const state: NylocasState = { ...identity, inLane: !identity.split, aggressive: false, nulledBy: [] };
+  const state: NylocasState = {
+    ...identity,
+    inLane: nylocasLaneAt(position) !== null,
+    atPillar: false,
+    aggressive: false,
+    nulledBy: [],
+  };
   const actor: NpcActor = {
     id,
     archetypeId: 'Nylocas',
@@ -234,7 +247,7 @@ export function createNylocas({ id, position, spawnTick, raidScale, ...identity 
     alive: true,
     position: [...position],
     previousPosition: [...position],
-    facing: 0,
+    facing: spawnBearing(position, identity.big ? 2 : 1, identity.pillar),
     history: new Map(),
     spawnTick,
     spawnWave: { number: identity.wave, ...(identity.split ? { split: true as const } : {}) },

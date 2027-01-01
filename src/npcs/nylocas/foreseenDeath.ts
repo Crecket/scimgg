@@ -10,6 +10,28 @@ import { type NylocasState, nylocasAge, nylocasDefinition, nylocasStyleAt } from
 const inTheRightStyle = (hit: PendingHit, npc: NpcActor, state: NylocasState): boolean =>
   hit.style === nylocasStyleAt(state, nylocasAge(npc, hit.launchTick));
 
+/** Whether an attack in `style` made now cannot hurt it: in the wrong style, or by a player already shut out or about to be. */
+export function nylocasShutsOut(
+  npc: NpcActor,
+  playerId: ActorId,
+  style: PendingHit['style'],
+  { tick, pendingHits }: { readonly tick: number; readonly pendingHits: readonly PendingHit[] },
+): boolean {
+  const state = nylocasDefinition.getState(npc);
+  if (state === null) return false;
+  return (
+    style !== nylocasStyleAt(state, nylocasAge(npc, tick)) ||
+    state.nulledBy.includes(playerId) ||
+    pendingHits.some(
+      (hit) =>
+        hit.targetId === npc.id &&
+        hit.sourceId === playerId &&
+        hit.recoil !== true &&
+        !inTheRightStyle(hit, npc, state),
+    )
+  );
+}
+
 function damageOf(hit: PendingHit): number {
   if (!hit.accuracySucceeded && hit.dealsDamageOnMiss !== true) return 0;
   const { outgoingDamageMultiplier = 1, specDamageMultiplier = 1 } = hit.launchDamageMultipliers ?? {};
@@ -40,7 +62,7 @@ function damageOnItsWay(
 
 /**
  * Whether the hits already on their way to a Nylocas will kill it, as far as Nylo Death Indicators can tell in the game from
- * experience drops, its own player's and the Party's (InfernoStats/Nylo-Death-Indicators, BSD-2-Clause,
+ * experience drops, its own player's and the Party's (InfernoStats/Nylo-Death-Indicators,
  * `src/main/java/com/infernostats/NyloDeathIndicatorsPlugin.java` at e81643ce124498cd6926c52dfe0f80bda6284039):
  *
  * - One drop covers everything an attack hits, so a barrage or a chinchompa counts only when it kills all it can hurt

@@ -21,6 +21,7 @@ import { RAID_SCALE_KEY } from '../../raidScale';
 import { createSimulationEngineForNewRun, createSimulationEngineFromRunConfig } from '../../simulationEngineFactory';
 import { NYLOCAS_BARRIER_KEY } from '../constants';
 import { NYLOCAS_START_KEY } from '../controls';
+import { NYLOCAS_RENDER_CONFIG } from '../renderConfig';
 
 /** A run that opens on the boss, with the player beside where he lands. */
 class Fight {
@@ -106,6 +107,20 @@ class Fight {
 }
 
 describe('Nylocas Vasilias', () => {
+  it('is drawn dropping in and dying', () => {
+    const forms = NYLOCAS_RENDER_CONFIG.preloadNpcTypes!.filter(
+      ({ npcTypeId }) =>
+        npcTypeId === VASILIAS_ARRIVING_NPC_ID || Object.values<number>(VASILIAS_NPC_IDS).includes(npcTypeId),
+    );
+    expect(forms.map(({ npcTypeId, deathSeqId }) => [npcTypeId, deathSeqId])).toEqual([
+      [8354, 8005],
+      [8355, 8005],
+      [8356, 7991],
+      [8357, 7998],
+    ]);
+    expect(forms.every((form) => form.bossDeathAnimationEnabled && form.attackClips?.arrive === 8075)).toBe(true);
+  });
+
   it('drops in on the fifth cycle start, and can be attacked 2 ticks later', () => {
     const fight = new Fight();
     const { encounter } = fight.engine.getState();
@@ -225,7 +240,7 @@ describe('Nylocas Vasilias', () => {
     expect(player.attackTarget).toBeNull();
   });
 
-  it('ends the run once he is gone, 5 or 6 ticks after his last hitpoint', () => {
+  it('ends the run on the first tick of a cycle once he is gone', () => {
     const fight = new Fight();
     fight.tickTo(4);
     fight.boss.vitals.hp = 5;
@@ -234,7 +249,11 @@ describe('Nylocas Vasilias', () => {
     expect(fight.engine.getState().encounterOutcome.phase).not.toBe('victory');
     while (fight.found && fight.now < died + 20) fight.tick();
     expect(fight.now - died).toBe(6);
-    fight.tick();
+    const over = nextInstanceCycle(fight.now);
+    while (fight.now < over) {
+      expect(fight.engine.getState().encounterOutcome.phase).toBe('resolving');
+      fight.tick();
+    }
     expect(fight.engine.getState().encounterOutcome.phase).toBe('victory');
   });
 });

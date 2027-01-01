@@ -1,6 +1,7 @@
 import { partnerStrategy } from '../../../core/partners/partner';
 import { EQUIPMENT_PRESETS } from '../../../data/playerPresets';
 import { NYLOCAS_ROLE_PRESETS, NYLOCAS_ROLES, type NylocasRole, nylocasPartnerId } from '../roles';
+import { SECOND_MAGE_FROM } from './duties';
 import { nylocasLoadout } from './gear';
 import { NYLOCAS_PARAMS, type NylocasRolePlan, nylocasFighter } from './tactics';
 import type { NylocasPartnerView } from './view';
@@ -18,8 +19,8 @@ const PLANS: Readonly<Record<NylocasRole, NylocasRolePlan & { readonly about: st
     casts: true,
   },
   freezer: {
-    about: 'Shares the melee and the magic ones. In a party of five it is a second freezer.',
-    styles: (players) => (players >= 5 ? ['magic'] : ['melee', 'magic']),
+    about: "Shares the melee and the magic ones. In a party of five it is a second Mage, in a Mage's gear.",
+    styles: (players) => (players >= SECOND_MAGE_FROM ? ['magic'] : ['melee', 'magic']),
     casts: true,
   },
   ranger: {
@@ -31,10 +32,13 @@ const PLANS: Readonly<Record<NylocasRole, NylocasRolePlan & { readonly about: st
 };
 
 export const nylocasPartnerRoles = NYLOCAS_ROLES.map(({ role, label }) => {
-  const loadout = nylocasLoadout(EQUIPMENT_PRESETS.nylocas[NYLOCAS_ROLE_PRESETS[role]]);
+  const loadoutOf = (played: NylocasRole) => nylocasLoadout(EQUIPMENT_PRESETS.nylocas[NYLOCAS_ROLE_PRESETS[played]]);
   const { about, ...plan } = PLANS[role];
   return partnerStrategy<NylocasPartnerView, typeof NYLOCAS_PARAMS, Record<never, never>>({
-    ...{ id: nylocasPartnerId(role), label, about, loadout },
+    ...{ id: nylocasPartnerId(role), label, about, loadout: loadoutOf(role) },
+    ...(role === 'freezer' && {
+      loadoutFor: (players: number) => loadoutOf(players >= SECOND_MAGE_FROM ? 'mage' : role),
+    }),
     params: NYLOCAS_PARAMS,
     create: (params) => nylocasFighter(plan, params),
   });

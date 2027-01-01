@@ -1114,6 +1114,9 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=40,nylocas=5': 'e101f0cd',
     // Version 6: an aggressive one picks a player anew every tick and throws from 2 tiles, and supports weaken by party size.
     'engine=40,nylocas=6': 'e6def4a5',
+    // Version 7: an ice spell holds one for 12 ticks and stops its swings, its first swing comes 3 ticks after it arrives, and a
+    // split walks out of a lane.
+    'engine=40,nylocas=7': '3f4e843d',
   },
   'nylocas/boss': {
     'engine=40,nylocas=3': '1fd4ab3d',
@@ -1121,5 +1124,6 @@ export const REPLAY_COMPATIBILITY_DIGESTS: Readonly<Record<string, Readonly<Reco
     'engine=40,nylocas=4': '9b80bdaa',
     'engine=40,nylocas=5': '9b80bdaa',
     'engine=40,nylocas=6': '557bf5aa',
+    'engine=40,nylocas=7': '557bf5aa',
   },
 };

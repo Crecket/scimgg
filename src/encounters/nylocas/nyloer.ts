@@ -6,7 +6,7 @@ import { type NylocasRole, nylocasRole } from './roles';
 import { NYLOCAS_CYCLE } from './waves';
 
 /**
- * What Nyloer draws in the Nylocas room, from EIKOOT/nyloer (BSD-2-Clause) at 9b400ec733fb7d83c261affee4b8edf4feb3fb5f, under
+ * What Nyloer draws in the Nylocas room, from EIKOOT/nyloer at 9b400ec733fb7d83c261affee4b8edf4feb3fb5f, under
  * `src/main/java/com/nyloer/`: the numbers (`npc/NyloerNpc.java`), their colors and order (`NyloerConfig.java`,
  * `overlays/NyloerOverlay.java`) and which go dark (`NyloerPlugin.java`). The numbers themselves are the simulation's
  * (`NpcSnapshot.spawnWave`), checked against recorded rooms.

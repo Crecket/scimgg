@@ -60,6 +60,11 @@ export const TARGET_PARAMS = {
 } as const satisfies ParamSpecs;
 type TargetParams = ParamsOf<typeof TARGET_PARAMS>;
 
+/**
+ * An aggressive one still up at this age is everyone's whose style it takes, whoever it was for: in 40 fast trios half were
+ * dead by 17 ticks. It no longer loses worth with age either.
+ */
+const LINGERS_FROM = 17;
 /** Ticks past the first one it could attack on that a target still coming into reach is looked at. */
 const LOOK_AHEAD = 6;
 /** From here on the trio guide has every big one killed as it comes. */
@@ -70,6 +75,13 @@ const FULL_SOON = 3;
 const HURT = 0.75;
 /** The same 40 trios opened on 62% of the big melee ones with a Scythe, and 88% of those took no second melee hit. */
 const SCYTHE_ON_BIG = 1.06;
+/**
+ * The same Rangers opened with a Twisted bow on nearly all of waves 1 to 3, and on every big one of their own that they hit in
+ * its first ticks.
+ */
+const OPENS = 2.2;
+const OPENING_AGE = 3;
+const OPENING_WAVE = 3;
 /** Whoever is attacking something goes on with it unless another is this much better. */
 const STAY = 1.15;
 /**
@@ -160,6 +172,10 @@ export function chooseAim(
   );
   const turns = turnsFor(view, open);
   const jobs = new Set([...open, ...view.coming].filter((nylo) => isJob(view, nylo)).map(({ id }) => id));
+  const lingers = (nylo: SeenNylocas, weapon: NylocasWeapon): boolean =>
+    nylo.aggressive &&
+    styles.includes(weapon.style) &&
+    tick - nylo.appearedOn >= Math.max(LINGERS_FROM, nylo.planned?.duty.from ?? 0);
   const share = (id: ActorId): number => {
     if (jobs.has(id)) return params.jobWorth / 100;
     const { after, next } = turns.get(id)!;
@@ -178,12 +194,21 @@ export function chooseAim(
     const kind = Math.max(nylo.aggressive ? params.aggressiveWorth : 0, nylo.big ? big : 100);
     // One that will turn its own style is better waited for.
     const waits = !styles.includes(weapon.style) && nylo.planned?.styles.some((style) => styles.includes(style));
-    const help = share(nylo.id) * (waits ? 0.5 : 1);
-    const spare = nylo.expires && !crowded ? params.expiresWorth / 100 : 1;
+    const lingering = lingers(nylo, weapon);
+    const help = (lingering ? params.jobWorth / 100 : share(nylo.id)) * (waits ? 0.5 : 1);
+    const spare = nylo.expires && !crowded && !lingering ? params.expiresWorth / 100 : 1;
     const fresh =
-      left <= params.expiringTicks ? 0.05 : crowded && !nylo.big ? 1 : Math.min(1, left / params.freshTicks);
+      left <= params.expiringTicks
+        ? 0.05
+        : lingering || (crowded && !nylo.big)
+          ? 1
+          : Math.min(1, left / params.freshTicks);
     // One already as good as dead to a hit in the air is left alone until that has landed.
-    const spared = nylo.incoming.reduce((chance) => chance * (nylo.big && nylo.health > 0.5 ? 0.5 : 0.2), 1);
+    // An unhurt big one that the guide gives to two takes both.
+    const spared = nylo.incoming.reduce(
+      (chance) => chance * (nylo.big && nylo.health > 0.5 ? (jobs.has(nylo.id) ? 0.8 : 0.5) : 0.2),
+      1,
+    );
     return (kind / 100) * help * spare * fresh * spared * killChance(nylo, weapon);
   };
 
@@ -229,6 +254,13 @@ export function chooseAim(
           value += along;
         }
         if (weapon.sweeps && nylo.big && nylo.health > HURT) value *= SCYTHE_ON_BIG;
+        if (
+          weapon.opens &&
+          jobs.has(nylo.id) &&
+          launch <= nylo.appearedOn + OPENING_AGE &&
+          (nylo.big || nylo.planned!.wave <= OPENING_WAVE)
+        )
+          value *= OPENS;
         value /= attackSpeed + launch - ready;
         if (self.attackTarget === nylo.id && self.equipment.weapon === weapon.id) value *= STAY;
         if (value > 0) {

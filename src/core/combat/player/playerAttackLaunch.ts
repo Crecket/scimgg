@@ -324,8 +324,9 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
   }
 
   emitPlayerAttackXp(input, [
-    { hits: input.hits, forcedMiss, hpAtLaunch: targetHpAtLaunch },
+    { target: input.target, hits: input.hits, forcedMiss, hpAtLaunch: targetHpAtLaunch },
     ...supplementalLaunches.map((supplemental) => ({
+      target: supplemental.target,
       hits: supplemental.hits,
       forcedMiss: supplemental.forcedMisses.every(Boolean),
       hpAtLaunch: supplemental.hpAtLaunch,
@@ -505,6 +506,7 @@ function isForcedMiss(
 }
 
 interface XpTargetProjection {
+  readonly target: NpcActor;
   readonly hits: FirstPartyPlayerAttackResult['hits'];
   readonly forcedMiss: boolean;
   readonly hpAtLaunch: number;
@@ -513,7 +515,10 @@ interface XpTargetProjection {
 function emitPlayerAttackXp(input: PlayerAttackLaunchInput, targets: readonly XpTargetProjection[]): void {
   // Another player's experience is never shown.
   if (isPartner(input.player)) return;
+  const { world, encounterRules } = input.deps;
   const xpDamage = targets.reduce((castTotal, target) => {
+    const context = { tick: world.tick, player: input.player, world };
+    if (encounterRules?.grantsExperience?.(target.target, input.finalStyle, context) === false) return castTotal;
     let projectedHpLost = 0;
     const targetDamage = target.hits.reduce((targetTotal, hit) => {
       if (target.forcedMiss || hit.grantsExperience === false) return targetTotal;

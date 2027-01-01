@@ -33,7 +33,7 @@ export function requestedPartners(kind: string, requests: readonly PartnerReques
       label,
       params: resolveParams(role.params, params),
       options: resolveOptions(role.options ?? {}, options),
-      loadout: role.loadout,
+      loadout: role.loadoutFor?.(requests.length + 1) ?? role.loadout,
       stats: createDefaultStats(),
       startTile,
     }),

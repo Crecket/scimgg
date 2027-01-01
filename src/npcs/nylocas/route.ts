@@ -139,6 +139,15 @@ export function bearingToPillar([x, y]: Coordinate, size: number, pillar: Nyloca
   return exactBearing(px + half - x, py + half - y);
 }
 
+/** The way a new one looks: along its lane, or from inside the room towards its first step to the pillar. */
+export function spawnBearing(position: Coordinate, size: number, pillar: NylocasPillar | null): number {
+  const lane = nylocasLaneAt(position);
+  if (lane) return exactBearing(...LANE_STEP[lane]);
+  if (pillar === null) return 0;
+  const next = nextTileToPillar({ position, size, pillar, others: [], random: () => 1 });
+  return next ? exactBearing(next[0] - position[0], next[1] - position[1]) : bearingToPillar(position, size, pillar);
+}
+
 export function nextTileInLane([x, y]: Coordinate, lane: NylocasLane): Coordinate {
   const [dx, dy] = LANE_STEP[lane];
   return [x + dx, y + dy];

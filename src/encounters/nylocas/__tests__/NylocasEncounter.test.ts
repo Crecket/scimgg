@@ -5,7 +5,7 @@ import { PLAYER_ACTOR_ID } from '../../../core/players/playerIds';
 import type { SimulationEngine } from '../../../core/SimulationEngine';
 import { nylocasNpcId } from '../../../npcs/nylocas/constants';
 import { nylocasDefinition } from '../../../npcs/nylocas/nylocas';
-import { bearingToPillar, touchesPillar } from '../../../npcs/nylocas/route';
+import { bearingToPillar, nylocasLaneAt, touchesPillar } from '../../../npcs/nylocas/route';
 import { enqueueEnginePendingHit } from '../../../test/helpers/pendingHits';
 import { createEmptyCombatSupplies } from '../../../types/encounterLoadout';
 import { createEmptyInventory } from '../../../types/inventory';
@@ -196,6 +196,57 @@ describe('the Nylocas room', () => {
     const west = run.nylos.find(({ npcTypeId }) => npcTypeId === nylocasNpcId('range', false, false))!;
     run.hit(west, 'range', 3);
     expect(west.vitals.hp).toBe(5);
+  });
+
+  it('gives no experience for an attack that cannot hurt one', () => {
+    const run = new Run();
+    run.enter();
+    run.tick(4);
+    const south = run.first([32, 9]);
+    const world = run.engine['worldState'];
+    const gains = (style: 'melee' | 'magic') => {
+      const { currentTick: tick } = run.engine.getState();
+      const player = world.getPlayerById(PLAYER_ACTOR_ID)!;
+      return run.engine['encounter']!.getEngineRules!()!.grantsExperience!(south, style, { tick, player, world });
+    };
+    expect([gains('magic'), gains('melee')]).toEqual([true, false]);
+    run.hit(south, 'melee', 3);
+    expect(gains('magic')).toBe(false);
+  });
+
+  it('has a split born in a lane walk out of it, looking ahead', () => {
+    const run = new Run();
+    run.enter();
+    while (run.room.wave < 4) run.tick();
+    run.tick(2);
+    const big = run.nylos.find(({ size }) => size === 2)!;
+    run.hit(big, 'magic', 99);
+    while (!run.nylos.some(({ spawnWave }) => spawnWave?.split)) run.tick();
+    const splits = run.nylos.filter(({ spawnWave }) => spawnWave?.split);
+    expect(splits.map(({ position, facing }) => [nylocasLaneAt(position), facing])).toEqual([
+      ['south', 1024],
+      ['south', 1024],
+    ]);
+    run.tick(9);
+    expect(splits.map(({ position }) => nylocasLaneAt(position))).toEqual([null, null]);
+  });
+
+  it('first swings at a pillar 3 ticks after it arrives, and loses the swings that fall while it is frozen', () => {
+    const run = new Run();
+    run.enter();
+    while (run.room.wave === 0) run.tick();
+    const [nylo] = run.nylos.filter((actor) => nylocasDefinition.getState(actor)!.pillar !== null);
+    const { pillar } = nylocasDefinition.getState(nylo)!;
+    while (!touchesPillar(nylo.position, nylo.size, pillar!)) run.tick();
+    const arrived = run.engine.getState().currentTick;
+    const swings: number[] = [];
+    for (let i = 1; i <= 24; i++) {
+      // A barrage at 7 holds it from 8 to 19.
+      if (i === 7) nylo.debuffs = { ...nylo.debuffs, boundFromTick: arrived + 8, boundUntilTick: arrived + 20 };
+      run.tick();
+      if (nylo.combat.lastAttackTick === run.engine.getState().currentTick) swings.push(i);
+    }
+    expect(swings).toEqual([3, 6, 21, 24]);
   });
 
   it('bursts on whoever is within 2 tiles at age 52', () => {

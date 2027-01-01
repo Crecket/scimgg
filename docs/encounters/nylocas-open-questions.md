@@ -1,8 +1,15 @@
 # Nylocas room: open questions
 
-- The exact hitpoints of a support for one, two, three and five players, and how the damage of a collapse is rolled.
-- Which rockfall graphic and player animation a collapse shows, and when. A recording in which one falls would settle it.
-- What Nylocas on their way to a support do when it falls.
-- When the boss's ranged attack takes 2 ticks.
-- What decides whether the boss attacks on the 2nd or the 3rd tick of a form.
-- Whether a thrall in the wrong style hurts one.
+What no source settles, and what the room does in the meantime.
+
+| Open | For now |
+| --- | --- |
+| The exact hitpoints of a support in parties other than four, and whether it is the same for all four | 340, 290, 240, 190 and 140 for one to five players. 190 is measured in two recordings of a party of four. The others step by 50 a player, the step of the 2018 update, which puts one player near the 350 counted in the one solo room where a support fell |
+| How the damage of a collapse is rolled | 25 to 50 for everyone inside, 3 ticks later: the Wiki says up to 50, and one raid showed 31 |
+| Which rockfall graphic a collapse shows, and the player's animation when it hits | The game's own falling rocks (graphic 60) over each player. No animation |
+| What Nylocas on their way to a support do when it falls | They go for the players, as those already on it do |
+| What decides whether the boss attacks on the 2nd or the 3rd tick of a form, and when his ranged attack takes 2 ticks | The tick is rolled by the odds counted in raids, which are in the [facts](nylocas-facts-spec.md). |
+| Whether a thrall in the wrong style hurts one | It hurts one of any style, and never shuts its owner out |
+| How two players share the room | The partners play the trio guide with whoever is there. Not yet compared with real duos |
+
+What the partners leave out: special attacks during the waves (claws on wave 20's big one, a Dinh's bulwark on a crowd of melee ones) and the Death Charge that pays for them. They keep their energy for the boss.

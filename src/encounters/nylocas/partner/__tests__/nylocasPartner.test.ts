@@ -22,7 +22,7 @@ import { NYLOCAS_ROLE_KEY, NYLOCAS_ROLES, type NylocasRole, nylocasPartnerId } f
 import type { NylocasPublicState } from '../../snapshot';
 import { NYLOCAS_WAVES } from '../../waves';
 import { nylocasCertification } from '../certification';
-import { nylocasDuty } from '../duties';
+import { isJob, nylocasDuty } from '../duties';
 import { type NylocasWeapon, weaponsOf } from '../gear';
 import { Forecast } from '../ground';
 import { nylocasPartners } from '../index';
@@ -166,6 +166,17 @@ describe('fighting', () => {
       itemStats = (await loadCacheLoaders('pinned')).objTypeLoader;
     }, 120_000);
 
+    it(
+      'carry a user who does nothing into the last waves',
+      () => {
+        const { engine, tick } = party(['mage', 'melee'], { itemStats });
+        for (let i = 0; i < 320; i++) tick();
+        expect(roomOf(engine).wave).toBeGreaterThan(28);
+        expect(engine.getState().partners?.every(({ alive }) => alive)).toBe(true);
+      },
+      WHOLE_ROOM_MS,
+    );
+
     it.each<[NylocasRole, readonly NylocasRole[]]>([
       ['ranger', ['mage', 'melee']],
       ['mage', ['ranger', 'melee']],
@@ -236,17 +247,6 @@ describe('fighting', () => {
     expect(landed).toBeGreaterThan(10);
     expect(unprayed).toBe(0);
   });
-
-  it(
-    'carries a user who does nothing well past the first cap',
-    () => {
-      const { engine, tick } = party(['mage', 'melee']);
-      for (let i = 0; i < 320; i++) tick();
-      expect(roomOf(engine).wave).toBeGreaterThan(20);
-      expect(engine.getState().partners?.every(({ alive }) => alive)).toBe(true);
-    },
-    WHOLE_ROOM_MS,
-  );
 
   it(
     'goes on without a weapon, a style or a partner that is gone',
@@ -348,6 +348,40 @@ describe('sharing the room', () => {
       });
       expect(nylocasDuty(index + 1, spawns.length)).toBeUndefined();
     });
+  });
+
+  it('splits the lanes between two Melees, and has the Melee Freeze of five be a second Mage', () => {
+    const roles = {
+      ...{ [PLAYER_ACTOR_ID]: 'mage', 'partner:1': 'ranger', 'partner:2': 'melee', 'partner:3': 'freezer' },
+      ...{ 'partner:4': 'melee' },
+    } as const;
+    const ids = Object.keys(roles) as (keyof typeof roles)[];
+    const whose = (wave: number, index: number, members = ids) =>
+      members.filter((id) => {
+        const seat = (member: string) => ({ id: member, alive: true });
+        const view = { self: seat(id), party: members.filter((other) => other !== id).map(seat), roles };
+        const spawn = NYLOCAS_WAVES[wave - 1][index];
+        const planned = { ...spawn, wave, duty: nylocasDuty(wave, index) };
+        return isJob(view as unknown as NylocasPartnerView, { big: spawn.big, planned });
+      });
+    // Wave 7's east melee one, wave 9's west one, wave 13's west magic one, wave 16's east one and wave 24's big one.
+    expect(whose(7, 0)).toEqual(['partner:4']);
+    expect(whose(9, 2)).toEqual(['partner:2']);
+    expect(whose(13, 4)).toEqual([PLAYER_ACTOR_ID]);
+    expect(whose(16, 0)).toEqual(['partner:3']);
+    expect(whose(24, 1)).toEqual([PLAYER_ACTOR_ID, 'partner:3']);
+    const four = ids.slice(0, 4);
+    expect(whose(7, 0, four)).toEqual(['partner:3']);
+    expect(whose(24, 1, four)).toEqual([PLAYER_ACTOR_ID]);
+
+    const worn = (team: readonly NylocasRole[]) =>
+      requestedPartners(
+        'nylocas',
+        team.map((role, index) => ({ slot: index + 1, roleId: nylocasPartnerId(role) })),
+      ).map(({ loadout }) => loadout);
+    const [mage, , , freezer] = worn(['mage', 'ranger', 'melee', 'freezer']);
+    expect(freezer).toEqual(mage);
+    expect(worn(['mage', 'ranger', 'freezer'])[2]).not.toEqual(mage);
   });
 
   it(

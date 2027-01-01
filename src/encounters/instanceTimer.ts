@@ -16,7 +16,7 @@ export function nextInstanceCycle(tick: number): number {
 
 /**
  * ToB QoL's colors for the Nylocas and Xarpus rooms, green on the tick to go in on and red on the others
- * (BSD-2-Clause, `RoomSceneOverlay.drawInstanceTimer`):
+ * (`RoomSceneOverlay.drawInstanceTimer`):
  * https://github.com/damencs/tob-qol/blob/1dcf317412e5ecabfc8f2f337539d5db3c153e01/src/main/java/com/tobqol/rooms/RoomSceneOverlay.java
  */
 const GO_COLOR = '#00ff00';

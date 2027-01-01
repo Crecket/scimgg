@@ -123,7 +123,13 @@ describe("the Nylocas room's supports", () => {
     const encounter = run.engine['encounter'] as NylocasEncounter;
     for (const key of ['NW', 'SW', 'SE'] as const) Object.assign(encounter['pillars'][key], { hp: 0, fellOn: -10 });
     run.weaken('NE');
-    run.untilFall('NE');
+    // The last one can take a while to fall, and the user stands there unprotected.
+    const user = run.engine['worldState'].getPlayer()!;
+    for (let i = 0; i < 80 && run.pillars.NE.fellOn === null; i++) {
+      user.vitals.hp = user.stats.hitpoints.current = 99;
+      run.tick();
+    }
+    expect(run.pillars.NE.fellOn).toBe(run.state.currentTick);
     run.tick(2);
     expect(run.state.playerHP).toBeGreaterThan(0);
     run.tick();
