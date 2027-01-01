@@ -434,6 +434,7 @@ const MAGIC_SHORTBOW_LIMITATIONS: Gaps = [
 ];
 const BULWARK_LIMITATIONS: Gaps = [
   'Block assumed to reduce every damage type.',
+  'Shield Bash hits up to 9 enemies, as recorded; the Wiki says 10.',
   "Shield Bash's choice of targets in a crowd approximated.",
 ];
 const SPECIAL_UNAVAILABLE: Gaps = ['Special attack unavailable.'];

@@ -72,4 +72,4 @@ The sources leave these open:
 - Outside multicombat Shield Bash hits its target once, since "These effects only occur in multicombat areas".
 - Each hit rolls its own accuracy and damage. Other targets are taken from the easternmost tile, which approximates the observed order without map areas or arrival times.
 - An enemy that melee cannot attack at all, such as TzKal-Zuk, is skipped and uses no place. Nothing observed covers this.
-- A miss or a hit for no damage drains nothing.
+- A miss or a hit for no damage drains nothing. Only the clicked enemy's first hit can drain it: if that one misses and the second lands, it is not drained.
