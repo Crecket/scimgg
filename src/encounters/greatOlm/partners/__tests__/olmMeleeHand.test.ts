@@ -192,12 +192,12 @@ describe('P3', () => {
     seen = minds.map(({ views }) => views[views.length - 1]);
   });
   /** The hand each role fights with this much of them left, by the prayer it lights; one with nothing left is down. */
-  const goes = (mage: number, melee: number, phase: OlmPhase = 3) =>
+  const goes = (mage: number, melee: number, phase: OlmPhase = 3, party = seen.map((view) => view.party)) =>
     [olmHeadRunner, olmMeleeHand].map(({ create }, index) => {
       const view = seen[index];
       const npcs = view.npcs.filter(({ id }) => id !== (melee === 0 ? HANDS[0] : mage === 0 ? HANDS[1] : null));
       const clicks = create().decide({
-        ...{ ...view, phase, npcs, health: { mage, melee }, clenched: false, hurtsFrom: null },
+        ...{ ...view, party: party[index], phase, npcs, health: { mage, melee }, clenched: false, hurtsFrom: null },
         self: { ...view.self, boosts: [] },
       });
       const [lit] = clicks.flatMap((input) =>
@@ -219,6 +219,41 @@ describe('P3', () => {
   it('and only there', () => {
     expect(goes(0.1, 0.5, 2)).toEqual(['mage', 'melee']);
     expect(goes(0.5, 0.1, 2)).toEqual(['mage', 'melee']);
+  });
+
+  it('with one of three dead, the two left are a duo, on the Mage Hand first', () => {
+    const party = seen.map((view) => view.party.map((one, index) => (index === 0 ? { ...one, alive: false } : one)));
+    expect(goes(1, 1, 2, party)).toEqual(['mage', 'mage']);
+    expect(goes(1, 1, 3, party)).toEqual(['mage', 'mage']);
+    expect(goes(0.1, 0.5, 3, party)).toEqual(['melee', 'melee']);
+    expect(goes(0.1, 0.1, 3, party)).toEqual(['mage', 'mage']);
+  });
+});
+
+describe('in a duo', () => {
+  it.each([
+    '1',
+    '2',
+  ] as const)('kills the Mage Hand first in P%s, so that he turns to its side on every loop', (olmStartPhase) => {
+    const { partners, beats } = fight({
+      ...{ team: [meleeHand], userRole: runner(), mechanics: { olmStartPhase }, maxTicks: 80 },
+    });
+    const both = beats.filter(({ open }) => open);
+    // Hit, the Melee Hand would clench and be open for few of these.
+    expect(both.length).toBeGreaterThan(12);
+    const left = both.filter(({ to }) => to === 'LEFT').length;
+    expect(left / both.length).toBeGreaterThan(0.4);
+    expect(both.every(({ rows }, index) => index < 3 || rows[1] >= ROW_OFFSET.meleeFar - 1)).toBe(true);
+    expect(partners[0].attacks.made).toBeGreaterThan(8);
+  });
+
+  it('goes to the Melee Hand once the Mage Hand is down', () => {
+    const { npc, until, swings, cut } = staged([meleeHand], { olmStartPhase: '2', olmSpecials: false });
+    until('its first swings', () => swings.length > 2, 40);
+    expect(swings.every(({ at }) => at === OLM_RIGHT_CLAW_ACTOR_ID)).toBe(true);
+    cut(OLM_RIGHT_CLAW_ACTOR_ID, 0.01);
+    until('the Mage Hand down', () => npc(OLM_RIGHT_CLAW_ACTOR_ID)?.alive !== true, 40);
+    until('the Melee Hand', () => swings.at(-1)?.at === OLM_LEFT_CLAW_ACTOR_ID, 20);
   });
 });
 

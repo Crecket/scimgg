@@ -304,7 +304,7 @@ given to `olmFighter`. The recorded play it follows is in
 
 ## Olm's Melee Hand
 
-`meleeHand.ts` is built from the same parts, and differs from the runner in three things:
+`meleeHand.ts` is built from the same parts, and differs from the runner in four things:
 
 - **Where it stands.** On row `+6`, the far half of the Melee Hand: looking to the middle he does not
   see it there, so he turns for the runner. Row `+7` would do as well, but on the west wall lightning starts on it. It
@@ -313,13 +313,17 @@ given to `olmFighter`. The recorded play it follows is in
   last three loops, and when nobody has it crosses between its own swings, as a runner on this hand does. Of two Melee
   Hand players the first in the roster crosses. This was chosen by trying both: beside a user who stood still, 4 of 12
   died standing there and none crossing.
+- **In a duo it kills the Mage Hand first**, from the same row, then the Melee Hand. With one player on each side the head's
+  tie goes to the hand that took more damage, so a scythe on the Melee Hand would keep him from turning to the Mage Hand's
+  side, and in P1 and P2 would clench the hand as well. Recorded duos mostly do this too. It goes by who is alive, so a
+  trio that loses one changes over.
 - **A hand that cannot be hurt.** It swings at full pace, as recorded players do, and the hand clenches when it clenches.
   While it is closed or healing it hits the Mage Hand with the staff, which reaches from there.
 
 In the Head Phase there is no hand to stand beside and the bow reaches from anywhere, so it always crosses, though most
 recorded players stay. That spares the runners hits as well. In P3 it uses the runner's rule from the other side
-(`partFor`): its own hand low, then the Mage Hand, then both finished. Each reads only the health bars, so it works the same
-with a user on either hand.
+(`partFor`): its own hand low, then the Mage Hand, then both finished; in a duo the Mage Hand low
+first. Each reads only the health bars, so it works the same with a user on either hand.
 
 ## A side each, and two roles on one floor
 
