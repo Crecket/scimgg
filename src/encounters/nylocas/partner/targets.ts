@@ -234,11 +234,12 @@ export function chooseAim(
   }
   const best = mostWorth(options);
   if (best === null) return null;
-  // Until its target is there it hits whatever else it can, in any style, but for what a teammate is about to attack.
+  // Until its target is there it hits whatever else it can, in any style. What a teammate is about to attack it leaves
+  // alone, but for an unhurt big one, which mostly takes a second hit.
   const fill = mostWorth(
     options.filter(
       ({ nylo, launch, attackSpeed }) =>
-        !turns.get(nylo.id)!.next &&
+        (!turns.get(nylo.id)!.next || (nylo.big && nylo.health > HURT)) &&
         // One that bursts by itself is not worth a delay.
         launch + attackSpeed <= best.launch + (nylo.expires && !crowded ? 0 : FILL_SLACK) &&
         best.within(best.launch + FILL_SLACK - launch),

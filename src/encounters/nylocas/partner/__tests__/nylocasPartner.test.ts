@@ -482,6 +482,9 @@ describe('whom to attack', () => {
     expect(chosen([own, nearer, theirs])).toEqual(['theirs', [30, 28]]);
     // Theirs is what the teammate goes for next.
     expect(chosen([own, theirs])).toEqual(['own', [30, 28]]);
+    // An unhurt big one has room for both.
+    expect(chosen([own, { ...theirs, big: true }])).toEqual(['theirs', [30, 28]]);
+    expect(chosen([own, { ...theirs, big: true, health: 0.5 }])).toEqual(['own', [30, 28]]);
     expect(chosen([own, nearer, theirs], [31, 28])).toEqual(['own', [30, 28]]);
   });
 
