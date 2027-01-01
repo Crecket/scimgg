@@ -1,5 +1,5 @@
 import type { ActorId } from '../../../core/actors/types';
-import { hasLineOfSightToNpc } from '../../../core/combat/distance';
+import { hasLineOfSightToNpc, isInAttackRange } from '../../../core/combat/distance';
 import { getCollisionMap } from '../../../core/constants';
 import type { ParamSpecs, ParamsOf } from '../../../core/partners/params';
 import type { Tile } from '../../../core/partners/view';
@@ -75,6 +75,8 @@ const FULL_SOON = 3;
 const HURT = 0.75;
 /** The same 40 trios opened on 62% of the big melee ones with a Scythe, and 88% of those took no second melee hit. */
 const SCYTHE_ON_BIG = 1.06;
+/** What the one taken along is worth when either is big: a big target leaves it a quarter of the maximum, and a big one is hardly hurt by half. */
+const BESIDE_BIG = 0.35;
 /**
  * The same Rangers opened with a Twisted bow on nearly all of waves 1 to 3, and on every big one of their own that they hit in
  * its first ticks.
@@ -96,16 +98,17 @@ export interface Aim {
   /** Null while it only gets ready for one that has yet to come. */
   readonly targetId: ActorId | null;
   readonly weapon: NylocasWeapon;
-  /** The way a pair stands, for a swing at one to take both: 0 for east to west, 1 for north to south. */
-  readonly pair?: Axis;
+  /** Another that the same swing takes along from the right tile. */
+  readonly along?: ActorId;
+  /** The tick it would attack on. */
+  readonly launch: number;
   /** Where to be for what it wants most, which it may hit something else before. */
   readonly near: Tile;
 }
-type Axis = 0 | 1;
 
 /** An attack it could make, and when. */
 interface Option {
-  readonly aim: Omit<Aim, 'near'>;
+  readonly aim: Omit<Aim, 'near' | 'launch'>;
   readonly nylo: SeenNylocas;
   /** Where its target is by then. */
   readonly at: Tile;
@@ -117,9 +120,26 @@ interface Option {
   readonly within: (ticks: number) => boolean;
 }
 
-/** Whether a swing from `tile` at a small one on `at` takes the one beside it along. */
-export const takesPair = (tile: Tile, at: Tile, pair: Axis): boolean =>
-  tile[pair] === at[pair] && Math.abs(tile[1 - pair] - at[1 - pair]) === 1;
+interface Placed {
+  readonly at: Tile;
+  readonly big: boolean;
+}
+const covers = ({ at, big }: Placed, x: number, y: number): boolean => {
+  const last = big ? 1 : 0;
+  return x >= at[0] && x <= at[0] + last && y >= at[1] && y <= at[1] + last;
+};
+const meleeReaches = (tile: Tile, { at, big }: Placed): boolean =>
+  distanceTo(at, big, tile) === 1 && isInAttackRange([tile[0], tile[1]], [at[0], at[1]], big ? 2 : 1, 1, true);
+
+/** Whether a Scythe swung from `tile` at one takes the other along: it sweeps the tile ahead and the two beside that. */
+export function takesAlong(tile: Tile, target: Placed, other: Placed): boolean {
+  if (!meleeReaches(tile, target)) return false;
+  const [x, y] = tile;
+  const last = target.big ? 1 : 0;
+  const dx = Math.min(Math.max(x, target.at[0]), target.at[0] + last) - x;
+  const dy = Math.min(Math.max(y, target.at[1]), target.at[1] + last) - y;
+  return [-1, 0, 1].some((side) => covers(other, x + dx + side * dy, y + dy + side * dx));
+}
 
 const floor: readonly Tile[] = [...NYLOCAS_ROOM_FLOOR].map((key): Tile => {
   const [x, y] = key.split(',').map(Number);
@@ -129,6 +149,8 @@ interface Stand {
   readonly tile: Tile;
   /** Tiles from it to the nearest tile of the target. */
   readonly distance: number;
+  /** Whether melee reaches: the wall across a lane's mouth stops nothing else. */
+  readonly melee: boolean;
 }
 const stands = new Map<string, readonly Stand[]>();
 let standsOn: unknown;
@@ -142,7 +164,7 @@ function standsFor(at: Tile, big: boolean): readonly Stand[] {
   if (clear === undefined) {
     clear = floor
       .filter(([x, y]) => hasLineOfSightToNpc(x, y, at[0], at[1], big ? 2 : 1))
-      .map((tile) => ({ tile, distance: distanceTo(at, big, tile) }));
+      .map((tile) => ({ tile, distance: distanceTo(at, big, tile), melee: meleeReaches(tile, { at, big }) }));
     stands.set(key, clear);
   }
   return clear;
@@ -151,8 +173,9 @@ function standsFor(at: Tile, big: boolean): readonly Stand[] {
 /** Whether a player on `from` can be in reach of it with a clear line after running for `ticks`. */
 const reachable = (at: Tile, big: boolean, attackRange: number, from: Tile, ticks: number): boolean =>
   standsFor(at, big).some(
-    ({ tile, distance }) =>
-      distance <= attackRange && Math.max(Math.abs(tile[0] - from[0]), Math.abs(tile[1] - from[1])) <= 2 * ticks,
+    ({ tile, distance, melee }) =>
+      (attackRange === 1 ? melee : distance <= attackRange) &&
+      Math.max(Math.abs(tile[0] - from[0]), Math.abs(tile[1] - from[1])) <= 2 * ticks,
   );
 
 const killChance = (nylo: SeenNylocas, { kills }: NylocasWeapon): number =>
@@ -236,22 +259,21 @@ export function chooseAim(
           if (weapon.casts && reached < 2 && weapons.some(({ style, casts }) => style === weapon.style && !casts))
             continue;
         }
-        let pair: Axis | undefined;
-        // In full, though the second hit has half the maximum: a pair is always worth the swing.
-        if (weapon.sweeps && !nylo.big) {
-          let along = 0;
+        let along: ActorId | undefined;
+        if (weapon.sweeps) {
+          let most = 0;
           for (const other of open) {
-            if (other.id === nylo.id || other.big) continue;
-            const beside = forecast.tileOn(other, launch);
-            const axis = beside[1] === at[1] ? 0 : 1;
-            if (Math.abs(beside[axis] - at[axis]) !== 1 || beside[1 - axis] !== at[1 - axis]) continue;
-            const second = styleOn(other, launch) === weapon.style ? worth(other, weapon, launch) : 0;
-            if (second > along) {
-              along = second;
-              pair = axis;
+            if (other.id === nylo.id || styleOn(other, launch) !== weapon.style) continue;
+            const beside = { at: forecast.tileOn(other, launch), big: other.big };
+            if (!standsFor(at, nylo.big).some(({ tile }) => takesAlong(tile, { at, big: nylo.big }, beside))) continue;
+            // In full for two small ones, though the second hit has half the maximum: they are always worth the swing.
+            const second = worth(other, weapon, launch) * (nylo.big || other.big ? BESIDE_BIG : 1);
+            if (second > most) {
+              most = second;
+              along = other.id;
             }
           }
-          value += along;
+          value += most;
         }
         if (weapon.sweeps && nylo.big && nylo.health > HURT) value *= SCYTHE_ON_BIG;
         if (
@@ -265,7 +287,7 @@ export function chooseAim(
         if (self.attackTarget === nylo.id && self.equipment.weapon === weapon.id) value *= STAY;
         if (value > 0) {
           options.push({
-            aim: { targetId: nylo.clickable ? nylo.id : null, weapon, ...(pair !== undefined && { pair }) },
+            aim: { targetId: nylo.clickable ? nylo.id : null, weapon, ...(along !== undefined && { along }) },
             ...{ nylo, at, launch, attackSpeed, value },
             within: (ticks) => reachable(at, nylo.big, attackRange, self.tile, ticks),
           });
@@ -282,6 +304,8 @@ export function chooseAim(
     options.filter(
       ({ nylo, launch, attackSpeed }) =>
         nylo.clickable &&
+        // Two it is about to sweep are left for that.
+        (best.aim.along === undefined || (nylo.id !== best.nylo.id && nylo.id !== best.aim.along)) &&
         (jobs.has(nylo.id) || !turns.get(nylo.id)!.next || (nylo.big && nylo.health > HURT)) &&
         // One that bursts by itself is not worth a delay.
         launch + attackSpeed <= best.launch + (nylo.expires && !crowded ? 0 : FILL_SLACK) &&
@@ -290,7 +314,8 @@ export function chooseAim(
   );
   // Whoever can shoot it from here stays. Going back to a post in between is running for nothing.
   const stays = best.aim.weapon.style !== 'melee' && best.within(0);
-  return { ...(fill ?? best).aim, near: stays ? self.tile : best.at };
+  const chosen = fill ?? best;
+  return { ...chosen.aim, launch: chosen.launch, near: stays ? self.tile : best.at };
 }
 
 const mostWorth = (options: readonly Option[]): Option | null =>

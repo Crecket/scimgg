@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ActorId } from '../../../../core/actors/types';
+import { getArenaAllowUnboundedFallback, getArenaConfig, setArenaConfig } from '../../../../core/constants';
 import { isCoreEvent } from '../../../../core/events/types';
 import type { PartnerTick } from '../../../../core/partners/observation';
 import { type PartnerControllerInstance, partnerRole } from '../../../../core/partners/partner';
@@ -16,6 +17,7 @@ import { loadCacheLoaders, skipWithoutRealCache } from '../../../../test/helpers
 import { type MechanicsConfig, PrayerType } from '../../../../types/simulation';
 import { createPartnerEngine } from '../../../partnerFight';
 import { requestedPartners } from '../../../partnerRoster';
+import { NYLOCAS_ARENA } from '../../arena';
 import { NYLOCAS_BARRIER_KEY, NYLOCAS_CORRIDOR, NYLOCAS_KIND } from '../../constants';
 import { NYLOCAS_START_KEY } from '../../controls';
 import { NYLOCAS_ROLE_KEY, NYLOCAS_ROLES, type NylocasRole, nylocasPartnerId } from '../../roles';
@@ -26,7 +28,7 @@ import { isJob, nylocasDuty } from '../duties';
 import { type NylocasWeapon, weaponsOf } from '../gear';
 import { Forecast } from '../ground';
 import { nylocasPartners } from '../index';
-import { chooseAim, TARGET_PARAMS, takesPair } from '../targets';
+import { chooseAim, TARGET_PARAMS, takesAlong } from '../targets';
 import type { NylocasPartnerView, SeenNylocas } from '../view';
 
 const WHOLE_ROOM_MS = 60_000;
@@ -597,9 +599,26 @@ describe('whom to attack', () => {
     const melee = { style: 'melee' } as const;
     const pair = [nylo('alone', [32, 25], melee), nylo('north', [30, 25], melee), nylo('south', [30, 24], melee)];
     expect(['north', 'south']).toContain(aim(pair, scythe));
-    expect(takesPair([31, 25], [30, 25], 1)).toBe(true);
-    expect(takesPair([30, 26], [30, 25], 1)).toBe(false);
-    expect(takesPair([31, 26], [30, 25], 1)).toBe(false);
+    const at = (x: number, y: number, big = false) => ({ at: [x, y] as const, big });
+    expect(takesAlong([31, 25], at(30, 25), at(30, 24))).toBe(true);
+    expect(takesAlong([30, 26], at(30, 25), at(30, 24))).toBe(false);
+    expect(takesAlong([31, 26], at(30, 25), at(30, 24))).toBe(false);
+    // One beside a big one, from the near half of it only.
+    expect(takesAlong([32, 24], at(30, 24, true), at(31, 23))).toBe(true);
+    expect(takesAlong([32, 25], at(30, 24, true), at(31, 23))).toBe(false);
+  });
+
+  it('swings at two that walk in from inside the room, as melee does not cross the mouth of a lane', () => {
+    const before = getArenaConfig();
+    const unbounded = getArenaAllowUnboundedFallback();
+    setArenaConfig(NYLOCAS_ARENA);
+    try {
+      const at = (x: number, y: number) => ({ at: [x, y] as const, big: false });
+      expect(takesAlong([31, 18], at(31, 17), at(32, 17))).toBe(false);
+      expect(takesAlong([31, 19], at(31, 18), at(32, 18))).toBe(true);
+    } finally {
+      setArenaConfig(before, unbounded);
+    }
   });
 
   it('leaves one that is shut out, in another style, or as good as dead', () => {

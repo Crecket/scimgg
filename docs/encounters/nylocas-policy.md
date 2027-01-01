@@ -30,6 +30,7 @@
 - A Melee Freeze plays the part a team lacks. In a party of four, beside a Mage and a Melee, it has their share of the east lane. Two who play the same part share the lanes: one has the east, the other the rest. Both Mages go for the big magic ones.
 - The partners see what Nylo Death Indicators shares through the Party plugin, whether or not the user has it on: none attacks one that hits on their way will kill. A scythe's hit, and a barrage or chinchompa that does not kill all it hurts, are not shared.
 - What a target is worth to a partner, and how often each weapon kills one, are tuned in this engine and not taken from a source.
+- A partner with a Scythe swings at two melee ones side by side whenever it can, at a pillar or as they walk in, and stands so that the swing takes both. Melee does not cross the wall at the mouth of a lane, so it waits a tile further in than the first one it could reach.
 - A scythe's sweep does not show whom it shut out, so a partner takes everything of another style beside whoever swung it as shut out for them.
 
 ## Display options
