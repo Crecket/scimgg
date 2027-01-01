@@ -11,48 +11,72 @@ const PARTS = { g: 'mage', r: 'ranger', m: 'melee' } as const satisfies Record<s
 type Part = (typeof PARTS)[keyof typeof PARTS];
 
 /**
- * Who takes each spawn of a wave, in the order of `waves.ts`: one letter goes for it, a second helps, and `-` is left to
- * whoever has nothing else. From the trio guide on https://blert.io/guides/tob/nylocas/trio (2026-12-29), and where that
- * says nothing or gives a choice, whoever attacked it most in 40 trios with a boss spawn by 2:57.6 on https://blert.io.
+ * Who takes each spawn of a wave, in the order of `waves.ts`. They go for it in this order, a capital whatever the
+ * others do and a small letter only to help, and `-` is left to whoever has nothing else. A number is the age it is left alone
+ * until, so that its splits come after the wave check that they would hold up. From the trio guide on
+ * https://blert.io/guides/tob/nylocas/trio (2026-12-29), and where that says nothing or gives a choice, what most of 40
+ * trios with a boss spawn by 2:57.6 did on https://blert.io.
  */
 const DUTIES: readonly string[] = [
-  'm gm r', // 1
-  'r m g',
-  'g r m',
-  'm gm r',
-  'g m rm', // 5
-  'm r g',
-  'm g rg',
-  'r m gr',
-  'g rg m',
-  'g g r r r r', // 10
-  'g g g g mr',
-  'm m gm r r',
-  'm r m r g',
-  'r g r g m',
-  'g r - m r', // 15
-  'g r r',
-  'g g rm',
-  'r r r',
-  'g gr mr',
-  'm g r', // 20
-  'r r m m g g',
-  'g m m r',
-  'gm r r r',
-  'm g r',
-  'g r m', // 25
-  'g m g',
-  'g r g',
+  'M GM R', // 1
+  'R M18 g',
+  'G R m',
+  'm GM R',
+  'G M RM', // 5
+  'M R G',
+  'M G RG',
+  'R M GR',
+  'G RG M',
+  'Gr G R R R R', // 10
+  'G G G G MR',
+  'M M Gm R R',
+  'M22 R M R G',
+  'R14 G R Gr M',
+  'G R - M R', // 15
+  'G R R',
+  'G G Rm',
+  'R16 R16 R14',
+  'G3 Gr3 Mr3',
+  'M G R', // 20
+  'R R M M G G',
+  'G M M R',
+  'Gm R R R',
+  'M G R',
+  'G R M', // 25
+  'G M10 G',
+  'G R G',
   'g - r r - -',
-  'gm g m r r',
-  'g r m r', // 30
-  'g r r r r r',
+  'Gm G M R R',
+  'G R M R', // 30
+  'G R R R R R',
 ];
 
-export const nylocasDuty = (wave: number, index: number): readonly Part[] =>
-  [...DUTIES[wave - 1].split(' ')[index]].flatMap((letter) =>
-    letter === '-' ? [] : [PARTS[letter as 'g' | 'r' | 'm']],
-  );
+interface Duty {
+  readonly parts: readonly { readonly part: Part; readonly helps: boolean }[];
+  /** The age it is left alone until. */
+  readonly from: number;
+}
+
+const PLAN: readonly (readonly Duty[])[] = DUTIES.map((wave) =>
+  wave.split(' ').map((duty) => {
+    const [, letters, from] = /^([a-zA-Z-]+)(\d*)$/.exec(duty)!;
+    return {
+      parts: [...letters].flatMap((letter) =>
+        letter === '-'
+          ? []
+          : [
+              {
+                part: PARTS[letter.toLowerCase() as 'g' | 'r' | 'm'],
+                helps: letter === letter.toLowerCase(),
+              },
+            ],
+      ),
+      from: Number(from),
+    };
+  }),
+);
+
+export const nylocasDuty = (wave: number, index: number): Duty => PLAN[wave - 1][index];
 
 const PART_OF_STYLE = { magic: 'mage', range: 'ranger', melee: 'melee' } as const satisfies Record<NylocasStyle, Part>;
 
@@ -66,6 +90,14 @@ function plays(
   if (part === 'ranger' || !team.has('freezer')) return role === part;
   const own = !team.has(part) || (lane === 'east' && team.has('mage') && team.has('melee'));
   return own ? role === 'freezer' : role === part;
+}
+
+/** Whether the guide has this one go for it, whatever the others do. */
+export function isJob({ self, party, roles }: NylocasPartnerView, { planned }: Pick<SeenNylocas, 'planned'>): boolean {
+  const role = roles[self.id];
+  if (!planned || !role) return false;
+  const team = new Set([self, ...party].flatMap(({ id, alive }) => (alive && roles[id] ? [roles[id]] : [])));
+  return planned.duty.parts.some(({ part, helps }) => !helps && plays(role, part, planned.lane, team));
 }
 
 interface Player {
@@ -86,16 +118,16 @@ export interface Turn {
 }
 
 export function turnsFor(
-  { self, party, roles, tick }: NylocasPartnerView,
+  { self, party, roles, tick, idle }: NylocasPartnerView,
   open: readonly SeenNylocas[],
 ): ReadonlyMap<ActorId, Turn> {
   const players = [self, ...party].flatMap(({ id, tile, alive }): Player[] =>
-    alive && roles[id] ? [{ id, tile, role: roles[id] }] : [],
+    alive && roles[id] && !idle.includes(id) ? [{ id, tile, role: roles[id] }] : [],
   );
   const team = new Set(players.map(({ role }) => role));
   const claim = (nylo: SeenNylocas, { id, tile, role }: Player): number => {
     const lane = nylo.planned?.lane ?? null;
-    const duty = nylo.planned?.duty ?? [PART_OF_STYLE[nylo.style]];
+    const duty = nylo.planned?.duty.parts.map(({ part }) => part) ?? [PART_OF_STYLE[nylo.style]];
     const finishing = nylo.lastHit?.by === id && tick - nylo.lastHit.tick <= FINISHES;
     const part = duty.findIndex((wanted) => plays(role, wanted, lane, team));
     return (finishing ? 0 : part === -1 ? 3000 : 1000 * (part + 1)) + distanceTo(nylo.tile, nylo.big, tile);

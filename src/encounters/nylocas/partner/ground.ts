@@ -61,7 +61,7 @@ export class Forecast {
       way = [nylo.tile];
       this.ways.set(nylo.id, way);
     }
-    const ahead = Math.max(0, tick - this.view.tick);
+    const ahead = Math.max(0, tick - Math.max(this.view.tick, nylo.appearedOn));
     while (way.length <= ahead) {
       const at = way[way.length - 1];
       way.push(

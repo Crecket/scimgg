@@ -11,7 +11,7 @@ import { nylocasStyleAt } from '../../../npcs/nylocas/nylocas';
 import { VASILIAS_ID, VASILIAS_NPC_IDS } from '../../../npcs/nylocas/vasilias';
 import { NYLOCAS_KIND } from '../constants';
 import { type NylocasRole, nylocasRole, nylocasRoleOfPartner } from '../roles';
-import { NYLOCAS_WAVES, type NylocasSpawn } from '../waves';
+import { NYLOCAS_CYCLE, NYLOCAS_WAVE_DELAYS, NYLOCAS_WAVES, type NylocasSpawn } from '../waves';
 import { nextChangeAfter, type SeenVasilias } from './boss';
 import { nylocasDuty } from './duties';
 
@@ -132,6 +132,10 @@ export interface NylocasPartnerView extends PartnerView {
   readonly wave: number;
   readonly roles: NylocasFacts['roles'];
   readonly nylocas: readonly SeenNylocas[];
+  /** What the next wave brings, as it will stand when it comes. `appearedOn` is the first tick it can, as the room may hold it back. */
+  readonly coming: readonly SeenNylocas[];
+  /** Whoever has not attacked for a while: what is theirs is up to the others. */
+  readonly idle: readonly ActorId[];
   readonly cleared: boolean;
   readonly boss: SeenVasilias | null;
 }
@@ -141,6 +145,8 @@ export function styleOn({ planned, style, appearedOn }: SeenNylocas, tick: numbe
   return planned ? nylocasStyleAt(planned, tick - appearedOn) : style;
 }
 
+/** The longest anyone in 40 trios with a boss spawn by 2:57.6 on https://blert.io went from one attack to the next. */
+const IDLE_AFTER = 20;
 /** The Darker Wave of the trio guide on https://blert.io/guides/tob/nylocas/trio. */
 const DIMMED_WAVE = 28;
 
@@ -148,9 +154,18 @@ export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>
   const known = new Map<ActorId, SeenNylocas>();
   let dimmedOn: number | null = null;
   let bossCame: number | null = null;
+  const lastAttack = new Map<ActorId, number>();
+  let wave = 0;
+  let nextWave: number | null = null;
   return ({ facts, attacks, ...view }) => {
     const { tick, npcs } = view;
     if (facts.wave >= DIMMED_WAVE) dimmedOn ??= tick;
+    if (facts.wave !== wave) {
+      wave = facts.wave;
+      nextWave = wave < NYLOCAS_WAVES.length ? tick + NYLOCAS_WAVE_DELAYS[wave - 1] : null;
+    }
+    // Held back: it tries again a cycle later.
+    while (nextWave !== null && nextWave <= tick) nextWave += NYLOCAS_CYCLE;
     const boss = npcs.find(({ id }) => id === VASILIAS_ID);
     if (boss) bossCame ??= tick;
     for (const id of known.keys()) if (!npcs.some((npc) => npc.id === id)) known.delete(id);
@@ -179,7 +194,9 @@ export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>
         lastHit: old?.lastHit ?? null,
       });
     }
+    for (const { id } of view.party) if (facts.wave === 0 || !lastAttack.has(id)) lastAttack.set(id, tick);
     for (const { sourceId, targetId, style, lands } of attacks) {
+      lastAttack.set(sourceId, tick);
       const target = known.get(targetId);
       if (!target) continue;
       const from = [view.self, ...view.party].find(({ id }) => id === sourceId)?.tile;
@@ -210,7 +227,9 @@ export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>
         wave: facts.wave,
         roles: facts.roles,
         nylocas: [...known.values()],
+        coming: nextWave === null ? [] : comingOn(wave + 1, nextWave),
         cleared: facts.cleared,
+        idle: view.party.flatMap(({ id }) => (tick - lastAttack.get(id)! > IDLE_AFTER ? [id] : [])),
       },
       boss:
         boss && bossCame !== null && facts.bossStyle !== null
@@ -219,6 +238,14 @@ export function createNylocasObserver(): (seen: PartnerObservation<NylocasFacts>
     };
   };
 }
+
+const comingOn = (wave: number, tick: number): readonly SeenNylocas[] =>
+  NYLOCAS_WAVES[wave - 1].map((spawn, index) => ({
+    ...{ id: `coming:${wave}:${index}`, tile: spawn.tile, before: null, clickable: false, appearedOn: tick },
+    ...{ style: spawn.styles[0], big: spawn.big, aggressive: spawn.pillar === null },
+    planned: { ...spawn, wave, duty: nylocasDuty(wave, index) },
+    ...{ health: 1, shutOut: [], incoming: [], expires: false, foreseen: false, lastHit: null },
+  }));
 
 /** Tiles from a tile to the nearest one of a Nylocas, 0 under it. */
 export function distanceTo(at: Tile, big: boolean, [x, y]: Tile): number {

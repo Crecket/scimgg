@@ -339,11 +339,14 @@ describe('sharing the room', () => {
       spawns.forEach(({ styles }, spawn) => {
         const duty = nylocasDuty(index + 1, spawn);
         // From wave 10 on the guide also sends roles outside their own style.
-        if (index < 9 && duty.length > 0) {
-          expect(duty, `wave ${index + 1}, spawn ${spawn}`).toContain(own[styles[0]]);
+        if (index < 9 && duty.parts.length > 0) {
+          expect(
+            duty.parts.map(({ part }) => part),
+            `wave ${index + 1}, spawn ${spawn}`,
+          ).toContain(own[styles[0]]);
         }
       });
-      expect(() => nylocasDuty(index + 1, spawns.length)).toThrow();
+      expect(nylocasDuty(index + 1, spawns.length)).toBeUndefined();
     });
   });
 
@@ -418,6 +421,8 @@ describe('whom to attack', () => {
       roles: {},
       npcs: [],
       objects: [],
+      coming: [],
+      idle: [],
       nylocas,
       ...change,
     } as unknown as NylocasPartnerView;
@@ -459,6 +464,9 @@ describe('whom to attack', () => {
     const own = nylo('own', [32, 21], { style: 'range' });
     expect(aim([theirs, own], BLOWPIPE, { ...team, roles })).toBe('own');
     expect(aim([theirs], BLOWPIPE, { ...team, roles })).toBe('theirs');
+    const nearly = nylo('own', [32, 20], { style: 'range', appearedOn: 65 });
+    expect(aim([theirs, nearly], BLOWPIPE, { ...team, roles })).toBe('own');
+    expect(aim([theirs, nearly], BLOWPIPE, { ...team, roles, idle: [PLAYER_ACTOR_ID] })).toBe('theirs');
     const unfinished = nylo('own', [32, 21], { style: 'range', lastHit: { by: PLAYER_ACTOR_ID, tick: 98 } });
     expect(aim([unfinished, nylo('free', [32, 20], { style: 'range' })], BLOWPIPE, { ...team, roles })).toBe('free');
     expect(aim([nylo('dead', [32, 23], { style: 'range', foreseen: true })], BLOWPIPE)).toBeNull();
@@ -486,6 +494,42 @@ describe('whom to attack', () => {
     expect(chosen([own, { ...theirs, big: true }])).toEqual(['theirs', [30, 28]]);
     expect(chosen([own, { ...theirs, big: true, health: 0.5 }])).toEqual(['own', [30, 28]]);
     expect(chosen([own, nearer, theirs], [31, 28])).toEqual(['own', [30, 28]]);
+  });
+
+  it('goes for what the guide gives it before what is nearer, and doubles up where the guide does', () => {
+    const roles = { 'partner:1': 'melee', [PLAYER_ACTOR_ID]: 'mage' } as const;
+    const team = { party: [{ id: PLAYER_ACTOR_ID, tile: [31, 18], alive: true }], roles } as const;
+    const planned = (wave: number, index: number) => ({
+      planned: { ...NYLOCAS_WAVES[wave - 1][index], wave, duty: nylocasDuty(wave, index) },
+    });
+    const split = nylo('split', [33, 24], { big: true });
+    // Wave 4's big magic one is the Mage's and the Melee's, wave 5's small one only the Mage's.
+    const both = nylo('both', [31, 17], { big: true, ...planned(4, 1) });
+    expect(aim([split, both], AYAK, team)).toBe('both');
+    expect(aim([split, nylo('mages', [31, 17], planned(5, 0))], AYAK, team)).toBe('split');
+  });
+
+  it('gets ready for what the next wave brings it, and leaves one alone until the guide says', () => {
+    const roles = { 'partner:1': 'mage' } as const;
+    const next = (wave: number, index: number, appearedOn: number): SeenNylocas => {
+      const spawn = NYLOCAS_WAVES[wave - 1][index];
+      return nylo('next', spawn.tile, {
+        ...{ big: spawn.big, style: spawn.styles[0], clickable: false, appearedOn, before: null },
+        planned: { ...spawn, wave, duty: nylocasDuty(wave, index) },
+      });
+    };
+    const coming = [next(4, 1, 102)];
+    expect(aimWith([], [AYAK], { roles, coming })).toMatchObject({ targetId: null, near: [31, 10] });
+    // There is time for a hit before it comes, though not with something slower.
+    // Soon to burst by itself.
+    const filler = nylo('filler', [33, 24], { appearedOn: 65 });
+    expect(aimWith([filler], [AYAK], { roles, coming: [next(4, 1, 103)] })).toMatchObject({
+      ...{ targetId: 'filler', near: [31, 10] },
+    });
+    // Wave 19's splits would hold back wave 20.
+    const held = (appearedOn: number) => ({ ...next(19, 0, appearedOn), clickable: true });
+    expect(aimWith([held(99)], [AYAK], { roles })?.targetId).toBe('next');
+    expect(nylocasDuty(19, 0).from).toBe(3);
   });
 
   it('stays where it is while it can shoot what it wants from there', () => {

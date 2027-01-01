@@ -5,7 +5,7 @@ import type { ParamSpecs, ParamsOf } from '../../../core/partners/params';
 import type { Tile } from '../../../core/partners/view';
 import { NYLOCAS_BURST_AGE, NYLOCAS_ROOM_FLOOR, type NylocasStyle } from '../../../npcs/nylocas/constants';
 import { NYLOCAS_WAVES, nylocasCap } from '../waves';
-import { turnsFor } from './duties';
+import { isJob, turnsFor } from './duties';
 import { attackOf, type NylocasWeapon } from './gear';
 import type { Forecast } from './ground';
 import { distanceTo, inClump, type NylocasPartnerView, type SeenNylocas, styleOn } from './view';
@@ -44,6 +44,12 @@ export const TARGET_PARAMS = {
     max: 100,
     about: 'Share a small one keeps once wave 28 is in and it will burst in time by itself.',
   },
+  jobWorth: {
+    default: 250,
+    min: 100,
+    max: 1000,
+    about: 'Worth of what the guide has this one go for, in percent of what it would be otherwise.',
+  },
   freshTicks: { default: 45, min: 1, max: 52, about: 'One with fewer ticks left before it bursts is worth less.' },
   expiringTicks: {
     default: 8,
@@ -75,7 +81,8 @@ const FILL_SLACK = 1;
 const SHUT_OUT_COST = 0.2;
 
 export interface Aim {
-  readonly targetId: ActorId;
+  /** Null while it only gets ready for one that has yet to come. */
+  readonly targetId: ActorId | null;
   readonly weapon: NylocasWeapon;
   /** The way a pair stands, for a swing at one to take both: 0 for east to west, 1 for north to south. */
   readonly pair?: Axis;
@@ -152,7 +159,9 @@ export function chooseAim(
     ({ clickable, foreseen, shutOut }) => clickable && !foreseen && !shutOut.includes(self.id),
   );
   const turns = turnsFor(view, open);
+  const jobs = new Set([...open, ...view.coming].filter((nylo) => isJob(view, nylo)).map(({ id }) => id));
   const share = (id: ActorId): number => {
+    if (jobs.has(id)) return params.jobWorth / 100;
     const { after, next } = turns.get(id)!;
     return (params.helpWorth / 100) ** after * (next ? params.nextWorth / 100 : 1);
   };
@@ -181,8 +190,9 @@ export function chooseAim(
   const options: Option[] = [];
   for (const weapon of weapons) {
     const { attackRange, attackSpeed } = attackOf(weapon, self);
-    for (const nylo of open) {
-      for (let launch = ready; launch <= ready + LOOK_AHEAD; launch++) {
+    for (const nylo of [...open, ...view.coming.filter(({ id }) => jobs.has(id))]) {
+      const first = Math.max(ready, nylo.appearedOn + Math.max(1, nylo.planned?.duty.from ?? 0));
+      for (let launch = first; launch <= ready + LOOK_AHEAD; launch++) {
         if (styleOn(nylo, launch) !== weapon.style) continue;
         const at = forecast.tileOn(nylo, launch);
         if (!reachable(at, nylo.big, attackRange, self.tile, launch - tick)) continue;
@@ -223,7 +233,7 @@ export function chooseAim(
         if (self.attackTarget === nylo.id && self.equipment.weapon === weapon.id) value *= STAY;
         if (value > 0) {
           options.push({
-            aim: { targetId: nylo.id, weapon, ...(pair !== undefined && { pair }) },
+            aim: { targetId: nylo.clickable ? nylo.id : null, weapon, ...(pair !== undefined && { pair }) },
             ...{ nylo, at, launch, attackSpeed, value },
             within: (ticks) => reachable(at, nylo.big, attackRange, self.tile, ticks),
           });
@@ -239,7 +249,8 @@ export function chooseAim(
   const fill = mostWorth(
     options.filter(
       ({ nylo, launch, attackSpeed }) =>
-        (!turns.get(nylo.id)!.next || (nylo.big && nylo.health > HURT)) &&
+        nylo.clickable &&
+        (jobs.has(nylo.id) || !turns.get(nylo.id)!.next || (nylo.big && nylo.health > HURT)) &&
         // One that bursts by itself is not worth a delay.
         launch + attackSpeed <= best.launch + (nylo.expires && !crowded ? 0 : FILL_SLACK) &&
         best.within(best.launch + FILL_SLACK - launch),
