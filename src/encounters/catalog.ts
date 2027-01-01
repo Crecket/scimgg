@@ -265,7 +265,7 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     slug: 'nylocas',
     registered: true,
     replayVersion: 7,
-    partnerReplayVersion: 8,
+    partnerReplayVersion: 9,
   },
 ];
 

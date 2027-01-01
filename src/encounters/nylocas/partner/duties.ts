@@ -54,7 +54,8 @@ const DUTIES: readonly string[] = [
 /**
  * The same for two players, one of them the ranger: the other, `g`, has the magic and the melee ones both. From 78 duos with
  * a boss spawn by 3:24 on https://blert.io (2027-01-01): a capital where at least 60% of them took it, a small letter
- * from 20%. They let all three big ones of wave 17 go.
+ * from 20%. They let all three big ones of wave 17 go. Wave 15's west one that goes for the players is the ranger's in
+ * 76 of 99 duos of any speed.
  */
 const DUO_DUTIES: readonly string[] = [
   '- G R', // 1
@@ -71,7 +72,7 @@ const DUO_DUTIES: readonly string[] = [
   'G G - - G',
   'G28 R G R Rg',
   'R16 r R G G',
-  'R R - G Gr', // 15
+  'R R - G Rg', // 15
   'R R Rg',
   '- - -',
   'R16 R14 R',

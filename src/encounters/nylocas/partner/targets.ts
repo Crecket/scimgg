@@ -5,7 +5,7 @@ import type { ParamSpecs, ParamsOf } from '../../../core/partners/params';
 import type { Tile } from '../../../core/partners/view';
 import { NYLOCAS_BURST_AGE, NYLOCAS_ROOM_FLOOR, type NylocasStyle } from '../../../npcs/nylocas/constants';
 import { NYLOCAS_WAVES, nylocasCap } from '../waves';
-import { isJob, turnsFor } from './duties';
+import { isDuo, isJob, turnsFor } from './duties';
 import { attackOf, type NylocasWeapon } from './gear';
 import type { Forecast } from './ground';
 import { distanceTo, inClump, type NylocasPartnerView, type SeenNylocas, styleOn } from './view';
@@ -75,6 +75,9 @@ const FULL_SOON = 3;
 const HURT = 0.75;
 /** What a big one that the plan leaves to nobody is worth. */
 const LEFT_ALONE = 0.05;
+/** Two players kill the early big ones of their plan soon: 82 of 99 duos hit wave 6's, half of them within 8 ticks. */
+const DUO_BIG = 1.5;
+const DUO_BIG_UNTIL = 16;
 /** The same 40 trios opened on 62% of the big melee ones with a Scythe, and 88% of those took no second melee hit. */
 const SCYTHE_ON_BIG = 1.06;
 /** What the one taken along is worth when either is big: a big target leaves it a quarter of the maximum, and a big one is hardly hurt by half. */
@@ -195,6 +198,7 @@ export function chooseAim(
   const open = nylocas.filter(
     ({ clickable, foreseen, shutOut }) => clickable && !foreseen && !shutOut.includes(self.id),
   );
+  const duo = isDuo(Object.values(view.roles));
   const turns = turnsFor(view, open);
   const jobs = new Set([...open, ...view.coming].filter((nylo) => isJob(view, nylo)).map(({ id }) => id));
   const lingers = (nylo: SeenNylocas, weapon: NylocasWeapon): boolean =>
@@ -287,6 +291,7 @@ export function chooseAim(
           (nylo.big || nylo.planned!.wave <= OPENING_WAVE)
         )
           value *= OPENS;
+        if (duo && nylo.big && jobs.has(nylo.id) && nylo.planned!.wave <= DUO_BIG_UNTIL) value *= DUO_BIG;
         value /= attackSpeed + launch - ready;
         if (self.attackTarget === nylo.id && self.equipment.weapon === weapon.id) value *= STAY;
         if (value > 0) {
