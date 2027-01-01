@@ -79,6 +79,7 @@ import {
 import { NYLOCAS_CONTROLS, NYLOCAS_START_KEY, type NylocasStart, readNylocasStart } from './controls';
 import { NYLOCAS_MAX_PARTNERS } from './players';
 import { NYLOCAS_ROLE_KEY } from './roles';
+import { formatRoomTime } from './roomTime';
 import { NYLOCAS_CYCLE, NYLOCAS_WAVE_DELAYS, NYLOCAS_WAVES, nylocasCap } from './waves';
 
 const seedsSchema = z.object({ encounterSeed: z.number().int().min(0).max(0xffffffff) }).strict();
@@ -410,6 +411,14 @@ export class NylocasEncounter implements Encounter {
     if (this.startTick === null) emitInstanceTimer(ctx.tickEvents, PLAYER_ACTOR_ID, ctx.tick);
     if (this.outcome.phase === 'resolving' && ctx.tick >= this.outcome.completionTick) {
       this.outcome = { ...this.outcome, phase: 'victory' };
+      if (this.start === 'waves' && this.startTick !== null) {
+        const time = formatRoomTime(ctx.tick - this.startTick);
+        ctx.tickEvents.emit({
+          type: 'game_message',
+          kind: 'game',
+          segments: [{ text: `Wave 'The Nylocas' (Normal Mode) complete! Duration: ${time}` }],
+        });
+      }
     }
     return reflected;
   }

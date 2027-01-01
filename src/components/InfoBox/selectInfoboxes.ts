@@ -2,7 +2,7 @@ import { PLAYER_ACTOR_ID } from '../../core/players/playerIds';
 import { VENOM_IMMUNITY_CUTOFF } from '../../core/poison';
 import { THRALL_VARIANTS, type ThrallVariant } from '../../core/thralls/thrallData';
 import { INFOBOX_ITEM_IDS } from '../../data/infoboxItemIds';
-import { encounterInfobox } from '../../encounters/practiceChrome';
+import { encounterInfoboxes } from '../../encounters/practiceChrome';
 import { type ArceuusTimersOptions, DEFAULT_ARCEUUS_TIMERS_OPTIONS } from '../../types/arceuusTimers';
 import {
   type CombatTimers,
@@ -177,10 +177,9 @@ function arceuusInfoboxes(state: SimulationState, shown: ArceuusTimersOptions): 
 export function selectInfoboxes(state: SimulationState, settings?: InfoBoxSettings): InfoBoxData[] {
   const infoboxes: InfoBoxData[] = [];
 
-  // The encounter's own run state leads: it is the only tile here that says where the fight is,
+  // The encounter's own run state leads: nothing else here says where the fight is,
   // and first is also the cell the Mobile buff bar never drops when the strip overflows.
-  const encounterTile = encounterInfobox(state.encounter);
-  if (encounterTile) infoboxes.push(encounterTile);
+  infoboxes.push(...encounterInfoboxes(state.encounter));
 
   const showTickCounterInfobox = settings?.showTickCounterInfobox ?? true;
   const tickCounterMax = settings?.tickCounterMax ?? 4;

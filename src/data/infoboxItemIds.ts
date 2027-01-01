@@ -30,4 +30,6 @@ export const INFOBOX_ITEM_IDS = {
   smellingSalts: 27343,
   silkDressing: 27323,
   blessedCrystalScarab: 27335,
+  /** Lil' Nylo, for the Nylocas room's own tiles. */
+  lilNylo: 25750,
 } as const;

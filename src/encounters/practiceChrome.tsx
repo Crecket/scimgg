@@ -50,6 +50,7 @@ import {
   infernoWaveInfobox,
 } from './inferno/practiceChrome';
 import { infernoWaveChapters } from './inferno/replayChapters';
+import { nylocasInfoboxes } from './nylocas/runChrome';
 import { SOTETSEG_MAZE_ROLE_KEY, SOTETSEG_START_KEY } from './sotetseg/controls';
 import { SotetsegSetup, sotetsegSetupSummary } from './sotetseg/SotetsegSetup';
 import { VERZIK_START_KEY, VERZIK_WEBS_HP_KEY } from './verzik/VerzikEncounter';
@@ -323,9 +324,10 @@ export function encounterPracticeSession(
   return infernoSession(snapshot, run) ?? colosseumSession(snapshot, run);
 }
 
-/** The run-state tile an encounter publishes to the infobox strip, or null for most of them. */
-export function encounterInfobox(snapshot: EncounterSnapshot): InfoBoxData | null {
-  return infernoWaveInfobox(snapshot) ?? colosseumWaveInfobox(snapshot);
+/** The run-state tiles an encounter publishes to the infobox strip, none for most of them. */
+export function encounterInfoboxes(snapshot: EncounterSnapshot): readonly InfoBoxData[] {
+  const wave = infernoWaveInfobox(snapshot) ?? colosseumWaveInfobox(snapshot);
+  return wave ? [wave] : nylocasInfoboxes(snapshot);
 }
 
 /**

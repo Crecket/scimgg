@@ -13,7 +13,7 @@ import { encounterControlsForKind } from '../../modules';
 import {
   type EncounterSetupRun,
   encounterCurrentSetup,
-  encounterInfobox,
+  encounterInfoboxes,
   encounterSetupControlsForKind,
   encounterSetupStage,
   encounterSetupStartedWith,
@@ -410,18 +410,18 @@ describe('Colosseum run chrome', () => {
   });
 
   it('shows a wave tile for runs started before Sol, listing the tiers in force', () => {
-    expect(encounterInfobox(snapshot({ modifiers: { blasphemy: 3 } }))).toBeNull();
+    expect(encounterInfoboxes(snapshot({ modifiers: { blasphemy: 3 } }))).toEqual([]);
     const picks = [
       { origin: 'set', wave: null, id: 'doom', tier: 1, tick: null },
       { origin: 'live', wave: 5, id: 'quartet', tier: 1, tick: 300 },
       { origin: 'live', wave: 6, id: 'doom', tier: 2, tick: 600 },
     ] as const;
-    const tile = encounterInfobox(
+    const [tile] = encounterInfoboxes(
       snapshot({ modifiers: { doom: 1, quartet: 1 }, run: run({ picks }), runSetup: setupState({}) }),
     );
     expect(tile).toMatchObject({ id: 'colosseum-wave', text: '6', tooltipTitle: 'Fortis Colosseum' });
     // Doom II was chosen but only takes effect at its wave's start.
-    expect(tile?.tooltipDetail).toBe('Wave 6 of 12. Modifiers: Doom I, Quartet.');
+    expect(tile.tooltipDetail).toBe('Wave 6 of 12. Modifiers: Doom I, Quartet.');
     expect(colosseumOwnedModifiers(picks)).toEqual([
       // Doom's tier now held came from the wave-6 pick, not the set.
       { id: 'doom', tier: 2, source: { origin: 'live', wave: 6 } },

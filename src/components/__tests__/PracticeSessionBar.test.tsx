@@ -7,7 +7,7 @@ import { type ColosseumRunPublicState, DIRECT_SOL_RUN_STATE } from '../../encoun
 import { SOL_WAVE } from '../../encounters/colosseum/waves/waveTable';
 import {
   encounterCurrentSetup,
-  encounterInfobox,
+  encounterInfoboxes,
   encounterPracticeSession,
   encounterSetupStage,
 } from '../../encounters/practiceChrome';
@@ -158,7 +158,7 @@ describe('encounter practice session', () => {
   it('offers nothing in an encounter that has no stages to repeat', () => {
     const lobby = { kind: 'lobby', state: {}, visuals: {} } as EncounterSnapshot;
     expect(encounterPracticeSession(lobby, vi.fn())).toBeNull();
-    expect(encounterInfobox(lobby)).toBeNull();
+    expect(encounterInfoboxes(lobby)).toEqual([]);
     expect(encounterSetupStage(lobby)).toBeNull();
   });
 
@@ -188,7 +188,7 @@ describe('encounter practice session', () => {
   });
 
   it('publishes the wave as a run-state infobox tile', () => {
-    const tile = encounterInfobox(infernoSnapshot(47));
+    const [tile] = encounterInfoboxes(infernoSnapshot(47));
     expect(tile).toMatchObject({
       id: 'inferno-wave',
       text: '47',
