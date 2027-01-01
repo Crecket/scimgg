@@ -3,7 +3,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { type ComponentProps, type ReactElement, type ReactNode, useState } from 'react';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { GamePanelTabProvider } from '../../../contexts/GamePanelTabContext';
 import { ReplayPresentationProvider } from '../../../contexts/ReplayPresentationContext';
+import { GamePanelTabStore } from '../../../core/gamePanelTabStore';
 import type {
   ReplayPanelModes,
   ReplayPanelPresentation,
@@ -37,6 +39,7 @@ import {
   PrayerType,
   type SimulationState,
 } from '../../../types/simulation';
+import { getByLabel, queryByLabel } from '../../__tests__/byLabel';
 import { ContextMenuProvider, useContextMenu } from '../../ContextMenu';
 import type { LayerSprite } from '../../PixelSpriteLayer';
 import { PanelSnapRegistryProvider } from '../../snap/PanelSnapRegistry';
@@ -45,7 +48,7 @@ import { GamePanel } from '../GamePanel';
 import { PrayerContent, prayerSlotOrigin } from '../PrayerContent';
 import { PRAYER_GRID } from '../prayerFilterUtils';
 import { QuickPrayerSetup } from '../QuickPrayerSetup';
-import { ARCEUUS_GRID, isSpellSlotEnabled } from '../spellbookFilterUtils';
+import { ARCEUUS_GRID, isSpellSlotEnabled, LUNAR_GRID, SPELL_COOLDOWN_OPACITY } from '../spellbookFilterUtils';
 
 type GamePanelProps = ComponentProps<typeof GamePanel>;
 
@@ -55,6 +58,14 @@ function renderWithProviders(element: ReactElement) {
     return (
       <div data-testid="context-menu-probe">
         {content?.entries.map((entry) => `${entry.action}${entry.target ? ` ${entry.target}` : ''}`).join('|')}
+        {content?.entries.map((entry) => (
+          <button
+            key={`${entry.action} ${entry.target}`}
+            type="button"
+            data-testid={`menu-entry-${entry.action}`}
+            onMouseDown={entry.onClick}
+          />
+        ))}
       </div>
     );
   };
@@ -90,8 +101,7 @@ function mouseEvent(type: string, init: MouseEventInit, timeStamp: number): Mous
  * name themselves; combat-style icons are still per-sprite canvases inside their button.
  */
 function buttonForAltText(altText: string): HTMLButtonElement {
-  const button =
-    screen.queryByRole('button', { name: altText }) ?? screen.getByRole('img', { name: altText }).closest('button');
+  const button = queryByLabel('button', altText) ?? screen.getByRole('img', { name: altText }).closest('button');
   expect(button).not.toBeNull();
   if (button === null) {
     throw new Error(`Missing button for ${altText}`);
@@ -142,7 +152,7 @@ describe('GamePanel replay tab state', () => {
       ),
     });
     const before = geometry();
-    const inventory = screen.getByRole('button', { name: /^Inventory/ });
+    const inventory = getByLabel('button', /^Inventory/);
     for (let press = 0; press < 2; press++) {
       fireEvent.click(inventory);
       expect(document.querySelector('[data-tutorial="tab-bar"]')).toBe(bar);
@@ -155,28 +165,44 @@ describe('GamePanel replay tab state', () => {
     modernPanel();
     fireEvent.keyDown(window, { key: 'F3' });
     expect(panelBody()).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
+    fireEvent.click(getByLabel('button', /^Inventory/));
     expect(panelBody()).toBeNull();
-    expect(screen.getByRole('button', { name: /^Inventory/ }).getAttribute('aria-pressed')).toBe('false');
+    expect(getByLabel('button', /^Inventory/).getAttribute('aria-pressed')).toBe('false');
     fireEvent.keyDown(window, { key: 'F3' });
     expect(panelBody()).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
+    fireEvent.click(getByLabel('button', /^Inventory/));
+    fireEvent.click(getByLabel('button', /^Inventory/));
     expect(panelBody()).not.toBeNull();
+  });
+
+  it('reports no tab on screen to the tab store while the Modern body is closed on it', () => {
+    const store = new GamePanelTabStore('prayer');
+    renderWithProviders(
+      <GamePanelTabProvider store={store}>
+        <GamePanel activePrayer={null} onPrayerChange={vi.fn()} clientLayoutMode="modern" />
+      </GamePanelTabProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Prayer/ }));
+    expect(store.getShownTab()).toBe('prayer');
+    fireEvent.click(screen.getByRole('button', { name: /^Prayer/ }));
+    expect(panelBody()).toBeNull();
+    expect(store.getShownTab()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Prayer/ }));
+    expect(store.getShownTab()).toBe('prayer');
   });
 
   it('opens a closed side panel on its own tab for a show request, as the keybind does', () => {
     const view = modernPanel();
-    fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
+    fireEvent.click(getByLabel('button', /^Inventory/));
     expect(panelBody()).toBeNull();
     view.rerender(<GamePanel activePrayer={null} onPrayerChange={vi.fn()} showTabRequest={{ tab: 'inventory' }} />);
     expect(panelBody()).not.toBeNull();
     // Another request is another show, even for the same tab.
-    fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
+    fireEvent.click(getByLabel('button', /^Inventory/));
     expect(panelBody()).toBeNull();
     view.rerender(<GamePanel activePrayer={null} onPrayerChange={vi.fn()} showTabRequest={{ tab: 'prayer' }} />);
     expect(panelBody()).not.toBeNull();
-    expect(screen.getByRole('button', { name: /^Prayer/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(getByLabel('button', /^Prayer/).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('closes and reopens on the same hotkey when enabled and switches to a different tab', () => {
@@ -189,10 +215,10 @@ describe('GamePanel replay tab state', () => {
     expect(panelBody()).not.toBeNull();
     fireEvent.keyDown(window, { key: 'F2' });
     expect(panelBody()).not.toBeNull();
-    expect(screen.getByRole('button', { name: /^Skills/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(getByLabel('button', /^Skills/).getAttribute('aria-pressed')).toBe('true');
     fireEvent.keyDown(window, { key: 'F2' });
     expect(panelBody()).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Prayer/ }));
+    fireEvent.click(getByLabel('button', /^Prayer/));
     expect(panelBody()).not.toBeNull();
   });
 
@@ -201,7 +227,7 @@ describe('GamePanel replay tab state', () => {
       hotkeysCloseSidePanel: true,
       simulationState: stubSimulationState(makeStats({ prayer: { current: 1, max: 1 } })),
     });
-    fireEvent.click(screen.getByRole('button', { name: /^Prayer/ }));
+    fireEvent.click(getByLabel('button', /^Prayer/));
     fireEvent.mouseEnter(buttonForAltText('Protect from Magic'), { clientX: 10, clientY: 10 });
     expect(screen.getByText('Protect from Magic')).toBeInTheDocument();
 
@@ -214,7 +240,7 @@ describe('GamePanel replay tab state', () => {
   it.each(['fixed', 'classic'] as const)('does not collapse %s when Modern closing is enabled', (mode) => {
     modernPanel({ clientLayoutMode: mode, hotkeysCloseSidePanel: true, transparentSidePanel: false });
     fireEvent.keyDown(window, { key: 'F3' });
-    fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
+    fireEvent.click(getByLabel('button', /^Inventory/));
     expect(panelBody()).not.toBeNull();
   });
 
@@ -228,11 +254,11 @@ describe('GamePanel replay tab state', () => {
     expect(backing()?.style.opacity).toBe('0.5');
     const geometry = () => [
       panelBody()?.getAttribute('style'),
-      screen.getByRole('button', { name: /^Inventory/ }).getAttribute('style'),
+      getByLabel('button', /^Inventory/).getAttribute('style'),
     ];
     const initialGeometry = geometry();
     const expectOpaqueContent = () => {
-      let content: HTMLElement | null = screen.getByRole('button', { name: 'Item 13441' });
+      let content: HTMLElement | null = getByLabel('button', 'Item 13441');
       while (content && content !== panelBody()) {
         expect(['', '1']).toContain(content.style.opacity);
         content = content.parentElement;
@@ -240,7 +266,7 @@ describe('GamePanel replay tab state', () => {
       expect(panelBody()?.style.opacity).toBe('');
     };
     expectOpaqueContent();
-    fireEvent.click(screen.getByRole('button', { name: /^Keybinds/ }));
+    fireEvent.click(getByLabel('button', /^Keybinds/));
     expect(backing()?.style.opacity).toBe('1');
     view.rerender(
       <GamePanel
@@ -251,7 +277,7 @@ describe('GamePanel replay tab state', () => {
         transparentSidePanel={false}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
+    fireEvent.click(getByLabel('button', /^Inventory/));
     expect(backing()?.style.opacity).toBe('1');
     expectOpaqueContent();
     expect(geometry()).toEqual(initialGeometry);
@@ -279,20 +305,20 @@ describe('GamePanel replay tab state', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /^Keybinds/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Keybindings' }));
+    fireEvent.click(getByLabel('button', /^Keybinds/));
+    fireEvent.click(getByLabel('button', 'Keybindings'));
 
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['General', 'Camera', 'Plugins']);
-    expect(screen.queryByRole('button', { name: 'Rebind Zuk Set Timer: Advance timer' })).toBeNull();
+    expect(queryByLabel('button', 'Rebind Zuk Set Timer: Advance timer')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Rebind Simulation: Additional restart shortcut' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Rebind Simulation: Set practice start' })).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Camera' }));
-    expect(screen.queryByRole('button', { name: 'Rebind Zuk Set Timer: Advance timer' })).toBeNull();
+    fireEvent.click(getByLabel('[role="tab"]', 'Camera'));
+    expect(queryByLabel('button', 'Rebind Zuk Set Timer: Advance timer')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Rebind Simulation: Additional restart shortcut' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Rebind Simulation: Set practice start' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Simulation' })).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Plugins' }));
-    expect(screen.getByRole('button', { name: 'Rebind Zuk Set Timer: Advance timer' })).toBeDefined();
+    fireEvent.click(getByLabel('[role="tab"]', 'Plugins'));
+    expect(getByLabel('button', 'Rebind Zuk Set Timer: Advance timer')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Rebind Simulation: Additional restart shortcut' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Rebind Simulation: Set practice start' })).toBeNull();
   });
@@ -301,8 +327,8 @@ describe('GamePanel replay tab state', () => {
     const { rerender } = renderPanel('prayer');
 
     expect(screen.getByRole('button', { name: 'Protect from Magic' })).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Item 13441' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Prayer/ }));
+    expect(queryByLabel('button', 'Item 13441')).toBeNull();
+    fireEvent.click(getByLabel('button', /^Prayer/));
 
     const replayProps = { replayActiveTab: 'inventory' as const };
     rerender(
@@ -315,7 +341,7 @@ describe('GamePanel replay tab state', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: 'Item 13441' })).toBeDefined();
+    expect(getByLabel('button', 'Item 13441')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Protect from Magic' })).toBeNull();
   });
 
@@ -331,15 +357,15 @@ describe('GamePanel replay tab state', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /^Equipment/ }));
-    fireEvent.mouseDown(screen.getByRole('button', { name: 'Equipment Stats' }), { button: 0 });
-    expect(screen.queryByRole('button', { name: 'Back to equipment' })).not.toBeNull();
+    fireEvent.click(getByLabel('button', /^Equipment/));
+    fireEvent.mouseDown(getByLabel('button', 'Equipment Stats'), { button: 0 });
+    expect(queryByLabel('button', 'Back to equipment')).not.toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Prayer/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Equipment/ }));
+    fireEvent.click(getByLabel('button', /^Prayer/));
+    fireEvent.click(getByLabel('button', /^Equipment/));
 
-    expect(screen.queryByRole('button', { name: 'Back to equipment' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Equipment Stats' })).not.toBeNull();
+    expect(queryByLabel('button', 'Back to equipment')).toBeNull();
+    expect(queryByLabel('button', 'Equipment Stats')).not.toBeNull();
   });
 
   it('records a yellow replay marker when a real prayer is toggled with left-click', () => {
@@ -471,6 +497,252 @@ describe('GamePanel replay tab state', () => {
     expect(onReplayCursorClick).toHaveBeenCalledWith(141, 252, 'yellow', 3636);
   });
 
+  describe('Vengeance', () => {
+    const paid = {
+      equipment: {},
+      inventory: createEmptyInventory(),
+      runePouch: {
+        kind: 'divine',
+        slots: [{ id: RUNE.earth }, { id: RUNE.astral }, { id: RUNE.death }, null],
+      } satisfies RunePouch,
+      magicLevel: 99,
+      vengeanceCooldownTicks: 0,
+    };
+    const click = (runeContext: NonNullable<GamePanelProps['runeContext']>) => {
+      const onVengeanceCast = vi.fn();
+      const onArmSpell = vi.fn();
+      renderPanel('spellbook', { spellbook: 'lunar', onVengeanceCast, onArmSpell, runeContext });
+      const spell = buttonForAltText('Vengeance');
+      fireEvent.mouseEnter(spell, { clientX: 10, clientY: 10 });
+      fireEvent(spell, mouseEvent('mousedown', { button: 0 }, 1000));
+      return { onVengeanceCast, onArmSpell };
+    };
+
+    it('is cast by a click, not armed for a target', () => {
+      const { onVengeanceCast, onArmSpell } = click(paid);
+      expect(onVengeanceCast).toHaveBeenCalledTimes(1);
+      expect(onArmSpell).not.toHaveBeenCalled();
+      expect(document.body.textContent).not.toContain('Missing:');
+    });
+
+    it('still takes the click on cooldown, which the game answers', () => {
+      expect(click({ ...paid, vengeanceCooldownTicks: 1 }).onVengeanceCast).toHaveBeenCalledTimes(1);
+    });
+
+    it('names the runes it lacks', () => {
+      const { onVengeanceCast } = click({
+        ...paid,
+        runePouch: { kind: 'divine', slots: [{ id: RUNE.death }, null, null, null] },
+      });
+      expect(onVengeanceCast).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain('Missing: Earth rune, Astral rune');
+    });
+  });
+
+  describe('an Arceuus spell on cooldown', () => {
+    const paid = {
+      equipment: {},
+      inventory: [RUNE.death, RUNE.blood, RUNE.soul, RUNE.fire, RUNE.cosmic].map((id) => ({ id })),
+      runePouch: null,
+      magicLevel: 99,
+      deathChargeCooldownTicks: 60,
+      resurrectCooldownTicks: 10,
+    };
+    const casts = () => ({ onDeathChargeCast: vi.fn(), onThrallCast: vi.fn() });
+
+    it.each([
+      ['Death Charge', 'onDeathChargeCast'],
+      ['Resurrect Greater Ghost', 'onThrallCast'],
+    ] as const)('%s takes a click and the menu', (label, handler) => {
+      const handlers = casts();
+      renderPanel('spellbook', { ...handlers, runeContext: paid });
+      fireEvent(buttonForAltText(label), mouseEvent('mousedown', { button: 0 }, 1000));
+      expect(handlers[handler]).toHaveBeenCalledTimes(1);
+      fireEvent(buttonForAltText(label), mouseEvent('mousedown', { button: 2 }, 2000));
+      fireEvent.mouseDown(screen.getAllByTestId('menu-entry-Cast')[0]);
+      expect(handlers[handler]).toHaveBeenCalledTimes(2);
+    });
+
+    it('fades its normal icon, where one without its runes has the dark icon', () => {
+      const drawn = (runeContext: NonNullable<GamePanelProps['runeContext']>) => {
+        const { container, unmount } = renderPanel('spellbook', { runeContext });
+        const sprites = [...container.querySelectorAll('canvas')].flatMap(
+          (canvas) => JSON.parse(canvas.dataset.sprites ?? '[]') as LayerSprite[],
+        );
+        unmount();
+        const { src, opacity } = sprites.find((sprite) => /\/death_charge(_|\.)/.test(sprite.src ?? ''))!;
+        return [src?.includes('_disabled'), opacity];
+      };
+      expect(drawn({ ...paid, deathChargeCooldownTicks: 0 })).toEqual([false, 1]);
+      expect(drawn(paid)).toEqual([false, SPELL_COOLDOWN_OPACITY]);
+      expect(drawn({ ...paid, inventory: [] })).toEqual([true, 1]);
+    });
+
+    it('stays inert without its runes', () => {
+      const handlers = casts();
+      renderPanel('spellbook', { ...handlers, runeContext: { ...paid, inventory: [] } });
+      for (const label of ['Death Charge', 'Resurrect Greater Ghost']) {
+        fireEvent(buttonForAltText(label), mouseEvent('mousedown', { button: 0 }, 1000));
+      }
+      expect(handlers.onDeathChargeCast).not.toHaveBeenCalled();
+      expect(handlers.onThrallCast).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Spellbook Swap', () => {
+    afterEach(() => localStorage.removeItem(PANEL_FILTER_STORAGE_KEY));
+
+    const paid = {
+      equipment: {},
+      inventory: createEmptyInventory(),
+      runePouch: {
+        kind: 'divine',
+        slots: [{ id: RUNE.astral }, { id: RUNE.cosmic }, { id: RUNE.law }, null],
+      } satisfies RunePouch,
+      magicLevel: 99,
+    };
+    const panel = (props: Partial<GamePanelProps> = {}) => (
+      <GamePanel
+        activePrayer={null}
+        onPrayerChange={vi.fn()}
+        replayActiveTab="spellbook"
+        spellbook="lunar"
+        runeContext={paid}
+        {...props}
+      />
+    );
+    const menu = () => screen.getByTestId('context-menu-probe').textContent;
+    const choose = (action: string) => fireEvent.mouseDown(screen.getAllByTestId(`menu-entry-${action}`)[0]);
+    const CHOOSER = 'Standard Spellbook Swap|Ancient Spellbook Swap|Arceuus Spellbook Swap|Cancel';
+
+    it.each([
+      ['left', 0],
+      ['right', 2],
+    ])('offers the three books on a %s click and casts the one chosen', (_name, button) => {
+      const onSpellbookSwapCast = vi.fn();
+      const onArmSpell = vi.fn();
+      renderWithProviders(panel({ onSpellbookSwapCast, onArmSpell }));
+      fireEvent(buttonForAltText('Spellbook Swap'), mouseEvent('mousedown', { button }, 1000));
+      expect(menu()).toBe(CHOOSER);
+      expect(onSpellbookSwapCast).not.toHaveBeenCalled();
+      choose('Ancient');
+      expect(onSpellbookSwapCast.mock.calls).toEqual([['ancient']]);
+      expect(onArmSpell).not.toHaveBeenCalled();
+    });
+
+    it('is inert below 96 Magic, as boosted, or without its runes', () => {
+      const onSpellbookSwapCast = vi.fn();
+      const view = renderWithProviders(panel({ onSpellbookSwapCast, runeContext: { ...paid, magicLevel: 95 } }));
+      fireEvent(buttonForAltText('Spellbook Swap'), mouseEvent('mousedown', { button: 0 }, 1000));
+      expect(menu()).toBe('');
+      view.rerender(panel({ onSpellbookSwapCast, runeContext: { ...paid, runePouch: null } }));
+      fireEvent(buttonForAltText('Spellbook Swap'), mouseEvent('mousedown', { button: 0 }, 2000));
+      expect(menu()).toBe('');
+    });
+
+    it('shows the borrowed book in place of Lunar while there is one', () => {
+      const view = renderWithProviders(panel());
+      view.rerender(panel({ swappedSpellbook: 'ancient' }));
+      expect(queryByLabel('button', 'Ice Barrage')).not.toBeNull();
+      expect(queryByLabel('button', 'Spellbook Swap')).toBeNull();
+      view.rerender(panel());
+      expect(queryByLabel('button', 'Ice Barrage')).toBeNull();
+      expect(queryByLabel('button', 'Spellbook Swap')).not.toBeNull();
+    });
+
+    it('casts nothing from a menu left open while its book went away', () => {
+      const onSpellbookSwapCast = vi.fn();
+      const onVengeanceCast = vi.fn();
+      const pouch: RunePouch = {
+        kind: 'divine',
+        slots: [{ id: RUNE.earth }, { id: RUNE.astral }, { id: RUNE.death }, null],
+      };
+      const vengeance = { ...paid, runePouch: pouch, vengeanceCooldownTicks: 0 };
+      const view = renderWithProviders(panel({ onSpellbookSwapCast }));
+      fireEvent(buttonForAltText('Spellbook Swap'), mouseEvent('mousedown', { button: 0 }, 1000));
+      view.rerender(panel({ onSpellbookSwapCast, swappedSpellbook: 'arceuus' }));
+      choose('Standard');
+      expect(onSpellbookSwapCast).not.toHaveBeenCalled();
+
+      view.rerender(panel({ onVengeanceCast, runeContext: vengeance }));
+      fireEvent(buttonForAltText('Vengeance'), mouseEvent('mousedown', { button: 2 }, 2000));
+      view.rerender(panel({ onVengeanceCast, runeContext: vengeance, swappedSpellbook: 'arceuus' }));
+      choose('Cast');
+      expect(onVengeanceCast).not.toHaveBeenCalled();
+    });
+
+    it('uses the borrowed book’s own order and hidden spells, and edits neither Lunar’s nor any other', () => {
+      const spellbook = {
+        hidden: { lunar: ['vengeance'], ancient: ['ice_barrage'] },
+        order: { lunar: LUNAR_GRID.map((slot) => slot.icon).reverse() },
+      };
+      localStorage.setItem(
+        PANEL_FILTER_STORAGE_KEY,
+        JSON.stringify({ spellbook, filteringEnabled: { prayer: false, spellbook: true } }),
+      );
+      const stored = () => JSON.parse(localStorage.getItem(PANEL_FILTER_STORAGE_KEY) ?? '{}').spellbook;
+      const view = renderWithProviders(panel());
+      const names = () => [...document.querySelectorAll('[data-spell]')].map((node) => node.getAttribute('data-spell'));
+      const lunar = names();
+      expect(lunar).not.toContain('vengeance');
+      expect(lunar[0]).toBe('geomancy');
+      view.rerender(panel({ swappedSpellbook: 'ancient' }));
+      expect(names()).toContain('blood_barrage');
+      expect(names()).not.toContain('ice_barrage');
+      view.rerender(panel());
+      expect(names()).toEqual(lunar);
+      expect(stored()).toMatchObject(spellbook);
+    });
+
+    it('drops a drag the book changes under, and keeps later ones on the book shown', () => {
+      const panelProps = { onSpellbookSwapCast: vi.fn() };
+      const view = renderWithProviders(panel(panelProps));
+      const stored = () => JSON.parse(localStorage.getItem(PANEL_FILTER_STORAGE_KEY) ?? '{}').spellbook?.order ?? {};
+      fireEvent.mouseDown(getByLabel('button', /^Spellbook(?! Swap)/), { button: 2 });
+      choose('Enable');
+      const grid = document.querySelector<HTMLElement>('[data-spell]')?.parentElement?.parentElement;
+      if (!grid) throw new Error('Missing spell grid');
+      grid.getBoundingClientRect = () => new DOMRect(0, 0, 204, 275);
+      const centers = () =>
+        [...document.querySelectorAll<HTMLElement>('[data-spell]')].map((node) => ({
+          clientX: Number.parseFloat(node.style.left) + 5,
+          clientY: Number.parseFloat(node.style.top) + 5,
+        }));
+      const drag = (whileHeld?: () => void) => {
+        const [from, , to] = centers();
+        const source = document.querySelector('[data-spell]') as HTMLElement;
+        fireEvent(source, mouseEvent('mousedown', { button: 0, buttons: 1, ...from }, 1000));
+        fireEvent(window, mouseEvent('mousemove', { buttons: 1, ...to }, 2000));
+        whileHeld?.();
+        fireEvent(window, mouseEvent('mouseup', { button: 0, ...to }, 2100));
+      };
+      drag(() => view.rerender(panel({ ...panelProps, swappedSpellbook: 'ancient' })));
+      expect(stored()).toEqual({});
+      drag();
+      expect(Object.keys(stored())).toEqual(['ancient']);
+    });
+  });
+
+  it('casts Cure Me on the click', () => {
+    const onCureMeCast = vi.fn();
+    const runePouch: RunePouch = {
+      kind: 'divine',
+      slots: [{ id: RUNE.astral }, { id: RUNE.cosmic }, { id: RUNE.law }, null],
+    };
+    renderPanel('spellbook', {
+      spellbook: 'lunar',
+      onCureMeCast,
+      runeContext: {
+        equipment: {},
+        inventory: createEmptyInventory(),
+        runePouch,
+        magicLevel: 71,
+      },
+    });
+    fireEvent(buttonForAltText('Cure Me'), mouseEvent('mousedown', { button: 0 }, 1000));
+    expect(onCureMeCast).toHaveBeenCalledTimes(1);
+  });
+
   it('casts a Resurrect spell from the spellbook with its label', () => {
     const onThrallCast = vi.fn();
     const onReplayCursorClick = vi.fn<NonNullable<GamePanelProps['onReplayCursorClick']>>();
@@ -552,7 +824,7 @@ describe('prayer book tiered prayers and Chivalry', () => {
   ] as const)('lets Chivalry be clicked at base Defence %i only from 65', (defence, clickable) => {
     const onBoostPrayerChange = vi.fn();
     renderPanel('prayer', { simulationState: stubSimulationState(defenceStats(defence)), onBoostPrayerChange });
-    const button = screen.getByRole('button', { name: 'Chivalry' });
+    const button = getByLabel('button', 'Chivalry');
     expect(button.getAttribute('aria-disabled')).toBe(String(!clickable));
 
     fireEvent.mouseDown(button, { button: 0 });
@@ -582,7 +854,7 @@ describe('prayer book tiered prayers and Chivalry', () => {
         onToggleFilterOption={vi.fn()}
       />,
     );
-    expect(screen.queryByRole('button', { name: 'Chivalry' }) !== null).toBe(shown);
+    expect(queryByLabel('button', 'Chivalry') !== null).toBe(shown);
   });
 });
 
@@ -784,7 +1056,7 @@ describe('GamePanel skills tab', () => {
     expect(screen.queryByTestId('skill-cell-attack')).toBeNull();
 
     // When: the user clicks the Skills tab (a real button through TabIcon).
-    const skillsButton = screen.getByRole('button', { name: /^Skills/ });
+    const skillsButton = getByLabel('button', /^Skills/);
     expect(skillsButton.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(skillsButton);
 
@@ -924,8 +1196,7 @@ describe('GamePanel mobile layout', () => {
   }
 
   /** The rail's own stone, not the hotkey for the same tab. */
-  const railButton = (container: HTMLElement, name: RegExp) =>
-    within(tabBarElement(container)).getByRole('button', { name });
+  const railButton = (container: HTMLElement, name: RegExp) => getByLabel('button', name, tabBarElement(container));
   const hotkey = (name: string) =>
     within(screen.getByRole('toolbar', { name: 'Hotkeys' })).getByRole('button', { name });
 
@@ -981,6 +1252,40 @@ describe('GamePanel mobile layout', () => {
     fireEvent.click(railButton(container, /^Prayer/));
     expect(sidePanel(container)).not.toBeNull();
     expect(railButton(container, /^Prayer/)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('reports the tab on screen to the tab store, and none while the panel is closed on it', () => {
+    const store = new GamePanelTabStore('inventory');
+    let heard = 0;
+    store.subscribeShown(() => heard++);
+    const { container, unmount } = renderWithProviders(
+      <GamePanelTabProvider store={store}>
+        <GamePanel
+          activePrayer={null}
+          onPrayerChange={vi.fn()}
+          inventory={createEmptyInventory()}
+          clientLayoutMode="mobile"
+          mobileFrame={frame}
+          viewportWidth={844}
+          viewportHeight={390}
+        />
+      </GamePanelTabProvider>,
+    );
+    expect(store.getShownTab()).toBe('inventory');
+
+    fireEvent.click(railButton(container, /^Prayer/));
+    expect(store.getShownTab()).toBe('prayer');
+    // Tapped again, the panel closes on Prayer: still the tab selected, but not on screen.
+    fireEvent.click(railButton(container, /^Prayer/));
+    expect(sidePanel(container)).toBeNull();
+    expect(railButton(container, /^Prayer/)).toHaveAttribute('aria-pressed', 'false');
+    expect(store.getShownTab()).toBeNull();
+    fireEvent.click(railButton(container, /^Prayer/));
+    expect(store.getShownTab()).toBe('prayer');
+    expect(heard).toBeGreaterThan(0);
+
+    unmount();
+    expect(store.getShownTab()).toBeNull();
   });
 
   it('reopens a closed panel on its own tab from the tab’s keybind', () => {
@@ -1074,13 +1379,13 @@ describe('GamePanel mobile layout', () => {
     const { container } = renderMobile();
     expect(railSprites(container).some((sprite) => sprite.src === MOBILE.showLess)).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+    fireEvent.click(getByLabel('button', 'Show less'));
 
     const sprites = railSprites(container);
     expect(sprites.some((sprite) => sprite.src === MOBILE.showMore)).toBe(true);
     // 601:85/86: the right column still draws, right-anchored at x=15 under the left one, and
     // the 9-slice middle covers it at IF3 transparency 140. It is not reachable.
-    expect(within(tabBarElement(container)).queryByRole('button', { name: /^Skills/ })).toBeNull();
+    expect(queryByLabel('button', /^Skills/, tabBarElement(container))).toBeNull();
     expect(new Set(sprites.filter((sprite) => sprite.src === MOBILE.tabStone).map((stone) => stone.x))).toEqual(
       new Set([3, 58 - 3 - 40]),
     );
@@ -1089,7 +1394,7 @@ describe('GamePanel mobile layout', () => {
     expect(cover?.opacity).toBeCloseTo(115 / 255);
     // The rail keeps its 9-slice frame collapsed.
     expect(sprites.some((sprite) => sprite.src === MOBILE.railTopLeft)).toBe(true);
-    expect(screen.getByRole('button', { name: 'Show more' })).toHaveAttribute('aria-expanded', 'false');
+    expect(getByLabel('button', 'Show more')).toHaveAttribute('aria-expanded', 'false');
   });
 
   describe('hotkeys bar', () => {
@@ -1175,9 +1480,9 @@ describe('GamePanel mobile layout', () => {
 
     it('folds down to its master toggle and back', () => {
       renderMobile();
-      fireEvent.click(screen.getByRole('button', { name: 'Hide hotkeys' }));
-      expect(screen.queryByRole('button', { name: 'Prayer Tab' })).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Show hotkeys' }));
+      fireEvent.click(getByLabel('button', 'Hide hotkeys'));
+      expect(queryByLabel('button', 'Prayer Tab')).toBeNull();
+      fireEvent.click(getByLabel('button', 'Show hotkeys'));
       expect(hotkey('Prayer Tab')).toBeTruthy();
     });
 
@@ -1273,9 +1578,9 @@ describe('GamePanel mobile layout', () => {
     it('folds the rail once on a wobbling tap of its expand stone', () => {
       renderTouchMobile();
 
-      wobblyTap(screen.getByRole('button', { name: 'Show less' }), WOBBLE);
+      wobblyTap(getByLabel('button', 'Show less'), WOBBLE);
 
-      expect(screen.getByRole('button', { name: 'Show more' })).toHaveAttribute('aria-expanded', 'false');
+      expect(getByLabel('button', 'Show more')).toHaveAttribute('aria-expanded', 'false');
     });
 
     it('toggles a prayer once, and none for a release off it', () => {
@@ -1456,24 +1761,24 @@ describe('GamePanel under a replayed panel arrangement', () => {
     it('reports live close and reopen without changing the active tab', () => {
       const { report } = renderAcrossReplay('presentation');
       expect(ownOpen(report)).toBe(true);
-      fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
+      fireEvent.click(getByLabel('button', /^Inventory/));
       expect(ownOpen(report)).toBe(false);
-      fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
+      fireEvent.click(getByLabel('button', /^Inventory/));
       expect(ownOpen(report)).toBe(true);
-      expect(screen.getByRole('button', { name: /^Inventory/ })).toHaveAttribute('aria-pressed', 'true');
+      expect(getByLabel('button', /^Inventory/)).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('plays recorded close/reopen, defaults old absence to open, and keeps controls inert', () => {
       const { report, rerender } = renderAcrossReplay('presentation');
-      fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
+      fireEvent.click(getByLabel('button', /^Inventory/));
       expect(ownOpen(report)).toBe(false);
 
       for (const open of [false, true, false, undefined]) {
         rerender('inventory', open === undefined ? {} : { modernPanelOpen: open });
         expect(panelBody() !== null).toBe(open ?? true);
-        fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
+        fireEvent.click(getByLabel('button', /^Inventory/));
         fireEvent.keyDown(window, { key: 'F3' });
-        fireEvent.click(screen.getByRole('button', { name: /^Prayer/ }));
+        fireEvent.click(getByLabel('button', /^Prayer/));
         expect(panelBody() !== null).toBe(open ?? true);
         expect(ownOpen(report)).toBe(false);
       }
@@ -1488,7 +1793,7 @@ describe('GamePanel under a replayed panel arrangement', () => {
       'controlled-tab',
     ] as const)('restores viewer closed state across %s entry, tab changes, commands and exit', (ownership) => {
       const { report, rerender } = renderAcrossReplay(ownership);
-      fireEvent.click(screen.getByRole('button', { name: /^Inventory/ }));
+      fireEvent.click(getByLabel('button', /^Inventory/));
       expect(panelBody()).toBeNull();
 
       // Even entering on the same tab, with no presentation in the replay, is ownership.
@@ -1504,12 +1809,12 @@ describe('GamePanel under a replayed panel arrangement', () => {
       // A new live request on the same tab reopens it; the replay's outstanding one did not.
       rerender(null, {}, 2);
       expect(panelBody()).not.toBeNull();
-      expect(screen.getByRole('button', { name: /^Prayer/ })).toHaveAttribute('aria-pressed', 'true');
-      fireEvent.click(screen.getByRole('button', { name: /^Prayer/ }));
+      expect(getByLabel('button', /^Prayer/)).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(getByLabel('button', /^Prayer/));
       expect(panelBody()).toBeNull();
       rerender(null, {}, 3);
       expect(panelBody()).not.toBeNull();
-      expect(screen.getByRole('button', { name: /^Prayer/ })).toHaveAttribute('aria-pressed', 'true');
+      expect(getByLabel('button', /^Prayer/)).toHaveAttribute('aria-pressed', 'true');
     });
   });
 
@@ -1540,15 +1845,15 @@ describe('GamePanel under a replayed panel arrangement', () => {
       expect(container.querySelector('[data-tutorial="game-panel"]')).toBeNull();
       expect(rail.getByRole('button', { name: 'Show more' })).toBeTruthy();
       const bar = screen.getByRole('toolbar', { name: 'Hotkeys' });
-      expect(within(bar).getByRole('button', { name: 'Toggle run' })).toBeTruthy();
+      expect(getByLabel('button', 'Toggle run', bar)).toBeTruthy();
       expect(within(bar).queryByRole('button', { name: 'Inventory Tab' })).toBeNull();
 
       fireEvent.click(rail.getByRole('button', { name: /^Prayer/ }));
       fireEvent.click(rail.getByRole('button', { name: 'Show more' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Hide hotkeys' }));
+      fireEvent.click(getByLabel('button', 'Hide hotkeys'));
       expect(container.querySelector('[data-tutorial="game-panel"]')).toBeNull();
       expect(rail.getByRole('button', { name: 'Show more' })).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Hide hotkeys' })).toBeTruthy();
+      expect(getByLabel('button', 'Hide hotkeys')).toBeTruthy();
     });
 
     it("reports the viewer's own Mobile state, never the recording's", () => {
@@ -1637,8 +1942,7 @@ describe('GamePanel under a replayed panel arrangement', () => {
       }
 
       const sidePanel = (container: HTMLElement) => container.querySelector('[data-tutorial="game-panel"]');
-      const railButton = (container: HTMLElement, name: RegExp) =>
-        within(tabBarElement(container)).getByRole('button', { name });
+      const railButton = (container: HTMLElement, name: RegExp) => getByLabel('button', name, tabBarElement(container));
       const lastOwnMobileModes = (report: Mock<(panel: ReplayPanelPresentation) => void>) =>
         report.mock.lastCall?.[0].modes.mobile;
 
@@ -1669,9 +1973,7 @@ describe('GamePanel under a replayed panel arrangement', () => {
         const { container, report, rerenderWith } = renderAcrossReplay('inventory', {
           mobileHotkeysOpenOnLeft: true,
         });
-        fireEvent.click(
-          within(screen.getByRole('toolbar', { name: 'Hotkeys' })).getByRole('button', { name: 'Prayer Tab' }),
-        );
+        fireEvent.click(getByLabel('button', 'Prayer Tab', screen.getByRole('toolbar', { name: 'Hotkeys' })));
 
         rerenderWith('equipment');
         rerenderWith(null);
@@ -1813,7 +2115,7 @@ describe('GamePanel under a replayed panel arrangement', () => {
   it('shows the equipment stats readout the recording was on', () => {
     renderReplayedPanel('equipment', makePanelPresentation({ equipmentView: 'stats' }));
 
-    expect(screen.queryByRole('button', { name: 'Back to equipment' })).not.toBeNull();
+    expect(queryByLabel('button', 'Back to equipment')).not.toBeNull();
   });
 
   it('leaves a control the replay overrides inert rather than merely masked', () => {
@@ -1821,9 +2123,9 @@ describe('GamePanel under a replayed panel arrangement', () => {
     // viewer's own state, where it would surface the moment playback ended.
     renderReplayedPanel('equipment', makePanelPresentation({ equipmentView: 'stats' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Back to equipment' }));
+    fireEvent.click(getByLabel('button', 'Back to equipment'));
 
-    expect(screen.queryByRole('button', { name: 'Back to equipment' })).not.toBeNull();
+    expect(queryByLabel('button', 'Back to equipment')).not.toBeNull();
   });
 
   it('reports the arrangement the viewer owns, never the replayed override', () => {
@@ -1904,8 +2206,8 @@ describe('GamePanel under a replayed panel arrangement', () => {
       };
     }
 
-    const openTabMenu = (name: RegExp) => fireEvent.mouseDown(screen.getByRole('button', { name }), { button: 2 });
-    const filtersButton = () => screen.queryByRole('button', { name: 'Filters' });
+    const openTabMenu = (name: RegExp) => fireEvent.mouseDown(getByLabel('button', name), { button: 2 });
+    const filtersButton = () => queryByLabel('button', 'Filters');
 
     it.each(CASES)('keeps %s filtering on after the panel is loaded again', (tab, tabName, target, mode) => {
       const first = renderFilterTab(tab);
@@ -1940,7 +2242,7 @@ describe('GamePanel under a replayed panel arrangement', () => {
       expect(filtersButton()).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: `Disable ${target}` }));
       openTabMenu(tabName);
-      expect(screen.getByRole('button', { name: 'Controlled by replay' })).toBeTruthy();
+      expect(getByLabel('button', 'Controlled by replay')).toBeTruthy();
       expect(report.mock.lastCall?.[0].modes[mode]).toBe(true);
       expect(localStorage.getItem(PANEL_FILTER_STORAGE_KEY)).toBe(stored);
 
@@ -2147,7 +2449,7 @@ describe('quick prayers reaching the engine', () => {
 
     rerender(panel(false));
     expect(ready).toHaveBeenLastCalledWith([PrayerType.ProtectMagic]);
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(getByLabel('button', 'Done'));
     expect(close).toHaveBeenCalledOnce();
   });
 

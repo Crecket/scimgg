@@ -8,6 +8,7 @@ import { TrainingSession } from '../session';
 import { plainClick, tilesWithinReach } from '../stepMarks';
 import { variationName, variationsOf, walkTo, worldContextOf } from '../tech';
 import { type FakeFrame, FakeHost } from './fakeHost';
+import { inWorld } from './sessionFixtures';
 import { engineFor } from './testEngine';
 
 /**
@@ -20,7 +21,7 @@ import { engineFor } from './testEngine';
  *
  * The contract, for a decision whose answer is a ground click, wherever the learner stands on its tell:
  * - held: a marker is drawn, on a tile whose click Guided takes, chosen from the learner's own
- *   position (one of the tiles the aim teaches, else the answering tile nearest the learner), and
+ *   position (one of the tiles the aim teaches, else the nearest that answers at no cost), and
  *   none of the checks the aim answers then goes against the learner;
  * - said: nothing is held or marked, and one line says why (nothing answers from there, or the
  *   decision does not arise in this fight);
@@ -69,6 +70,8 @@ export interface DisplacedTell {
   /** Held: what the learner clicked, and whether the marker is one of the aim's taught tiles. */
   readonly clicked: Tile | null;
   readonly taught: boolean;
+  /** Held: no click there was sure to work, and Guided said so as it took this one (`GroundClickAnswer.unsure`). */
+  readonly unsure: boolean;
   /** Held: the tip shown with the hold, if any. */
   readonly tip: string | null;
   /** The checks the decision's aim answers, and the last tick they are attributed to it. */
@@ -88,10 +91,12 @@ export interface DisplacedTell {
 export interface DisplacedRun {
   readonly lesson: string;
   readonly world: string;
-  /** The move of the learner's own: toward which tile, how long before which decision. */
+  /** The moves of the learner's own: toward which tile, how long before which decision. */
   readonly move: string;
-  /** Whether the learner got to make it: not when Guided refused it as an answer, or a judged step was still under way. */
+  /** Whether the learner got to make one: not when Guided refused it as an answer, or a judged step was still under way. */
   readonly moved: boolean;
+  /** The moves of {@link move} the learner did not get to make. */
+  readonly refused: readonly string[];
   readonly tells: readonly DisplacedTell[];
   /** A check a ground click answers going against the learner outside every decision's window: their own walk met it. */
   readonly unasked: readonly string[];
@@ -101,7 +106,7 @@ export interface DisplacedRun {
   readonly endTick: number;
 }
 
-interface Move {
+export interface Move {
   readonly label: string;
   readonly to: Tile;
   /** The first tick it may be made on, and the tell it is made before. */
@@ -137,27 +142,31 @@ function alreadyDone(input: TakeInput, sample: Sample): string | null {
 
 /** Ticks a run goes on past the decision its move is made before: the decisions that follow it are met displaced too. */
 const AFTER_TICKS = 30;
+/** Ticks between a decision a move is made before and the run's next move: several waves, crashes or swings are met in them. */
+const BETWEEN_TICKS = 12;
 /** No lesson's first cycles run longer; a run still going is stopped and says so. */
 const RUN_LIMIT = 420;
 
 /**
  * One Guided run of `world` (variation `index` of its lesson) by a learner who answers every hold as
- * asked and makes `move`, if any. `reference` is where a learner with no move of their own stood on
+ * asked and makes `move`, if any (or several, in the order of their decisions). `reference` is where a learner with no move of their own stood on
  * each decision's tell, for {@link DisplacedTell.away}.
  */
 export async function playDisplaced(
   lesson: Tech,
   index: number,
   itemStats: ObjTypeLoader | null,
-  move: Move | null,
+  move: Move | readonly Move[] | null,
   reference: ReadonlyMap<string, Tile> | null,
   stopAfter: number | null,
   /** The checks the lesson's ground clicks answer, as the followed run found them: known before this run's first decision. */
   known: readonly string[] = [],
 ): Promise<DisplacedRun> {
   const world = variationsOf(lesson)[index];
+  const moves: readonly Move[] = move === null ? [] : 'to' in move ? [move] : move;
+  const label = moves.length === 0 ? 'no move' : moves.map((each) => each.label).join('; then ');
   const host = new FakeHost(engineFor(world, itemStats), PERFORMANCES);
-  const session = new TrainingSession<FakeFrame>(lesson, host, 'guided', { pickVariation: () => index });
+  const session = new TrainingSession<FakeFrame>(lesson, host, 'guided', inWorld(lesson, index));
   const view = () => session.getSnapshot();
   let live: Sample | null = null;
   /** The real judge on this run's samples, as the session's own is: Guided judges as practice. */
@@ -227,13 +236,14 @@ export async function playDisplaced(
       `the aim "${aim.instruction}" names none of the checks its section requires (${named.join(', ') || 'none'}; the section requires ${required.join(', ')})`,
     );
   };
-  const where = `${lesson.id}, ${variationName(world) ?? 'its world'}, ${move?.label ?? 'no move'}`;
+  const where = `${lesson.id}, ${variationName(world) ?? 'its world'}, ${label}`;
   const broke = (tick: number, what: string): void => {
     violations.push(`${where}, tick ${tick}: ${what}`);
   };
   const examples = new Map<string, readonly OffsetInput[]>(world.sections.map((each) => [each.id, each.example]));
+  /** The learner's tile on the displayed sample; before the first tick there is none, and the engine is asked. */
   const position = (): Tile => {
-    const [x, y] = host.engine.getState().playerPosition;
+    const [x, y] = (live?.state ?? host.engine.getState()).playerPosition;
     return [x, y];
   };
   /** The step tile the scene would draw on the displayed tick: what the app hands the viewport. */
@@ -246,7 +256,14 @@ export async function playDisplaced(
   };
   /** A decision already answered (by a click, or by staying put) whose mechanic is still to be read on `tick`. */
   const openWindow = (tick: number) => tells.some((tell) => tell.kind !== 'said' && (tell.until ?? 0) >= tick);
-  let moved = false;
+  /** The moves still to be made, and those whose decision came before the learner got to make them. */
+  const ahead = [...moves];
+  const refused: string[] = [];
+  /** The move of the learner's own due on `tick`, if any. */
+  const due = (tick: number): Move | null => {
+    while (ahead.length > 0 && tick >= ahead[0].before) refused.push(ahead.shift()?.label ?? '');
+    return ahead.length > 0 && tick >= ahead[0].from ? ahead[0] : null;
+  };
   let before: Tile = position();
 
   interface Decision {
@@ -336,6 +353,9 @@ export async function playDisplaced(
     }
   };
 
+  /** The latest decision asked for while the fight ran on: one that waited is held for on a later tell. */
+  let asked: Decision | null = null;
+
   /** Answers the hold on screen as it asks; a ground click by the marked tile, or by the learner's own move when that is due. */
   const answer = (): void => {
     for (let guard = 0; guard < 8 && view().phase === 'holding'; guard++) {
@@ -365,9 +385,12 @@ export async function playDisplaced(
         }
         continue;
       }
-      const decision = walkDecision();
+      const decision = walkDecision() ?? asked;
+      asked = null;
       const { facts, aimed } = next.aim;
-      const marker = drawn();
+      // An aim for a whole area draws none (`GroundClickAim.area`): the learner takes its nearest tile that answers.
+      const marker = aimed.area === true ? (next.aim.mark?.step ?? null) : drawn();
+      if (aimed.area === true && drawn() !== null) broke(tick, 'a marker on an aim for a whole area');
       // A tip shown with this hold is a rule to follow: followed from here, it must be a click Guided takes.
       const shownTip = view().guided?.hold?.tip ?? null;
       const rule = shownTip === null ? undefined : lesson.tips?.find((tip) => tip.text === shownTip);
@@ -389,11 +412,12 @@ export async function playDisplaced(
       const taken = () => view().phase !== 'holding' || steps() > done;
       let clicked: Tile | null = null;
       // The learner's own move, made as the answer when it is due on a hold: taken only if it answers.
-      if (move !== null && !moved && tick >= move.from && tick < move.before) {
-        host.learner(walkTo(move.to));
+      const own = due(tick);
+      if (own !== null) {
+        host.learner(walkTo(own.to));
         if (taken()) {
-          moved = true;
-          clicked = move.to;
+          ahead.shift();
+          clicked = own.to;
         }
       }
       if (marker === null) broke(tick, `held ("${next.aim.instruction}") with no marker drawn`);
@@ -403,11 +427,15 @@ export async function playDisplaced(
         else broke(tick, `the marked tile ${text(marker)} was refused: ${view().guided?.hold?.wrong}`);
       }
       const taught = marker !== null && (aimed.marks ?? []).some((tile) => sameTile(tile, marker));
-      if (marker !== null && !taught && !sameTile(marker, facts.from)) {
+      if (marker !== null && !taught && aimed.area !== true && !sameTile(marker, facts.from)) {
         // Not a tile the aim teaches: then the least move that answers, from where the learner stands.
-        const nearer = tilesWithinReach(facts.from).find(
-          (tile) => squared(tile, facts.from) < squared(marker, facts.from) && plainClick(facts, aimed, tile)?.reached,
-        );
+        // One that answers at a cost (`GroundClickAnswer.costs`) is nearer only than a marker that costs too.
+        const costs = plainClick(facts, aimed, marker)?.costs ?? 0;
+        const nearer = tilesWithinReach(facts.from).find((tile) => {
+          if (squared(tile, facts.from) >= squared(marker, facts.from)) return false;
+          const answer = plainClick(facts, aimed, tile);
+          return answer?.reached === true && answer.costs <= costs;
+        });
         const stood = decision === null ? undefined : reference?.get(decision.key);
         if (nearer !== undefined && !(stood !== undefined && sameTile(stood, facts.from))) {
           broke(
@@ -425,6 +453,7 @@ export async function playDisplaced(
           marker,
           clicked,
           taught,
+          unsure: clicked !== null && plainClick(facts, aimed, clicked)?.costs === 2,
           tip: shownTip,
           checks: aimed.checks ?? [],
           until: clicked === null ? null : (aimed.readsThrough ?? tick + 1) + 1,
@@ -459,6 +488,7 @@ export async function playDisplaced(
       marker,
       clicked: null,
       taught: false,
+      unsure: false,
       tip: null,
       checks: aim?.checks ?? [],
       until: aim === null ? null : (aim.readsThrough ?? tick + 1) + 1,
@@ -492,6 +522,8 @@ export async function playDisplaced(
       }
       owner.failed.push(`${tick} ${name}`);
       if (owner.kind === 'held') {
+        // It said it might not work: nothing better was to be asked.
+        if (owner.unsure) continue;
         broke(
           tick,
           `'${name}' went against the learner after they clicked ${owner.clicked ? text(owner.clicked) : 'nothing'} on the hold of tick ${owner.tick} ("${owner.words}")`,
@@ -505,6 +537,10 @@ export async function playDisplaced(
   const last = world.sections[world.sections.length - 1];
   const over = (): boolean => {
     const now = view();
+    // Guided refused the only move, or a judged step was under way until its decision was past: from
+    // here on this learner is the one who followed the holds, whose run is played out once already.
+    due(now.tick ?? 0);
+    if (stopAfter !== null && moves.length > 0 && refused.length === moves.length) return true;
     if (now.phase === 'error' || now.guided?.state === 'done' || now.guided?.playedThrough === true) return true;
     if (stopAfter !== null && (now.tick ?? 0) > stopAfter) return true;
     // The first cycle of the last section is enough: its later cycles repeat the same decisions.
@@ -514,13 +550,22 @@ export async function playDisplaced(
   for (; ran < RUN_LIMIT && !over(); ran++) {
     if (view().phase === 'holding') break;
     const tick = view().tick ?? 0;
-    if (move !== null && !moved && tick >= move.from && tick < move.before && !openWindow(tick + 1)) {
-      host.learner(walkTo(move.to));
-      moved = true;
+    // While Guided asks with the fight running on, a move is made as the answer, once it holds (`answer`).
+    const own = session.getHeldInputs() === null ? due(tick) : null;
+    if (own !== null && !openWindow(tick + 1)) {
+      host.learner(walkTo(own.to));
+      ahead.shift();
     }
-    before = position();
-    if (!host.tick()) break;
+    const stood = position();
+    // Held back for what it was asking: this learner answers only then, on the tick it was asked on.
+    if (host.tick()) before = stood;
+    else if (view().phase !== 'holding') break;
     if (view().phase === 'holding') answer();
+    else if (session.getHeldInputs() !== null) {
+      asked = walkDecision() ?? asked;
+      judge();
+      continue;
+    }
     // A decision on this tell that was not held for (another input of the tell may have been).
     unheld();
     judge();
@@ -533,8 +578,9 @@ export async function playDisplaced(
   return {
     lesson: lesson.id,
     world: variationName(world) ?? 'its world',
-    move: move?.label ?? 'no move',
-    moved: move === null || moved,
+    move: label,
+    moved: moves.length === 0 || refused.length < moves.length,
+    refused,
     tells,
     unasked,
     others,
@@ -559,20 +605,73 @@ const MOVES: readonly { readonly name: string; readonly by: Tile; readonly lead:
   { name: 'far north', by: [-1, 10], lead: 'mid-walk' },
 ];
 
-/** A lesson with no more ground-click decisions than this takes every move before each of them. */
+/** A lesson with no more ground-click decisions than this has a move made before every one of them. */
 const SHORT_LESSON = 8;
 const MOVES_IN_TURN = 3;
 /** Coprime with the number of moves: a decision's three moves are spread over near, several tiles off and far. */
 const MOVE_STRIDE = 5;
+/** How often a long lesson's repeated decision is met for each of {@link MOVES} to be made before it once. */
+const MEETINGS = MOVES.length / MOVES_IN_TURN;
+
+/** One decision a learner is made to miss the tile of, and the moves made before it. */
+interface Meeting {
+  readonly target: DisplacedTell;
+  readonly moves: readonly (typeof MOVES)[number][];
+}
 
 /**
- * Every displaced run of one world: the run with no move of the learner's own, then one for each of
- * {@link MOVES} before each ground-click decision it met.
+ * The decisions the runs are made before. A short lesson has every decision missed: its only one in
+ * every way, else each in every other way, near, several tiles off and far, and the next in the rest.
+ * A long one repeats its decisions (the same question on the same tile, cycle after cycle): each is met
+ * {@link MEETINGS} times, spread from its first to its last, with three moves each time, so that every
+ * move is made before it once; one met no more often than that is taken every time. Each question
+ * starts at another of the moves, so that those met once are not all missed the same way.
+ */
+function meetings(targets: readonly DisplacedTell[]): Meeting[] {
+  if (targets.length === 1) return [{ target: targets[0], moves: MOVES }];
+  if (targets.length <= SHORT_LESSON) {
+    return targets.map((target, at) => ({ target, moves: MOVES.filter((_, turn) => (at + turn) % 2 === 0) }));
+  }
+  const repeats = new Map<string, DisplacedTell[]>();
+  for (const target of targets) {
+    const question = `${target.prompt} ${text(target.learner)}`;
+    repeats.set(question, [...(repeats.get(question) ?? []), target]);
+  }
+  return [...repeats.values()].flatMap((asked, question) => {
+    const met = Math.min(MEETINGS, asked.length);
+    return Array.from({ length: met }, (_, at) => ({
+      target: asked[met === 1 ? 0 : Math.round((at * (asked.length - 1)) / (met - 1))],
+      moves: Array.from(
+        { length: MOVES_IN_TURN },
+        (_, turn) => MOVES[((question + at) * MOVES_IN_TURN + turn * MOVE_STRIDE) % MOVES.length],
+      ),
+    }));
+  });
+}
+
+/**
+ * The moves shared out over as few runs as leave {@link BETWEEN_TICKS} from one to the next: playing
+ * up to a late decision for one move at a time would cost far more than the decisions themselves.
+ */
+function sharedOut(moves: readonly Move[]): Move[][] {
+  const runs: Move[][] = [];
+  for (const move of [...moves].sort((a, b) => a.before - b.before)) {
+    const free = runs.find((run) => run[run.length - 1].before + BETWEEN_TICKS <= move.from);
+    if (free === undefined) runs.push([move]);
+    else free.push(move);
+  }
+  return runs;
+}
+
+/**
+ * Every displaced run of one world: the run with no move of the learner's own, then those that make
+ * every move of {@link meetings}. `before` picks the decisions the moves are made before: all by default.
  */
 export async function displacedRuns(
   lesson: Tech,
   index: number,
   itemStats: ObjTypeLoader | null,
+  before: (tell: DisplacedTell) => boolean = () => true,
 ): Promise<DisplacedRun[]> {
   const followed = await playDisplaced(lesson, index, itemStats, null, null, null);
   const reference = new Map(followed.tells.map((tell) => [tell.key, tell.learner]));
@@ -582,24 +681,23 @@ export async function displacedRuns(
     { ...followed, tells: followed.tells.map((tell) => ({ ...tell, away: 'same tile' as const })) },
   ];
   // Only the decisions Guided held for are ones a learner can be made to miss the tile of.
-  const targets = followed.tells.filter((tell) => tell.kind === 'held');
-  // A short lesson takes every move before every decision; a long one takes them in turn, so that
-  // each decision is met from three places and each move is made before several decisions.
-  const each = targets.length <= SHORT_LESSON ? MOVES.length : MOVES_IN_TURN;
-  for (const [at, target] of targets.entries()) {
-    for (let turn = 0; turn < each; turn++) {
-      const { name, by, lead } = MOVES[(at * each + turn * MOVE_STRIDE) % MOVES.length];
+  const targets = followed.tells.filter((tell) => tell.kind === 'held' && before(tell));
+  const all = meetings(targets).flatMap(({ target, moves }) =>
+    moves.map(({ name, by, lead }): Move => {
       const to: Tile = [target.learner[0] + by[0], target.learner[1] + by[1]];
       // Walking covers a tile a tick: early enough to have arrived, or two ticks before, still on the way.
       const ticks = lead === 'mid-walk' ? 2 : chebyshev(to, target.learner) + 2;
-      const move: Move = {
+      return {
         label: `${name} of where they would stand (${text(to)}), ${lead === 'mid-walk' ? 'two ticks' : 'in time'} before "${target.prompt}" on tick ${target.tick}`,
         to,
         from: Math.max(Math.min(first, target.tick) - 40, target.tick - ticks),
         before: target.tick,
       };
-      runs.push(await playDisplaced(lesson, index, itemStats, move, reference, target.tick + AFTER_TICKS, known));
-    }
+    }),
+  );
+  for (const moves of sharedOut(all)) {
+    const stop = moves[moves.length - 1].before + AFTER_TICKS;
+    runs.push(await playDisplaced(lesson, index, itemStats, moves, reference, stop, known));
   }
   return runs;
 }
@@ -650,8 +748,12 @@ export function displacedMarkdown(title: string, lessonId: string, runs: readonl
   ];
   for (const run of runs) {
     out.push(
-      `## ${run.world}: ${run.move}${run.moved ? '' : ' (not made: Guided refused it as an answer, or a judged step was under way)'}`,
+      `## ${run.world}: ${run.move}`,
       '',
+      ...run.refused.flatMap((each) => [
+        `Not made, as Guided refused it as an answer or a judged step was under way: ${each}.`,
+        '',
+      ]),
     );
     out.push('| Tick | Decision | Learner | Guided | Marker | Clicked | Then |', '|---|---|---|---|---|---|---|');
     for (const tell of run.tells) {

@@ -117,6 +117,10 @@ const AT_LEVIATHAN = {
   whenUnavailable: { reason: 'Available at the Leviathan.' },
   availability: 'At the Leviathan',
 } as const;
+const AT_SOTETSEG = {
+  whenUnavailable: { reason: 'Available at Sotetseg.' },
+  availability: 'At Sotetseg',
+} as const;
 const AT_VARDORVIS = {
   whenUnavailable: { reason: 'Available at Vardorvis.' },
   availability: 'At Vardorvis',
@@ -228,7 +232,7 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
     panel: 'gamepanel',
     breadcrumb: ['Game panel', 'Settings', 'Keybindings'],
     kind: 'setting',
-    description: 'Changes the keys that rotate the camera, and the key held to drag it with the mouse.',
+    description: 'Changes the keys that rotate the camera, and the key or mouse side button held to drag it.',
     keywords: [
       'camera keys',
       'camera keybinds',
@@ -242,6 +246,9 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
       'alt click',
       'left click drag',
       'mouse camera',
+      'mouse 4',
+      'mouse 5',
+      'side button',
       'rotate with mouse',
     ],
     needsKeyboard: true,
@@ -498,6 +505,20 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
     ],
   }),
 
+  // Import & Export
+  setting('section', ['Import & Export'], {
+    description: 'Moves all your settings and plugins to another device or browser.',
+    keywords: ['backup', 'transfer', 'sync', 'profile', 'another device'],
+  }),
+  setting('setting', ['Import & Export', 'Export settings and plugins'], {
+    description: 'Copies all your settings and plugins, or saves them as a file.',
+    keywords: ['backup', 'save settings', 'copy settings', 'download settings', 'transfer', 'json'],
+  }),
+  setting('setting', ['Import & Export', 'Import settings and plugins'], {
+    description: 'Overwrites all your settings and plugins with exported ones.',
+    keywords: ['restore', 'load settings', 'paste settings', 'upload settings', 'transfer', 'json'],
+  }),
+
   // Interface
   setting('section', ['Interface'], {
     description: 'Layout, scaling, keybinds, game window, infoboxes and chatbox.',
@@ -569,6 +590,12 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
     keywords: ['click through', 'chat', 'chatbox', 'transparent chat', 'walk under chat'],
     availability: 'Resizable layouts, with Transparent chatbox on',
     layouts: ['resizable'],
+  }),
+  setting('setting', ['Interface', 'Left-side chatbox scrollbar'], {
+    whenUnavailable: DESKTOP_ONLY,
+    description: "Puts the chatbox's scrollbar left of the messages.",
+    keywords: ['chat scrollbar', 'scroll bar', 'scroll', 'left', 'chat', 'chatbox'],
+    layouts: ['fixed', 'resizable'],
   }),
   setting('section', ['Interface', 'Game window'], {
     whenUnavailable: DESKTOP_ONLY,
@@ -781,6 +808,49 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['pathfinder colour', 'pathfinder color', 'marker colour', 'marker color'],
   }),
 
+  plugin('sotetsegAdditions', 'Sotetseg Additions', {
+    ...AT_SOTETSEG,
+    keywords: [
+      'sotetseg',
+      'sote',
+      'theatre of blood',
+      'tob qol',
+      'clearer projectiles',
+      'colorblind',
+      'swap projectiles',
+      'projectile swapper',
+    ],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Projectile style', {
+    ...AT_SOTETSEG,
+    description: "Whose projectiles his orbs are drawn as: his own, the Inferno's, CoX's or ToA's.",
+    keywords: ['sotetseg orbs', 'cox', 'chambers of xeric', 'toa', 'tombs of amascut'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Replace death ball', {
+    ...AT_SOTETSEG,
+    description: 'Draws his death ball in the Inferno or ToA style too. CoX has none, so it keeps his own.',
+    keywords: ['death ball', 'zuk ball', 'big ball', 'red ball'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Death ball alarm', {
+    ...AT_SOTETSEG,
+    description: 'Plays the Barbarian Assault horn when he shoots his death ball, in place of its own sound.',
+    keywords: ['death ball sound', 'ball warning', 'horn', 'big ball', 'tob qol'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Hide walls', {
+    ...AT_SOTETSEG,
+    description: 'Stops drawing the curved wall around him. It still blocks movement.',
+    keywords: ['boss wall remover', 'sotetseg wall', 'invisible walls'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Hide white screen', {
+    ...AT_SOTETSEG,
+    description: 'Leaves out the white light as his maze begins.',
+    keywords: ['white flash', 'maze flash', 'white light', 'tob qol'],
+  }),
+  pluginOption('sotetsegAdditions', 'Sotetseg Additions', 'Hide Shadow Realm rocks', {
+    ...AT_SOTETSEG,
+    description: "Stops drawing the rocks around the runner's maze in the Shadow Realm.",
+    keywords: ['underworld rocks', 'maze rocks', 'shadow realm', 'tob qol'],
+  }),
   plugin('tobMistakes', 'ToB Mistake Tracker', {
     availability: 'At Verzik Vitur',
     whenUnavailable: { reason: 'Available at Verzik Vitur.' },
@@ -1019,16 +1089,53 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['drag', 'misclick', 'accidental drag', 'drag delay', 'inventory drag', 'antidrag', 'shift drag'],
   }),
   pluginOption('antiDrag', 'Anti Drag', 'Require Shift to drag', {
-    description: 'Items only drag while Shift is held, instead of after a delay.',
+    description: 'Drags need Shift, unless Ctrl drags immediately, and Shift-click no longer drops items.',
     keywords: ['shift drag', 'hold shift'],
   }),
   pluginOption('antiDrag', 'Anti Drag', 'Ctrl to drag immediately', {
-    description: 'Holding Ctrl skips the drag delay.',
+    description: 'Holding Ctrl drags at once, without the delay or Shift.',
     keywords: ['control', 'ctrl drag', 'instant drag'],
   }),
   pluginOption('antiDrag', 'Anti Drag', 'Drag delay', {
     description: 'How long to hold an item before it drags, in milliseconds.',
     keywords: ['drag time', 'ms'],
+  }),
+
+  plugin('arceuusTimers', 'Arceuus Timers', {
+    keywords: [
+      'arceuus',
+      'spell timers',
+      'spell cooldown',
+      'infobox timers',
+      'buff timers',
+      'death charge',
+      'thrall',
+      'mark of darkness',
+    ],
+  }),
+  pluginOption('arceuusTimers', 'Arceuus Timers', 'Show Active Charge', {
+    description: 'The kills your Death Charge can still pay out on.',
+    keywords: ['death charge', 'charges', 'spec restore'],
+  }),
+  pluginOption('arceuusTimers', 'Arceuus Timers', 'Show Death Charge Cooldown', {
+    description: 'The time until you can cast Death Charge again.',
+    keywords: ['recast', 'dc cooldown'],
+  }),
+  pluginOption('arceuusTimers', 'Arceuus Timers', 'Show Thrall Timer', {
+    description: 'The time your thrall has left.',
+    keywords: ['resurrect', 'ghost', 'skeleton', 'zombie', 'summon'],
+  }),
+  pluginOption('arceuusTimers', 'Arceuus Timers', 'Show Thrall Cooldown', {
+    description: 'The time until you can cast a Resurrect spell again.',
+    keywords: ['resurrect', 'recast'],
+  }),
+  pluginOption('arceuusTimers', 'Arceuus Timers', 'Show Mark of Darkness Timer', {
+    description: 'The time your Mark of Darkness has left.',
+    keywords: ['mod', 'demonbane'],
+  }),
+  pluginOption('arceuusTimers', 'Arceuus Timers', 'Show Mark of Darkness Cooldown', {
+    description: 'The time until you can cast Mark of Darkness again.',
+    keywords: ['mod', 'recast'],
   }),
 
   plugin('attackTimerMetronome', 'Attack Timer Metronome', {
@@ -1236,10 +1343,21 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
       'hide projectiles',
       'hide dead',
       'hide attackers',
+      'hide thralls',
+      'hide partners',
+      'hide other players',
       'invisible',
       'declutter',
       'entity hider',
     ],
+  }),
+  pluginOption('entityHider', 'Entity Hider', 'Hide others', {
+    description: 'Stops drawing your partners.',
+    keywords: ['hide partners', 'hide other players', 'hide teammates', 'invisible partners'],
+  }),
+  pluginOption('entityHider', 'Entity Hider', "Hide others' 2D", {
+    description: "Hides your partners' names, health bars, hitsplats and overhead prayers.",
+    keywords: ['hide partner names', 'hide hitsplats', 'hide health bars', 'hide overhead prayers'],
   }),
   pluginOption('entityHider', 'Entity Hider', 'Hide local player', {
     description: 'Stops drawing your own character.',
@@ -1250,7 +1368,7 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['hide hitsplats', 'hide health bar', 'hide overhead prayer', 'my hitsplats'],
   }),
   pluginOption('entityHider', 'Entity Hider', 'Hide NPCs', {
-    description: 'Stops drawing NPC models. They cannot be clicked while hidden.',
+    description: 'Stops drawing NPC models, apart from thralls. They cannot be clicked while hidden.',
     keywords: ['hide monsters', 'hide npc models', 'invisible npcs'],
   }),
   pluginOption('entityHider', 'Entity Hider', 'Hide NPCs 2D', {
@@ -1268,6 +1386,10 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   pluginOption('entityHider', 'Entity Hider', 'Hide dead NPCs', {
     description: 'Stops drawing an NPC from the tick it dies, death animation included.',
     keywords: ['hide dead', 'hide corpses', 'death animation', 'dying npcs'],
+  }),
+  pluginOption('entityHider', 'Entity Hider', 'Hide thralls', {
+    description: 'Stops drawing thralls. They still attack.',
+    keywords: ['hide thrall', 'hide summons', 'ghost', 'skeleton', 'zombie', 'resurrect'],
   }),
 
   plugin('instantInventory', 'Instant Inventory', {

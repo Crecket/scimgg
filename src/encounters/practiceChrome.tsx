@@ -50,6 +50,8 @@ import {
   infernoWaveInfobox,
 } from './inferno/practiceChrome';
 import { infernoWaveChapters } from './inferno/replayChapters';
+import { SOTETSEG_MAZE_ROLE_KEY, SOTETSEG_START_KEY } from './sotetseg/controls';
+import { SotetsegSetup, sotetsegSetupSummary } from './sotetseg/SotetsegSetup';
 import { VERZIK_START_KEY, VERZIK_WEBS_HP_KEY } from './verzik/VerzikEncounter';
 import { VerzikSetup, verzikSetupSummary } from './verzik/VerzikSetup';
 import { XARPUS_START_KEY } from './xarpus/controls';
@@ -229,6 +231,13 @@ const SETUP_CONTROLS: Readonly<Record<string, EncounterSetupControls>> = {
     practiceSection: 'Jump to phase',
     summary: xarpusSetupSummary,
     render: (props) => <XarpusSetup {...props} />,
+  },
+  sotetseg: {
+    keys: [SOTETSEG_START_KEY, SOTETSEG_MAZE_ROLE_KEY],
+    railSection: 'Fight setup',
+    practiceSection: 'Maze role',
+    summary: sotetsegSetupSummary,
+    render: (props) => <SotetsegSetup {...props} />,
   },
 };
 

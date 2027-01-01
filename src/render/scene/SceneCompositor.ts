@@ -31,6 +31,7 @@ import {
   isTileInMapSquareBlock,
   type MapSquareBlockEntry,
   type MapSquareOffsets,
+  mapSquareFromLevel,
   type TerrainContext,
 } from '../../rs/map/mapSquareBlock';
 import type { ModelLoader } from '../../rs/model/ModelLoader';
@@ -449,6 +450,8 @@ export class SceneCompositor {
 
   protected speedMultiplier = 1;
   private npcInterpFraction = 0;
+  /** The displayed tick is shown finished, so nothing on it is still moving (`SceneArrival`). */
+  private sceneSettled = false;
   private lastPlayerVisualCenter: [number, number] | null = null;
   private lastProcessedEventId = -1;
   private lastPlayedAudioEventId = -1;
@@ -1481,6 +1484,7 @@ export class SceneCompositor {
       this.npcInterpFraction,
       this.primaryCycle,
       simulationState?.currentTick,
+      this.sceneSettled,
     );
     if (!simulationState) return;
 
@@ -2420,6 +2424,7 @@ export class SceneCompositor {
 
     frameProfiler.beginPhase('syncNpcs');
     this.npcInterpFraction = Math.max(0, Math.min(1, (interpolatedTick ?? currentTick) - currentTick));
+    this.sceneSettled = ctx.motionClock?.settled === true;
     this.syncNpcInstances(simulationState.npcs, is2D, simulationState, paused);
     frameProfiler.endPhase('syncNpcs');
 
@@ -2865,7 +2870,7 @@ export class SceneCompositor {
       currentTick === SIMULATION_START_TICK ? this.encounterRenderConfig?.openingNpcDialogue : undefined,
     );
     // Before the user's: a layer paints in this order, so on a shared tile the user's own stay on top.
-    for (const { state: partner, visual } of this.partners.drawn())
+    for (const { state: partner, visual } of hidingPlugins.entityHider?.hideOthers2D ? [] : this.partners.drawn())
       this.uiOverlayRenderer.buildPartnerOverheads(
         queue,
         projection,
@@ -2891,6 +2896,8 @@ export class SceneCompositor {
         interpolatedTick ?? currentTick,
       );
     }
+    const counter = hideLocalPlayer2D ? null : this.encounterRenderConfig?.playerCounter?.(simulationState);
+    if (counter) this.uiOverlayRenderer.buildPlayerCounter(queue, projection, visualPosition, counter);
     if (options.showAttackTimerMetronome) {
       this.uiOverlayRenderer.buildPlayerAttackTimerBar(
         queue,
@@ -3115,10 +3122,10 @@ export class SceneCompositor {
     );
     const { x: centerMapX, y: centerMapY } = this.getTerrainMapSquare();
     const loadedEntries = await Promise.all(
-      getTerrainContextLoadOffsets(renderedOffsets).map(async ({ dx, dy }) => {
+      getTerrainContextLoadOffsets(renderedOffsets).map(async ({ dx, dy, sourceLevel }) => {
         const mapX = centerMapX + dx;
         const mapY = centerMapY + dy;
-        return { mapX, mapY, mapData: await mapLoader.loadMapSquare(mapX, mapY) };
+        return { mapX, mapY, mapData: mapSquareFromLevel(await mapLoader.loadMapSquare(mapX, mapY), sourceLevel) };
       }),
     );
     if (this._disposed) return [];
@@ -3526,7 +3533,10 @@ export class SceneCompositor {
     }
   }
 
-  /** The simulated partners, after the user's own body: in 3D their bodies and names, in 2D their dots and names. */
+  /**
+   * The simulated partners, after the user's own body: in 3D their bodies and names, in 2D their dots and
+   * names, less what Entity Hider's Hide others options leave undrawn.
+   */
   private buildPartners(
     queue: RenderQueue,
     projection: Projection2D,
@@ -3534,6 +3544,8 @@ export class SceneCompositor {
     sorterCamera: SorterCamera | null,
     paused: boolean,
   ): void {
+    const hideBodies = ctx.options.entityHider?.hideOthers === true;
+    const hideNames = ctx.options.entityHider?.hideOthers2D === true;
     if (ctx.options.renderMode === '2d') {
       this.partners.buildMarkers2D(
         queue,
@@ -3542,17 +3554,19 @@ export class SceneCompositor {
         COLORS.text,
         COLORS.playerBorder,
         Z_LAYERS.PLAYER - 0.6,
+        { dots: !hideBodies, names: !hideNames },
       );
       return;
     }
     this.partners.buildBodies(queue, {
+      hidden: hideBodies,
       deltaMs: paused ? 0 : ctx.frameDeltaMs,
       speedMultiplier: this.speedMultiplier,
       animationSmoothing: ctx.options.animationSmoothing === true,
       sorterCamera,
       zIndex: Z_LAYERS.PLAYER + 10,
     });
-    this.partners.buildLabels3D(queue, projection, COLORS.text);
+    if (!hideNames) this.partners.buildLabels3D(queue, projection, COLORS.text);
   }
 
   /**

@@ -11,7 +11,9 @@ import { INFERNO_START_WAVE_KEY, resolveInfernoRunSetup } from '../encounters/in
 import { WAVE_JUMPS, waveCompositionText } from '../encounters/inferno/waveInfo';
 import { LEVIATHAN_START_PHASE_KEY } from '../encounters/leviathan/controls';
 import { encounterControlsForKind, encounterOpeningLabel, resolveEncounterEntry } from '../encounters/modules';
+import { NYLOCAS_START_KEY } from '../encounters/nylocas/controls';
 import { COLOSSEUM_START_WAVE_KEY, resolveColosseumStartWave } from '../encounters/solHeredit/controls';
+import { SOTETSEG_START_KEY } from '../encounters/sotetseg/controls';
 import { VERZIK_START_KEY } from '../encounters/verzik/VerzikEncounter';
 import { WARDENS_START_KEY, wardensOpeningLabel } from '../encounters/wardens/controls';
 import { WHISPERER_START_PHASE_KEY } from '../encounters/whisperer/controls';
@@ -86,6 +88,8 @@ const START_SETTINGS: Readonly<Record<string, StartSetting>> = {
   great_olm: { type: 'phase', key: OLM_START_PHASE_KEY },
   verzik: { type: 'phase', key: VERZIK_START_KEY },
   xarpus: { type: 'phase', key: XARPUS_START_KEY },
+  sotetseg: { type: 'phase', key: SOTETSEG_START_KEY },
+  nylocas: { type: 'phase', key: NYLOCAS_START_KEY },
   inferno: {
     type: 'wave',
     key: INFERNO_START_WAVE_KEY,

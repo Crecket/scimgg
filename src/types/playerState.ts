@@ -243,6 +243,10 @@ export interface CombatTimers {
   deathChargeActiveTicks: number;
   /** Kills the live cast can still pay out on: 1 normally, 2 with the rite. */
   deathChargeProcsRemaining: number;
+  /** Ticks until Vengeance may be recast; it runs whether or not the live cast has been spent. */
+  vengeanceCooldownTicks: number;
+  /** Vengeance is up: the next damaging hit from an NPC spends it. It has no time limit. */
+  vengeanceActive: boolean;
   /** Next tick when boosts decay. Base 100-tick cycle, pushed out 50 once by a qualified Preserve. */
   statBoostDecayTick: number;
   /**
@@ -328,6 +332,9 @@ export const DEATH_CHARGE_SPEC_RESTORE = 15;
 export const DEATH_CHARGE_PROCS = 1;
 export const DEATH_CHARGE_PROCS_UPGRADED = 2;
 
+/** "can only be cast once every 30 seconds", 50 ticks (https://oldschool.runescape.wiki/w/Vengeance). */
+export const VENGEANCE_COOLDOWN_TICKS = 50;
+
 export function createDefaultStats(): PlayerStats {
   const level99: StatLevel = { current: 99, max: 99 };
   return {
@@ -400,6 +407,8 @@ export function createDefaultTimers(): CombatTimers {
     resurrectCooldownTicks: 0,
     deathChargeActiveTicks: 0,
     deathChargeProcsRemaining: 0,
+    vengeanceCooldownTicks: 0,
+    vengeanceActive: false,
     statBoostDecayTick: STAT_DECAY_CYCLE_TICKS,
     statBoostDecayExtended: false,
     // Same initial phase as the decay cycle, so the two only ever diverge through Preserve.

@@ -4,6 +4,7 @@ import type { ActorId, DamageType } from '../core/actors/types';
 import type { EncounterOutcome } from '../core/encounters/outcome';
 import type { EncounterSnapshot } from '../core/encounters/snapshot';
 import type { MechanicsToggleInfo } from '../core/encounters/types';
+import type { SwappableSpellbook } from '../core/spellbookSwap';
 import type { PlayerEquipment } from '../rs/model/PlayerModelLoader';
 import { DUKE_ALWAYS_BILE_KEY } from './duke';
 import type { CombatSupplies } from './encounterLoadout';
@@ -23,6 +24,12 @@ import { WHISPERER_COLUMN_OUTLINES_KEY } from './whisperer';
 
 export interface MechanicsConfig {
   infiniteHealth: boolean;
+  /**
+   * Infinite Boss Health: hits, heals and regeneration leave the boss's health where it is (`isHealthHeld`). Off when
+   * absent, and with no entry in {@link DEFAULT_MECHANICS_CONFIG}: takeover compares a rebuilt run's config with the
+   * recorded one, and recordings from before this aid have no such key.
+   */
+  infiniteBossHealth?: boolean;
   infiniteSpecialAttack?: boolean;
   infinitePrayer?: boolean;
   autoPrepot?: boolean;
@@ -51,6 +58,8 @@ export interface MechanicsConfig {
   zulrahAttacks?: boolean;
   zulrahClouds?: boolean;
   xarpusBounces?: boolean;
+  /** Sotetseg: teammates leave the death ball to whoever it is for, who has to tick eat it. */
+  sotetsegTickEat?: boolean;
   zulrahSnakelings?: boolean;
   zulrahVenom?: boolean;
   solHereditSand?: boolean;
@@ -150,6 +159,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'voidFlares',
   'infiniteStamina',
   'infiniteHealth',
+  'infiniteBossHealth',
   'infiniteSpecialAttack',
   'infinitePrayer',
   'doubleDeathCharge',
@@ -164,6 +174,7 @@ export const BOOLEAN_MECHANICS_KEYS = [
   'zulrahAttacks',
   'zulrahClouds',
   'xarpusBounces',
+  'sotetsegTickEat',
   'zulrahSnakelings',
   'zulrahVenom',
   'solHereditSand',
@@ -527,6 +538,11 @@ export interface SimulationState {
   prayerEnhanceTicksRemaining?: number;
   /** Remaining ticks on each running Tombs of Amascut supply; absent when none is. */
   raidSupplyTicksRemaining?: RaidSupplyTicks;
+  /**
+   * The spellbook Spellbook Swap lent the player and the ticks it has left; absent while they have their own
+   * (`playerCombatSupplies.spellbook`), and so in every recording from before the spell.
+   */
+  swappedSpellbook?: { readonly book: SwappableSpellbook; readonly ticksRemaining: number };
   combatTimers: CombatTimers;
   inventory: Inventory;
   groundItems: readonly GroundItem[];

@@ -15,6 +15,11 @@ transition and drives one uniform reset for every encounter.
   return `null`, so normal playback never hitches.
 - `paused` is deliberately not an input: a held frame must not reset repeatedly.
 
+A new key on a tick already drawn must not play that tick's movement again. `PlayerMotion` places the
+player as far into the tick as the clock is, with only the rest of the route left to walk: a tick that
+is over leaves them standing where it ended. Where training cuts between ticks, the arrival tick is
+shown finished ([Watch in detail](./training.md#watch-in-detail)).
+
 `RenderContext.timeline?: ReplayTimeline` carries `{ timelineKey, paused, timeMs? }`. The viewports
 supply the replay key or `'live'`; it changes on live↔replay, engine swap (takeover) and scene
 load. Surfaces without a descriptor (lobby, 2D) still get tick-based rewind/jump detection.
@@ -212,9 +217,9 @@ renderer, live display advances at committed tick boundaries.
 
 - Current values from `state`; progress and animation age from `tick` (ms = `tick * OSRS_TICK_MS`).
 - History-dependent output from recorded events bounded by `frameIndex`, indexed incrementally.
-- Capture new observations only when existing facts cannot express them. Exact Prayer Flick Helper
-  click/arrival stamps and manual Zuk timer actions are unavailable; tick-level prayer state must not
-  impersonate them.
+- Capture new observations only when existing facts cannot express them. The Prayer Flick Helper's
+  click and arrival times are such a track ([replay recording](./replay-recording.md#prayer-click-timing)).
+  Manual Zuk timer actions are unavailable. Tick-level prayer state must not impersonate either.
 
 The [XP projector](../../src/components/xpDrops.ts) derives staggered births and stack offsets from
 `xp_drop` events, and each drop's target from the player's `attack_started` before it on the same

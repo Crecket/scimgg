@@ -21,6 +21,7 @@ import { ONLY_WITH_CTRL } from '../guided';
 import { DEFAULT_HELP, loadHelpToggles } from '../help';
 import type { GroundClickAim, TakeInput, Tech, Tile } from '../model';
 import { loadTechProgress } from '../progress';
+import type { TrainingSessionView } from '../sessionView';
 import {
   answeringTile,
   exampleStep,
@@ -228,6 +229,24 @@ describe('stepFrom: the marker from a tile other than the example’s', () => {
     expect(stepFrom(facts, withCtrl, [SX - 2, SY])).toBeNull();
   });
 
+  it('marks a click a roll decides last, after a further one that is only at a cost', () => {
+    const facts = tellFacts();
+    const read = facts.tick + 2;
+    /** One column east a roll decides, two columns answer at a cost, and three are free of any where `free`. */
+    const aim = (free: boolean): GroundClickAim => ({
+      instruction: 'Go east.',
+      readsThrough: read,
+      answeredBy: (move) => {
+        const columns = move.at(read)[0] - SX;
+        if (columns === 1) return { accepted: true, costs: 'That may not work.', unsure: true };
+        if (columns === 2) return { accepted: true, costs: 'That works, but leaves you late.' };
+        return columns === 3 && free ? { accepted: true } : { accepted: false, reason: 'No.' };
+      },
+    });
+    expect(stepFrom(facts, aim(true), SPOT)?.step).toEqual([SX + 3, SY]);
+    expect(stepFrom(facts, aim(false), SPOT)?.step).toEqual([SX + 2, SY]);
+  });
+
   it('marks the tile to click when no answer stands the learner on its tile in time, and last the example’s own click', () => {
     const facts = tellFacts();
     // Read on the tell's next tick, where only a tile four off the line's far side answers: still on the way then.
@@ -368,28 +387,27 @@ describe('step marks in a session, by mode', () => {
   /** The line dodge's first tell (tick 3): a line along the spot's column, read on tick 6; the example steps east. */
   const FIRST = { tellTick: 3, readTick: 6, step: [SX + 1, SY], stood: null } as const;
 
-  it('Watch shows every tell seen so far, each judged once and kept', async () => {
+  it('Watch has every tell of its demonstration from its opening, each judged once and kept', async () => {
     const groundClickAim = vi.fn(lineDodge.guidance!.groundClickAim!);
-    const { host, view } = open({ ...lineDodge, guidance: { groundClickAim } }, 'watch');
+    const { host, session, view } = open({ ...lineDodge, guidance: { groundClickAim } }, 'watch');
     await host.settle();
-    host.tickUntil(() => (view().tick ?? 0) >= 3);
-    const [first] = view().stepMarks!;
-    expect(first).toMatchObject(FIRST);
-    host.tickUntil(() => (view().tick ?? 0) >= 12);
+    // The scene shows each mark on its own ticks: all of them are there before anything plays.
     const marks = view().stepMarks!;
+    expect(marks[0]).toMatchObject(FIRST);
     expect(marks.map((mark) => [mark.tellTick, mark.step])).toEqual([
       [3, [SX + 1, SY]],
       [9, [SX + 2, SY]],
     ]);
-    // The same object, never recomputed after its tell; the aim asked once per tell.
-    expect(marks[0]).toBe(first);
+    host.tickUntil(() => (view().tick ?? 0) >= 12);
+    session.seek(0);
+    // The same objects through play and seeking, never recomputed; the aim asked once per tell.
+    expect(view().stepMarks).toBe(marks);
     expect(groundClickAim).toHaveBeenCalledTimes(2);
   });
 
   it('shows the same in a preview, and nothing with the toggle off', async () => {
     const preview = open(lineDodge, 'watch', { preview: true });
     await preview.host.settle();
-    preview.host.tickUntil(() => (preview.view().tick ?? 0) >= 3);
     expect(preview.view().stepMarks?.[0]).toMatchObject(FIRST);
     preview.session.setHelp('stepMarkers', false);
     expect(preview.view().stepMarks).toBeNull();
@@ -633,11 +651,35 @@ describe('pile marks in a session, by mode', () => {
 });
 
 describe("step marks on Yama's crash lessons, with no content change", () => {
-  it("marks every crash step of the example in Watch, on the example's own tile", async () => {
-    const { host, view } = open(crashRead, 'watch', { pickVariation: () => 0 });
+  /** What the scene shows on each displayed tick of a lesson's Watch: the demonstrator's tile and the caption. */
+  interface Watched {
+    readonly marks: NonNullable<TrainingSessionView['stepMarks']>;
+    readonly shownAt: ReadonlyMap<number, { tile: Tile; prompt: string | undefined; now: boolean | undefined }>;
+  }
+  const WATCHED = new Map<string, Watched>();
+  /** A world's Watch, played to its end once for all the tests that read it. */
+  async function watch(lesson: Tech, index: number): Promise<Watched> {
+    const key = `${lesson.id} ${index}`;
+    const known = WATCHED.get(key);
+    if (known !== undefined) return known;
+    const { host, view } = open(lesson, 'watch', { pickVariation: () => index });
     await host.settle();
-    host.tickUntil(() => view().transport?.ended === true || view().phase === 'paused', 400);
-    const marks = view().stepMarks ?? [];
+    const shownAt = new Map<number, { tile: Tile; prompt: string | undefined; now: boolean | undefined }>();
+    host.tickUntil(() => {
+      const shown = view();
+      const frame = host.shown === 'live' ? host.captureFrame() : host.shown;
+      if (shown.tick !== null) {
+        shownAt.set(shown.tick, { tile: frame.tile, prompt: shown.prompt?.text, now: shown.prompt?.now });
+      }
+      return shown.transport?.ended === true || shown.phase === 'paused';
+    }, 2000);
+    const watched = { marks: view().stepMarks ?? [], shownAt };
+    WATCHED.set(key, watched);
+    return watched;
+  }
+
+  it("marks every crash step of the example in Watch, on the example's own tile", async () => {
+    const { marks } = await watch(crashRead, 0);
     const steps = crashSteps(variationsOf(crashRead)[0], 'burst');
     expect(marks.map((mark) => mark.step)).toEqual(steps.map((step) => step.to));
     // Read the tick before the explosion: three after the set is aimed.
@@ -645,18 +687,14 @@ describe("step marks on Yama's crash lessons, with no content change", () => {
   });
 
   it('marks the step back home before a following wave, on the home tile, like any aimed step', async () => {
-    const { host, view } = open(mageWaves, 'watch', { pickVariation: () => 0 });
-    await host.settle();
-    const backAt = new Set<number>();
-    host.tickUntil(() => {
-      const shown = view();
-      if (shown.prompt?.now === true && shown.prompt.text === 'Back to your tile.' && shown.tick !== null) {
-        backAt.add(shown.tick);
-      }
-      return shown.transport?.ended === true || shown.phase === 'paused';
-    }, 2000);
+    const watched = await watch(mageWaves, 0);
+    const backAt = new Set(
+      [...watched.shownAt].flatMap(([tick, { prompt, now }]) =>
+        now && prompt === 'Return to your tile.' ? [tick] : [],
+      ),
+    );
     expect(backAt.size).toBeGreaterThan(0);
-    const marks = (view().stepMarks ?? []).filter((mark) => backAt.has(mark.tellTick));
+    const marks = watched.marks.filter((mark) => backAt.has(mark.tellTick));
     expect(marks.map((mark) => mark.step)).toEqual([...backAt].map(() => HOME));
   });
 
@@ -688,13 +726,13 @@ describe("step marks on Yama's crash lessons, with no content change", () => {
     '-1,0': 'west',
     '0,1': 'north',
     '0,-1': 'south',
-    '1,1': 'north-east',
-    '-1,-1': 'south-west',
-    '1,-1': 'south-east',
-    '-1,1': 'north-west',
+    '1,1': 'northeast',
+    '-1,-1': 'southwest',
+    '1,-1': 'southeast',
+    '-1,1': 'northwest',
   };
   const sideOf = (from: Tile, to: Tile) => COMPASS[`${Math.sign(to[0] - from[0])},${Math.sign(to[1] - from[1])}`];
-  const crashPrompt = /^Fireballs /;
+  const crashPrompt = /^(?:Fireballs|Diagonal fireballs)\b/;
 
   // The lessons whose demonstration plays in the test host. (The flare lessons' examples need the
   // app's spellbook setup to pass their own goals; their captions are checked from content below.)
@@ -703,17 +741,8 @@ describe("step marks on Yama's crash lessons, with no content change", () => {
       variationsOf(lesson).map((_, index) => [lesson.id, index, lesson] as const),
     ),
   )('%s (world %i): every crash marker lies on the side its caption names, from the tell', async (_id, index, lesson) => {
-    const { host, view } = open(lesson, 'watch', { pickVariation: () => index });
-    await host.settle();
-    // What the scene shows on each displayed tick: the demonstrator's tile and the caption.
-    const shownAt = new Map<number, { tile: Tile; prompt: string | undefined }>();
-    host.tickUntil(() => {
-      const shown = view();
-      const frame = host.shown === 'live' ? host.captureFrame() : host.shown;
-      if (shown.tick !== null) shownAt.set(shown.tick, { tile: frame.tile, prompt: shown.prompt?.text });
-      return shown.transport?.ended === true || shown.phase === 'paused';
-    }, 2000);
-    const crashes = (view().stepMarks ?? []).flatMap((mark) => {
+    const { marks, shownAt } = await watch(lesson, index);
+    const crashes = marks.flatMap((mark) => {
       const at = shownAt.get(mark.tellTick);
       return at && crashPrompt.test(at.prompt ?? '') ? [{ ...at, step: mark.step }] : [];
     });

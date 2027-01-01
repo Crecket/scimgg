@@ -26,14 +26,17 @@ const PLACES = [STOPS[0].tile, LAP[0].to.tile];
 export default tech({
   id: 'bandos-run-under',
   title: 'Shoot and run under Graardor',
-  goalVersion: 1,
+  goalVersion: 2,
   purpose: 'method',
   topic: 'Door-altar',
-  about: 'Shoot as Graardor appears, then click the altar to run under him.',
+  about: 'When Graardor spawns on his usual tile, get two shots off without letting him attack.',
+  teaching: {
+    focus: 'Shoot as Graardor appears. Click the altar, not the floor, to run under him.',
+    ending: 'Clicking the altar held Graardor still while you ran past him.',
+  },
   evidence: [...DOOR_ALTAR_EVIDENCE],
   situation: bandos.situation({ sergeants: false, ...LAP_SEEDS, throughTick: APPEARS_ON - 4 }),
-  places: PLACES,
-  placeLabels: rowLabels(PLACES),
+  markers: { places: PLACES, placeLabels: rowLabels(PLACES) },
   tips: [RHYTHM_TIP],
   comparability: LAP_COMPARABILITY,
   guidance: lapGuidance('crossing'),
@@ -41,9 +44,12 @@ export default tech({
     {
       id: 'crossing',
       start: bandos.lapStart({ within: 5 }),
-      example: lapExample({ steps: STEPS, thenShot: true }),
-      summary:
-        'Start on Shoot-Altar. Shoot as Graardor appears. Click the altar, not the ground. Shoot again from the first A tile.',
+      // A ground click there lets him step away, and looks the same in the example.
+      example: lapExample({
+        steps: STEPS,
+        thenShot: true,
+        firstLine: 'Shoot, then click the altar, not the floor.',
+      }),
       goal: lapGoal({ steps: STEPS, thenShot: true, within: LAP[1].shotOffset }),
     },
   ],

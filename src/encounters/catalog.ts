@@ -99,12 +99,14 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // the player underneath used to). 2 plays back only.
   // 4: the base fight's void flares explode, and heal Yama, by the hitpoints they have left instead of
   // for 10-27 whatever they were. 3 plays back only.
+  // 5: a shadow wave's hit lands after that tick's attacks instead of before them, drops the protection
+  // prayer and refuses it for two ticks (five in Divine Severance). 4 plays back only.
   {
     kind: 'yama_p3',
     variantKinds: YAMA_VARIANT_KINDS,
     slug: 'yama',
     registered: true,
-    replayVersion: 4,
+    replayVersion: 5,
     partnerReplayVersion: 1,
   },
   // 3: six statues (Vardorvis added), respaced, so the blocked tiles around them moved. 1 and 2 play
@@ -123,7 +125,8 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // (31, 11). Versions 1-12 play back only.
   // 14: a blocker added for the Whisperer, and those from Duke to Verzik moved a tile to make room. Versions 1-13 play back only.
   // 15: respacing the gallery moved the blockers, including Raids into the north aisle. Versions 1-14 play back only.
-  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 15 },
+  // 16: Sotetseg joins the gallery and blockers move on both sides of the aisle. Versions 1-15 play back only.
+  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 16 },
   // 2: the Fortis Colosseum waves before Sol, the Quartet warbander leaving at its death sequence + 3
   // and exploding with Volatility, molten pools, and a tick-zero start-wave edit rebuilding the opening
   // and its default modifiers; 1 plays back only.
@@ -168,7 +171,7 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // so its rebuilt state could never match. A default start is unchanged. Version 2 plays back only.
   // 4: four more tiles by the pillars are safe from red Zulrah's tail. Version 3 plays back only.
   { kind: 'zulrah', variantKinds: [], slug: 'zulrah', registered: true, replayVersion: 4 },
-  { kind: LEVIATHAN_KIND, variantKinds: [], slug: 'awakened-leviathan', registered: true, replayVersion: 3 },
+  { kind: LEVIATHAN_KIND, variantKinds: [], slug: 'awakened-leviathan', registered: true, replayVersion: 4 },
   // 3: a phase chip rebuilds the fight at its health rather than only setting it. Version 2 plays back only.
   { kind: VARDORVIS_KIND, variantKinds: [], slug: 'awakened-vardorvis', registered: true, replayVersion: 3 },
   // 10: Olm's head returns to the middle from up to 5 rows out, not 2, and a claw hit is forgotten only on a
@@ -208,13 +211,14 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 5: before she enrages she melees a player she can reach one time in two, not one in six. Combat Nylocas and webs
   // have the hitpoints of the raid's scale, 18 and 7 for up to three players, not 25 and 10. The recorded
   // settings gained whether she always targets the user (`verzikTargetsUser`), which changes nothing alone.
-  // Versions 1 to 4 play back only.
+  // 6: a Phase 2 practice run can record its first Nylocas wave, layout and purple turn in its encounter seeds.
+  // Versions 1 to 5 play back only.
   {
     kind: 'verzik',
     variantKinds: [],
     slug: 'verzik',
     registered: true,
-    replayVersion: 5,
+    replayVersion: 6,
     partnerReplayVersion: 1,
   },
   // 2: the recorded settings gained four switches (Zebak, Ba-Ba, lightning, falling floor), which a version 1
@@ -227,12 +231,32 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // 2: he drops guano from the seventh tick after he gets up, not the fourth, and screeches a hitpoint sooner. Acid on
   // an old pool hits harder, splatters can come a tick late, and only what is put on him after he aims brings a spit on
   // time. Version 1 plays back only.
+  // Partners 2: each Melee has a side of its own and swings every five ticks, and the Ranged no longer meet with them.
+  // 3: each Melee opens with special attacks, and takes a splash as it waits rather than swing late.
+  // 4: the Ranged use a blowpipe from the outer ring, and change to the Scythe once he stares.
+  // Everyone crosses over before he turns, and may cut under him.
+  // 5: a Melee's pools go on one by one along their row, and it follows them round his corner to the next side.
+  // 6: one who trades sides with the user stays there, and a cut under him is planned for one tick only.
+  // 7: a Melee comes straight back to the tile it swings from next, and stands still on one that will do.
+  // 8: in the stare everyone stands still on a tile their next swing can go from, and crosses over ahead of a turn only for
+  // a swing on it or the tick after.
+  // 9: a Melee's row of pools cuts his corners, and with none of it left it goes over to a side with room.
+  // 10: only pools make a Melee leave its row, not the user beside it, and sides are traded by where the user is as he
+  // aims, from the first deal.
   {
     kind: 'xarpus',
     variantKinds: [],
     slug: 'xarpus',
     registered: true,
     replayVersion: 2,
+    partnerReplayVersion: 10,
+  },
+  {
+    kind: 'sotetseg',
+    variantKinds: [],
+    slug: 'sotetseg',
+    registered: true,
+    replayVersion: 1,
     partnerReplayVersion: 1,
   },
   {

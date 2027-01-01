@@ -2,20 +2,33 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, matchesGlob, normalize, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REGISTERED_CATALOG_KINDS } from '../../encounters/catalog';
-import { MAX_TECH_TICKS, TECH_FILES, TECHS, type TechFile, validateCatalog } from '../catalog';
+import { MAX_TECH_TICKS, missingTeaching, TECH_FILES, TECHS, type TechFile, validateCatalog } from '../catalog';
 import { controls, controlWorlds } from '../controls';
-import type { Section, Tech } from '../model';
+import {
+  type ActiveSetupFilter,
+  EVERY_SETUP,
+  type LessonMarkers,
+  type LessonTeaching,
+  type Section,
+  type SetupFilter,
+  type Tech,
+  type TrainingMenu,
+  type Variation,
+} from '../model';
 import {
   beforeOffset,
   beforeTick,
   decision,
+  eligibleVariations,
   isValidatedTech,
   protect,
+  resolvedTeaching,
   tech,
   techVariation,
   variationName,
   variationsOf,
   walkTo,
+  watchOpensOn,
 } from '../tech';
 import { FIXTURE_TECH_FILES, FIXTURE_TECHS } from './fixtures';
 import prayerSwitch from './fixtures/yama/prayer-switch.tech';
@@ -36,7 +49,7 @@ function variant(change: (definition: Tech) => Tech): Tech {
 }
 
 function withSection(definition: Tech, change: Partial<Section>): Tech {
-  return { ...definition, sections: [{ ...definition.sections[0], ...change }] };
+  return { ...definition, sections: [{ ...definition.sections[0], ...change } as Section] };
 }
 
 describe('the Tech catalog', () => {
@@ -51,8 +64,13 @@ describe('the Tech catalog', () => {
     expect(validateCatalog(TECH_FILES, context)).toEqual([]);
   });
 
-  it('gives every Tech in the catalog its one line of what the learner can do after it', () => {
-    // The picker's detail leads with it; without one it falls back to the first section's summary.
+  it('gives every world of every Tech in the catalog its focus: what to notice and what to do', () => {
+    // The framework's test Techs (`fixtures/`) and the synthetic lessons below may go without.
+    expect(TECHS.flatMap(missingTeaching)).toEqual([]);
+  });
+
+  it('gives every Tech in the catalog its one line of what the exercise has the learner do', () => {
+    // The goal on its page: nothing stands in for a missing one.
     expect(TECHS.filter((tech) => tech.about === undefined).map((tech) => tech.id)).toEqual([]);
   });
 
@@ -161,17 +179,125 @@ describe('the Tech catalog', () => {
     ]);
   });
 
+  it('checks separate practice is for a listed lesson, one of whose checks sends the learner to it', () => {
+    const { practiceFor: _none, ...plain } = prayerSwitch;
+    const [section, ...rest] = plain.sections;
+    const [first, ...others] = section.goal.expect;
+    const lesson = (id: string, { practiceFor, practicedIn }: { practiceFor?: string; practicedIn?: string } = {}) =>
+      tech({
+        ...plain,
+        id,
+        ...(practiceFor === undefined ? {} : { practiceFor }),
+        sections: [
+          {
+            ...section,
+            goal: {
+              ...section.goal,
+              expect: [practicedIn === undefined ? first : { ...first, practicedIn }, ...others],
+            },
+          },
+          ...rest,
+        ],
+      });
+    const file = (made: Tech): TechFile => ({ path: `src/training/content/x/${made.id}.tech.ts`, exported: made });
+    const problems = (...lessons: Tech[]) => validateCatalog(lessons.map(file), context);
+    expect(problems(lesson('main', { practicedIn: 'part' }), lesson('part', { practiceFor: 'main' }))).toEqual([]);
+    expect(problems(lesson('part', { practiceFor: 'main' }))).toEqual([
+      "part / practiceFor: expected the id of a Tech in the catalog, got 'main'. Inspect practiceFor.",
+    ]);
+    expect(problems(lesson('main'), lesson('part', { practiceFor: 'main' }))).toEqual([
+      "part / practiceFor: expected a check of 'main' to be practicedIn 'part': nothing else opens it. Inspect practiceFor.",
+    ]);
+    expect(() => tech({ ...plain, id: 'part', practiceFor: 'part' })).toThrow(/expected another Tech's id/);
+    expect(() => tech({ ...plain, id: 'part', practiceFor: 'main', buildsOn: 'main' })).toThrow(/no place on a path/);
+  });
+
+  it('checks a lap sign: its parts are words of the sign in order, with a start and at least one cast each', () => {
+    const part = (label: string, casts = 2) => ({ label, casts, meaning: 'Where it is.', live: 'There.' });
+    const signed = (parts: ReturnType<typeof part>[], start = 0) =>
+      variant((definition) => ({
+        ...definition,
+        lap: {
+          text: 'B - A - C',
+          parts,
+          start,
+          follow: () => () => ({ state: 'setup', part: 0, done: 0, next: null }),
+        },
+      }));
+    expect(() => signed([part('B'), part('C')], 1)).not.toThrow();
+    expect(() => signed([part('B')], 1)).toThrow(/expected start to be one of its 1 parts, got 1/);
+    expect(() => signed([part('A'), part('B')])).toThrow(/words of the sign 'B - A - C', in order, got 'B'/);
+    expect(() => signed([part('B', 0)])).toThrow(/at least one cast/);
+  });
+
+  it('checks every practicedOn names an arrangement of the lesson it offers', () => {
+    const file = (tech: Tech): TechFile => ({ path: `src/training/content/x/${tech.id}.tech.ts`, exported: tech });
+    const arranged = variant((definition) => ({
+      ...definition,
+      id: 'arranged',
+      variations: [
+        { name: 'One', arrangement: 'left' },
+        { name: 'Two', arrangement: 'right' },
+      ],
+    }));
+    const offering = (practicedOn: string) =>
+      variant((definition) => ({
+        ...definition,
+        id: 'offering',
+        sections: definition.sections.map((section) => {
+          const [first, ...rest] = section.goal.expect;
+          return {
+            ...section,
+            goal: { ...section.goal, expect: [{ ...first, practicedIn: 'arranged', practicedOn }, ...rest] },
+          };
+        }),
+      }));
+    expect(validateCatalog([file(arranged), file(offering('right'))], context)).toEqual([]);
+    const [problem, ...others] = validateCatalog([file(arranged), file(offering('up'))], context);
+    expect(problem).toContain("expected an arrangement of 'arranged', got 'up'. Inspect its practicedOn.");
+    expect(others).toEqual([]);
+  });
+
+  it('checks a lesson replaces only ids that are gone, each one alone', () => {
+    const lesson = (id: string, replaces?: readonly string[]) =>
+      variant((definition) => ({ ...definition, id, ...(replaces === undefined ? {} : { replaces }) }));
+    const file = (tech: Tech): TechFile => ({ path: `src/training/content/x/${tech.id}.tech.ts`, exported: tech });
+    expect(validateCatalog([file(lesson('new', ['gone']))], context)).toEqual([]);
+    expect(
+      validateCatalog(
+        [file(lesson('new', ['kept', 'gone'])), file(lesson('kept')), file(lesson('also', ['gone']))],
+        context,
+      ),
+    ).toEqual([
+      "new / replaces: expected a retired Tech's id, but 'kept' is still in the catalog. Inspect replaces.",
+      "new / replaces: expected a retired Tech's id, but 'gone' is replaced by 'also' too. Inspect replaces.",
+      "also / replaces: expected a retired Tech's id, but 'gone' is replaced by 'new' too. Inspect replaces.",
+    ]);
+    expect(() => lesson('new', ['Not an id'])).toThrow(/expected a retired Tech's id/);
+  });
+
   describe('methods', () => {
     const menu = {
       summary: 'A fight.',
-      topics: { Lap: 'Run the lap.', Cycle: 'Run the cycle.', Pair: 'Kill both.', Solo: 'One lesson.' },
+      topics: {
+        Lap: { payoff: 'Run the lap.' },
+        Cycle: { payoff: 'Run the cycle.' },
+        Side: { payoff: 'Take either side.' },
+        Solo: { payoff: 'One lesson.' },
+      },
     };
+    /** `Side` as ways to choose between, by lesson id. */
+    const sides = (alternatives: readonly string[]) => ({
+      ...menu,
+      topics: { ...menu.topics, Side: { payoff: 'Take either side.', alternatives } },
+    });
     const lesson = (
       id: string,
       purpose: Tech['purpose'],
       topic?: string,
       buildsOn?: string,
       encounter = prayerSwitch.situation.encounter,
+      trainingMenu: Tech['situation']['trainingMenu'] = menu,
     ) =>
       variant((definition) => ({
         ...definition,
@@ -179,7 +305,7 @@ describe('the Tech catalog', () => {
         purpose,
         topic,
         buildsOn,
-        situation: { ...definition.situation, encounter, trainingMenu: menu },
+        situation: { ...definition.situation, encounter, trainingMenu },
       }));
     const file = (tech: Tech): TechFile => ({ path: `src/training/content/x/${tech.id}.tech.ts`, exported: tech });
     const lap = (problem: string) => `method 'Lap' (yama_p3) / buildsOn: ${problem}`;
@@ -261,13 +387,134 @@ describe('the Tech catalog', () => {
       ]);
     });
 
-    it('names a method by its topic, which its binding describes', () => {
+    it('takes independent alternatives where the topic declares them, each free to build on another topic', () => {
+      const ways = sides(['side-east', 'side-middle', 'side-west']);
+      const catalog = [
+        lesson('lap-1', 'method', 'Lap', undefined, undefined, ways),
+        lesson('side-east', 'method', 'Side', undefined, undefined, ways),
+        lesson('side-west', 'method', 'Side', 'lap-1', undefined, ways),
+        // Two may build on the same lesson of another topic, and a step of another method on one of them.
+        lesson('side-middle', 'method', 'Side', 'lap-1', undefined, ways),
+        lesson('cycle-1', 'method', 'Cycle', 'side-east', undefined, ways),
+        // A drill sharing the topic is not one of its ways, nor is another kind's lesson.
+        lesson('side-drill', 'drill', 'Side', undefined, undefined, ways),
+        lesson('lobby-side', 'method', 'Side', undefined, 'lobby'),
+      ];
+      expect(validateCatalog(catalog.map(file), context)).toEqual([]);
+    });
+
+    it.each([
+      [
+        'a lesson it leaves out',
+        ['side-east', 'side-west'],
+        ['expected every lesson of the method, but side-middle is missing'],
+      ],
+      [
+        "another method's lesson and an unknown id",
+        ['side-east', 'side-west', 'side-middle', 'lap-1', 'side-north'],
+        ['expected only lessons of the method, got lap-1, side-north'],
+      ],
+      [
+        'one lesson',
+        ['side-east'],
+        [
+          'expected every lesson of the method, but side-west, side-middle is missing',
+          'expected at least two to choose between, got 1',
+        ],
+      ],
+      [
+        'a lesson twice',
+        ['side-east', 'side-west', 'side-middle', 'side-west'],
+        ['expected each lesson once, got side-west again'],
+      ],
+    ] satisfies [string, string[], string[]][])('refuses alternatives with %s', (_, listed, problems) => {
+      const ways = sides(listed);
+      expect(
+        validateCatalog(
+          [
+            lesson('side-east', 'method', 'Side', undefined, undefined, ways),
+            lesson('side-west', 'method', 'Side', undefined, undefined, ways),
+            lesson('side-middle', 'method', 'Side', undefined, undefined, ways),
+            lesson('lap-1', 'method', 'Lap', undefined, undefined, ways),
+          ].map(file),
+          context,
+        ),
+      ).toEqual(
+        problems.map(
+          (problem) =>
+            `method 'Side' (yama_p3) / alternatives: ${problem}. Inspect the binding's trainingMenu.topics['Side'].alternatives: the id of each of its lessons, once.`,
+        ),
+      );
+    });
+
+    it('refuses an alternative that builds on another of its topic', () => {
+      const ways = sides(['side-east', 'side-west', 'side-middle']);
+      expect(
+        validateCatalog(
+          [
+            lesson('side-east', 'method', 'Side', undefined, undefined, ways),
+            lesson('side-west', 'method', 'Side', 'side-east', undefined, ways),
+            lesson('side-middle', 'method', 'Side', undefined, undefined, ways),
+          ].map(file),
+          context,
+        ),
+      ).toEqual([
+        "method 'Side' (yama_p3) / buildsOn: expected alternatives that stand alone, but side-west builds on side-east. Inspect their buildsOn: drop it, or drop alternatives from 'Side' if its lessons are successive steps.",
+      ]);
+    });
+
+    it('refuses two descriptions of one topic on one kind, but not on two kinds', () => {
+      const ways = sides(['side-east', 'side-west']);
+      const reworded = { ...ways, topics: { ...ways.topics, Lap: { payoff: 'Another reason.' } } };
+      expect(
+        validateCatalog(
+          [
+            lesson('side-east', 'method', 'Side', undefined, undefined, ways),
+            lesson('side-west', 'method', 'Side'),
+            // Any lesson's menu counts, whatever topic the lesson itself has.
+            lesson('solo', 'drill', undefined, undefined, undefined, reworded),
+          ].map(file),
+          context,
+        ),
+      ).toEqual([
+        "topic 'Side' (yama_p3) / trainingMenu.topics: expected one description, but those of side-east, side-west differ. Inspect their bindings' trainingMenu.topics: share one entry.",
+        "topic 'Lap' (yama_p3) / trainingMenu.topics: expected one description, but those of side-east, solo differ. Inspect their bindings' trainingMenu.topics: share one entry.",
+      ]);
+      // A contract is another kind: its topic of the same name may be a chain of its own.
+      expect(
+        validateCatalog(
+          [
+            lesson('side-east', 'method', 'Side', undefined, undefined, ways),
+            lesson('side-west', 'method', 'Side', undefined, undefined, ways),
+            lesson('lobby-side-1', 'method', 'Side', undefined, 'lobby'),
+            lesson('lobby-side-2', 'method', 'Side', 'lobby-side-1', 'lobby'),
+          ].map(file),
+          context,
+        ),
+      ).toEqual([]);
+    });
+
+    it('names a method by its topic, whose payoff its binding gives', () => {
       expect(() => lesson('nameless', 'method')).toThrow(
         "nameless / topic: expected a method's name: the Techs of one method share it. Inspect topic.",
       );
       expect(() => lesson('unlisted', 'method', 'Unlisted')).toThrow(
-        "unlisted / topic: expected the binding to give method 'Unlisted' a line. Inspect the binding's trainingMenu.topics: add 'Unlisted' with one line saying what the method does.",
+        "unlisted / topic: expected the binding to say what method 'Unlisted' gets the player. Inspect the binding's trainingMenu.topics['Unlisted']: give it a one-line payoff.",
       );
+      const described = (info: { payoff: string; intro?: string; listHeading?: string }) => () =>
+        lesson('lap-1', 'method', 'Lap', undefined, undefined, { ...menu, topics: { Lap: info } });
+      for (const payoff of ['', ' ', 'One.\nTwo.']) {
+        expect(described({ payoff })).toThrow("expected the binding to say what method 'Lap' gets the player.");
+      }
+      for (const intro of [' ', 'One.\n\nTwo.']) {
+        expect(described({ payoff: 'Run the lap.', intro })).toThrow(
+          "lap-1 / topic: expected an intro of one paragraph, or none. Inspect the binding's trainingMenu.topics['Lap'].intro.",
+        );
+      }
+      expect(described({ payoff: 'Run the lap.', listHeading: '' })).toThrow(
+        'expected a one-line listHeading, or none',
+      );
+      expect(described({ payoff: 'Run the lap.', intro: 'When he is slow.', listHeading: 'Laps' })).not.toThrow();
       // Only a method needs one: a drill may name a topic its binding does not list.
       expect(lesson('drill', 'drill', 'Unlisted').topic).toBe('Unlisted');
     });
@@ -436,34 +683,64 @@ describe('tech() validation', () => {
     );
   });
 
+  const marked = (markers: LessonMarkers) => variant((definition) => ({ ...definition, markers }));
+
   it('takes static places as whole tiles', () => {
-    expect(prayerSwitch.places).toBeUndefined();
-    expect(variant((definition) => ({ ...definition, places: [[1, 2]] })).places).toEqual([[1, 2]]);
-    expect(() => variant((definition) => ({ ...definition, places: [[1.5, 2]] }))).toThrow(
-      'yama-prayer-switch / places: expected whole tiles, got [1.5,2]. Inspect places[0].',
+    expect(marked({ places: [[1, 2]] }).markers).toEqual({ places: [[1, 2]] });
+    expect(() => marked({ places: [[1.5, 2]] })).toThrow(
+      'yama-prayer-switch / places: expected whole tiles, got [1.5,2]. Inspect markers.places[0].',
+    );
+  });
+
+  it("takes a pack of the lesson's own encounter, which every world then shows", () => {
+    const pack = { id: 'pack', name: 'Pack', description: '', encounterKind: 'yama_p3', markers: [] };
+    expect(marked({ pack }).markers).toEqual({ pack });
+    expect(() => marked({ pack: { ...pack, encounterKind: 'verzik' } })).toThrow(
+      "yama-prayer-switch / markers: expected a pack for the lesson's encounter. Inspect markers.pack.encounterKind.",
+    );
+    expect(() =>
+      variant((definition) => ({
+        ...definition,
+        markers: { pack },
+        variations: [{ name: 'one' }, { name: 'two', markers: { places: [] } }],
+      })),
+    ).toThrow(
+      'yama-prayer-switch / markers: expected the pack to supply all static markers. Inspect variations[].markers.',
     );
   });
 
   it('takes a one-line label for each place, or none', () => {
     const labeled = (placeLabels: readonly string[]) =>
-      variant((definition) => ({
-        ...definition,
+      marked({
         places: [
           [1, 2],
           [3, 4],
         ],
         placeLabels,
-      }));
-    expect(labeled(['1 · Start', '2']).placeLabels).toEqual(['1 · Start', '2']);
+      });
+    expect(labeled(['1 · Start', '2']).markers).toMatchObject({ placeLabels: ['1 · Start', '2'] });
+    // One a player's own pack leaves without a label.
+    expect(labeled(['1 · Start', '']).markers).toMatchObject({ placeLabels: ['1 · Start', ''] });
     expect(() => labeled(['1 · Start'])).toThrow(
-      'yama-prayer-switch / placeLabels: expected one label for each of its 2 places, got 1. Inspect placeLabels.',
+      'yama-prayer-switch / placeLabels: expected one label for each of its 2 places, got 1. Inspect markers.placeLabels.',
     );
-    expect(() => variant((definition) => ({ ...definition, placeLabels: ['Start'] }))).toThrow(
-      'yama-prayer-switch / placeLabels: expected one label for each of its 0 places, got 1. Inspect placeLabels.',
+    expect(() => marked({ places: [], placeLabels: ['Start'] })).toThrow(
+      'yama-prayer-switch / placeLabels: expected one label for each of its 0 places, got 1. Inspect markers.placeLabels.',
     );
     expect(() => labeled(['1', ' '])).toThrow(
-      'yama-prayer-switch / placeLabels: expected a one-line label, got " ". Inspect placeLabels[1].',
+      `yama-prayer-switch / placeLabels: expected a one-line label, or '' for none, got " ". Inspect markers.placeLabels[1].`,
     );
+  });
+
+  it('takes a count whose last number is a whole number from 1', () => {
+    const counting = (length: number) =>
+      variant((definition) => ({ ...definition, count: { starts: () => false, length } }));
+    expect(counting(4).count?.length).toBe(4);
+    for (const length of [0, 2.5]) {
+      expect(() => counting(length)).toThrow(
+        `yama-prayer-switch / count: expected a last number of 1 or more, got ${length}. Inspect count.length.`,
+      );
+    }
   });
 
   it('takes what a Tech is for, its topic, what it gives and what it builds on, and checks their form', () => {
@@ -486,10 +763,10 @@ describe('tech() validation', () => {
       );
     }
     expect(() => variant((definition) => ({ ...definition, about: ' ' }))).toThrow(
-      'yama-prayer-switch / about: expected one line saying what the learner can do after it. Inspect about.',
+      'yama-prayer-switch / about: expected one line saying what the exercise has the learner do. Inspect about.',
     );
     expect(() => variant((definition) => ({ ...definition, about: 'One.\nTwo.' }))).toThrow(
-      'yama-prayer-switch / about: expected one line saying what the learner can do after it. Inspect about.',
+      'yama-prayer-switch / about: expected one line saying what the exercise has the learner do. Inspect about.',
     );
     expect(() => variant((definition) => ({ ...definition, buildsOn: 'yama-prayer-switch' }))).toThrow(
       "yama-prayer-switch / buildsOn: expected another Tech's id, got its own. Inspect buildsOn.",
@@ -533,11 +810,19 @@ describe('variations', () => {
     expect(techVariation(prayerSwitch, 0)).toBe(prayerSwitch);
   });
 
+  it('takes one variation alone when it names its setup: the whole lesson is on that choice of the filter', () => {
+    const lesson = variant((definition) => ({ ...definition, variations: [{ name: 'West wall', setup: 'west' }] }));
+    const [world, ...others] = variationsOf(lesson);
+    expect(others).toEqual([]);
+    expect(world).toMatchObject({ variation: 0, setup: 'west', situation: lesson.situation });
+    expect(world.sections[0].example).toBe(lesson.sections[0].example);
+  });
+
   it.each<[string, (definition: Tech) => Tech, string]>([
     [
       'a single variation',
       (definition) => ({ ...definition, variations: [{ name: 'Only' }] }),
-      'yama-prayer-switch / variations: expected at least two variations, or none. Inspect variations.',
+      'yama-prayer-switch / variations: expected at least two variations, one that names its setup, or none. Inspect variations.',
     ],
     [
       'a reused name',
@@ -624,6 +909,293 @@ describe('variations', () => {
     expect(validateCatalog([{ path: 'src/training/content/x/late.tech.ts', exported: late }], context)).toEqual([
       `yama-prayer-switch / variation 'Late', tick 1011: expected every attempt to end by tick ${MAX_TECH_TICKS}, but its bounds allow tick 1011. Inspect the seek, the sections' count, start bounds and goal windows.`,
     ]);
+  });
+});
+
+describe('course metadata and teaching', () => {
+  const TEACHING: LessonTeaching = {
+    opening: 'Olm is on the east wall.',
+    focus: 'Watch the casts.',
+    ending: 'Three casts, no attack.',
+  };
+  const FILTER: SetupFilter = {
+    key: 'wall',
+    label: 'Wall',
+    choices: [
+      { id: 'east', label: 'East', aliases: ['e'] },
+      { id: 'west', label: 'West' },
+    ],
+    everyLabel: 'Both walls',
+  };
+  const menu = (extra: Partial<TrainingMenu> = {}): TrainingMenu => ({
+    summary: 'A fight.',
+    topics: { Lap: { payoff: 'Run the lap.' }, Pair: { payoff: 'Kill both.' } },
+    ...extra,
+  });
+  /** The prayer switch as a lesson of `menu`, with `change` applied. */
+  const lesson = (id: string, change: Partial<Tech> = {}, trainingMenu: TrainingMenu = menu()) =>
+    variant((definition) => ({
+      ...definition,
+      id,
+      situation: { ...definition.situation, trainingMenu },
+      ...change,
+    }));
+  const file = (tech: Tech): TechFile => ({ path: `src/training/content/x/${tech.id}.tech.ts`, exported: tech });
+  const walls = (east: Partial<Variation> = {}, west: Partial<Variation> = {}): Variation[] => [
+    { name: 'East', setup: 'east', ...east },
+    { name: 'West', setup: 'west', ...west },
+  ];
+
+  it('checks the form of teaching, aliases, exercise groups, presentation and setups', () => {
+    expect(lesson('taught', { teaching: TEACHING, aliases: ['3:0'], exerciseGroup: 'Specials' }).teaching).toEqual(
+      TEACHING,
+    );
+    // Only the focus is required; what else is given is one line.
+    expect(lesson('least', { teaching: { focus: 'Watch the casts.' } }).teaching).toEqual({
+      focus: 'Watch the casts.',
+    });
+    expect(() => lesson('half', { teaching: { opening: 'Olm rises.' } as never })).toThrow(
+      'half / teaching: expected a one-line focus. Inspect teaching.focus.',
+    );
+    expect(() => lesson('lines', { teaching: { ...TEACHING, ending: 'Two\nlines.' } })).toThrow(
+      'lines / teaching: expected a one-line ending. Inspect teaching.ending.',
+    );
+    expect(() => lesson('blank', { teaching: { ...TEACHING, focus: ' ' } })).toThrow(
+      'blank / teaching: expected a one-line focus. Inspect teaching.focus.',
+    );
+    expect(() => lesson('alias', { aliases: ['ok', 'two\nlines'] })).toThrow(
+      'alias / aliases: expected a one-line alias, got "two\\nlines". Inspect aliases[1].',
+    );
+    expect(() => lesson('group', { exerciseGroup: '' })).toThrow(
+      'group / exerciseGroup: expected a one-line name for the exercises it is listed with. Inspect exerciseGroup.',
+    );
+    expect(() => lesson('shown', { presentation: 'fight' as never })).toThrow(
+      "shown / presentation: expected 'phase' when present, got 'fight'. Inspect presentation.",
+    );
+    // A variation's teaching is partial; what it gives is one line.
+    expect(() => lesson('world', { variations: walls({ teaching: { opening: '' } }) })).toThrow(
+      "world / variation 'East': expected a one-line opening. Inspect variations[0].teaching.opening.",
+    );
+    expect(() => lesson('world', { variations: walls({}, { aliases: [' '] }) })).toThrow(
+      `world / variation 'West': expected a one-line alias, got " ". Inspect variations[1].aliases[0].`,
+    );
+    expect(() => lesson('world', { variations: walls({ setup: ' ' }) })).toThrow(
+      "world / variation 'East': expected a one-line setup id, one of the course filter's choices. Inspect variations[0].setup.",
+    );
+    expect(() => lesson('world', { variations: walls({}, { setup: undefined }) })).toThrow(
+      'world / variations: expected every variation to name its setup, or none to, but 1 of 2 do. Inspect variations[].setup.',
+    );
+    // A world's setup is techVariation's to set, never the lesson's.
+    expect(lesson('own', { setup: 'east' }).setup).toBeUndefined();
+  });
+
+  it("gives each world its setup and its teaching resolved over the lesson's, at its original index", () => {
+    const taught = lesson('taught', {
+      teaching: TEACHING,
+      variations: walls({}, { teaching: { opening: 'Olm is on the west wall.' }, aliases: ['west hit'] }),
+    });
+    const [east, west] = variationsOf(taught);
+    expect(east).toMatchObject({ variation: 0, setup: 'east', teaching: TEACHING });
+    expect(west).toMatchObject({
+      variation: 1,
+      setup: 'west',
+      teaching: { ...TEACHING, opening: 'Olm is on the west wall.' },
+    });
+    expect(Object.isFrozen(west.teaching)).toBe(true);
+    expect(resolvedTeaching(taught, 1)).toEqual(west.teaching);
+    // Without the lesson's own, a world's teaching is only what it authors, and absent without a focus.
+    const partly = lesson('partly', {
+      variations: walls({ teaching: TEACHING }, { teaching: { opening: 'West.' } }),
+    });
+    expect(variationsOf(partly).map((world) => world.teaching)).toEqual([TEACHING, undefined]);
+    expect(resolvedTeaching(partly, 1)).toEqual({ opening: 'West.' });
+    // A world with no setup has none.
+    expect(variationsOf(lesson('plain', { variations: [{ name: 'A' }, { name: 'B' }] }))[1].setup).toBeUndefined();
+  });
+
+  it('opens Watch on the world marked for it, the first where none is, and refuses two of one setup', () => {
+    const hits = (...first: number[]): Variation[] =>
+      ['East hit', 'East miss', 'West hit', 'West miss'].map((name, index) => ({
+        name,
+        setup: index < 2 ? 'east' : 'west',
+        ...(first.includes(index) ? { watchFirst: true as const } : {}),
+      }));
+    const worlds = lesson('marked', { variations: hits(1, 3) }).variations!;
+    expect(watchOpensOn(worlds)?.name).toBe('East miss');
+    expect(watchOpensOn(worlds.slice(2))?.name).toBe('West miss');
+    expect(watchOpensOn(hits())?.name).toBe('East hit');
+    expect(watchOpensOn([])).toBeUndefined();
+    expect(() => lesson('twice', { variations: hits(0, 1) })).toThrow(
+      "twice / variation 'East miss': expected one variation of setup 'east' for Watch to open on, but 'East hit' is marked too. Inspect variations[1].watchFirst.",
+    );
+  });
+
+  describe('eligible worlds under a setup filter', () => {
+    const filtered = lesson(
+      'walls',
+      { variations: [...walls(), { name: 'East again', setup: 'east' }] },
+      menu({ filter: FILTER }),
+    );
+    const at = (choice: string, extra: Partial<ActiveSetupFilter> = {}): ActiveSetupFilter => ({
+      encounter: filtered.situation.encounter,
+      key: 'wall',
+      choice,
+      ...extra,
+    });
+
+    it('gives every world without a filter, or for a lesson without the dimension', () => {
+      expect(eligibleVariations(filtered)).toEqual({ kind: 'unfiltered', indexes: [0, 1, 2] });
+      const spheres = lesson(
+        'spheres',
+        { variations: [{ name: 'Magic' }, { name: 'Ranged' }] },
+        menu({ filter: FILTER }),
+      );
+      expect(eligibleVariations(spheres, at('west'))).toEqual({ kind: 'unfiltered', indexes: [0, 1] });
+      expect(eligibleVariations(lesson('single', {}, menu({ filter: FILTER })), at('west'))).toEqual({
+        kind: 'unfiltered',
+        indexes: [0],
+      });
+    });
+
+    it('gives the worlds on a valid choice by their original index, and none when the lesson has none on it', () => {
+      expect(eligibleVariations(filtered, at('east'))).toEqual({ kind: 'filtered', indexes: [0, 2] });
+      expect(eligibleVariations(filtered, at('west'))).toEqual({ kind: 'filtered', indexes: [1] });
+      // Every setup mixed is a choice of its own, never read as no filter.
+      expect(eligibleVariations(filtered, at(EVERY_SETUP))).toEqual({ kind: 'filtered', indexes: [0, 1, 2] });
+      const eastOnly = lesson(
+        'east-only',
+        {
+          variations: [
+            { name: 'Hit', setup: 'east' },
+            { name: 'Splash', setup: 'east' },
+          ],
+        },
+        menu({ filter: FILTER }),
+      );
+      expect(eligibleVariations(eastOnly, at('west'))).toEqual({ kind: 'filtered', indexes: [] });
+    });
+
+    it('refuses a filter the encounter does not declare, never treating it as none', () => {
+      const reason = (expected: string, id = 'walls') => ({
+        kind: 'invalid',
+        reason: `${id} / setup filter: ${expected}. Inspect the applied filter.`,
+      });
+      expect(eligibleVariations(filtered, at('north'))).toEqual(
+        reason("expected one of the 'wall' choices 'east', 'west', got 'north'"),
+      );
+      expect(eligibleVariations(filtered, at('east', { key: 'side' }))).toEqual(
+        reason("expected the filter 'wall', got 'side'"),
+      );
+      expect(eligibleVariations(filtered, at('east', { encounter: 'lobby' }))).toEqual(
+        reason('expected a filter of yama_p3, got one of lobby'),
+      );
+      expect(eligibleVariations(lesson('unfiltered', { variations: walls() }), at(EVERY_SETUP))).toEqual(
+        reason('expected no filter: yama_p3 declares none', 'unfiltered'),
+      );
+      expect(eligibleVariations(lesson('unfiltered', { variations: walls() }), at('east'))).toEqual(
+        reason('expected no filter: yama_p3 declares none', 'unfiltered'),
+      );
+      expect(() => eligibleVariations(techVariation(filtered, 1), at('east'))).toThrow(
+        'walls / setup filter: expected the lesson, not its world 1. Inspect the caller: pass the Tech the catalog lists.',
+      );
+    });
+  });
+
+  describe('the menu in the catalog', () => {
+    const method = (id: string, topic: string, buildsOn?: string, trainingMenu = menu()) =>
+      lesson(id, { purpose: 'method', topic, buildsOn }, trainingMenu);
+    const where = 'trainingMenu (yama_p3)';
+
+    it('accepts methods, a whole-cycle step, a start-here lesson and setups that are real', () => {
+      const full = menu({
+        startHere: { techId: 'lap-1', terms: ['beginner'] },
+        methods: {
+          Lap: {
+            target: 'Mage hand',
+            weapon: 'Staff',
+            pattern: { player: 3, opponent: 0 },
+            fullCycleTechId: 'lap-2',
+          },
+        },
+        filter: FILTER,
+      });
+      const catalog = [
+        method('lap-1', 'Lap', undefined, full),
+        lesson('lap-2', { purpose: 'method', topic: 'Lap', buildsOn: 'lap-1', variations: walls() }, full),
+      ];
+      expect(validateCatalog(catalog.map(file), context)).toEqual([]);
+    });
+
+    it('refuses a method key, whole-cycle step or start-here lesson that is not one of the kind', () => {
+      const broken = menu({
+        startHere: { techId: 'in-the-lobby', terms: [] },
+        methods: {
+          Lap: { target: 'Hand', fullCycleTechId: 'pair-1' },
+          Pair: { target: 'Hand', fullCycleTechId: 'nowhere' },
+          Ghost: { target: 'Hand' },
+        },
+      });
+      const catalog = [
+        method('lap-1', 'Lap', undefined, broken),
+        method('pair-1', 'Pair', undefined, broken),
+        variant((definition) => ({
+          ...definition,
+          id: 'in-the-lobby',
+          situation: { ...definition.situation, encounter: 'lobby' },
+        })),
+      ];
+      expect(validateCatalog(catalog.map(file), context)).toEqual([
+        `${where} / methods 'Lap': expected fullCycleTechId to name a step of the method 'Lap' of yama_p3, got 'pair-1'. Inspect its fullCycleTechId.`,
+        `${where} / methods 'Pair': expected fullCycleTechId to name a step of the method 'Pair' of yama_p3, got 'nowhere'. Inspect its fullCycleTechId.`,
+        `${where} / methods 'Ghost': expected the topic of a method of yama_p3, but no method Tech of it has that topic. Inspect the method's key: the topic its method Techs share.`,
+        `${where} / startHere: expected the id of a Tech of yama_p3, got 'in-the-lobby'. Inspect startHere.techId.`,
+      ]);
+    });
+
+    it("refuses a setup that is not a choice of the encounter's filter, and a filter without real choices", () => {
+      const unfiltered = lesson('no-filter', { variations: walls() });
+      const north = lesson('north', { variations: walls({}, { setup: 'north' }) }, menu({ filter: FILTER }));
+      const thin = lesson(
+        'thin',
+        {},
+        menu({ filter: { key: 'wall', label: 'Wall', choices: [{ id: 'east', label: 'East' }], everyLabel: 'Any' } }),
+      );
+      // The mixed choice needs its name, and its id is taken.
+      const reserved = lesson(
+        'reserved',
+        {},
+        menu({
+          filter: { ...FILTER, choices: [...FILTER.choices, { id: EVERY_SETUP, label: 'All' }], everyLabel: ' ' },
+        }),
+      );
+      expect(validateCatalog([unfiltered, north, thin, reserved].map(file), context)).toEqual([
+        "no-filter / variation 'East': expected no setup: yama_p3's trainingMenu declares no filter, got 'east'. Inspect variations[0].setup.",
+        "no-filter / variation 'West': expected no setup: yama_p3's trainingMenu declares no filter, got 'west'. Inspect variations[1].setup.",
+        "north / variation 'West': expected one of the 'wall' choices 'east', 'west', got 'north'. Inspect variations[1].setup.",
+        `${where} / filter: expected a key and at least two choices with unique ids, got 'wall' with 'east'. Inspect filter.`,
+        `${where} / filter: expected the learner's name for every choice mixed. Inspect filter.everyLabel.`,
+        `${where} / filter: expected no choice with the id '*', which means every choice. Inspect filter.choices.`,
+      ]);
+    });
+  });
+
+  describe('missingTeaching', () => {
+    it('names each world whose resolved teaching has no focus, and asks for nothing else', () => {
+      const expected = 'expected a focus: what to notice and what to do about it';
+      expect(missingTeaching(lesson('whole', { teaching: TEACHING }))).toEqual([]);
+      expect(missingTeaching(lesson('least', { teaching: { focus: 'Watch the casts.' } }))).toEqual([]);
+      expect(missingTeaching(lesson('none'))).toEqual([`none / teaching: ${expected}. Inspect teaching.`]);
+      expect(
+        missingTeaching(
+          lesson('worlds', {
+            variations: walls({ teaching: TEACHING }, { teaching: { opening: 'West.', ending: 'Done.' } }),
+          }),
+        ),
+      ).toEqual([`worlds / variation 'West', teaching: ${expected}. Inspect teaching, or variations[1].teaching.`]);
+      expect(
+        missingTeaching(lesson('shared', { teaching: TEACHING, variations: walls({ teaching: { focus: 'East.' } }) })),
+      ).toEqual([]);
+    });
   });
 });
 

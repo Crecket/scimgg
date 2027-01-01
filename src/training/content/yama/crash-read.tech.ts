@@ -4,10 +4,13 @@ export default burstTech({
   id: 'yama-crash-read',
   title: 'Dodge the fireballs',
   goalVersion: 3,
-  about: 'See which way the three fireballs line up, then step one tile to the side. Three in a row.',
+  about: 'Dodge three Shadow Crashes in a row.',
+  teaching: {
+    opening: 'Shadow Crash drops a line of fireballs on your tile.',
+    focus: 'Look along the line. Step one tile to the side, then click Yama again.',
+    ending: 'The fireballs missed because you moved across the line, not along it.',
+  },
   buildsOn: 'yama-mage-crash',
   perfect: false,
-  summary:
-    'Three Shadow Crashes come in a row. The first line of fireballs runs north–south or east–west, the second is diagonal, the third runs the other way. Step to the side of each.',
   evidence: [],
 });

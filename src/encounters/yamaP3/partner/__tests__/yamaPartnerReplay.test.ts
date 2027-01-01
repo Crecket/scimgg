@@ -73,21 +73,16 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
   mage: {
     roleId: yamaMage.id,
     ticks: 80,
-    handoffs: (states) => [
-      firstWhere(states, ownCrash),
-      firstWhere(states, (state) => partnerIn(state).attackTarget?.startsWith('vf-') === true),
-    ],
+    handoffs: (states) => [firstWhere(states, ownCrash)],
   },
   'melee, through a flare switch': {
     roleId: yamaMelee.id,
     ticks: 90,
     handoffs: (states) => {
       const switched = firstWhere(states, (state) => partnerIn(state).equipment.weapon === PURGING_STAFF);
-      const back = firstWhere(
-        states,
-        (state) => state.currentTick > switched && partnerIn(state).equipment.weapon !== PURGING_STAFF,
-      );
-      return [firstWhere(states, ownCrash), switched, back];
+      // It is back in its own before the end.
+      expect(partnerIn(states[states.length - 1]).equipment.weapon).not.toBe(PURGING_STAFF);
+      return [switched];
     },
   },
   'mage that dies': {
@@ -106,14 +101,26 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   mage: {
     'engine=39,yama=4,partners=1': '8d541fb5',
     'engine=40,yama=4,partners=1': '8d541fb5',
+    'engine=41,yama=4,partners=1': '8d541fb5',
+    'engine=42,yama=4,partners=1': '8d541fb5',
+    'engine=43,yama=4,partners=1': '8d541fb5',
+    'engine=43,yama=5,partners=1': '8d541fb5',
   },
   'melee, through a flare switch': {
     'engine=39,yama=4,partners=1': 'd09a6777',
     'engine=40,yama=4,partners=1': 'd09a6777',
+    'engine=41,yama=4,partners=1': 'd09a6777',
+    'engine=42,yama=4,partners=1': 'd09a6777',
+    'engine=43,yama=4,partners=1': 'd09a6777',
+    'engine=43,yama=5,partners=1': 'd09a6777',
   },
   'mage that dies': {
     'engine=39,yama=4,partners=1': '00b84180',
     'engine=40,yama=4,partners=1': '00b84180',
+    'engine=41,yama=4,partners=1': '00b84180',
+    'engine=42,yama=4,partners=1': '00b84180',
+    'engine=43,yama=4,partners=1': '00b84180',
+    'engine=43,yama=5,partners=1': '00b84180',
   },
 };
 

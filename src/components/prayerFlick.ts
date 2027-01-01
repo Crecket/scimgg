@@ -8,8 +8,7 @@
  * on a stack of one-tick bars, so a click that felt on time but landed a tick
  * late can be read off the timeline instead of guessed at.
  *
- * Pure and presentation-only: nothing here touches simulation state, the engine,
- * or the replay format.
+ * Pure and presentation-only: nothing here touches simulation state or the engine.
  */
 
 /** Direction of a prayer click. A quick-prayer orb click resolves to one of these too. */

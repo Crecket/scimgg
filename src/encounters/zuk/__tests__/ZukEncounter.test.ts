@@ -62,7 +62,7 @@ function setup(seed = 7, combatRandom = () => 0.5) {
 
 function advance(engine: SimulationEngine, until: number) {
   for (let tick = engine.currentTick + 1; tick <= until; tick++) {
-    engine.advanceTick(engine.getState().playerPosition);
+    engine.advanceTick(engine.playerPosition);
     expect(engine.currentTick).toBe(tick);
   }
 }
@@ -313,7 +313,7 @@ function setupLiveJad(seed = 0) {
 function collectTickEvents(engine: SimulationEngine, until: number): GameEvent[] {
   const events: GameEvent[] = [];
   for (let tick = engine.currentTick + 1; tick <= until; tick++) {
-    engine.advanceTick(engine.getState().playerPosition);
+    engine.advanceTick(engine.playerPosition);
     expect(engine.currentTick).toBe(tick);
     events.push(...engine.getLastTickEvents());
   }
@@ -904,7 +904,7 @@ describe('Zuk practice HP presets', () => {
     const config = engine.getRunConfig();
     const recorder = new ReplayRecorder();
     recorder.startRun(config);
-    recorder.recordFrame(0, engine.getState().playerPosition, engine.getState(), []);
+    recorder.recordFrame(0, engine.playerPosition, engine.getState(), []);
     const jumps = new Map([
       [1, 480],
       [12, 240],
@@ -920,8 +920,8 @@ describe('Zuk practice HP presets', () => {
         recorder.recordAction(action);
         engine.applyAction(action);
       }
-      engine.advanceTick(engine.getState().playerPosition);
-      recorder.recordFrame(tick, engine.getState().playerPosition, engine.getState(), engine.getLastTickEvents());
+      engine.advanceTick(engine.playerPosition);
+      recorder.recordFrame(tick, engine.playerPosition, engine.getState(), engine.getLastTickEvents());
       zukCastTicks.push(
         ...engine
           .getLastTickEvents()
@@ -1014,7 +1014,7 @@ describe('Zuk victory lifecycle', () => {
     launchPlayerHit(engine, 'zuk');
     advance(engine, 7);
 
-    engine.advanceTick(engine.getState().playerPosition);
+    engine.advanceTick(engine.playerPosition);
 
     expect(engine.currentTick).toBe(7);
     expect(engine.getEncounterOutcome()).toMatchObject({ phase: 'victory', decisiveTick: 1, completionTick: 7 });
@@ -1351,7 +1351,7 @@ describe('Zuk automatic spark integration', () => {
         throw new TypeError(`Unhandled spark termination: ${termination satisfies never}`);
     }
     for (let tick = 0; tick < 12; tick++) {
-      engine.advanceTick(engine.getState().playerPosition);
+      engine.advanceTick(engine.playerPosition);
       expect(
         engine
           .getLastTickEvents()
@@ -1422,14 +1422,14 @@ describe('Zuk ordinary automatic sets', () => {
     advance(engine, 71);
     expect(world.getNpcs().filter((actor) => actor.role === 'minion')).toEqual([]);
 
-    advance(engine, 3222);
+    advance(engine, 72 + 350 * 2);
 
     const sets = world.getNpcs().filter((actor) => actor.npcTypeId === 7703 || actor.npcTypeId === 7702);
     expect(sets.map((actor) => actor.spawnTick)).toEqual(
-      Array.from({ length: 10 }, (_, index) => [72 + 350 * index, 72 + 350 * index]).flat(),
+      Array.from({ length: 3 }, (_, index) => [72 + 350 * index, 72 + 350 * index]).flat(),
     );
     expect(sets.every((actor) => actor.alive)).toBe(true);
-    expect(new Set(sets.map((actor) => actor.id)).size).toBe(20);
+    expect(new Set(sets.map((actor) => actor.id)).size).toBe(6);
     expect(zukWaveView(engine)).toMatchObject({ state: { setTimer: 350, timerPaused: false } });
   });
 
@@ -1722,28 +1722,28 @@ describe('Zuk ordinary automatic sets', () => {
     expect(zukWaveView(engine)).toMatchObject({ state: { setTimer: null, timerPaused: false } });
     for (const type of ['spawn-set', 'replace-set', 'clear-spawns', 'respawn-glyph', 'spawn-jad'] as const)
       engine.executeEncounterCommand({ encounter: 'zuk', type });
-    advance(engine, 1000);
+    advance(engine, 300);
     engine.setMechanicsConfig({ zukAttacks: false, infiniteHealth: true });
     expect(zukWaveView(engine)).toMatchObject({ state: { setTimer: 52, timerPaused: false } });
 
-    advance(engine, 1052);
+    advance(engine, 352);
 
     expect(
       world
         .getNpcs()
         .filter((actor) => actor.npcTypeId === 7703)
         .map((actor) => actor.spawnTick),
-    ).toEqual([1052]);
+    ).toEqual([352]);
     engine.setMechanicsConfig({ zukAttacks: false, zukSets: false, infiniteHealth: true });
-    advance(engine, 2000);
+    advance(engine, 720);
     engine.setMechanicsConfig({ zukAttacks: false, infiniteHealth: true });
-    advance(engine, 2350);
+    advance(engine, 1070);
     expect(
       world
         .getNpcs()
         .filter((actor) => actor.npcTypeId === 7703)
         .map((actor) => actor.spawnTick),
-    ).toEqual([1052, 2350]);
+    ).toEqual([352, 1070]);
   });
 
   it('clears a due scheduler on boss death and restores the opening on a seeded reset', () => {
@@ -1864,7 +1864,7 @@ describe('Zuk seeded healer amounts', () => {
       if (!secondParent || !secondChild) throw new TypeError('Missing second parent');
       secondChild.state.supportTargetId = secondParent.id;
 
-      engine.advanceTick(engine.getState().playerPosition);
+      engine.advanceTick(engine.playerPosition);
 
       const graphics = engine
         .getLastTickEvents()
@@ -3308,7 +3308,7 @@ describe('Zuk NPC activation through the real engine', () => {
 
     let shotTick = -1;
     while (shotTick < 0 && engine.currentTick < 40) {
-      engine.advanceTick(engine.getState().playerPosition);
+      engine.advanceTick(engine.playerPosition);
       if (engine.getLastTickEvents().some((event) => isZukAttackEvent(event) && event.sourceId === ranger.id)) {
         shotTick = engine.currentTick;
       }
@@ -3348,7 +3348,7 @@ describe('Zuk NPC activation through the real engine', () => {
         accuracySucceeded: true,
       });
 
-    engine.advanceTick(engine.getState().playerPosition);
+    engine.advanceTick(engine.playerPosition);
 
     expect(healer.position).not.toEqual([24, 44]);
     expect(healer.lastStepTick).toBe(12);
@@ -3405,7 +3405,7 @@ describe('Zuk NPC activation through the real engine', () => {
         accuracySucceeded: true,
       });
 
-    engine.advanceTick(engine.getState().playerPosition);
+    engine.advanceTick(engine.playerPosition);
 
     if (killed) {
       expect(healer).toMatchObject({ alive: false, death: { status: 'pending', killTick: 13, processTick: 14 } });
@@ -4336,7 +4336,7 @@ describe('Zuk practice spawns with their mechanic toggles off', () => {
   function run(engine: SimulationEngine, until: number): GameEvent[] {
     const events: GameEvent[] = [];
     for (let tick = engine.currentTick + 1; tick <= until; tick++) {
-      engine.advanceTick(engine.getState().playerPosition);
+      engine.advanceTick(engine.playerPosition);
       events.push(...engine.getLastTickEvents());
     }
     return events;

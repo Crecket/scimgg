@@ -7,6 +7,7 @@ const empty = {
   cursorSamples: [],
   viewportSamples: [],
   cursorClicks: [],
+  prayerClicks: [],
   menuEvents: [],
   presentationSamples: [],
   modifierSamples: [],

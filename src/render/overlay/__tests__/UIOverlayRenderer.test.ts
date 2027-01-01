@@ -1149,6 +1149,20 @@ describe('UIOverlayRenderer', () => {
       expect(queue.tickCounters![0]).toMatchObject({ text: '1', textColor: getTickColor(1, 4) });
     });
 
+    it('shows a lesson’s count in place of its cycle, in the same place and colors, and nothing while there is none', () => {
+      const number = (value: number | null) => {
+        const queue = createQueue();
+        const count = { value, max: 7 };
+        build(queue, createBaseState({ currentTick: 50 }), { origin: 49, colors: { '6': '#00ff00' }, count });
+        return queue.tickCounters?.[0];
+      };
+      const own = createQueue();
+      build(own, createBaseState({ currentTick: 50 }));
+      expect(number(6)).toEqual({ ...own.tickCounters![0], text: '6', textColor: '#00ff00' });
+      expect(number(7)).toMatchObject({ text: '7', textColor: getTickColor(7, 7) });
+      expect(number(null)).toBeUndefined();
+    });
+
     it('paints an overridden tick in its chosen color and leaves the rest on the gradient', () => {
       const colorAt = (currentTick: number) => {
         const queue = createQueue();
@@ -2251,15 +2265,22 @@ describe('NPC Attack Timer Metronome bars', () => {
     renderer.setTerrainHeights(null);
     const timed = cooldownNpc('flare', { nextAttackTick: 8, attackSpeed: 4 }, { spawnTick: 0, despawnTick: 20 });
     const untimed = cooldownNpc('yama', { nextAttackTick: 8, attackSpeed: 4 });
+    // It expires, but being untargetable it has no despawn bar to make room for.
+    const thrall = cooldownNpc(
+      'thrall',
+      { nextAttackTick: 8, attackSpeed: 4 },
+      { spawnTick: 0, despawnTick: 20, untargetable: true },
+    );
     const queue = createQueue();
 
-    renderer.buildNpcTimerBars(queue, projection, [timed, untimed], 4);
-    renderer.buildNpcAttackTimerBars(queue, projection, [timed, untimed], 4);
+    renderer.buildNpcTimerBars(queue, projection, [timed, untimed, thrall], 4);
+    renderer.buildNpcAttackTimerBars(queue, projection, [timed, untimed, thrall], 4);
 
     expect(queue.timerBars).toMatchObject([
       { key: 'npc-timerbar-flare', screenY: 202 },
       { key: 'npc-attack-timer-flare', screenY: 211 },
       { key: 'npc-attack-timer-yama', screenY: 202 },
+      { key: 'npc-attack-timer-thrall', screenY: 202 },
     ]);
   });
 

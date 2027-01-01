@@ -21,6 +21,7 @@ import type { SoundRules } from '../audio/EventAudioPlayer';
 import { leviathanAudioRules } from '../audio/leviathanAudioRules';
 import { olmAudioRules } from '../audio/olmAudioRules';
 import { solHereditAudioRules } from '../audio/solHereditAudioRules';
+import { sotetsegAudioRules } from '../audio/sotetsegAudioRules';
 import { vardorvisAudioRules } from '../audio/vardorvisAudioRules';
 import { verzikAudioRules } from '../audio/verzikAudioRules';
 import { wardensAudioRules } from '../audio/wardensAudioRules';
@@ -84,6 +85,9 @@ import { PATHFINDER_CORNERS } from './leviathan/pathfinder';
 import { WARDEN_STANDING_NPC_ID } from './lobby/metadata';
 import { ENCOUNTER_CORE_MODULES, encounterKindsOf } from './modules';
 import { COLOSSEUM_START_WAVE_KEY } from './solHeredit/controls';
+import { SOTETSEG_NPC_ID, SOTETSEG_SEQS } from './sotetseg/constants';
+import { MazeFlash } from './sotetseg/MazeFlash';
+import { SOTETSEG_SPOT_ANIM_IDS } from './sotetseg/renderConfig';
 import { vardorvisNpcHighlights } from './vardorvis/axeTrueTiles';
 import { VARDORVIS_FIGHT_SPOT_ANIM_IDS } from './vardorvis/renderConfig';
 import { StrangleOverlay } from './vardorvis/StrangleOverlay';
@@ -163,6 +167,8 @@ export interface EncounterInterfaceOverlayProps {
    * Client cycles (20 ms, 30 per tick) since tick 0, fractional: the render loop's interpolated tick times 30, never behind the committed tick. It advances every animation frame, freezes while paused and follows the speed multiplier, so fades timed in client cycles run smoothly. It is not monotonic across a backward replay seek, and right after one it can briefly show a stale larger value (the render loop's last interpolated tick) until the loop catches up, so a fade must derive its progress from the cycle and the snapshot, never from cycles it remembered.
    */
   readonly cycle: number;
+  /** An encounter plugin leaves out the light the overlay flashes over the view (`SceneDisplayEdits.hideScreenFlash`). */
+  readonly hideFlash?: boolean;
   /**
    * The engine's committed tick, which can trail `cycle` by up to a tick while the tick timer runs late. Gate anything the engine also gates (a click it will accept or refuse) on this, not on `cycle`. When it is left out, the tick `cycle` shows is used.
    */
@@ -303,7 +309,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
       // Balance the two serpents in Fixed. Hiding chat makes the scene too tall
       // for both ends even at minimum zoom, so balance Duke and Graardor instead.
       if (logicalHeight !== undefined) {
-        return { yaw: logicalHeight === FIXED_SCENE.height ? 1.1 : 0.9, pitch: -30, zoom: OSRS_MIN_FOV_SCALE };
+        return { yaw: logicalHeight === FIXED_SCENE.height ? 4 : 3.1, pitch: -30, zoom: OSRS_MIN_FOV_SCALE };
       }
       const blend = (from: number, to: number, t: number) => from + (to - from) * Math.max(0, Math.min(1, t));
       // The shorter camera arm below 434px spreads the ends farther apart. When the full
@@ -641,7 +647,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
       title: 'Verzik Vitur',
       section: 'Raids',
       tagline: 'Theatre of Blood · Normal Mode',
-      setupContext: 'Verzik Vitur',
+      setupContext: 'Theatre of Blood · Normal Mode',
       entryName: 'Verzik Vitur',
       blurb: 'Start at Phase 2, Phase 3, webs or enrage.',
       portrait: {
@@ -688,7 +694,7 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
       title: 'Xarpus',
       section: 'Raids',
       tagline: 'Theatre of Blood · Normal Mode',
-      setupContext: 'Xarpus',
+      setupContext: 'Theatre of Blood · Normal Mode',
       entryName: 'Xarpus',
       blurb: 'Start at the poison phase or enrage.',
       wikiUrl: 'https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies',
@@ -717,6 +723,33 @@ export const ENCOUNTER_PRESENTATION_MODULES: readonly EncounterPresentationModul
       portrait: {
         npcTypeId: nylocasNpcId('magic', true, false),
         framing: { yaw: -32, pitch: -20, focusHeight: 0.5, span: 1 },
+      },
+    },
+  },
+  {
+    kind: 'sotetseg',
+    // Drops the replaced fight's cues still playing after a practice phase jump.
+    sceneBuilder: createCueCutSceneBuilder({
+      spotAnimIds: SOTETSEG_SPOT_ANIM_IDS,
+      cutBeforeTick: ({ encounter }) => (encounter.kind === 'sotetseg' ? encounter.state.cueCutBeforeTick : undefined),
+    }),
+    // Facing north to him from the maze. Simulator policy.
+    defaultCamera: { yaw: 0, pitch: -58, zoom: 220 },
+    audioRules: sotetsegAudioRules,
+    interfaceOverlay: MazeFlash,
+    presentation: {
+      title: 'Sotetseg',
+      section: 'Raids',
+      tagline: 'Theatre of Blood · Normal Mode',
+      setupContext: 'Theatre of Blood · Normal Mode',
+      entryName: 'Sotetseg',
+      blurb: 'Start at range, in melee or at the first maze.',
+      wikiUrl: 'https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies',
+      portrait: {
+        npcTypeId: SOTETSEG_NPC_ID,
+        idleSeqId: SOTETSEG_SEQS.idle,
+        // The idle collapses unused geometry high above his back. Aim down at the muzzle instead.
+        framing: { yaw: -12, pitch: -9, focusHeight: 0.18, span: 0.52, minHorizontalSpan: 0.48 },
       },
     },
   },

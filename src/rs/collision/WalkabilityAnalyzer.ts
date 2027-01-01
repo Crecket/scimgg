@@ -355,6 +355,8 @@ export interface MapSquareCollisionSource {
   readonly extraLocs?: readonly CollisionLocInput[];
   readonly tileOffsetX: number;
   readonly tileOffsetY: number;
+  /** Whether a tile with an overlay alone is floor too, as in the Shadow Realm of Sotetseg. */
+  readonly hasOverlayFloor?: boolean;
 }
 
 /**
@@ -411,22 +413,24 @@ export function applyMapSquareCollision(
 }
 
 /**
- * Adds to `into` the tiles of one map square, in `collisionMap`'s coordinates, that have an underlay
+ * Adds to `into` the tiles of one map square, in `collisionMap`'s coordinates, that have a floor (an underlay, see `hasOverlayFloor`)
  * and no floor or object block there.
  */
 export function collectWalkableTiles(
   collisionMap: CollisionMap,
-  source: Pick<MapSquareCollisionSource, 'mapData' | 'tileOffsetX' | 'tileOffsetY'>,
+  source: Pick<MapSquareCollisionSource, 'mapData' | 'tileOffsetX' | 'tileOffsetY' | 'hasOverlayFloor'>,
   level: number = 0,
   into: Set<string> = new Set<string>(),
 ): Set<string> {
-  const { mapData, tileOffsetX, tileOffsetY } = source;
+  const { mapData, tileOffsetX, tileOffsetY, hasOverlayFloor } = source;
   for (let x = 0; x < MAP_SQUARE_SIZE; x++) {
     for (let y = 0; y < MAP_SQUARE_SIZE; y++) {
-      const hasUnderlay = (mapData.tileUnderlays[level]?.[x]?.[y] ?? 0) > 0;
+      const hasFloor =
+        (mapData.tileUnderlays[level]?.[x]?.[y] ?? 0) > 0 ||
+        (hasOverlayFloor === true && (mapData.tileOverlays[level]?.[x]?.[y] ?? 0) > 0);
       const mapX = x + tileOffsetX;
       const mapY = y + tileOffsetY;
-      if (hasUnderlay && !collisionMap.hasFlag(mapX, mapY, CollisionFlag.FLOOR_BLOCKED | CollisionFlag.OBJECT)) {
+      if (hasFloor && !collisionMap.hasFlag(mapX, mapY, CollisionFlag.FLOOR_BLOCKED | CollisionFlag.OBJECT)) {
         into.add(`${mapX},${mapY}`);
       }
     }

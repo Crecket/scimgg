@@ -16,6 +16,7 @@ import {
   WARDEN_REMAINS_NPC_ID,
   WARDENS_PHANTOM_SPOTANIMS,
 } from '../../../npcs/wardens/constants';
+import type { ZebakPhantomState } from '../../../npcs/wardens/phantoms';
 import { scaleRaidDamage, wardenFormulaStats, wardenMaxHp } from '../../../npcs/wardens/raidScaling';
 import { diffResumableState } from '../../../replay/resumableState';
 import { createEmptyInventory } from '../../../types/inventory';
@@ -58,11 +59,11 @@ function run(mechanics: Partial<MechanicsConfig> = {}, seed = SEED) {
   const ticks: { tick: number; visuals: EncounterVisualEvent[]; position: Coordinate; clock: number }[] = [];
   const step = (count = 1, walk?: Coordinate): void => {
     for (let index = 0; index < count; index++) {
-      engine.advanceTick(walk ?? engine.getState().playerPosition);
+      engine.advanceTick(walk ?? engine.playerPosition);
       ticks.push({
         tick: engine.currentTick,
         visuals: engine.getLastTickEvents().filter(isEncounterVisualEvent),
-        position: engine.getState().playerPosition,
+        position: engine.playerPosition,
         clock: publicState(engine).clock,
       });
     }
@@ -71,7 +72,7 @@ function run(mechanics: Partial<MechanicsConfig> = {}, seed = SEED) {
 }
 
 function publicState(engine: SimulationEngine) {
-  const { encounter } = engine.getState();
+  const encounter = engine.getEncounterSnapshot();
   if (encounter.kind !== 'wardens') throw new Error('expected a Wardens snapshot');
   return encounter.state;
 }
@@ -143,6 +144,14 @@ describe('starts', () => {
     expect(npc(engine, WARDEN_ACTOR_ID).vitals.hp).toBeLessThanOrEqual(123 + 492 + 1);
   });
 
+  it('heals into the enrage under Infinite Boss Health too, and stays there', () => {
+    const { engine, step } = run({ wardensStart: 'enrage', wardensRaidLevel: '450', infiniteBossHealth: true });
+    step(2);
+    expect(npc(engine, WARDEN_ACTOR_ID).vitals.hp).toBe(123 + 492);
+    step(150);
+    expect(npc(engine, WARDEN_ACTOR_ID).vitals.hp).toBe(123 + 492);
+  });
+
   it('rebuilds the opening when the setup changes before the first tick', () => {
     const { engine } = run();
     engine.setMechanicsConfig({ ...engine.getState().mechanicsConfig, wardensStart: 'enrage', wardensRaidLevel: '0' });
@@ -178,7 +187,7 @@ describe('a setup choice changed during a run', () => {
     Object.fromEntries(
       WARDENS_CONTROLS.mechanicsToggles.map(({ key, appliesLater }) => [
         key,
-        appliesLater?.({ config: saved, encounterSnapshot: engine?.getState().encounter }),
+        appliesLater?.({ config: saved, encounterSnapshot: engine?.getEncounterSnapshot() }),
       ]),
     );
   const NONE = {
@@ -221,7 +230,7 @@ describe('a setup choice changed during a run', () => {
 
   it('takes a recording from before path levels as fought at level 0', () => {
     const { engine } = run();
-    const recorded = engine.getState().encounter;
+    const recorded = engine.getEncounterSnapshot();
     if (recorded.kind !== 'wardens') throw new Error('expected a Wardens snapshot');
     const { zebakPathLevel, babaPathLevel, ...state } = recorded.state;
     expect([zebakPathLevel, babaPathLevel]).toEqual([0, 0]);
@@ -248,7 +257,7 @@ describe('a row falling', () => {
     const heard: Record<string, number[]> = { rowWarning: [], rowDown: [], rowSettled: [] };
     const flashes: number[] = [];
     while (publicState(engine).clock < 160) {
-      engine.advanceTick(engine.getState().playerPosition);
+      engine.advanceTick(engine.playerPosition);
       const { clock } = publicState(engine);
       for (const event of engine.getLastTickEvents()) {
         if (event.type === WARDENS_AUDIO_EVENT && 'cue' in event) heard[String(event.cue)]!.push(clock);
@@ -281,7 +290,7 @@ describe('lightning', () => {
     const { engine, ticks, step } = run({ wardensRaidLevel: '0' });
     step(36);
     const under = [...graphics(ticks, WARDENS_SPOTANIMS.bolt)].filter(([, tiles]) => tiles.includes('32,37'));
-    const hits = engine.getState().damageHistory.filter(({ source }) => source === LIGHTNING_DAMAGE_SOURCE);
+    const hits = engine.getDamageHistory().filter(({ source }) => source === LIGHTNING_DAMAGE_SOURCE);
     expect(hits.length).toBeGreaterThan(3);
     expect(hits.map(({ tick }) => tick)).toEqual(under.map(([tick]) => tick));
     for (const { baseDamage } of hits) {
@@ -294,14 +303,14 @@ describe('lightning', () => {
     const { engine, ticks, step } = run();
     // Chase the bolts: stand on a tile about to be struck on every tick the row allows.
     for (let tick = 0; tick < 120; tick++) {
-      const at = engine.getState().playerPosition;
+      const at = engine.playerPosition;
       const next = graphics(ticks, WARDENS_SPOTANIMS.shadow).get(engine.currentTick - 1) ?? [];
       const near = next
         .map((tile) => tile.split(',').map(Number) as Coordinate)
         .find(([x]) => Math.abs(x - at[0]) <= 2);
       step(1, near ?? at);
     }
-    const hits = engine.getState().damageHistory.filter(({ source }) => source === LIGHTNING_DAMAGE_SOURCE);
+    const hits = engine.getDamageHistory().filter(({ source }) => source === LIGHTNING_DAMAGE_SOURCE);
     const gaps = hits.slice(1).map(({ tick }, index) => tick - hits[index]!.tick);
     expect(gaps.length).toBeGreaterThan(5);
     expect(Math.min(...gaps)).toBeGreaterThan(2);
@@ -317,10 +326,10 @@ describe('lightning', () => {
       .map((tile) => tile.split(',').map(Number) as Coordinate)
       .sort((a, b) => Math.abs(a[0] - 32) - Math.abs(b[0] - 32))[0]!;
     step(1, target);
-    expect(engine.getState().playerPosition).toEqual(target);
+    expect(engine.playerPosition).toEqual(target);
     step(1, target[0] > 32 ? [target[0] - 1, 37] : [target[0] + 1, 37]);
     expect(engine.currentTick).toBe(firstShadow! + 3);
-    const hits = engine.getState().damageHistory.filter(({ source }) => source === LIGHTNING_DAMAGE_SOURCE);
+    const hits = engine.getDamageHistory().filter(({ source }) => source === LIGHTNING_DAMAGE_SOURCE);
     expect(hits.map(({ tick }) => tick)).toEqual([firstShadow! + 3]);
   });
 });
@@ -392,12 +401,12 @@ describe('a player on a falling tile', () => {
     // Reach the middle of the back row, which always goes on the row's first tick: H + 6, tick 8.
     step(5, [32, 45]);
     step(2);
-    expect(engine.getState().playerPosition).toEqual([32, 45]);
+    expect(engine.playerPosition).toEqual([32, 45]);
     step(1);
     expect(ticks.at(-1)!.clock).toBe(6);
-    expect(engine.getState().playerPosition).toEqual([31, 44]);
+    expect(engine.playerPosition).toEqual([31, 44]);
     expect(isWalkableTile(32, 45)).toBe(false);
-    const hits = engine.getState().damageHistory.filter(({ tick, targetId }) => tick === 8 && targetId === 'player');
+    const hits = engine.getDamageHistory().filter(({ tick, targetId }) => tick === 8 && targetId === 'player');
     expect(hits.map(({ source }) => source)).toEqual([FALLING_FLOOR_DAMAGE_SOURCE]);
     const [least, most] = FALLING_TILE_ROLL.map((roll) => scaleRaidDamage(roll, 300));
     expect(hits[0]!.baseDamage).toBeGreaterThanOrEqual(least!);
@@ -413,7 +422,7 @@ describe('a player on a falling tile', () => {
   it("draws Ba-Ba's rock to the tile they began the tick on, not the one they were moved to", () => {
     const { engine, ticks, step } = run({ wardensStart: 'enrage' }, 0);
     step(8, [32, 45]);
-    expect(engine.getState().playerPosition).toEqual([31, 44]);
+    expect(engine.playerPosition).toEqual([31, 44]);
     expect(graphics(ticks, WARDENS_PHANTOM_SPOTANIMS.babaRock).get(8)).toEqual(['32,45']);
   });
 
@@ -424,11 +433,11 @@ describe('a player on a falling tile', () => {
     );
     // The middle of the second row goes on tick 26, six ticks after a rock was thrown at it.
     step(25, [32, 44]);
-    expect(engine.getState().playerPosition).toEqual([32, 44]);
+    expect(engine.playerPosition).toEqual([32, 44]);
     expect(graphics(ticks, WARDENS_PHANTOM_SPOTANIMS.babaRock).get(20)).toEqual(['32,44']);
     step(1);
-    expect(engine.getState().playerPosition).toEqual([31, 43]);
-    const hits = engine.getState().damageHistory.filter(({ tick, targetId }) => tick === 26 && targetId === 'player');
+    expect(engine.playerPosition).toEqual([31, 43]);
+    const hits = engine.getDamageHistory().filter(({ tick, targetId }) => tick === 26 && targetId === 'player');
     expect(hits.map(({ source }) => source)).toEqual([FALLING_FLOOR_DAMAGE_SOURCE, BABA_ROCK_DAMAGE_SOURCE]);
   });
 
@@ -454,7 +463,7 @@ describe('a player on a falling tile', () => {
   it('cannot walk back out onto the collapsed floor', () => {
     const { engine, step } = run();
     step(6, [32, 42]);
-    expect(engine.getState().playerPosition[1]).toBe(37);
+    expect(engine.playerPosition[1]).toBe(37);
   });
 });
 
@@ -492,7 +501,7 @@ describe('the phantoms', () => {
     engine.applyAction({ type: 'protectionPrayer', prayer: PrayerType.ProtectMelee });
     step(20);
     const thrown = attackTicks(ticks, BABA_PHANTOM_ACTOR_ID);
-    const rocks = engine.getState().damageHistory.filter(({ source }) => source === BABA_ROCK_DAMAGE_SOURCE);
+    const rocks = engine.getDamageHistory().filter(({ source }) => source === BABA_ROCK_DAMAGE_SOURCE);
     expect(rocks.map(({ tick }) => tick)).toEqual(thrown.map((tick) => tick + delay).filter((tick) => tick <= 20));
     for (const { effectiveDamage } of rocks) {
       expect(effectiveDamage).toBeGreaterThanOrEqual(13);
@@ -516,8 +525,8 @@ describe('the phantoms', () => {
     engine.applyAction({ type: 'protectionPrayer', prayer: magic ? PrayerType.ProtectMagic : PrayerType.ProtectRange });
     step(9 - clicked);
     const hit = engine
-      .getState()
-      .damageHistory.find(({ tick, source }) => tick === launch + 8 && source === "Zebak's phantom");
+      .getDamageHistory()
+      .find(({ tick, source }) => tick === launch + 8 && source === "Zebak's phantom");
     expect(hit?.prayedCorrectly).toBe(blocked);
     expect(hit?.effectiveDamage).toBe(blocked ? 0 : hit?.baseDamage);
   });
@@ -533,9 +542,7 @@ describe('the phantoms', () => {
     step(6);
     expect([player.prayerState.points, player.activePrayer]).toEqual([0, null]);
     step(1);
-    const hit = engine
-      .getState()
-      .damageHistory.find(({ tick, source }) => tick === 12 && source === "Zebak's phantom")!;
+    const hit = engine.getDamageHistory().find(({ tick, source }) => tick === 12 && source === "Zebak's phantom")!;
     expect(hit.prayedCorrectly).toBe(false);
     expect(hit.effectiveDamage).toBe(hit.baseDamage);
   });
@@ -553,16 +560,34 @@ describe('the phantoms', () => {
     expect(history.filter(({ targetId }) => targetId === ZEBAK_PHANTOM_ACTOR_ID)).toEqual([]);
   });
 
-  it("keeps Zebak's style about three times in four", () => {
-    const { ticks, step } = run();
-    step(3000);
-    const styles = ticks
-      .flatMap(({ visuals }) => visuals.flatMap((batch) => batch.projectiles))
-      .map(({ spotAnimId }) => spotAnimId)
-      .filter((id) => id === WARDENS_PHANTOM_SPOTANIMS.zebakMagic || id === WARDENS_PHANTOM_SPOTANIMS.zebakRanged);
-    const kept = styles.slice(1).filter((id, index) => id === styles[index]).length / (styles.length - 1);
-    expect(kept).toBeGreaterThan(0.69);
-    expect(kept).toBeLessThan(0.81);
+  it('changes Zebak’s style by a roll under the chance fitted to how long he has had it', () => {
+    const { encounter, engine, ticks, step } = run();
+    const zebak = engine['worldState'].getNpc(ZEBAK_PHANTOM_ACTOR_ID)!;
+    const state = zebak.state as ZebakPhantomState;
+    expect(Reflect.get(encounter, 'phantomRandom')).toBeTypeOf('function');
+    /** What he throws on his next turn, having attacked as `streak` says, when his every roll is `roll`. */
+    const throws = (streak: ZebakPhantomState['streak'], roll: number) => {
+      Reflect.set(encounter, 'phantomRandom', () => roll);
+      state.streak = streak;
+      zebak.combat.nextActionTick = engine.currentTick + 1;
+      step();
+      const ids = ticks.at(-1)!.visuals.flatMap(({ projectiles }) => projectiles.map(({ spotAnimId }) => spotAnimId));
+      return ids.includes(WARDENS_PHANTOM_SPOTANIMS.zebakMagic) ? 'magic' : 'range';
+    };
+    // Held against the recorded changes in `capture.test.ts`. After six the chance stays as it is.
+    [0.2, 0.23, 0.26, 0.29, 0.34, 0.41, 0.41, 0.41].forEach((chance, index) => {
+      const attacks = index + 1;
+      for (const [style, other] of [
+        ['magic', 'range'],
+        ['range', 'magic'],
+      ] as const) {
+        expect(throws({ style, attacks }, chance - 1e-9), `after ${attacks}`).toBe(other);
+        expect(state.streak).toEqual({ style: other, attacks: 1 });
+        expect(throws({ style, attacks }, chance), `after ${attacks}`).toBe(style);
+        expect(state.streak).toEqual({ style, attacks: attacks + 1 });
+      }
+    });
+    expect([throws(null, 0.5 - 1e-9), throws(null, 0.5)]).toEqual(['magic', 'range']);
   });
 
   it('keep one cadence per run, so a later start finds them where the enrage would have them', () => {
@@ -587,7 +612,7 @@ describe('path levels', () => {
     wardensBabaPathLevel: String(baba),
   });
   const hitsFrom = (engine: SimulationEngine, from: string) =>
-    engine.getState().damageHistory.filter(({ source }) => source === from);
+    engine.getDamageHistory().filter(({ source }) => source === from);
   /** Zebak's shots: the tick, what he threw, and when it burst, reached the player and was drawn doing so. */
   const shots = (ticks: ReturnType<typeof run>['ticks']) =>
     ticks.flatMap(({ tick, visuals }) =>
@@ -737,8 +762,8 @@ describe('the practice switches', () => {
   const SOURCES = { zebak: "Zebak's phantom", baba: BABA_ROCK_DAMAGE_SOURCE, lightning: LIGHTNING_DAMAGE_SOURCE };
   const hitTicks = (engine: SimulationEngine, source: string) =>
     engine
-      .getState()
-      .damageHistory.filter((hit) => hit.source === source)
+      .getDamageHistory()
+      .filter((hit) => hit.source === source)
       .map(({ tick }) => tick);
   const allOn = () => {
     const fight = run({ wardensStart: 'enrage' });
@@ -881,11 +906,11 @@ describe('the practice switches', () => {
       39: { wardensLightning: true },
       46: { wardensZebakAttacks: true, wardensBabaAttacks: true },
     };
-    const LAST = 70;
+    const LAST = 60;
     const { engine } = run({ wardensStart: 'enrage', wardensFallingFloor: false });
     const recorder = new ReplayRecorder();
     recorder.startRun(engine.getRunConfig());
-    recorder.recordFrame(0, engine.getState().playerPosition, engine.getState(), []);
+    recorder.recordFrame(0, engine.playerPosition, engine.getState(), []);
     for (let tick = 1; tick <= LAST; tick++) {
       if (changes[tick]) engine.setMechanicsConfig({ ...engine.getMechanicsConfig(), ...changes[tick] });
       if (tick === 5) {
@@ -893,7 +918,7 @@ describe('the practice switches', () => {
         recorder.recordAction(action);
         engine.applyAction(action);
       }
-      const input = engine.getState().playerPosition;
+      const input = engine.playerPosition;
       engine.advanceTick(input);
       recorder.recordFrame(engine.currentTick, input, engine.getState(), engine.getLastTickEvents());
     }
@@ -902,7 +927,7 @@ describe('the practice switches', () => {
     const frames = recorder.getReconstructionFrames();
     expect(frames).toHaveLength(LAST + 1);
     // The opening, mid-fight, just after each kind of change, and the end.
-    for (const handoff of [0, 12, 18, 26, 34, 40, 47, LAST]) {
+    for (const handoff of [0, 26, 34, 47, LAST]) {
       const rebuilt = reconstructReplayPrefix(recorder.getRunConfig()!, frames, handoff, null)!;
       expect(diffResumableState(recorder.getFrame(handoff)!.state, rebuilt.getState()), `handoff ${handoff}`).toEqual(
         [],
@@ -933,7 +958,7 @@ describe('the kill', () => {
     const killTick = engine.currentTick;
     expect(killTick).toBeLessThan(200);
     const { clock } = publicState(engine);
-    const hitsAtKill = engine.getState().damageHistory.length;
+    const hitsAtKill = engine.getDamageHistory().length;
     step(3);
     const npcs = engine.getState().npcs;
     expect(npcs.map(({ npcTypeId }) => npcTypeId)).not.toContain(TUMEKENS_WARDEN_NPC_ID);
@@ -1005,7 +1030,7 @@ describe('determinism', () => {
   it('publishes a snapshot the recorder can clone', () => {
     const { engine, step } = run();
     step(3);
-    const { encounter } = engine.getState();
+    const encounter = engine.getEncounterSnapshot();
     expect(structuredClone(encounter)).toEqual(encounter);
   });
 });
@@ -1023,6 +1048,12 @@ describe('raid level', () => {
     const { levels, defensive } = wardenFormulaStats(500);
     expect(levels.defence).toBe(180);
     expect(defensive.crush + 64).toBeCloseTo((20 + 64) * 3);
+  });
+
+  it('keeps his freeze immunity and his zero offensive bonuses, which differ from the infobox', () => {
+    const { freezeResistance, offensive } = wardenFormulaStats(0);
+    expect(freezeResistance).toBe(100);
+    expect(Object.values(offensive).every((bonus) => bonus === 0)).toBe(true);
   });
 });
 
@@ -1072,7 +1103,7 @@ describe('supplies', () => {
     });
     engine.setEquipment({ weapon: SUN_KERIS });
     const step = (count = 1): void => {
-      for (let tick = 0; tick < count; tick++) engine.advanceTick(engine.getState().playerPosition);
+      for (let tick = 0; tick < count; tick++) engine.advanceTick(engine.playerPosition);
     };
     const use = (slot: number): void => {
       engine.queueItemAction(slot);

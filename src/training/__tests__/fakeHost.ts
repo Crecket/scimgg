@@ -8,6 +8,7 @@ import type {
   LearnerInputGate,
   LearnerInputPolicy,
   LearnerIntent,
+  Reconstruction,
   TrainingHost,
 } from '../host';
 import type { Sample, TakeInput, Tech, Tile } from '../model';
@@ -20,6 +21,12 @@ interface Sent {
   readonly intent: LearnerIntent;
   readonly gate: LearnerInputGate | null;
 }
+
+/**
+ * A file's hosts share their pre-rolled examples, as the app's one cache does (`trainingHost.ts`): a
+ * world's example is played once for all of its tests, and again only for another situation or take.
+ */
+const PERFORMANCES = new PerformanceCache();
 
 /** What the fake "renderer" shows: the tick and the player's tile. */
 export interface FakeFrame {
@@ -53,7 +60,10 @@ export class FakeHost implements TrainingHost<FakeFrame> {
   readonly appliedLog: { beforeTick: number; input: TakeInput }[] = [];
   /** Every `setFightAudioSuspended` call, in order. */
   readonly audio: boolean[] = [];
+  /** Set-ups of the situation: every `prepare` and `reconstruct`. */
   prepares = 0;
+  /** Of {@link prepares}, the quiet replays. */
+  reconstructs = 0;
   performances = 0;
   releases = 0;
   left = 0;
@@ -69,6 +79,8 @@ export class FakeHost implements TrainingHost<FakeFrame> {
    * encounter would spawn, for fixtures whose fight (the lobby) has none.
    */
   sampleNpcs: ((tick: number) => readonly NpcState[]) | null = null;
+  /** The clicks scripted for the next tick are made, and a gate has held that tick back. */
+  private scripted = false;
   private fed: TakeInput[] = [];
   private learnerQueue: Sent[] = [];
   /** Learner inputs sent with input lag: applied before advancing `arrives`. */
@@ -79,22 +91,32 @@ export class FakeHost implements TrainingHost<FakeFrame> {
   private timers: { due: number; task: () => void; canceled: boolean }[] = [];
   private gates: (() => void)[] = [];
 
-  /**
-   * `cache`: the example performances this host serves. Its own by default; shared between hosts, a
-   * world's example is pre-rolled once for all of them, as the app's one cache does (`trainingHost.ts`).
-   */
+  /** `cache`: the example performances this host serves, {@link PERFORMANCES} by default. */
   constructor(
     readonly engine: SimulationEngine,
-    readonly cache: PerformanceCache = new PerformanceCache(),
+    readonly cache: PerformanceCache = PERFORMANCES,
   ) {
     this.driver = new TrainingDriver(engine);
   }
 
   prepare(tech: Tech): Promise<SeekBoundary> {
+    return this.setUp(() => this.driver.applySituation(tech));
+  }
+
+  /** As `prepare` (counted with it, gated and refused alike), then the quiet replay: nothing is dispatched. */
+  reconstruct(tech: Tech, play: Reconstruction<FakeFrame>): Promise<SeekBoundary> {
+    this.reconstructs += 1;
+    return this.setUp(() => this.driver.reconstruct(tech, play, () => this.captureFrame()));
+  }
+
+  private setUp(apply: () => SeekBoundary): Promise<SeekBoundary> {
     this.prepares += 1;
     const run = (): SeekBoundary => {
       if (this.refusePrepare !== null) throw this.refusePrepare;
-      return this.driver.applySituation(tech);
+      // As the app's: the run is replaced, so nothing fed for the old one lands on it.
+      this.fed = [];
+      this.scripted = false;
+      return apply();
     };
     if (!this.gated) return Promise.resolve().then(run);
     return new Promise((resolve, reject) => {
@@ -215,7 +237,10 @@ export class FakeHost implements TrainingHost<FakeFrame> {
   tick(): boolean {
     if (this.clock !== 'running') return false;
     const next = this.engine.currentTick + 1;
-    for (const input of this.learnerScript.get(next) ?? []) this.learner(input);
+    if (!this.scripted) for (const input of this.learnerScript.get(next) ?? []) this.learner(input);
+    // A tick its gate held back has had its clicks: they are not made again when it runs.
+    this.scripted = typeof this.input !== 'string' && this.input.tickDue?.() === false;
+    if (this.scripted) return false;
     const arrived = this.inFlight.filter((sent) => sent.arrives === next);
     this.inFlight = this.inFlight.filter((sent) => sent.arrives !== next);
     const learned = [...this.staged, ...this.learnerQueue, ...arrived];
@@ -285,11 +310,15 @@ export class FakeHost implements TrainingHost<FakeFrame> {
     for (const open of gates) open();
   }
 
-  /** Runs deferred tasks and lets pending preparations finish. */
+  /**
+   * Runs deferred tasks and lets pending preparations finish. Those are promises only (the host's
+   * timers run on `elapse`), so a turn of the event loop finishes each step: waiting out a timer's
+   * millisecond a round would cost more than the lesson the caller plays.
+   */
   async settle(): Promise<void> {
     for (let round = 0; round < 20; round++) {
       this.flush();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setImmediate(resolve));
     }
   }
 

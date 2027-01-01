@@ -1,7 +1,7 @@
 import type { Variation } from '../../model';
 import { tech } from '../../tech';
 import { phase3 } from './binding';
-import { HOME, WAVE_CUE_TILES } from './learnerPath';
+import { HOME, WAVE_MARKERS } from './learnerPath';
 
 /**
  * Shadow waves and nothing else: Yama's own attacks, Shadow Crash and the void flares are off, and
@@ -25,9 +25,14 @@ const BEFORE = 3;
 /** The opening's lone wave, then the first loop's three: one, then two close together. */
 const [lone, , second, third] = phase3.waveArrivals(HOME, 140);
 
+/** Each world's ending: how many waves came is read at the tell, so only the ending says it. */
 const WORLDS = [
-  { name: 'One wave', arrivals: [lone] },
-  { name: 'Two waves close together', arrivals: [second, third] },
+  { name: 'One wave', arrivals: [lone], ending: 'The wave passed under you as you stepped into it.' },
+  {
+    name: 'Two waves close together',
+    arrivals: [second, third],
+    ending: 'You returned to the middle between waves, ready to take the same step again.',
+  },
 ] as const;
 
 const plans = WORLDS.map((world) => ({
@@ -43,19 +48,23 @@ const plans = WORLDS.map((world) => ({
   }),
 }));
 
-const variations: Variation[] = WORLDS.map((world, index) =>
-  index === 0
-    ? { name: world.name }
-    : { name: world.name, situation: plans[index].situation, example: { waves: plans[index].inputs } },
-);
+const variations: Variation[] = WORLDS.map((world, index) => {
+  const own = { name: world.name, teaching: { ending: world.ending } };
+  return index === 0 ? own : { ...own, situation: plans[index].situation, example: { waves: plans[index].inputs } };
+});
 
 export default tech({
   id: 'yama-shadow-waves',
-  title: 'Skip the waves',
+  title: 'Step through shadow waves',
   goalVersion: 2,
   purpose: 'drill',
   topic: 'Shadow waves',
-  about: 'Skip each shadow wave by stepping into it.',
+  about: 'Skip each shadow wave without getting hit.',
+  teaching: {
+    opening: 'Start on the middle tile, where the two arms of the wave cross.',
+    focus: 'When the wave reaches the marks on either side, click one tile south. Step back before the next wave.',
+  },
+  aliases: ['wave skipping'],
   evidence: [
     'docs/encounters/yama-facts-spec.md#wave-timing',
     'src/encounters/yamaP3/waves.ts',
@@ -63,8 +72,7 @@ export default tech({
     'src/data/tilePackPresets.ts',
   ],
   situation: plans[0].situation,
-  places: [HOME, ...WAVE_CUE_TILES],
-  cuePlaces: WAVE_CUE_TILES,
+  markers: WAVE_MARKERS,
   tips: [phase3.tips.waves],
   // A wave here is skipped, not fled: a click Guided takes also leaves the learner where it goes by them.
   guidance: phase3.guidance(
@@ -85,8 +93,6 @@ export default tech({
         onTimeout: { passed: true },
       },
       example: plans[0].inputs,
-      summary:
-        "Stand on the middle tile, where the wave's two arms cross. Click toward the wave when it is four tiles away: the two marked tiles show where. With two waves close together, step back to your tile between them.",
       goal: phase3.wavesGoal(HOME, LEAD),
     },
   ],

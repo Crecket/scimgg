@@ -4,8 +4,8 @@
  * `{ colour, edge, width, location: { x, y, plane } }`. `location` is a world tile, unlike the
  * region-local tile markers, and `edge` is the side of it the line runs along.
  *
- * Only lines in the encounter's arena squares are kept. The plane is ignored, as it is for tile
- * markers, because an arena is one floor. A line's own width is dropped: ours is one setting for all.
+ * Only lines in the encounter's arena squares are kept. The plane counts only in a square loaded from
+ * another of its levels, as for tile markers. A line's own width is dropped: ours is one setting for all.
  */
 
 import { normalizeLineArray } from '../hooks/lineMarkerState';
@@ -66,6 +66,7 @@ export function importRuneLiteLines(jsonString: string, encounterKind: string): 
       if (mapX < 0 || mapX > 0xff || mapY < 0 || mapY > 0xff) continue;
       const region = arenaRegions.get(mapSquareRegionId({ x: mapX, y: mapY }));
       if (!region) continue;
+      if (region.sourceLevel !== undefined && line.location.plane !== region.sourceLevel) continue;
       target.push({
         ...edgeToCanonicalSegment({
           x: region.tileOffsetX + worldX - mapX * MAP_SQUARE_SIZE,

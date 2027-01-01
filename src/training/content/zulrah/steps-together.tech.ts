@@ -28,7 +28,6 @@ const ATTACK_AGAIN = 10;
 const crossing = zulrah.sections.crossing({
   position: GREEN_WEST,
   surfaces: GREEN_WEST_SURFACES,
-  summary: 'After red and blue, look where green Zulrah comes up.',
   name: 'Crossing',
   attackAgain: ATTACK_AGAIN,
   after: BLUE,
@@ -40,7 +39,14 @@ export default tech({
   goalVersion: 1,
   purpose: 'learn',
   buildsOn: 'zulrah-protection-prayer',
+  // It starts on the fight's first tick, as the first lesson does: nothing has happened yet.
   about: 'Dodge the tail, choose your prayer, then cross before the clouds arrive.',
+  teaching: {
+    opening: 'Run to the northeast tip and dodge the tail. Use Protect from Magic when blue Zulrah surfaces.',
+    focus: 'Watch where green Zulrah surfaces next. If it comes up in the west, run west and attack again.',
+    ending: 'You crossed before the clouds blocked your path.',
+  },
+  aliases: ['opening', 'full start', 'change sides'],
   evidence: [
     'docs/encounters/zulrah-facts-spec.md#fight-structure',
     'docs/encounters/zulrah-facts-spec.md#mechanics',
@@ -53,7 +59,7 @@ export default tech({
     'src/training/content/zulrah/__tests__/zulrahSight.test.ts',
   ],
   situation: zulrah.situation({ rotation: 2, snakelings: true }),
-  places: [NE_TIP, TAIL_DODGE, WEST_SIDE],
+  markers: { places: [NE_TIP, TAIL_DODGE, WEST_SIDE] },
   tips: [zulrah.tips.clouds, zulrah.tips.tail, zulrah.tips.blue, zulrah.tips.crossing],
   guidance: zulrah.guidance(),
   // The example's stares, as its own run locks them, the same as the first lesson's, and blue's attacks

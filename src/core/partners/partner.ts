@@ -1,4 +1,5 @@
 import type { EncounterLoadout } from '../../types/encounterLoadout';
+import type { PlayerStats } from '../../types/playerState';
 import type { MechanicsConfig } from '../../types/simulation';
 import type { PlayerInput } from '../playerInput';
 import type { GearSet, PartnerController } from './controller';
@@ -23,6 +24,9 @@ export interface PartnerControllerInstance {
   decide(): readonly PlayerInput[];
 }
 
+export type PartnerOpeningGear = (mechanics: Readonly<Partial<MechanicsConfig>>) => GearSet['worn'];
+export type PartnerBoosts = Readonly<Partial<Record<keyof PlayerStats, number>>>;
+
 /** One way to play an encounter, as whoever offers or runs it sees it. */
 export interface PartnerRole {
   readonly id: string;
@@ -33,6 +37,10 @@ export interface PartnerRole {
   readonly loadout: EncounterLoadout;
   /** What it comes with instead in a party of `players`, the user included, where that differs. */
   readonly loadoutFor?: (players: number) => EncounterLoadout;
+  /** Levels it starts the fight above its own, from potions drunk before it. */
+  readonly boosts?: PartnerBoosts;
+  /** What it has changed into by the time a run with `mechanics` opens, out of its loadout. */
+  readonly opensIn?: PartnerOpeningGear;
   /** What the user may choose about how it plays, by id; absent when there is nothing to choose. */
   readonly options?: OptionSpecs;
   readonly params: ParamSpecs;
@@ -50,17 +58,8 @@ export interface PartnerSupport {
   readonly kind: string;
   /** The most partners that can join one fight, beside the user's character. */
   readonly maxPartners: number;
-  /**
-   * Who joins a run on this setup while the user has chosen nobody, not even to play alone; absent, nobody does. Roles
-   * on their default options.
-   */
-  readonly defaultPartners?: DefaultPartners;
   readonly roles: readonly PartnerRole[];
 }
-
-type DefaultPartners = (
-  mechanics: Readonly<Partial<MechanicsConfig>>,
-) => readonly { readonly slot: number; readonly roleId: string }[];
 
 /** The role `id` of `support`. Throws when it has none. */
 export function partnerRole(support: PartnerSupport, id: string): PartnerRole {
@@ -85,6 +84,8 @@ export function partnerStrategy<
   readonly about?: string;
   readonly loadout: EncounterLoadout;
   readonly loadoutFor?: (players: number) => EncounterLoadout;
+  readonly boosts?: PartnerBoosts;
+  readonly opensIn?: PartnerOpeningGear;
   readonly options?: Options;
   readonly params: Params;
   readonly switchesTo?: (options: OptionsOf<Options>) => readonly GearSet[];
@@ -108,16 +109,14 @@ export function partnerStrategy<
 export function definePartnerSupport<Facts, View extends PartnerView>(support: {
   readonly kind: string;
   readonly maxPartners: number;
-  readonly defaultPartners?: DefaultPartners;
   readonly facts: (tick: PartnerTick) => Facts;
   readonly createObserver: () => (seen: PartnerObservation<Facts>) => View;
   readonly roles: readonly PartnerStrategy<View>[];
 }): PartnerSupport {
-  const { kind, maxPartners, defaultPartners, facts, createObserver } = support;
+  const { kind, maxPartners, facts, createObserver } = support;
   return {
     kind,
     maxPartners,
-    ...(defaultPartners ? { defaultPartners } : {}),
     roles: support.roles.map((role) => ({
       ...role,
       create: (params, options) => {

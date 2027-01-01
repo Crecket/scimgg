@@ -107,6 +107,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,nylocas=6,partners=5': 'fc60aed5',
     'engine=40,nylocas=7,partners=6': 'a6bd4a52',
     'engine=40,nylocas=7,partners=7': 'd378c962',
+    'engine=43,nylocas=7,partners=7': 'd378c962',
   },
   'a party of five': {
     'engine=40,nylocas=1,partners=1': 'd18fd5b9',
@@ -121,6 +122,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,nylocas=6,partners=5': '4ef45e6c',
     'engine=40,nylocas=7,partners=6': '517a25f9',
     'engine=40,nylocas=7,partners=7': '07e0f722',
+    'engine=43,nylocas=7,partners=7': '07e0f722',
   },
   'one who dies': {
     'engine=40,nylocas=1,partners=1': 'ce2a1356',
@@ -135,6 +137,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=40,nylocas=6,partners=5': '59ca484a',
     'engine=40,nylocas=7,partners=6': '8a146290',
     'engine=40,nylocas=7,partners=7': '8a146290',
+    'engine=43,nylocas=7,partners=7': '8a146290',
   },
 };
 

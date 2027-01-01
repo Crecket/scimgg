@@ -68,7 +68,7 @@ export function ghostPrimaryCues(frames: readonly GhostFrame[]): PrimaryCue<Play
       cues.push({
         frameIndex,
         tick: frame.tick,
-        value: { tick: frame.tick, kind: cue.kind, sequenceIds: cue.sequenceIds },
+        value: { ...cue, tick: frame.tick },
       });
   });
   return cues;

@@ -106,8 +106,10 @@ export interface PendingHit {
   launchDamageMultipliers?: PendingHitDamageMultipliers;
   /** Presentation only: a failed roll on the player shows no splat (`AttackResolution.splashesOnMiss`). */
   readonly splashesOnMiss?: true;
+  /** See `AttackResolution.notReturnable`; copied from the request at enqueue. */
+  readonly notReturnable?: true;
   /**
-   * A recoil ring's or Echo boots' reflection of a hit the player took, queued by
+   * A recoil ring's, Echo boots' or Vengeance's reflection of a hit the player took, queued by
    * `CombatSystem.queueRecoil`, not an attack: it lands on a living attacker only, never as a 0 on a
    * dead one.
    */
@@ -465,6 +467,14 @@ export function toSimulationState(world: WorldState, engineSnapshot: EngineSnaps
       return enhance && enhance.ticksRemaining > 0 ? { prayerEnhanceTicksRemaining: enhance.ticksRemaining } : {};
     })(),
     ...raidSupplyTicks(player),
+    ...(player.swappedSpellbook === undefined
+      ? {}
+      : {
+          swappedSpellbook: {
+            book: player.swappedSpellbook.book,
+            ticksRemaining: player.swappedSpellbook.expiresTick - world.tick,
+          },
+        }),
     combatTimers: player.combatTimers,
     inventory: player.inventory,
     groundItems: world.groundItems.map((item) => ({ ...item, position: [...item.position] as Coordinate })),

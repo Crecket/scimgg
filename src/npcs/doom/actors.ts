@@ -6,7 +6,7 @@
 import type { NpcActor } from '../../core/actors/NpcActor';
 import type { NpcFormulaStats } from '../../core/actors/types';
 import { createNpcDefinition, NpcDefinitionCollection } from '../../core/npcs';
-import { getMonsterFormulaStats } from '../../data/monsterData';
+import { requireMonsterFormulaStats } from '../../data/monsterData';
 import type { Coordinate } from '../../types/simulation';
 
 /** NPC ids (cache 2772; RuneLite gameval `NpcID.DOM_*`). */
@@ -98,19 +98,21 @@ function baseCombat(): NpcActor['combat'] {
   };
 }
 
+/** The infobox has a version of each form for every delve, and they differ in none of these stats. The fight is delve 8. */
 function doomFormulaStats(npcTypeId: number): NpcFormulaStats {
-  const formulaStats = getMonsterFormulaStats(npcTypeId);
-  if (!formulaStats) throw new TypeError(`Missing Doom of Mokhaiotl formula stats for ${npcTypeId}`);
-  return formulaStats;
+  return requireMonsterFormulaStats(npcTypeId, 'Delve 8');
 }
 
 /**
  * Turns him into another of his three forms, with that form's own stats and immunities (W-D infobox). His health,
- * drained Defence, poison and binds stay as they are.
+ * drained Defence, poison and binds stay as they are. In his shielded form the bar is the demonic shield's, which
+ * Infinite Boss Health leaves alone: it has to break for the fight to go on (simulator policy 40).
  */
 export function setDoomForm(actor: NpcActor, npcTypeId: number): void {
   actor.formulaStats = doomFormulaStats(npcTypeId);
   actor.npcTypeId = npcTypeId;
+  if (npcTypeId === DOOM_SHIELDED_NPC_ID) actor.bossHealth = false;
+  else delete actor.bossHealth;
 }
 
 export function createDoom(options: {

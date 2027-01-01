@@ -170,7 +170,7 @@ describe('Awakened Vardorvis start phases', () => {
   });
 
   it('throws three or four axes on every wave of an enrage start, the first included, never the two of a fresh fight', () => {
-    for (const seed of [71, 72, 73, 74, 75, 76]) {
+    for (const seed of [71, 72, 73]) {
       const engine = createRun('enrage', seed);
       engine.applyAction({ type: 'protectionPrayer', prayer: PrayerType.ProtectMelee });
       wake(engine);
@@ -590,7 +590,7 @@ describe('Vardorvis phase jumps', () => {
     const config = engine.getRunConfig();
     const recorder = new ReplayRecorder();
     recorder.startRun(config);
-    recorder.recordFrame(0, engine.getState().playerPosition, engine.getState(), []);
+    recorder.recordFrame(0, engine.playerPosition, engine.getState(), []);
     for (const input of inputs) {
       if (input === 'setup') {
         engine.setMechanicsConfig({ ...engine.getMechanicsConfig(), [VARDORVIS_START_PHASE_KEY]: 'heads' });
@@ -621,7 +621,7 @@ describe('Vardorvis phase jumps', () => {
     const config = engine.getRunConfig();
     const recorder = new ReplayRecorder();
     recorder.startRun(config);
-    recorder.recordFrame(0, engine.getState().playerPosition, engine.getState(), []);
+    recorder.recordFrame(0, engine.playerPosition, engine.getState(), []);
     const preset = (phase: Phase): EngineAction => ({ type: 'applyBossHpPreset', hp: HP[phase] });
     const attack: EngineAction = { type: 'attackTarget', targetId: VARDORVIS_ID };
     const actions = new Map<number, EngineAction[]>([

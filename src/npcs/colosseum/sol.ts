@@ -127,6 +127,8 @@ export const solDefinition = createNpcDefinition<SolState, { readonly arena: Are
           baseDamage: Math.max(roll(), roll()),
           attackType: 'typeless',
           source: landing.style === 'spear' ? 'SolSpear' : 'SolShield',
+          // Counted as damage from an NPC in all 34 recorded hits, the triple attack's included; his beam's is not.
+          dealtById: actor.id,
           playerPosition: [...player.position],
         });
       }
@@ -157,6 +159,7 @@ export const solDefinition = createNpcDefinition<SolState, { readonly arena: Are
         baseDamage: protectedOnLanding ? 0 : hit.damage + RELENTLESS_MAX_HIT_BONUS[actor.state.relentless],
         attackType: 'typeless',
         source: 'SolTripleAttack',
+        dealtById: actor.id,
         ...(!protectedOnLanding ? { disablesProtectionPrayersForTicks: TRIPLE_PRAYER_LOCKOUT_TICKS } : {}),
         playerPosition: [...player.position],
       });

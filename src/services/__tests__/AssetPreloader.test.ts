@@ -18,6 +18,7 @@ import {
 import { entryFrameStylesheetSprites } from '../../components/MobileEntry';
 import { REPLAY_CLICK_SHEET_URLS } from '../../components/replayClickVisuals';
 import { INFOBOX_ITEM_IDS } from '../../data/infoboxItemIds';
+import { EQUIPMENT_PRESETS } from '../../data/playerPresets';
 import { getAutocastableSpells, spellIconName } from '../../data/spellCatalog';
 import { ENCOUNTER_PRESENTATION_MODULES } from '../../encounters/presentationModules';
 import { CLICK_SPRITE_URLS } from '../../hooks/useClickAnimation';
@@ -33,6 +34,7 @@ import { PrayerType } from '../../types/simulation';
 import type { SpellbookType } from '../../types/spellbook';
 import { getCachedNaturalSize, getStylesheetUrl, isImageCached, resetImageCache } from '../../util/imageCache';
 import {
+  collectDeferredAssetPaths,
   collectEncounterArtPaths,
   collectLocalAssetPaths,
   collectStylesheetSpritePaths,
@@ -92,7 +94,17 @@ describe('collectLocalAssetPaths', () => {
 
   it('covers infobox glyphs that first appear mid-fight', () => {
     const paths = new Set(collectLocalAssetPaths());
-    expect(paths.has('/assets/ui/packs/pack-vanilla/spells/arceuus_spell/mark_of_darkness.png')).toBe(true);
+    for (const spell of [
+      'mark_of_darkness',
+      'death_charge',
+      'ressurect_greater_ghost',
+      'ressurect_greater_skeleton',
+      'ressurect_greater_zombie',
+    ]) {
+      for (const icon of [spell, `${spell}_disabled`]) {
+        expect(paths.has(`/assets/ui/packs/pack-vanilla/spells/arceuus_spell/${icon}.png`), icon).toBe(true);
+      }
+    }
   });
 
   // A preloader walking only each slot's own icon misses the replacements, and the book pops the
@@ -134,7 +146,7 @@ describe('collectLocalAssetPaths', () => {
   // components call — means a new layout size cannot start rendering icons nobody preloaded. A spell
   // the simulator does not implement is only ever drawn disabled, so its enabled icon is not needed.
   it('covers every spell icon variant the spellbook can render', () => {
-    const paths = new Set(collectLocalAssetPaths());
+    const paths = new Set([...collectLocalAssetPaths(), ...collectDeferredAssetPaths()]);
 
     const sizes = new Set<number>();
     for (const spellbook of Object.keys(SPELLBOOKS) as SpellbookType[]) {
@@ -301,6 +313,14 @@ describe('preload budget', () => {
     expect(kilobytes(paths), 'the interface preload is too heavy').toBeLessThan(900);
   });
 
+  it('keeps the Lunar book, which no preset uses, out of the blocking tier', () => {
+    const lunarIcons = (paths: string[]) => paths.filter((path) => path.includes('/lunar_spell/'));
+    expect(lunarIcons(collectLocalAssetPaths())).toEqual([]);
+    expect(lunarIcons(collectDeferredAssetPaths()).length).toBeGreaterThan(0);
+    const presets = Object.values(EQUIPMENT_PRESETS).flatMap((group) => Object.values(group));
+    expect(presets.filter((preset) => preset.supplies?.spellbook === 'lunar')).toEqual([]);
+  });
+
   it('keeps encounter hero art out of the blocking tier', () => {
     const blocking = new Set(collectLocalAssetPaths());
     for (const { presentation } of ENCOUNTER_PRESENTATION_MODULES) {
@@ -337,9 +357,9 @@ describe('collectEncounterArtPaths', () => {
     expect(paths.length).toBe(new Set(paths).size);
   });
 
-  it('stays disjoint from the blocking tier so nothing is fetched twice', () => {
+  it('stays disjoint from the blocking tier, as the whole deferred tier does, so nothing is fetched twice', () => {
     const blocking = new Set(collectLocalAssetPaths());
-    for (const path of collectEncounterArtPaths()) {
+    for (const path of collectDeferredAssetPaths()) {
       expect(blocking.has(path), `${path} is in both preload tiers`).toBe(false);
     }
   });
@@ -363,7 +383,7 @@ describe('preloadDeferredAssets', () => {
       await preloadDeferredAssets();
 
       expect(afterFirstCall.length, 'nothing was requested — the assertion below would be vacuous').toBeGreaterThan(0);
-      expect([...afterFirstCall].sort()).toEqual([...collectEncounterArtPaths()].sort());
+      expect([...afterFirstCall].sort()).toEqual([...collectDeferredAssetPaths()].sort());
       expect(requested).toEqual(afterFirstCall);
     } finally {
       restore();

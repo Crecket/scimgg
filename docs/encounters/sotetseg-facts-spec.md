@@ -1,0 +1,80 @@
+# Sotetseg facts
+
+Normal Mode, for one to five players. The simulator's own choices are in the [policy](./sotetseg-policy.md), and what is still unknown is in the [open questions](./sotetseg-open-questions.md).
+
+## Sources
+
+| Key | Source |
+| --- | --- |
+| W | OSRS Wiki, [Sotetseg](https://oldschool.runescape.wiki/w/Sotetseg?oldid=15366015), [Theatre of Blood/Strategies](https://oldschool.runescape.wiki/w/Theatre_of_Blood/Strategies?oldid=15434605) and [Blood spells](https://oldschool.runescape.wiki/w/Blood_spells?oldid=15387785) |
+| Q | [devqhp/devqhp.github.io](https://github.com/devqhp/devqhp.github.io/tree/ceb19799276bad3b7a212978984f2b5f2b58e58a) (MIT), `osrs/sotetseg/sotetseg.js` |
+| P | [blert-io/plugin](https://github.com/blert-io/plugin/tree/152fa796ea45d716856f1ee9537bd3099f0bcb6f) (MIT), `SotetsegDataTracker.java` and `Maze.java` |
+| T | [damencs/tob-qol](https://github.com/damencs/tob-qol/tree/1dcf317412e5ecabfc8f2f337539d5db3c153e01) (BSD-2-Clause) |
+| R | RuneLite (BSD-2-Clause) at `5d515bc6bc2dc3b1d79629088858ecb48b5a3ae4`, `runelite-api/src/main/java/net/runelite/api/gameval` |
+| C | The pinned game cache, 2772, with its ClientScripts |
+| B1 | One recorded trio room, Blert raid `319d70ed` |
+| B2 | 507 recorded rooms from Blert, 255 of Normal Mode and 252 of Hard Mode, in which he chooses his attacks alike. Older rows rest on 100 rooms of one to five players |
+| N | Client recordings of 24 Normal Mode raids and one Normal Mode packet capture, held by the maintainers |
+| M | OSRS Wiki, [User:Mc/Mechanics/ToB](https://oldschool.runescape.wiki/w/User:Mc/Mechanics/ToB?oldid=15285518), a Wiki user's notes |
+| E | One recorded solo Entry Mode room, by the maintainer. Its damage and hitpoints are not Normal Mode's |
+
+B1 and E are one room each, so what rests on either alone may not hold in general. Where N and E differ, N counts: in E a tornado followed the runner through the Shadow Realm, which it never does in Normal Mode. In E he also shot the ranged orb himself, 5 times of 12. In B2 no lone player ever prays against missiles, so that is taken as Entry Mode's own.
+
+## The room
+
+- Map square 51, 67, level 0. The floor is `x` 9–22 and `y` 18–44. He stands on 13, 38 and is 5 × 5 (C, B1).
+- The maze is `x` 9–22 and `y` 22–36, 14 tiles wide and 15 deep (C, P).
+- NPCs: 8388 in combat, 8389 the tornado (R). Sequences: 8137 idle, 8138 melee, 8139 orbs, 8140 death, 8143 the glowing tile (R). Graphics: 1604 the ball, 1605 its impact, 1606 the red magic orb, 1607 the black ranged orb (R), 131 where a magic orb lands (N). A glowing tile is object 33035 (C). Sounds are named in RuneLite's `SoundEffectID` (R).
+
+## Stats
+
+His levels and bonuses are the Wiki's (W). He has 3,000 hitpoints for up to three players, 3,500 for four and 4,000 for five (T, and W for five). His Defence cannot be drained below 100, and each maze gives it back (W). Blood spells do not heal off him (W), nor does Guthan's set, and curses such as Vulnerability do nothing to him. The amulet of blood fury does heal (M). The simulator has neither Guthan's nor the curses.
+
+## Attacks
+
+- The first attack comes on tick 6 and the next every 5 ticks (B1).
+- Each is at a random player. Beside him it was a melee hit in 1,048 of 1,996 attacks. From two tiles away or more it was always an orb, 1,711 times. With some players beside him and some not, he picked one beside him 758 times of 1,293, where an even choice gives 736 (B2).
+- He reaches 10 tiles from his own, 1 being beside him, by where the player stood at the end of the tick before. With several players up, someone 11 or more away was there for 299 attacks and never chosen, and someone at exactly 10 was chosen 355 times of 1,006 (B2). M too has it that one can hide at the back.
+- He does not pass over whoever is too far. On each tick he is due he picks one of the living in the arena, the one he turns to, and if that one is out of reach he attacks nobody and picks again on the next. The first attack came on tick 7 in 21 of 93 Normal Mode rooms with some in reach at tick 5, in 7 of 8 with nobody in reach, where it was never on 6, and in none of 152 with everyone in reach (B2). In 24 of those 152 it came on tick 8 (open question 2).
+- He is solid: players walk around his 5 by 5 tiles.
+- The melee hit is at most 45, and Protect from Melee halves it (W).
+- His orb is magic. It splits into a magic and a ranged orb at other players. The right prayer blocks an orb, and an orb that is not blocked hits up to 50 and turns protection prayers off for 3 seconds (W). It never misses: orbs bypass accuracy (M), and 31 of 34 that met no right prayer from two ticks before to one tick after they landed hurt, for 1 to 50 (N). One that does no damage turns prayers off too: with Protect from Melee or Missiles up as the orb landed, no protection prayer was up a tick later after all 7 that hurt and all 6 that did not (B2). His melee does roll accuracy, and is very inaccurate (M).
+- His orb hits 7 ticks after the shot, beside him and from 8 tiles away alike: Protect from Magic is up most on tick 6, and hitpoints go on tick 7 (B2). It splits a tick before it hits, on tick 6, whether or not it is blocked (N).
+- From the split, the ranged orb takes 7 ticks at any distance. The magic one takes one tick more than the distance between the two players as it splits, and 4 at least. If either is for the player his next orb is for, shot the tick before, it hits 2 ticks after that orb, which is 8 after the split, unless its own flight is longer. The ranged one hit on that tick in 94 of 94 clear cases, and the magic one then or later. Hits are recorded on that tick or the one after it, as the order players act in would explain (N).
+- His orb leaves at client cycle 23 and arrives at 203, from height 106 to 124 at angle 16 and progress 64. The ball is the same but arrives at 480, at angle 40 (E, N). A split orb leaves the middle of the player's tile at cycle 15 and arrives 6 cycles after the start of the tick it hits on, from height 124 to 96 at angle 8 and progress 0 (N).
+- A magic orb puts graphic 131 on its target as it arrives, at height 124 for his own and 96 for a split one. A ranged one has none (N).
+- Sounds, with their range in tiles (N): his orb 3539 and the ball 3994, each 10 tiles and 10 cycles after the shot. The split 3996, 6 tiles. A split magic orb 3996 and a ranged one 4015, 4 tiles, both sent at the split with the flight as their delay. The melee sequence plays its own 3540 (C).
+- After ten orbs the next attack is the death ball. The count goes on through a maze: 102 of 112 balls with a maze since the last one came after ten. An orb shot on the tick a maze starts is mostly not counted, as 21 of the 25 balls after one came a shot later (B2). The attack after the ball comes 10 ticks later (B1), and his second attack since comes on tick 15. The ball lands on tick 16, the tick after that attack begins, so his head bobbing is the cue to tick eat (B2, 154 of 216 balls and 47 of its hits; maintainer).
+- The player the ball is for gets the message "A large ball of energy is shot your way..." in red, `bf0000` (T, `SotetsegConstants.java`).
+- A Guthix rest is enough to tick eat it. That leaves about 5 hitpoints, which sets off a worn [Phoenix necklace](https://oldschool.runescape.wiki/w/Phoenix_necklace?oldid=15386858) for 30% more (maintainer).
+- The ball's damage is shared by everyone within a tile of its target the tick before it lands. Each takes 70 × players alive ÷ sharers², rounded down: 70 alone, and 35, 23 or 17 when all of two, three or four share it. With one of three left out it did 52 each, and with one of four 31 (B2). Graphic 1605 plays on each of them (N). A team's target who takes it alone dies unless they tick eat (W).
+- He turns to a random living player in the arena on every tick, from the one before his first attack on and again from his first attack after a maze, however far away they are. On the tick of an attack it is whoever that is for (N, over 9,000 ticks).
+
+## The start
+
+Players come in on row 20 (`y`), most on 14 or 17. Most open with a Twisted bow from 10 tiles away on tick 5, a tick before his first attack (B2). One team of four, step by step (Blert raid 0a569554): all run straight up from row 20. Three shoot on tick 5 from row 28 without stopping, in Elite Void with Rigour and Protect from Magic up. Scythe or maul and cape go on by tick 7, body, legs, amulet and gloves by 8, the helm by 9 or 10. The first melee hits leave on ticks 10 and 11.
+
+## The maze
+
+- One starts at two thirds of his hitpoints and one at one third, rounded down (W, B1). A hit that would take him past either stops there: he had exactly 2,000, 2,333 or 2,666 in the first maze in 127 of 254 rooms (B2). In 22 fights at 3,000, 3,500 and 4,000 hitpoints, the damage of every part recorded in full adds up to a third of them, plus 0 to 2 that he regenerated (N). The splat of the hit that was cut shows 4 ticks after the maze starts, in every start seen from inside the arena (N).
+- On the tick a maze starts the runner is chosen, he can no longer be attacked, he plays his ranged sequence and sound 3963 plays for everyone. He looks at local point 30, 27 until the team is moved 3 ticks later, and at the entrance from the tick after that until he next attacks (N).
+- The runner is moved two rows below the maze and the others to 10, 19 (W, B1). Someone still in the Shadow Realm from the maze before can be chosen, and is moved, like everyone else (N).
+- The runner goes through the Shadow Realm: map square 52, 67 on level 3, whose maze is the arena's moved by 81, 1. They arrive on 96, 21, leave by the portal on row 42, `x` 93 to 100, and come back on 11, 39 (P, C, B2). In all 78 recorded exits they ran to the row in front of it in the column they were in, stood there for 2 ticks (3 once), stepped straight in and were back in the arena a tick later, where they stood for at least 2 ticks (B2).
+- A player with nobody else alive goes through the Shadow Realm first, comes back on 10, 19 and then has the arena's maze to cross too, where no tile glows for them. All 84 recorded solo mazes went so (N).
+- The even rows, from 0, have one safe tile. The first is any column from 1 to 13, and each next one is at most five columns from the last. The odd rows are safe between the tiles before and after them (Q, B1). Going straight on is about twice as likely as any other column: 135 of 612 steps (B2).
+- The team teleports to a maze with sequence 1816, Tele Other's, in which the player shrinks away and stays so (maintainer, P, C; `MAZE_TELE_ANIM` in tob-qol at 1dcf3174, BSD-2-Clause).
+- A bright white light comes over everyone's view. It rises from the tick the runner is chosen and begins to go 4 ticks later, on the tick after the move. The runner sees it again on the way out: it rises, with sound 3963, on the tick they step into the portal, and begins to go 2 ticks later, a tick after they are back (N). It rises by ClientScript 2308 and goes by 2306, each in 20 client cycles of even steps. Its color and its opacity go together, from transparent black to solid `dfdfdf` and back (C).
+- The runner alone reads "Sotetseg chooses you..." on the light, in grey, `7f7f7f`, with a black shadow. It is in font 645, Quill, in which it is 213 pixels wide, in the middle of a box 50 pixels high whose top is at 36% of the view's height. Both scripts set it, as the light rises and as it begins to go, and each time it stays 150 cycles. Then its box goes evenly to the top of the view in 18 cycles and past it in 4 more (C, ClientScripts 2306 and 2308 to 2315). So it outlasts the light, over the dark view. It is never in the chat: none of 23 recorded runners' mazes has it there (N).
+- The runner sees the whole path. The others see only the tile the runner stands on (W, P), which glows whether it is a safe one or not, as long as it is on the maze (M).
+- Standing on or running across a wrong tile does 15 plus a fifteenth of their hitpoints to whoever does it, every tick (W, B2), two ticks after the step. Others within 3 tiles take 10 plus a twentieth of theirs, one or two ticks after it, once for each player on a wrong tile: 14 at 82 and 14 at 96 hitpoints, each from exactly 3 tiles (N). Nobody 4 or 5 tiles away was hurt (B2, N). Every other recorded hit fits these amounts too. Of several run across on one tick, the last goes off, with graphic 505 and sound 3970, 8 tiles, in the arena as below (N).
+- A wrong tile hurts the runner in the Shadow Realm by the same timing: the step, then graphic 505, sound 3970 and object 33036 on the tile a tick later, and the damage a tick after that. The two in E did 17 at 93 hitpoints and 16 at 76.
+- The runner takes 1 to 3 damage every 7 ticks (W), 2 ticks after graphic 1608 on them (E). The clock runs on between mazes: it is at the same place in both in E and in all 19 rooms of B2 that show it, and at no fixed place from their arrival.
+- The runner's view is darkened by interface 98, black at transparency 150 of 255, where 0 is solid, so at opacity 105 of 255, from a tick after they arrive until a tick after they are back (E, C).
+- The maze is over on the last tick of the room's 4-tick cycle if every living follower was past it, north of row 36, at the end of the tick before. That fits 294 of 295 recorded team mazes. The runner does not matter: in 37 of them he was back before the runner was, by up to several ticks. A follower who waits south of the maze holds it open, once for 28 ticks after the runner was back (N). In 98 of 100 rooms his first attacks after the two mazes are a multiple of 4 ticks apart (B2). A lone player ends it by the same rule once they are back up (N).
+- A wrong tile stepped on in the last tick before the look that ends the maze does not go off (M): no graphic 505 is on that look in 134 recorded ends. One that went off a tick before it still does its damage on it, once 19 to whoever stepped and 12 to those near (N).
+- He can be attacked again from that tick and first attacks on the next (N).
+- A runner who is still below then stays there until they take the portal, 0 to 4 ticks later in the 8 recorded cases. The whole floor of the Shadow Realm turns to the light tile 33033, so the path is gone and nothing there is a wrong tile any more. The dark view, graphic 1608 and its damage go on until they are back (N).
+- A tornado is there on every tick after one that left a follower, or a lone player who is back up, on the maze's 4th to 15th row, `y` 25 to 36, and on no other tick (N, 2,773 of 2,773 recorded ticks). It appears with its middle on the first tile of the path, is on the second a tick later and takes a tile a tick. The first maze has one, and the second always two on the same tiles (N). There is none in the Shadow Realm (N).
+- The tornado is 3 × 3 (C), with its middle tile on the path. It hums with sound 4001 on every tick but the one it appears on, from the tile its middle goes to on that tick (E, N).
+- It strikes one of the players on its tiles for 44, or what hitpoints they have left (N; M has about 45), and goes back to the start of the path, where it is a tick after the hit, and which it leaves on the next. Everyone else within 3 tiles of whoever it struck takes a splash (M). One of three teammates on one tile in a second maze lost 88 of 92 hitpoints, two hits of 44, and one of 99 lost 58, a hit of 44 and a splash of 14. In another, whoever was struck had about 17 left and took 17 from each tornado. The splashes of one tornado were 13 at 67 hitpoints, 14 at 99, 18 at 76, 18 at 61 and 19 at 99: each 10 or 15 plus a twentieth of the hitpoints, and the same from both tornadoes of a second maze (N).
+- The arena's maze floor is not on the map: its tiles are object 33033, light grey, while no maze runs and 33034, dark grey, during one. The runner's tile is 33035, red (P, C, maintainer). The Shadow Realm's 33034 are on the map (C).

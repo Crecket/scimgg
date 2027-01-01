@@ -211,8 +211,8 @@ interface Played {
 }
 
 /** Plays the user's script from the engine's tick on, recording each tick where asked. */
-function playOn(engine: SimulationEngine, played: Played, recorder?: ReplayRecorder): Played {
-  while (engine.currentTick < LAST_TICK) {
+function playOn(engine: SimulationEngine, played: Played, recorder?: ReplayRecorder, until = LAST_TICK): Played {
+  while (engine.currentTick < until) {
     const script = USER[engine.currentTick + 1];
     const actions: EngineAction[] = [...(script?.actions ?? [])];
     if (script?.walk) {
@@ -232,8 +232,18 @@ function playOn(engine: SimulationEngine, played: Played, recorder?: ReplayRecor
   return played;
 }
 
-/** A whole run as its file holds it. */
-function recordRun(engine = newRun()): { readonly data: ReplayRecorderData; readonly trace: readonly string[] } {
+interface Recorded {
+  readonly data: ReplayRecorderData;
+  readonly trace: readonly string[];
+}
+/** The duo's whole run as its file holds it: played once, and read anew for each test, which may change what it got. */
+let duo: string | null = null;
+function recordRun(): Recorded {
+  duo ??= JSON.stringify(record(newRun()));
+  return JSON.parse(duo) as Recorded;
+}
+/** A whole run of `engine` as its file holds it. */
+function record(engine: SimulationEngine): Recorded {
   const recorder = new ReplayRecorder();
   recorder.startRun(engine.getRunConfig());
   recorder.recordFrame(0, engine.playerPosition, engine.getState(), []);
@@ -247,8 +257,12 @@ function loaded(data: ReplayRecorderData): ReplayRecorder {
   return recorder;
 }
 
-function takeOver(data: ReplayRecorderData, frameIndex: number, work?: ReplayTakeoverWork): SimulationEngine | null {
-  const recorder = loaded(data);
+function takeOver(
+  data: ReplayRecorderData | ReplayRecorder,
+  frameIndex: number,
+  work?: ReplayTakeoverWork,
+): SimulationEngine | null {
+  const recorder = data instanceof ReplayRecorder ? data : loaded(data);
   const runConfig = recorder.getRunConfig();
   if (runConfig === null) throw new Error('Expected a run config');
   return reconstructReplayPrefix(runConfig, recorder.getReconstructionFrames(), frameIndex, null, work);
@@ -330,15 +344,18 @@ describe('a recorded run with partners', () => {
     expect(partnerOn(LAST_TICK, TWO)).toMatchObject({ alive: false, diedTick: 29 });
     expect(partnerOn(LAST_TICK, ONE)?.alive).toBe(true);
 
+    const recorded = loaded(data);
     for (const handoff of handoffs) {
-      const rebuilt = takeOver(data, handoff);
+      const rebuilt = takeOver(recorded, handoff);
       if (rebuilt === null) throw new Error(`Expected a takeover on tick ${handoff}`);
-      expect(diffResumableState(loaded(data).getFrame(handoff)!.state, rebuilt.getState())).toEqual([]);
+      expect(diffResumableState(recorded.getFrame(handoff)!.state, rebuilt.getState())).toEqual([]);
       rebuilt.releaseReplayTakeoverLimits();
       const walkTarget = rebuilt.didLastTickDiscardWalkTarget() ? null : data.frames[handoff].input;
-      const { trace: continued } = playOn(rebuilt, { trace: [], walkTarget });
+      // Long enough for a hit in the air to land, and for each partner to change its mind on all it remembers.
+      const until = Math.min(LAST_TICK, handoff + 12);
+      const { trace: continued } = playOn(rebuilt, { trace: [], walkTarget }, undefined, until);
       expect(continued.findIndex((line, index) => line !== trace[handoff + 1 + index])).toBe(-1);
-      expect(continued).toHaveLength(LAST_TICK - handoff);
+      expect(continued).toHaveLength(until - handoff);
     }
   });
 
@@ -347,7 +364,7 @@ describe('a recorded run with partners', () => {
       (offered?.support.roles ?? []).map(({ id }) => ({ kind, roleId: id })),
     ),
   )('is taken over exactly beside the $roleId of $kind', ({ kind, roleId }) => {
-    const ticks = 50;
+    const [ticks, handoff] = [40, 20];
     const idle = (engine: SimulationEngine, recorder?: ReplayRecorder): string[] => {
       const trace: string[] = [];
       while (engine.currentTick < ticks) {
@@ -367,14 +384,13 @@ describe('a recorded run with partners', () => {
     recorder.startRun(engine.getRunConfig());
     recorder.recordFrame(0, engine.playerPosition, engine.getState(), []);
     const trace = idle(engine, recorder);
-    // What a role is for differs, so its own encounter's tests say whether it does its job.
+    // What a role is for differs, so its own encounter's tests say whether it does its job, and take it over on the ticks
+    // that matter to it.
     expect(engine.getState().partners).toMatchObject([{ id: ONE, roleId }]);
     const data = JSON.parse(JSON.stringify(recorder.exportData())) as ReplayRecorderData;
-    for (const handoff of [0, 7, 20, 33]) {
-      const rebuilt = takeOver(data, handoff);
-      if (rebuilt === null) throw new Error(`Expected a takeover on tick ${handoff}`);
-      expect(idle(rebuilt).findIndex((line, index) => line !== trace[handoff + index])).toBe(-1);
-    }
+    const rebuilt = takeOver(data, handoff);
+    if (rebuilt === null) throw new Error(`Expected a takeover on tick ${handoff}`);
+    expect(idle(rebuilt).findIndex((line, index) => line !== trace[handoff + index])).toBe(-1);
   });
 
   it('keeps the same fight across builds', () => {
@@ -382,6 +398,9 @@ describe('a recorded run with partners', () => {
     const reviewed: Readonly<Record<string, string>> = {
       'engine=39,partners=1': '489ba02a',
       'engine=40,partners=1': '489ba02a',
+      'engine=41,partners=1': '489ba02a',
+      'engine=42,partners=1': '489ba02a',
+      'engine=43,partners=1': '489ba02a',
     };
     const { bootstrap } = newRun().getRunConfig();
     const played = recordRun().data.frames.map(({ state }) => ({
@@ -400,7 +419,7 @@ describe('a recorded run with partners', () => {
 
   it('is rebuilt on the options and parameters it was played with', () => {
     const chosen = { params: { pace: 7 }, options: { stubborn: true } };
-    const { data } = recordRun(newRun({ partners: [{ slot: 1, roleId: 'brawler', ...chosen }, DUO[0]] }));
+    const { data } = record(newRun({ partners: [{ slot: 1, roleId: 'brawler', ...chosen }, DUO[0]] }));
     expect(data.runConfig?.bootstrap?.partners?.[0]).toMatchObject(chosen);
     made.length = 0;
     const rebuilt = takeOver(data, LAST_TICK);
@@ -431,7 +450,7 @@ describe('a recorded run with partners', () => {
     recorder.recordFrame(0, switched.playerPosition, switched.getState(), []);
     switched.setMechanicsConfig(SOUTH);
     playOn(switched, { trace: [], walkTarget: null }, recorder);
-    for (const data of [recordRun(southern).data, recorder.exportData()]) {
+    for (const data of [record(southern).data, recorder.exportData()]) {
       const rebuilt = takeOver(data, LAST_TICK);
       expect(rebuilt && diffResumableState(loaded(data).getFrame(LAST_TICK)!.state, rebuilt.getState())).toEqual([]);
     }

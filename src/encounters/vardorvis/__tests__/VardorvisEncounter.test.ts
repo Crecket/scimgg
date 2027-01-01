@@ -86,7 +86,7 @@ describe('Awakened Vardorvis encounter', () => {
 
   it('starts the player 2 tiles diagonally north-west of his footprint', () => {
     const engine = new SimulationEngine({ encounter: new VardorvisEncounter(71), combatSeed: 42 });
-    expect(engine.getState().playerPosition).toEqual(RUN_START_TILE);
+    expect(engine.playerPosition).toEqual(RUN_START_TILE);
     // His footprint's north-west tile is (sw x, sw y + 1).
     const [bx, by] = BOSS_SPAWN_TILE;
     expect(RUN_START_TILE).toEqual([bx - 2, by + 1 + 2]);
@@ -173,7 +173,7 @@ describe('Awakened Vardorvis encounter', () => {
       [];
     for (let guard = 0; guard < 14; guard++) {
       const from = boss(engine).position;
-      const player = engine.getState().playerPosition;
+      const player = engine.playerPosition;
       advanceTo(engine, engine.currentTick + 1, far);
       const npc = boss(engine);
       // The snapshot publishes a path only for a move of 2+ steps.
@@ -186,7 +186,7 @@ describe('Awakened Vardorvis encounter', () => {
         firstStepReached: path.length > 0 && inReach(path[0], player),
       });
     }
-    expect(engine.getState().playerPosition).toEqual(far);
+    expect(engine.playerPosition).toEqual(far);
     const chase = turns.filter((turn) => !turn.reachedBefore);
     expect(chase.filter((turn) => turn.path.length === 2).length).toBeGreaterThanOrEqual(2);
     expect(chase.at(-1)?.path).toHaveLength(1);
@@ -215,7 +215,7 @@ describe('Awakened Vardorvis encounter', () => {
       const { position, previousPosition } = boss(engine);
       moves.push(Math.max(Math.abs(position[0] - previousPosition[0]), Math.abs(position[1] - previousPosition[1])));
     }
-    expect(engine.getState().playerPosition).toEqual(near);
+    expect(engine.playerPosition).toEqual(near);
     expect(moves.filter((tiles) => tiles > 0)).toEqual([1]);
     expect(boss(engine).position).toEqual([bx + 1, by]);
   });
@@ -261,7 +261,7 @@ describe('Awakened Vardorvis encounter', () => {
       const engine = placedBehindPillar();
       expect(isArenaFootprintWalkable(PILLAR, 1)).toBe(false);
       const tiles = track(engine, 6);
-      expect(engine.getState().playerPosition).toEqual(PLAYER_TILE);
+      expect(engine.playerPosition).toEqual(PLAYER_TILE);
       const reached = tiles.findIndex((tile) => inReach(tile, PLAYER_TILE));
       expect(reached).toBeGreaterThanOrEqual(0);
       const path = [BOSS_TILE, ...tiles];
@@ -287,8 +287,8 @@ describe('Awakened Vardorvis encounter', () => {
       engine.setAttackTarget(VARDORVIS_ID);
       advanceTo(engine, 120);
       return engine
-        .getState()
-        .damageHistory.filter((hit) => hit.targetId === 'player')
+        .getDamageHistory()
+        .filter((hit) => hit.targetId === 'player')
         .reduce((sum, hit) => sum + hit.effectiveDamage, 0);
     };
     const open = total(null);
@@ -313,10 +313,8 @@ describe('Awakened Vardorvis encounter', () => {
     engine.setAttackTarget(VARDORVIS_ID);
     advanceTo(engine, 300);
     const protectedHits = engine
-      .getState()
-      .damageHistory.filter(
-        (hit) => hit.targetId === 'player' && hit.sourceNpcTypeId === VARDORVIS_NPC_ID && hit.prayedCorrectly,
-      );
+      .getDamageHistory()
+      .filter((hit) => hit.targetId === 'player' && hit.sourceNpcTypeId === VARDORVIS_NPC_ID && hit.prayedCorrectly);
     expect(protectedHits.length).toBeGreaterThan(30);
     const amounts = protectedHits.map((hit) => hit.effectiveDamage);
     expect(Math.max(...amounts)).toBeLessThanOrEqual(5);
@@ -333,9 +331,9 @@ describe('Awakened Vardorvis encounter', () => {
     vi.spyOn(engine as unknown as { combatRandom: () => number }, 'combatRandom').mockReturnValue(0);
     engine.setAttackTarget(VARDORVIS_ID);
     advanceTo(engine, 10);
-    expect(
-      engine.getState().damageHistory.some((hit) => hit.targetId === VARDORVIS_ID && hit.effectiveDamage > 0),
-    ).toBe(true);
+    expect(engine.getDamageHistory().some((hit) => hit.targetId === VARDORVIS_ID && hit.effectiveDamage > 0)).toBe(
+      true,
+    );
     const live = scaledVardorvisLevels(actor.vitals.hp);
     expect(live.strength).toBeGreaterThan(scaledVardorvisLevels(VARDORVIS_AWAKENED_MAX_HP).strength);
     expect(actor.formulaStats.levels).toMatchObject(live);
@@ -353,10 +351,8 @@ describe('Awakened Vardorvis encounter', () => {
     // Only his melee heals him: axe and bleed hits never do (docs/encounters/vardorvis-policy.md#healing).
     const hpOnly = (tick: number) =>
       engine
-        .getState()
-        .damageHistory.filter(
-          (hit) => hit.tick === tick && hit.targetId === 'player' && hit.sourceNpcTypeId === VARDORVIS_NPC_ID,
-        );
+        .getDamageHistory()
+        .filter((hit) => hit.tick === tick && hit.targetId === 'player' && hit.sourceNpcTypeId === VARDORVIS_NPC_ID);
     let checked = 0;
     for (let tick = engine.currentTick + 1; tick < 120; tick++) {
       const before = boss(engine).hp;
@@ -394,7 +390,7 @@ describe('Awakened Vardorvis: stat drain immunity', () => {
       .mockReturnValueOnce(0)
       .mockReturnValue(0.5);
     const landed = () =>
-      engine.getState().damageHistory.some((hit) => hit.targetId === VARDORVIS_ID && hit.effectiveDamage > 0);
+      engine.getDamageHistory().some((hit) => hit.targetId === VARDORVIS_ID && hit.effectiveDamage > 0);
     for (let guard = 0; guard < 20 && !landed(); guard++) engine.advanceTick(BESIDE_BOSS_TILE);
     roll.mockRestore();
     expect(landed()).toBe(true);

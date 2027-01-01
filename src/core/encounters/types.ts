@@ -572,6 +572,8 @@ export interface EncounterPartyMember {
   readonly setProtectionPrayer: (prayer: PrayerType | null) => void;
   /** `disableProtectionPrayersUntil` */
   readonly disableProtectionPrayersUntil: (untilTick: number) => void;
+  /** The hitpoints a Phoenix necklace healed it from on `tick`, for a hit worked out on that tick; undefined if none did. */
+  readonly hpBeforeNecklace: (tick: number) => number | undefined;
   /** `teleportPlayer` */
   readonly teleport: EncounterContext['teleportPlayer'];
   /** `forceMovePlayer` */
@@ -617,6 +619,11 @@ export type EncounterCommandContext = Pick<
      * and every other input stand.
      */
     readonly resetPlayerHostileTargets?: () => void;
+    /**
+     * Drops what the simulated partners do on the next tick, for a phase jump: they choose it from the
+     * tick they last saw, which was the fight the jump replaces. What they were already doing goes on.
+     */
+    readonly dropPartnerInputs?: () => void;
   };
 
 export type EncounterCompletionOwnership = 'encounter-owned' | 'external-owned';
@@ -763,6 +770,8 @@ export interface NpcAttackRequest {
   readonly expectedHit?: number;
   /** See {@link AttackResolution.splashesOnMiss}. */
   readonly splashesOnMiss?: true;
+  /** See {@link AttackResolution.notReturnable}. */
+  readonly notReturnable?: true;
 }
 
 export type ImmediateNpcImpact = Omit<NpcAttackRequest, 'impactDelayTicks'> & Pick<AttackResolution, 'hitsplatType'>;
@@ -799,12 +808,14 @@ export interface EnvironmentalDamage {
   /** The overhead the hit is checked against, for a hit decided earlier in the tick than it lands (returned from `processPostTick`), so a prayer dropped in between does not count. Omitted, the hit meets the overhead the player has as it lands. */
   checkedPrayer?: PrayerType | null;
   /**
-   * The NPC a recoil ring or Echo boots reflect this damage onto, as for any NPC hit
-   * (`CombatSystem.queueRecoil`): set it only where the damage recoils (Zulrah's tail slam). It controls recoil, not attribution, so
-   * damage from a recoil-immune NPC leaves it unset (Bee Swarm stings). Absent, or naming an id that
-   * is not a registered, living NPC, nothing is reflected.
+   * The NPC whose own hit this is, which decides whether it can be returned (`CombatSystem.queueRecoil`).
+   * Set it when an NPC strikes the player: an attack aimed at them or a blow of its body (Zulrah's tail
+   * slam, a Bee Swarm's sting, Verzik's bounce). Leave it out for a hazard, which hurts whoever stands in
+   * it whoever made it (Yama's fire across the floor, pools, falling rocks): a hazard neither spends
+   * Vengeance nor recoils. An `NpcAttackRequest` always has an attacker, and opts out with `notReturnable`.
+   * An NPC immune to recoil says so itself (`NpcActor.immuneToRecoil`).
    */
-  recoilTargetId?: ActorId;
+  dealtById?: ActorId;
   /**
    * The player's HP when this hit was calculated, for a hit committed on an earlier tick than it lands:
    * the damage, after protection-prayer mitigation, is capped to it, so healing in between can survive

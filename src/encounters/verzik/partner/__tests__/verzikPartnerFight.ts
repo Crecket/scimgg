@@ -32,25 +32,50 @@ export interface Mind {
   readonly character: PartnerControllerInstance;
 }
 
+type Shown = (tick: PartnerTick) => PartnerTick;
+
+/** A view as data. In what order the tornadoes come says nothing of them, and is made up too. */
+function asData(view: VerzikPartnerView): unknown {
+  const { tornadoes, ...rest } = JSON.parse(JSON.stringify(view)) as VerzikPartnerView;
+  return { ...rest, tornadoes: tornadoes.map((tornado) => JSON.stringify(tornado)).sort() };
+}
+
 export function mind(
   /** Changes each tick before the observer sees it. */
-  shown: (tick: PartnerTick) => PartnerTick = (tick) => tick,
+  shown: Shown = (tick) => tick,
+  /**
+   * Makes up what nobody could see, for a double of this partner that watches the same fight: it must be shown and
+   * decide the same, and on views that went through JSON, which leaves only data: no engine, function or class.
+   */
+  mislead?: Shown,
+  /** Watches, and does nothing. */
+  asleep: () => boolean = () => false,
 ): Mind {
   const views: VerzikPartnerView[] = [];
   const inputs: (readonly PlayerInput[])[] = [];
-  const observe = createVerzikObserver();
-  const [role, copy] = [verzikMelee.create(), verzikMelee.create()];
+  const [observe, role] = [createVerzikObserver(), verzikMelee.create()];
+  const double = {
+    observe: createVerzikObserver(),
+    role: verzikMelee.create(),
+    view: null as VerzikPartnerView | null,
+  };
   const character: PartnerControllerInstance = {
     observe: (source) => {
       const tick = shown(source);
       views.push(observe(observeTick(tick, views.at(-1) ?? null, verzikFacts(tick))));
+      if (mislead === undefined) return;
+      const madeUp = mislead(source);
+      double.view = double.observe(observeTick(madeUp, double.view, verzikFacts(madeUp)));
     },
     decide: () => {
       const view = views[views.length - 1];
-      const decided = role.decide(view);
+      const decided = asleep() ? [] : role.decide(view);
       inputs.push(decided);
-      // A view that went through JSON holds no engine, function or class: only data.
-      expect(copy.decide(JSON.parse(JSON.stringify(view)) as VerzikPartnerView)).toEqual(decided);
+      if (double.view !== null) {
+        const plain = JSON.parse(JSON.stringify(double.view)) as VerzikPartnerView;
+        expect(asData(plain), `on ${view.tick}`).toEqual(asData(view));
+        expect(double.role.decide(plain), `on ${view.tick}`).toEqual(decided);
+      }
       return decided;
     },
   };
@@ -62,7 +87,9 @@ export interface FightOptions {
   readonly seed?: number;
   readonly mechanics?: Readonly<Partial<MechanicsConfig>>;
   /** What one partner is shown, by slot. */
-  readonly shown?: Readonly<Record<number, (tick: PartnerTick) => PartnerTick>>;
+  readonly shown?: Readonly<Record<number, Shown>>;
+  /** What one partner's double is shown instead ({@link mind}), by slot. */
+  readonly misled?: Readonly<Record<number, Shown>>;
   /** Hitpoints one starts with, with nothing to eat, by slot. */
   readonly hungry?: Readonly<Record<number, number>>;
   /** What the user does before each tick: a tile to go to. */
@@ -93,10 +120,19 @@ export class Fight {
   readonly minds: readonly Mind[];
   /** Whom she was really on after each tick, by tick. */
   readonly tanks = new Map<number, ActorId | null>();
+  /** Every attack a partner has made. */
+  readonly swings: { readonly tick: number; readonly by: ActorId }[] = [];
+  /**
+   * The partners watch and do nothing, and nothing hurts them: for the way to what a test is about, which is nearly all
+   * of what a fight costs to play.
+   */
+  asleep = false;
   private readonly user: NonNullable<FightOptions['user']>;
 
   constructor(partners: number, options: FightOptions = {}) {
-    this.minds = Array.from({ length: partners }, (_, index) => mind(options.shown?.[index + 1]));
+    this.minds = Array.from({ length: partners }, (_, index) =>
+      mind(options.shown?.[index + 1], options.misled?.[index + 1], () => this.asleep),
+    );
     this.user = options.user ?? (() => null);
     this.engine = createPartnerEngine({
       certification: verzikCertification,
@@ -147,7 +183,10 @@ export class Fight {
     for (let played = 0; played < ticks && !this.won; played++) {
       const [x, y] = this.user(this.tick + 1, this.engine) ?? this.tileOf(PLAYER_ACTOR_ID);
       this.engine.advanceTick([x, y]);
+      if (this.asleep) for (const { vitals } of this.engine['worldState'].getPlayers()) vitals.hp = vitals.maxHp;
       this.tanks.set(this.tick, this.her()?.combat.targetId ?? null);
+      for (const { sourceId: by } of this.attacks())
+        if (by !== PLAYER_ACTOR_ID) this.swings.push({ tick: this.tick, by });
       if (until()) return true;
     }
     return false;

@@ -13,7 +13,8 @@ import type { TrainingSessionView } from '../../../sessionView';
 import { walkTo } from '../../../tech';
 import { GRAARDOR } from '../binding';
 import doorAltar from '../door-altar.tech';
-import { APPEARS_ON, LAP, LAP_TICKS, lapsThrough, STOPS } from '../doorAltar';
+import { APPEARS_ON, LAP, LAP_TICKS, lapsThrough, MISSILES_PROMPT, STOPS } from '../doorAltar';
+import shadow from '../shadow.tech';
 
 /**
  * The door-altar method practiced open-ended in a Drill: lap after lap from Graardor's appearance
@@ -93,9 +94,9 @@ describe.skipIf(!WITH_ITEM_STATS)('the door-altar method, practiced until Graard
     expect(slips[0]).toMatchObject({
       sectionId: 'lap',
       cycle: 2,
-      name: 'second A tile',
-      tick: misclick + 2,
-      reason: 'You did not reach the second A tile in time.',
+      name: "Graardor's attack",
+      tick: misclick + 3,
+      reason: 'Graardor attacked you.',
     });
     // Out of step with him, the same clicks do not bring the clean lap back (the encounter's case A):
     // every later lap is still opened on his rhythm and judged, until he dies.
@@ -114,3 +115,19 @@ describe.skipIf(!WITH_ITEM_STATS)('the door-altar method, practiced until Graard
     expect(view().ending).toBe(ENDING);
   });
 });
+
+it.skipIf(!WITH_ITEM_STATS).each([doorAltar, shadow])(
+  'tells a learner who starts $id in Guided what the prayer does not block',
+  async (lesson) => {
+    const host = new FakeHost(engineFor(lesson, itemStats));
+    const session = new TrainingSession<FakeFrame>(lesson, host, 'guided');
+    await host.settle();
+    session.start();
+    host.tickUntil(() => session.getSnapshot().phase === 'holding');
+    expect(session.getSnapshot().guided?.hold).toMatchObject({
+      prompt: MISSILES_PROMPT,
+      tip: 'Protect from Missiles blocks Grimspike. The other two sergeants can still hurt you.',
+    });
+    session.exit();
+  },
+);

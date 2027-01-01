@@ -53,6 +53,7 @@ import { canNpcActThisTurn } from '../../core/npcDeath';
 import { NpcDefinitionCollection } from '../../core/npcs';
 import { eventOwner, isPartner, PLAYER_ACTOR_ID } from '../../core/players/playerIds';
 import { mulberry32 } from '../../core/rng';
+import { spendSpellbookSwap } from '../../core/spellbookSwap';
 import { drainStat, withStatCurrent } from '../../core/statLevels';
 import {
   type CreateOlmPartOptions,
@@ -676,9 +677,10 @@ function emitDouseVisuals(
             endHeight: spell.projectileEndHeight,
           },
         ];
-  const graphics: EncounterGraphicCue[] = [
-    tileGraphic(spell.impactSpotAnimId, fire[0], fire[1], DOUSE_IMPACT_CYCLES, spell.impactHeight),
-  ];
+  const graphics: EncounterGraphicCue[] =
+    spell.impactSpotAnimId < 0
+      ? []
+      : [tileGraphic(spell.impactSpotAnimId, fire[0], fire[1], DOUSE_IMPACT_CYCLES, spell.impactHeight)];
   if (spell.castSpotAnimId >= 0) {
     graphics.unshift(playerGraphic(spell.castSpotAnimId, player.id, 92));
   }
@@ -1463,6 +1465,7 @@ export class GreatOlmEncounter implements Encounter {
       return;
     }
     if (method.kind === 'item' && method.leaves !== null) player.replaceInventoryItem(method.slotIndex, method.leaves);
+    if (method.kind === 'spell') spendSpellbookSwap(player.actor);
 
     const tile: Coordinate = [...fireNpc.position];
     this.pendingDouses.push({

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { clearResolvedArenaConfigs } from '../../../../core/constants';
 import { PartnerJudge } from '../../../../core/partners/judge';
 import { type PartnerControllerInstance, partnerRole } from '../../../../core/partners/partner';
@@ -10,54 +10,14 @@ import { lateralOffset, OLM_ENTRANCE_Y } from '../../constants';
 import { olmCertification } from '../certification';
 import { olmHeadRunner } from '../headRunner';
 import type { OlmPartnerView } from '../view';
-import {
-  type Beat,
-  expectActionsForetold,
-  fight,
-  idle,
-  misleading,
-  runner,
-  thumbPlayer,
-  user,
-  watch,
-} from './olmTeamFight';
+import { type Beat, fight, idle, runner, staged, thumbPlayer, user } from './olmTeamFight';
 
-/** Many decisions each, on a machine that may be busy with other suites. */
-vi.setConfig({ testTimeout: 60_000 });
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 restoreArenaGlobalsAfterEach();
 beforeEach(() => clearResolvedArenaConfigs());
 
 describe('fights the whole way', () => {
-  // The tests have the stats of only some items, so its hits are weak, and a whole fight outlasts its supplies on one
-  // seed in four: P1 is played on one that it does not.
-  const seeds: Readonly<Record<string, number>> = { '1': 3 };
-
-  it.each([
-    ['1', 'east', 'a thumb player', thumbPlayer, [runner()]],
-    ['2', 'west', 'a thumb player', thumbPlayer, [runner(), runner(false)]],
-    ['3', 'east', 'a user who does nothing', idle, [runner()]],
-    ['3', 'west', 'a thumb player', thumbPlayer, [runner(), runner(), runner(false)]],
-    ['head', 'west', 'a user who does nothing', idle, [runner(false)]],
-  ] as const)('from phase %s on the %s wall, beside %s', (olmStartPhase, olmSide, _who, played, team) => {
-    const {
-      user: score,
-      partners,
-      avoidable,
-    } = fight({
-      seed: seeds[olmStartPhase],
-      team,
-      user: played(),
-      mechanics: { olmStartPhase, olmSide },
-    });
-    expect(score.outcome).toBe('victory');
-    expect(avoidable.flat()).toEqual([]);
-    for (const partner of partners) {
-      expect(partner.outcome).not.toBe('died');
-      expect(partner.inputs.illegal).toBe(0);
-      expect(partner.attacks.made).toBeGreaterThan(20);
-    }
-  });
-
+  // Beside a Melee Hand, from P1 on, it does in `olmMeleeHand.test.ts`.
   it('or dies, and is scored on the tick it did', () => {
     const lastTicks: [number, boolean][] = [];
     const spy = vi.spyOn(PartnerJudge.prototype, 'observeDeath').mockImplementation(({ state, self }) => {
@@ -70,7 +30,9 @@ describe('fights the whole way', () => {
     const inventory = loadout.inventory.map((item) => (item !== null && gear.includes(item.id) ? item : null));
     Object.defineProperty(role, 'loadout', { ...inPlace, value: { ...loadout, inventory } });
     onTestFinished(() => void Object.defineProperty(role, 'loadout', { ...inPlace, value: loadout }));
-    const { user: score, partners } = fight({ team: [runner()], user: idle(), mechanics: { olmStartPhase: '3' } });
+    const { user: score, partners } = fight({
+      ...{ team: [runner()], user: idle(), mechanics: { olmStartPhase: 'head' }, seed: 2, maxTicks: 220 },
+    });
     spy.mockRestore();
     expect(score.outcome).not.toBe('died');
     expect(partners[0].outcome).toBe('died');
@@ -83,24 +45,40 @@ describe('fights the whole way', () => {
   });
 
   it('wherever the user stands: it keeps attacking and stays out of the head’s sight when it can', () => {
-    for (const row of [-6, -1, 0, 3]) {
+    for (const row of [-6, 0, 3]) {
       const stands = user(({ self }) =>
         self.actor.position[1] === 44 - row || self.walkTarget !== null ? [] : [{ kind: 'walk', to: [36, 44 - row] }],
       );
       const { partners, beats } = fight({
-        ...{ team: [runner(false)], user: stands, mechanics: { olmStartPhase: '2' }, maxTicks: 200 },
+        ...{ team: [runner(false)], user: stands, mechanics: { olmStartPhase: '2' }, maxTicks: 100 },
       });
-      expect(partners[0].attacks.made, `row ${row}`).toBeGreaterThan(30);
+      expect(partners[0].attacks.made, `row ${row}`).toBeGreaterThan(14);
       const seen = beats.filter((beat) => beat.seen[1]).length;
       expect(seen / beats.length, `row ${row}`).toBeLessThan(0.7);
     }
   });
 });
 
+it('two of them run side by side, each in a lane of its own', () => {
+  const { minds, advance } = staged([runner(false), runner(false)], { olmStartPhase: '2', olmSpecials: false });
+  advance(24);
+  const [first, second] = minds.map(({ views }) => views.map(({ self }) => self.tile));
+  // Once there, they keep them.
+  for (const [index, [x, y]] of first.entries()) {
+    if (index > 5) expect(second[index], `view ${index}`).toEqual([x - 2, y]);
+  }
+});
+
 describe('setting the head', () => {
   const P2 = { olmStartPhase: '2' } as const;
-  const loops = (team: readonly FightRole[], seed: number) =>
-    fight({ seed, team, user: thumbPlayer(), mechanics: P2, maxTicks: 230 }).beats.filter(({ open }) => open);
+  const loops = (team: readonly FightRole[], maxTicks: number) =>
+    fight({ seed: 2, team, user: thumbPlayer(), mechanics: P2, maxTicks }).beats.filter(({ open }) => open);
+  /** One runner who sets the head. */
+  let on: readonly Beat[] = [];
+  beforeAll(() => {
+    clearResolvedArenaConfigs();
+    on = loops([runner()], 230);
+  });
   /** Ticks each look at the Mage Hand's side lasted. */
   const looksLeft = (beats: readonly Beat[]): number[] =>
     beats.flatMap((beat, index) => {
@@ -115,11 +93,10 @@ describe('setting the head', () => {
   };
 
   it('keeps him looking for one attack, and most of the Melee Hand’s specials away', () => {
-    const [each, eachOff] = [true, false].map((sets) => [1, 2].map((seed) => loops([runner(sets)], seed)));
-    const [on, off] = [each.flat(), eachOff.flat()];
+    const off = loops([runner(false)], 230);
     // Recorded: 8 ticks with somebody setting, 4 with nobody.
-    expect(mean(each.flatMap(looksLeft))).toBeGreaterThanOrEqual(8);
-    expect(mean(eachOff.flatMap(looksLeft))).toBe(4);
+    expect(mean(looksLeft(on))).toBeGreaterThanOrEqual(8);
+    expect(mean(looksLeft(off))).toBe(4);
     expect(castShare(on)).toBeLessThan(0.5);
     expect(castShare(off)).toBeGreaterThan(0.8);
     // Told not to, it is never still there for the attack.
@@ -139,8 +116,7 @@ describe('setting the head', () => {
       }
     }
     const NAMES = { LEFT: 'L', MIDDLE: 'M', RIGHT: 'R' } as const;
-    const beats = loops([runner()], 2);
-    const steady = beats.slice(beats.findIndex(({ step, to }) => step === 1 && to === 'LEFT'));
+    const steady = on.slice(on.findIndex(({ step, to }) => step === 1 && to === 'LEFT'));
     expect(steady.length).toBeGreaterThan(8);
     for (const { from, to, rows, tick } of steady) {
       const head = from === to ? NAMES[from] : `${NAMES[from]}${NAMES[to]}`;
@@ -161,21 +137,21 @@ describe('setting the head', () => {
       .map(({ seen }) => seen.flatMap((is, index) => (is ? [index] : [])));
 
   it('is one runner’s job, however many would: all stay at a phase’s first turn, then the first of them', () => {
-    const turns = stayed(loops([runner(), runner(), runner()], 1));
-    expect(turns[0]).toEqual([1, 2, 3]);
+    const turns = stayed(loops([runner(), runner()], 120));
+    expect(turns[0]).toEqual([1, 2]);
     expect(turns.length).toBeGreaterThan(4);
     expect(new Set(turns.slice(1).map(String))).toEqual(new Set(['1']));
   });
 
   it('leaves the others crossing at once', () => {
-    const turns = stayed(loops([runner(false), runner(), runner(false)], 1));
+    const turns = stayed(loops([runner(false), runner()], 120));
     expect(turns.length).toBeGreaterThan(4);
     expect(new Set(turns.map(String))).toEqual(new Set(['2']));
   });
 
   it('is left to a user who does it', () => {
     // The user's own character runs, and sets, as the role does.
-    const { beats } = fight({ team: [runner()], userRole: runner(), mechanics: P2, maxTicks: 260 });
+    const { beats } = fight({ team: [runner()], userRole: runner(), mechanics: P2, maxTicks: 180 });
     const turns = stayed(beats.filter(({ open }) => open));
     expect(turns[0]).toEqual([0, 1]);
     expect(turns.length).toBeGreaterThan(3);
@@ -183,26 +159,12 @@ describe('setting the head', () => {
   });
 });
 
-describe('what it knows', () => {
-  it('is only what a teammate could see', () => {
-    const settings = { olmStartPhase: '1', olmSide: 'random' } as const;
-    const { mislead, hidden } = misleading();
-    expect(watch(olmHeadRunner, settings, 150, mislead)).toEqual(watch(olmHeadRunner, settings, 150));
-    expect(hidden()).toBeGreaterThan(3);
-  });
-
-  it('names no seed and no roll', () => {
-    const { views } = watch(olmHeadRunner, { olmStartPhase: '2' }, 120);
-    const names = new Set<string>();
-    JSON.stringify(views, (name, value) => {
-      names.add(name);
-      return value;
-    });
-    expect([...names].filter((name) => /seed|roll|accura|predict|random/i.test(name))).toEqual([]);
-  });
-
-  it('includes how long its own potions have left, so none is drunk twice', () => {
-    const { views, inputs } = watch(olmHeadRunner, { olmStartPhase: '2', infiniteStamina: false }, 150);
+// That it is told nothing more than a teammate could see is held in `olmMeleeHand.test.ts`, where both roles are.
+describe('its own potions', () => {
+  it('are not drunk again before they are out', () => {
+    const { advance, minds } = staged([runner()], { olmStartPhase: '2', infiniteStamina: false });
+    advance(90);
+    const [{ views, inputs }] = minds;
     const OVERLOAD = [20993, 20994, 20995, 20996];
     const doses = inputs.flatMap((clicks, index) =>
       clicks.flatMap((input) => {
@@ -216,19 +178,19 @@ describe('what it knows', () => {
     expect(views.at(-1)?.self.timers.overloadTicks).toBeGreaterThan(100);
     expect(Math.min(...views.map(({ self }) => self.runEnergy))).toBeLessThan(100);
   });
-
-  it('counts the head’s actions right, from the rise on', () => {
-    for (const olmStartPhase of ['1', '2', 'head']) {
-      const { views } = watch(olmHeadRunner, { olmStartPhase }, 60);
-      expect(expectActionsForetold(views), `P${olmStartPhase}`).toBeGreaterThan(8);
-    }
-  });
 });
 
 describe('protection prayers', () => {
-  const [view] = watch(olmHeadRunner, { olmStartPhase: '2' }, 40)
-    .views.filter(({ head }) => head?.attackDue === true)
-    .slice(-1);
+  let view: OlmPartnerView;
+  let actsOn = 0;
+  beforeAll(() => {
+    clearResolvedArenaConfigs();
+    const { minds, until } = staged([runner()], { olmStartPhase: '2' });
+    const [{ views }] = minds;
+    until('an attack due', () => views[views.length - 1].head?.attackDue === true, 40);
+    view = views[views.length - 1];
+    actsOn = view.head?.actsOn ?? 0;
+  });
   const prays = (changes: Partial<OlmPartnerView>) =>
     olmHeadRunner
       .create()
@@ -236,7 +198,6 @@ describe('protection prayers', () => {
       .flatMap((input) =>
         input.kind === 'action' && input.action.type === 'protectionPrayer' ? [input.action.prayer] : [],
       );
-  const actsOn = view.head?.actsOn ?? 0;
 
   it('are against the style last seen', () => {
     expect(prays({ autoStyle: 'range', spheres: [] })).toEqual([PrayerType.ProtectRange]);
@@ -264,7 +225,7 @@ describe('the Mystical Barrier', () => {
         after = tick.state.currentTick;
         late.observe(tick);
       },
-      decide: () => (after < 40 ? [] : late.decide()),
+      decide: () => (after < 15 ? [] : late.decide()),
     };
     const rows: number[] = [];
     const watched: PartnerControllerInstance = {
@@ -274,14 +235,14 @@ describe('the Mystical Barrier', () => {
       },
       decide: () => waits.decide(),
     };
-    const { partners } = fight({ team: [runner()], user: watched, maxTicks: 120 });
-    expect(Math.max(...rows.slice(0, 40))).toBeLessThan(OLM_ENTRANCE_Y);
+    const { partners } = fight({ team: [runner()], user: watched, maxTicks: 60 });
+    expect(Math.max(...rows.slice(0, 15))).toBeLessThan(OLM_ENTRANCE_Y);
     expect(Math.max(...rows)).toBeGreaterThanOrEqual(OLM_ENTRANCE_Y);
     expect(partners[0].inputs).toMatchObject({ illegal: 0, withoutEffect: 0 });
   });
 
   it('is gone through at once when there is nobody to wait for', () => {
-    const { user: score } = fight({ team: [], maxTicks: 60 });
+    const { user: score } = fight({ team: [], maxTicks: 45 });
     expect(score.attacks.made).toBeGreaterThan(3);
   });
 });

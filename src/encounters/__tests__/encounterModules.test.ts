@@ -90,6 +90,7 @@ const BASE_KINDS = [
   'doom',
   'xarpus',
   'nylocas',
+  'sotetseg',
 ] as const;
 const BETA_ENCOUNTERS = [
   { kind: 'great_olm', displayName: 'Great Olm', actorId: 'lobby-npc-8' },
@@ -97,6 +98,7 @@ const BETA_ENCOUNTERS = [
   { kind: 'wardens', displayName: "Tumeken's Warden", actorId: 'lobby-npc-10' },
   { kind: 'doom', displayName: 'Doom of Mokhaiotl', actorId: 'lobby-npc-11' },
   { kind: 'xarpus', displayName: 'Xarpus', actorId: 'lobby-npc-12' },
+  { kind: 'sotetseg', displayName: 'Sotetseg', actorId: 'lobby-npc-14' },
 ] as const;
 
 describe('encounter registration invariants', () => {
@@ -150,6 +152,7 @@ describe('encounter registration invariants', () => {
       'great_olm',
       'leviathan',
       'nylocas',
+      'sotetseg',
       'verzik',
       'wardens',
       'whisperer',
@@ -262,6 +265,7 @@ describe('encounter registration invariants', () => {
       'doomLarvae',
       'doomShieldTrueTile',
       'infiniteHealth',
+      'infiniteBossHealth',
       'infinitePrayer',
       'infiniteSpecialAttack',
       'infiniteStamina',
@@ -308,6 +312,7 @@ describe('encounter registration invariants', () => {
       'great_olm',
       'bandos',
       'nylocas',
+      'sotetseg',
     ]);
     for (const kind of kinds) {
       const live = encounterRegistry.create(kind).getLocInteractionTargets?.() ?? [];
@@ -334,7 +339,12 @@ describe('encounter registration invariants', () => {
           { name: 'Gorzoid', github: 'Gorzoid' },
           { name: 'Mango', github: 'Mangodrink' },
         ],
-        thanks: [{ name: 'jerm' }, { name: 'Crecket', github: 'Crecket' }, { name: 'Ashey' }],
+        thanks: [
+          { name: 'jerm' },
+          { name: 'Crecket', github: 'Crecket' },
+          { name: 'Ashey' },
+          { name: 'Nickje6796', github: 'Nickje6796' },
+        ],
       },
       isWorkInProgress: true,
       loadsMapLocs: true,
@@ -456,6 +466,7 @@ describe('encounter registration invariants', () => {
     { kind: 'doom', actorId: 'lobby-npc-11' },
     { kind: 'xarpus', actorId: 'lobby-npc-12' },
     { kind: 'whisperer', actorId: 'lobby-npc-13' },
+    { kind: 'sotetseg', actorId: 'lobby-npc-14' },
     { kind: 'sol_heredit', actorId: 'lobby-npc-2' },
     { kind: 'zulrah', actorId: 'lobby-npc-3' },
   ])("names the $kind statue's one card as its encounter's descriptor", ({ kind, actorId }) => {
@@ -628,7 +639,7 @@ describe('encounter registration invariants', () => {
     { width: 2560, height: 1080, hudWidth: 204, hudHeight: 222 },
     { width: 1280, height: 720, hudWidth: 204, hudHeight: 166 },
     { width: 844, height: 390, hudWidth: 180, hudHeight: 136 },
-  ])('opens the lobby on all 13 statues at $width x $height', ({ hudWidth, hudHeight, ...scene }) => {
+  ])('opens the lobby on all 15 statues at $width x $height', ({ hudWidth, hudHeight, ...scene }) => {
     const projection = lobbyOpening(scene);
     const hudLeft = scene.width - hudWidth;
     for (const boss of LOBBY_BOSS_NPCS) {
@@ -664,7 +675,7 @@ describe('encounter registration invariants', () => {
     }
   });
 
-  it('shows all 13 in Fixed with chat, cropping only the two serpents, evenly at every magnification', () => {
+  it('shows all 15 in Fixed with chat, balancing the two serpents at every magnification', () => {
     const { width, height } = FIXED_VIEWPORT;
     for (const scale of [1, 1.5, 2, 3]) {
       const projection = lobbyOpening({ width: width * scale, height: height * scale, logicalHeight: height });
@@ -683,7 +694,7 @@ describe('encounter registration invariants', () => {
     }
   });
 
-  it('shows the 11 from Duke through Graardor in Fixed without chat, even at minimum zoom', () => {
+  it('shows the 13 from Duke through Graardor in Fixed without chat, even at minimum zoom', () => {
     const { width, height } = FIXED_SCENE;
     const projection = lobbyOpening({ width, height, logicalHeight: height });
     const visible = LOBBY_BOSS_NPCS.filter((boss) => {
@@ -695,8 +706,10 @@ describe('encounter registration invariants', () => {
       expect.arrayContaining([
         'duke',
         'vardorvis',
+        'whisperer',
         'great_olm',
         'wardens',
+        'sotetseg',
         'xarpus',
         'verzik',
         'inferno',
@@ -1131,6 +1144,7 @@ describe('encounter catalog invariants', () => {
         ['doom', 'doom'],
         ['xarpus', 'xarpus'],
         ['nylocas', 'nylocas'],
+        ['sotetseg', 'sotetseg'],
       ]),
     );
   });
@@ -1287,6 +1301,7 @@ describe('encounter catalog invariants', () => {
       'leviathan',
       'nylocas',
       'sol_heredit',
+      'sotetseg',
       'vardorvis',
       'verzik',
       'wardens',
@@ -1376,6 +1391,12 @@ describe('encounter catalog invariants', () => {
 
 describe('infinite cheat aids', () => {
   const INFINITE_HEALTH_TOGGLE = { key: 'infiniteHealth', label: 'Infinite Health', group: 'aid' };
+  const INFINITE_BOSS_HEALTH_TOGGLE = {
+    key: 'infiniteBossHealth',
+    label: 'Infinite Boss Health',
+    group: 'aid',
+    info: "Your hits land, but the boss's health stays where you set it. Other enemies still die.",
+  };
   const INFINITE_SPECIAL_ATTACK_TOGGLE = {
     key: 'infiniteSpecialAttack',
     label: 'Infinite Special Attack',
@@ -1391,6 +1412,10 @@ describe('infinite cheat aids', () => {
         `'${kind}' HUD toggle list`,
       ).toEqual([INFINITE_HEALTH_TOGGLE]);
       expect(
+        toggles.filter((toggle) => toggle.key === 'infiniteBossHealth'),
+        `'${kind}' HUD toggle list`,
+      ).toEqual([INFINITE_BOSS_HEALTH_TOGGLE]);
+      expect(
         toggles.filter((toggle) => toggle.key === 'infiniteSpecialAttack'),
         `'${kind}' HUD toggle list`,
       ).toEqual([INFINITE_SPECIAL_ATTACK_TOGGLE]);
@@ -1402,14 +1427,15 @@ describe('infinite cheat aids', () => {
     }
   });
 
-  it('lists Infinite Prayer right after Infinite Health for every registered kind', () => {
+  it('lists Infinite Boss Health and Infinite Prayer right after Infinite Health for every registered kind', () => {
     for (const kind of encounterRegistry.getRegisteredKinds()) {
       const keys = (encounterControlsForKind(kind)?.mechanicsToggles ?? []).map((toggle) => toggle.key);
       expect(
         keys.filter((key) => key === 'infinitePrayer'),
         `'${kind}' HUD toggle list`,
       ).toHaveLength(1);
-      expect(keys[keys.indexOf('infiniteHealth') + 1], `'${kind}' HUD toggle list`).toBe('infinitePrayer');
+      const at = keys.indexOf('infiniteHealth');
+      expect(keys.slice(at + 1, at + 3), `'${kind}' HUD toggle list`).toEqual(['infiniteBossHealth', 'infinitePrayer']);
       expect(
         encounterControlsForKind(kind)?.mechanicsToggles.find((toggle) => toggle.key === 'infinitePrayer'),
       ).toEqual({
@@ -1425,6 +1451,7 @@ describe('infinite cheat aids', () => {
       const toggles = encounterControlsForKind(kind)?.mechanicsToggles ?? [];
       const setupKeys = selectSetupToggles(toggles).map((toggle) => toggle.key);
       expect(setupKeys, `'${kind}' setup rail`).not.toContain('infiniteHealth');
+      expect(setupKeys, `'${kind}' setup rail`).not.toContain('infiniteBossHealth');
       expect(setupKeys, `'${kind}' setup rail`).not.toContain('infiniteSpecialAttack');
       expect(setupKeys, `'${kind}' setup rail`).not.toContain('infinitePrayer');
       expect(setupKeys, `'${kind}' setup rail`).not.toContain('infiniteStamina');
@@ -1436,6 +1463,8 @@ describe('infinite cheat aids', () => {
       const defaults = encounterControlsForKind(kind)?.defaultMechanicsConfig;
       const merged = mergeMechanicsConfig(defaults);
       expect(merged.infiniteHealth, `'${kind}' starts invulnerable`).toBe(false);
+      // Absent rather than false: a default would be a key no older recording has, and refuse its takeover.
+      expect(merged, `'${kind}' starts with infinite boss health`).not.toHaveProperty('infiniteBossHealth');
       expect(merged.infiniteSpecialAttack, `'${kind}' starts with infinite special attack`).toBe(false);
       expect(merged.infinitePrayer, `'${kind}' starts with infinite prayer`).toBe(false);
       expect(merged.infiniteStamina, `'${kind}' starts with infinite run energy`).toBe(false);

@@ -4,6 +4,7 @@ import { layBurnStack } from '../../../core/combat/burnStacks';
 import type { CombatSystem } from '../../../core/combat/CombatSystem';
 import { applyNpcPoison } from '../../../core/combat/npcPoison';
 import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
+import { TickEvents } from '../../../core/events/TickEvents';
 import { BOOK_OF_THE_DEAD_ITEM_ID } from '../../../core/thralls/thrallData';
 import { getMonsterFormulaStats } from '../../../data/monsterData';
 import { doomLarvaState } from '../../../npcs/doom/actors';
@@ -314,7 +315,7 @@ describe('attacking a larva', () => {
 
     it("counts a thrall's hit for what it rolled, not as the player's attack of its tick", () => {
       let held = 0;
-      for (let seed = 1; seed <= 40; seed++) {
+      for (let seed = 1; seed <= 40 && held < 4; seed++) {
         const run = startDoomRun({ seed, mechanics: SAFE });
         toShield(run);
         castThrall(run, 'Resurrect Greater Skeleton');
@@ -331,7 +332,8 @@ describe('attacking a larva', () => {
 
     it("holds it for a thrall's killing hit too, and never while what is in the air leaves it alive", () => {
       const seen = { doomed: 0, alive: 0 };
-      for (let seed = 1; seed <= 40; seed++) {
+      // Fights until both have been seen well past the counts asked for below.
+      for (let seed = 1; seed <= 40 && (seen.doomed < 8 || seen.alive < 40); seed++) {
         const run = startDoomRun({ seed, mechanics: SAFE });
         toShield(run);
         castThrall(run, 'Resurrect Greater Skeleton');
@@ -497,6 +499,63 @@ describe('the demonic shield', () => {
       kind: 'shield',
       startTick: shield.engineTick,
       fireTick: shield.engineTick + 17,
+    });
+  });
+
+  describe('under Infinite Boss Health (policy 40)', () => {
+    const HELD = { ...QUIET, infiniteBossHealth: true } as const;
+
+    const shooting = (last: DoomTraceRow | null) => (last === null || last.playerShot === null ? [attack()] : []);
+
+    it('the shield still breaks, and the fight goes round again on the health he had', () => {
+      const run = startDoomRun({ seed: 4, mechanics: HELD });
+      toShield(run);
+      const own = Math.floor(675 * 0.7);
+      expect(run.boss()!.vitals.maxHp).toBe(DOOM_SHIELD_HP);
+
+      const shield = run.stepUntil((row) => row.phase === 'burrow', 300, shooting);
+      expect(shield.flatMap((row) => row.attacks).some(({ name }) => name === 'beam')).toBe(false);
+      run.stepUntil((row) => row.bossForm === 14709, 10);
+      expect(run.boss()!.vitals).toEqual({ hp: own, maxHp: 675 });
+
+      // What the broken shield costs him, and a larva's blast, show and take nothing.
+      const [px, py] = run.player.position;
+      const after = [run.step([walk(px, py)]), run.step(), run.step()].flatMap((row) => row.bossHitsplats);
+      expect(after.at(-1)).toBeGreaterThanOrEqual(4);
+      const hazards: { kind: string; tick: number }[] = Reflect.get(run.encounter, 'hazards');
+      hazards.push({ kind: 'blastDoom', tick: run.engine.currentTick + 1 });
+      const [blast] = run.step().bossHitsplats;
+      expect(blast).toBeGreaterThanOrEqual(5);
+      expect(blast).toBeLessThanOrEqual(10);
+      expect(run.boss()!.vitals.hp).toBe(own);
+
+      toSurface(run);
+      run.stepUntil(
+        (row) => row.phase === 'shield',
+        300,
+        (last) => {
+          if (run.boss()!.vitals.maxHp === 675) expect(run.boss()!.vitals.hp).toBe(own);
+          return shooting(last);
+        },
+      );
+    });
+
+    it('a shot at his last hitpoint shows its whole hit, and gives its experience', () => {
+      const run = startDoomRun({ seed: 4, mechanics: HELD });
+      toT0(run);
+      setDoomHp(run, 1);
+      let experience = 0;
+      const rows = run.stepUntil(
+        (row) => {
+          for (const event of run.engine.getLastTickEvents())
+            if (event.type === 'xp_drop' && 'predictedHit' in event) experience += Number(event.predictedHit);
+          return row.bossHitsplats.some((amount) => amount > 1);
+        },
+        40,
+        (last) => (experience === 0 ? shooting(last) : []),
+      );
+      expect(rows.at(-1)?.bossHitsplats).toEqual([experience]);
+      expect(run.boss()).toMatchObject({ alive: true, vitals: { hp: 1 } });
     });
   });
 
@@ -751,10 +810,12 @@ describe('the demonic shield', () => {
       }
       return null;
     };
-    const found = Array.from({ length: 40 }, (_, index) => index + 1)
-      .map(leak)
-      .find((entry) => entry !== null && entry.row.phase === 'shield' && entry.before <= DOOM_SHIELD_HP - 30);
-    expect(found).toBeDefined();
+    let found: ReturnType<typeof leak> = null;
+    for (let seed = 1; seed <= 40 && found === null; seed++) {
+      const entry = leak(seed);
+      if (entry?.row.phase === 'shield' && entry.before <= DOOM_SHIELD_HP - 30) found = entry;
+    }
+    expect(found).not.toBeNull();
     // The first leak heals 10, or three times that from a giant that dropped before the shield came up.
     expect([10, 30]).toContain(found!.healed);
     expect(found!.row.bossHp).toBe(found!.before + found!.healed - found!.hurt);
@@ -999,7 +1060,12 @@ describe('the demonic shield', () => {
         while (rows[first - 1]!.larvae.some((larva) => larva.id === id && apart(larva.tile, CENTRE) === 0)) first--;
         return { run, rows, own, formed, broke, id, arrived: rows[first]!.engineTick, index };
       };
-      const found = Array.from({ length: 20 }, (_, seed) => held(seed + 1)).filter((entry) => entry !== null);
+      const found: NonNullable<ReturnType<typeof held>>[] = [];
+      const waited = () => found.some(({ formed, arrived }) => formed.engineTick - arrived >= SEEN.burrowedForm - 1);
+      for (let seed = 1; seed <= 20 && !(found.length >= 3 && waited()); seed++) {
+        const entry = held(seed);
+        if (entry !== null) found.push(entry);
+      }
       expect(found.length).toBeGreaterThan(0);
       const stood: number[] = [];
       for (const { run, rows, own, formed, broke, id, arrived, index } of found) {
@@ -1044,7 +1110,8 @@ describe('the demonic shield', () => {
         }
         return out;
       };
-      const found = Array.from({ length: 40 }, (_, seed) => leaks(seed + 1)).flat();
+      const found: ReturnType<typeof leaks> = [];
+      for (let seed = 1; seed <= 40 && found.length < 3; seed++) found.push(...leaks(seed));
       // RSP: after his beam, 7 of 7 ticks with a leak between the burrow clip and his burrowed form hit the player.
       expect(found.length).toBeGreaterThan(0);
       for (const { row, stacks, giant } of found) {
@@ -1174,9 +1241,8 @@ describe('the demonic shield', () => {
       }
       return null;
     };
-    const found = Array.from({ length: 40 }, (_, index) => index + 1)
-      .map(killBeside)
-      .find((damage) => damage !== null);
+    let found: number | null = null;
+    for (let seed = 1; seed <= 40 && found === null; seed++) found = killBeside(seed);
     expect(found).toBeGreaterThanOrEqual(100);
   });
 });
@@ -1243,7 +1309,7 @@ describe('a burn or poison pulse on him is not an attack (policy 35)', () => {
     toShield(run);
     run.player.equipment = { ...run.player.equipment, ring: 2550 };
     const combat = Reflect.get(run.engine, 'combatSystem') as CombatSystem;
-    combat.queueRecoil(run.world, run.boss()!, run.player, 60);
+    combat.queueRecoil(run.world, new TickEvents(), run.boss()!, run.player, 60);
     const row = run.step();
     expect(row.bossHitsplats).toEqual([0]);
     expect(row.messages).toEqual([DOOM_MESSAGES.shieldResists]);
@@ -1255,7 +1321,13 @@ describe("a recoil ring's hit and the shield (policy 35)", () => {
   /** The ring answers a hit of 60 on the tick just run: 7 back at him, landing on the next. */
   function recoil(run: DoomRun): void {
     run.player.equipment = { ...run.player.equipment, ring: 2550 };
-    (Reflect.get(run.engine, 'combatSystem') as CombatSystem).queueRecoil(run.world, run.boss()!, run.player, 60);
+    (Reflect.get(run.engine, 'combatSystem') as CombatSystem).queueRecoil(
+      run.world,
+      new TickEvents(),
+      run.boss()!,
+      run.player,
+      60,
+    );
   }
 
   it('is not demonbane for a demonbane arrow launched on its tick, and the arrow still is', () => {
@@ -1351,7 +1423,7 @@ describe("his forms' own stats and immunities (W-D)", () => {
     toT0(run);
     const boss = run.boss()!;
     const poison = () => applyNpcPoison({ target: boss, sourceId: run.player.id, severity: 20, tick: run.world.tick });
-    const own = () => expect(boss.formulaStats).toEqual(getMonsterFormulaStats(boss.npcTypeId!));
+    const own = () => expect(boss.formulaStats).toEqual(getMonsterFormulaStats(boss.npcTypeId!, 'Delve 8'));
     boss.debuffs = { ...boss.debuffs, defenceDrain: 20 };
     own();
     expect(boss.formulaStats).toMatchObject({ poisonResistance: 0, freezeResistance: 0 });
@@ -1864,16 +1936,16 @@ describe('volatile earth and the earthen shield', () => {
     it('is not given on the tick the shield goes after arriving: stepping under it the tick before is too late', () => {
       // A shield that goes on a wave's tick, two ticks after it stops at the first node, and not on the last wave's.
       const timed = () => {
+        // The second node is shot as soon as the first is down: every delay up to 18 ticks is over by then.
+        const delay = 0;
         for (let seed = 12; seed <= 60; seed++) {
-          for (let delay = 0; delay <= 18; delay++) {
-            const made = walking(seed, delay, (seen) => seen + 40);
-            const first = made.seen + SEEN.shockwaveAfterEarth;
-            const gone = made.last.engineTick;
-            const waveIndex = (gone - first) / SEEN.shockwaveSpacing;
-            if (made.last.earthenShield !== null) continue;
-            if (!Number.isInteger(waveIndex) || waveIndex < 0 || waveIndex >= SEEN.shockwaves - 1) continue;
-            return { seed, delay, gone };
-          }
+          const made = walking(seed, delay, (seen) => seen + 40);
+          const first = made.seen + SEEN.shockwaveAfterEarth;
+          const gone = made.last.engineTick;
+          const waveIndex = (gone - first) / SEEN.shockwaveSpacing;
+          if (made.last.earthenShield !== null) continue;
+          if (!Number.isInteger(waveIndex) || waveIndex < 0 || waveIndex >= SEEN.shockwaves - 1) continue;
+          return { seed, delay, gone };
         }
         throw new Error('no seed stops a shield two ticks before a wave');
       };

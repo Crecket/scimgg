@@ -4,7 +4,7 @@ import { eventPlayerActorId } from '../../core/players/playerIds';
 import type { AnimationSystem } from '../core/animation';
 import { type PlayerAttackIntent, playerAttackIntent, playerAttackSequenceIds } from '../core/replayPrimaryCues';
 import type { PlayerAnimationController } from './PlayerAnimationController';
-import { firstFrameBasedSequence, frameBasedSequence } from './playerBody';
+import { cutSequence, firstFrameBasedSequence, frameBasedSequence } from './playerBody';
 
 const load = (system: AnimationSystem | null, seqId: number) => (system ? frameBasedSequence(system, seqId) : null);
 
@@ -40,7 +40,7 @@ export class PlayerEventClips {
       if (event.type === 'item_consumed') controller?.triggerConsume();
       if (isCoreEvent(event, 'player_graphic_applied') && event.sequenceId !== undefined) {
         const sequence = load(system, event.sequenceId);
-        if (sequence) controller?.triggerGraphicSequence(sequence);
+        if (sequence) controller?.triggerGraphicSequence(cutSequence(sequence, event.sequenceCycles));
       }
       if (
         event.type === 'spell_self_cast' &&

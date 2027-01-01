@@ -91,8 +91,8 @@ leave either. Opened there from the picker it keeps Start Encounter. Replays dis
   (`mechanicsConfigPerEncounter`), modifiers (`modifiersPerEncounter`), starting hitpoints
   (`startingHpPerEncounter`) and simulated partners (`partnersPerEncounter`, see [Simulated partners](#simulated-partners)), resolved as defaults -> variant's saved entry -> account toggles
   (`__player__`). Opening or closing a surface never resets anything. Practice aids (Infinite
-  Health, Infinite Prayer, Infinite Special Attack, Infinite Run Energy, Auto-Prepot) are remembered
-  like any other choice.
+  Health, Infinite Boss Health, Infinite Prayer, Infinite Special Attack, Infinite Run Energy,
+  Auto-Prepot) are remembered like any other choice.
 - **Edits save at once** from the configurer, desktop and mobile Practice and the Inferno layout
   workbench.
 - **Modifiers** are saved per encounter kind as the whole selection: `{}` is "every modifier off",
@@ -483,8 +483,8 @@ The simulator controls each partner, a player character that fights beside the u
 while the base fight's choice stays saved for the way back. The registry supplies the capacity, roles and
 behaviors. No encounter-specific UI is needed.
 
-- **Solo** is the default, except where the encounter names a default party (`defaultPartners`, the Nylocas room). There a
-  setup with nothing saved shows that party and follows the setup, so another role in the room brings other partners. **Add simulated partner** fills the first empty slot directly if there's only
+- **Solo** is the default, except where the encounter names a default party (`defaults`, for Sotetseg and the Nylocas room). There a
+  setup with nothing saved shows that party which in the Nylocas room follows the chosen role. **Add simulated partner** fills the first empty slot directly if there's only
   one role. Otherwise it opens a list of roles with their starting gear and `about` lines. Opening or
   cancelling the list changes nothing. Choosing a role fills the first empty slot.
 - **Lineup.** In fights with room for several partners, adding returns to a row of standing figures,
@@ -510,7 +510,7 @@ behaviors. No encounter-specific UI is needed.
 - **Saved** as a list of slots per kind, `{ slot, roleId, options? }`, with only the options changed from
   their defaults.
   An empty list is the choice to play alone, and is saved only where a default party would join otherwise. With no entry
-  the default party joins (`partnersToStartWith`), and Reset to defaults removes the entry.
+  the default party joins, and Reset to defaults removes the entry.
   Loading keeps every well-formed entry. `offeredPartners` (`src/hooks/partnerChoices.ts`) then reads it
   against the registry, so a slot or role that is gone is skipped and an option that is gone is ignored.
   Another role keeps the options it shares with the last one.
@@ -531,7 +531,7 @@ Settings search does not index it, as it indexes no control of this panel.
 ### Raid scale
 
 `RaidScaleField` follows the partners for encounters that declare `maxRaidScale` (7 for the Great Olm, 5 for Verzik,
-Xarpus and the Nylocas room). **Auto** follows the party size and takes the place of 1. A number sets a minimum. The numbers
+Xarpus, Sotetseg and the Nylocas room). **Auto** follows the party size and takes the place of 1. A number sets a minimum. The numbers
 stay in place; those below the party size are dimmed and unavailable. At maximum size the whole row is
 read-only and shows the maximum scale, without changing the saved choice. The hint stays below the row,
 with the encounter's `raidScaleHint` on its own line when present. The field is not in Practice.
@@ -547,7 +547,7 @@ with the encounter's `raidScaleHint` on its own line when present. The field is 
 - **`?scale=5`** on the encounter's address opens it at that scale and saves it, and the address shows a chosen one.
   An address without `scale` leaves the saved scale alone, and an unreadable one is Auto. Olm's address carries
   nothing else, so his saved phase, wall and element always stay. Where the address also carries the start (Verzik,
-  Xarpus), one without `phase` opens at the default start, `?scale=5` included, as it did before there were scales.
+  Xarpus, Sotetseg), one without `phase` opens at the default start, `?scale=5` included, as it did before there were scales.
 
 ## Stepped choices
 

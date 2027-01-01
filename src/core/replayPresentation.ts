@@ -383,6 +383,8 @@ export const REPLAY_PLUGIN_SETTING_KEYS = [
   'vardorvisAdditions',
   'whispererAdditionsEnabled',
   'whispererAdditions',
+  'sotetsegAdditionsEnabled',
+  'sotetsegAdditions',
   'attackTimerMetronomeEnabled',
   'attackTimerMetronomeShowBar',
   'attackTimerMetronomeShowTicks',

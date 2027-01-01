@@ -9,6 +9,9 @@ import {
   lapGoal,
   lapGuidance,
   MISSILES,
+  MISSILES_LINE,
+  MISSILES_PROMPT,
+  MISSILES_TIP,
   PREPARE_LEAD,
   RHYTHM_TIP,
   ROW_TILES,
@@ -27,12 +30,18 @@ const STEPS = [0, 1, 2, 3, 4, 5];
 
 export default tech({
   id: 'bandos-door-altar',
-  title: 'Door-altar with the sergeants',
-  goalVersion: 1,
+  title: 'Keep shooting while the sergeants attack',
+  goalVersion: 2,
   purpose: 'method',
   topic: 'Door-altar',
-  about: 'Keep Protect from Missiles on and repeat the lap until Graardor dies.',
+  aliases: ['Protect from Missiles', 'kill Graardor'],
   buildsOn: 'bandos-door-altar-lap',
+  about: 'Keep Protect from Missiles on and repeat the lap until Graardor dies.',
+  teaching: {
+    opening: 'Grimspike throws axes while you run.',
+    focus: 'Turn on Protect from Missiles before Graardor appears. Keep it on as you repeat the lap.',
+    ending: "Protect from Missiles blocked Grimspike's axes. The other sergeants could still hurt you.",
+  },
   evidence: [
     ...DOOR_ALTAR_EVIDENCE,
     'docs/encounters/bandos-facts-spec.md#sergeants',
@@ -40,9 +49,8 @@ export default tech({
     'docs/encounters/bandos-policy.md#6-when-the-sergeants-appear-and-act',
   ],
   situation: bandos.situation({ sergeants: true, ...LAP_SEEDS, throughTick: APPEARS_ON - PREPARE_LEAD - 1 }),
-  places: ROW_TILES,
-  placeLabels: rowLabels(ROW_TILES),
-  tips: [RHYTHM_TIP],
+  markers: { places: ROW_TILES, placeLabels: rowLabels(ROW_TILES) },
+  tips: [MISSILES_TIP, RHYTHM_TIP],
   comparability: LAP_COMPARABILITY,
   guidance: lapGuidance('lap'),
   sections: [
@@ -50,8 +58,7 @@ export default tech({
       id: 'prepare',
       name: 'Prayer',
       start: bandos.beforeAppearing(PREPARE_LEAD),
-      example: [decision('Turn on Protect from Missiles.', beforeOffset(1, MISSILES))],
-      summary: 'Turn on Protect from Missiles before Graardor appears.',
+      example: [decision(MISSILES_PROMPT, beforeOffset(1, MISSILES), MISSILES_LINE)],
       goal: {
         expect: [],
         avoid: [],
@@ -82,8 +89,6 @@ export default tech({
       },
       start: bandos.lapStart({ every: LAP_TICKS, within: LAP_TICKS }),
       example: lapExample({ steps: STEPS, thenShot: false }),
-      summary:
-        'Shoot every four ticks. Keep Protect from Missiles on for Grimspike. The other sergeants can still hurt you.',
       goal: lapGoal({
         steps: STEPS,
         thenShot: false,

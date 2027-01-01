@@ -21,6 +21,8 @@ export const ENCOUNTER_PLUGINS = {
   nylocasAdditions: { encounters: ['nylocas'], label: 'Nylocas' },
   // Only the room's own NPCs (encounters/nylocas/nyloer.ts).
   nyloer: { encounters: ['nylocas'], label: 'Nylocas' },
+  // Only his projectiles, his ball's sound, his room's LOCs and his maze's light (types/sotetsegAdditions.ts).
+  sotetsegAdditions: { encounters: ['sotetseg'], label: 'Sotetseg' },
   tobMistakes: { encounters: ['verzik'], label: 'Verzik Vitur' },
   // Its NPC list covers the Inferno's waves and Zuk, and the Colosseum's warband (types/tzhaarHpTracker.ts).
   tzhaarHpTracker: { encounters: ['inferno', 'sol_heredit'], label: 'Inferno, Colosseum' },
@@ -46,6 +48,7 @@ const ENCOUNTER_PLUGIN_SECTION_NAMES: Readonly<Record<string, string>> = {
   vardorvis: 'Vardorvis',
   whisperer: 'Whisperer',
   verzik: 'Verzik Vitur',
+  sotetseg: 'Sotetseg',
   xarpus: 'Xarpus',
   nylocas: 'Nylocas',
 };

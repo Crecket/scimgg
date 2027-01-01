@@ -39,7 +39,10 @@ const PLAYER: [number, number] = [33, 30];
 
 function played(cue: LeviathanAudioCue, position?: [number, number]) {
   const play = vi.fn();
-  const player = new EventAudioPlayer({ play } as unknown as AudioEngine, leviathanAudioRules);
+  const player = new EventAudioPlayer(
+    { play, isSoundReplaced: () => false } as unknown as AudioEngine,
+    leviathanAudioRules,
+  );
   player.onEvents(
     [{ type: LEVIATHAN_AUDIO_EVENT, eventId: 1, tick: 10, cue, ...(position ? { position } : {}) }],
     PLAYER,

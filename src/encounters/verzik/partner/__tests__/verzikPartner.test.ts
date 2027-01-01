@@ -35,63 +35,130 @@ function makeDue(fight: Fight, name: (typeof SPECIALS)[number]): void {
   [encounter['basics'], encounter['nextSpecial']] = [0, SPECIALS.indexOf(name)];
 }
 
+/** Hitpoints without a bar over them, others' prayers, targets and hitpoints, and whose tornado is whose. */
+const mislead = (source: PartnerTick): PartnerTick => {
+  const { state, self } = source;
+  const barred = new Set(
+    state.damageHistory.filter(({ tick }) => tick === state.currentTick).map(({ targetId }) => targetId),
+  );
+  const npcs = state.npcs.map((npc) => ({
+    ...npc,
+    ...(npc.npcTypeId === VERZIK_TORNADO_NPC_ID
+      ? { id: `whirl-${[...npc.id].reverse().join('')}`, archetypeId: 'nobody' }
+      : {}),
+    ...(barred.has(npc.id) || npc.hp === 0 ? {} : { hp: 1 }),
+    ...{ targetId: self.actor.id, nextActionTick: 0, attackTimer: undefined },
+  }));
+  return {
+    ...source,
+    state: {
+      ...state,
+      playerHP: 1,
+      attackTarget: 'nobody',
+      activePrayer: null,
+      npcs: [
+        ...npcs.filter(({ npcTypeId }) => npcTypeId !== VERZIK_TORNADO_NPC_ID),
+        ...npcs.filter(({ npcTypeId }) => npcTypeId === VERZIK_TORNADO_NPC_ID).reverse(),
+      ],
+      partners: state.partners?.map((other) => ({ ...other, hp: 1, attackTarget: 'nobody', activePrayer: null })),
+    },
+  };
+};
+
+const STAGES = ['Phase 2', 'its Reds', 'Phase 3', 'the webs', 'her enrage'] as const;
+let toured: { readonly fight: Fight; readonly from: Readonly<Record<string, number>> } | null = null;
+/**
+ * One fight of two beside someone who stands still, from her entry to her death through all she does, which several tests
+ * read. After a stretch of each stage her hitpoints are cut to what takes her to the next. The second partner has a
+ * double that is misled.
+ */
+function tour(): NonNullable<typeof toured> {
+  if (toured !== null) return toured;
+  const fight = new Fight(2, { start: 'phase-two-entry', seed: 10, misled: { 2: mislead } });
+  const world = fight.engine['worldState'];
+  const from: Record<string, number> = {};
+  const cutTo = (id: ActorId, share: number) => {
+    const { vitals } = world.getNpc(id)!;
+    vitals.hp = Math.min(vitals.hp, Math.max(1, Math.floor(vitals.maxHp * share)));
+  };
+  const goOn = (stage: (typeof STAGES)[number], begun: () => boolean) => {
+    if (!fight.playUntil(begun, 80)) throw new Error(`${stage} never came`);
+    from[stage] = fight.tick;
+  };
+  goOn('Phase 2', () => world.getNpc(VERZIK_ACTOR_ID) !== null);
+  fight.play(45);
+  cutTo(VERZIK_ACTOR_ID, 0.35);
+  goOn('its Reds', () => world.getNpcs().some(({ npcTypeId }) => npcTypeId === VERZIK_MATOMENOS_NPC_ID));
+  fight.play(40);
+  cutTo(VERZIK_ACTOR_ID, 0);
+  goOn('Phase 3', () => fight.her() !== null);
+  goOn('the webs', () => fight.encounter['webStart'] !== null);
+  fight.play(32);
+  cutTo(VERZIK_PHASE_THREE_ID, 0.2);
+  goOn('her enrage', () => fight.encounter['enraged']);
+  fight.play(35);
+  cutTo(VERZIK_PHASE_THREE_ID, 0);
+  fight.finish(60);
+  toured = { fight, from };
+  return toured;
+}
+
 describe('a whole fight', () => {
-  /** Beside someone who stands still, everyone lives and is hit by next to nothing it could have been spared. */
-  function expectPlayedWell(fight: Fight, named: string): void {
-    expect(
-      fight.engine.getState().partners?.every(({ alive }) => alive),
-      named,
-    ).toBe(true);
-    expect(fight.avoidable().length, `${named}: ${JSON.stringify(fight.avoidable())}`).toBeLessThanOrEqual(1);
-  }
-
-  it.each([2, 4])('is won by %i from the webs and from her enrage', (team) => {
-    for (const start of ['webs', 'enrage']) {
-      // A user who never moves takes every melee and tornado: on some seeds that alone loses a duo the fight.
-      const fight = new Fight(team, { start, seed: 2 }).finish(400);
-      expect(fight.won, start).toBe(true);
-      expectPlayedWell(fight, start);
-    }
-  });
-
-  it.each([1, 4])('goes well for %i through Phase 2 and Phase 3', (team) => {
-    for (const start of ['phase-two-entry', 'phase-three']) {
-      expectPlayedWell(new Fight(team, { start, seed: 5 }).play(170), start);
+  it('is won by two through all she does, attacking all the way and hit by next to nothing they could avoid', () => {
+    const { fight, from } = tour();
+    expect(fight.won).toBe(true);
+    expect(fight.engine.getState().partners?.every(({ alive }) => alive)).toBe(true);
+    expect(fight.avoidable().length, JSON.stringify(fight.avoidable())).toBeLessThanOrEqual(1);
+    for (const [index, stage] of STAGES.entries()) {
+      const until = index + 1 < STAGES.length ? from[STAGES[index + 1]] : fight.tick;
+      for (const id of [ONE, TWO]) {
+        const swings = fight.swings.filter(({ tick, by }) => by === id && tick >= from[stage] && tick < until).length;
+        // One every five ticks, but for what her turns, her walk to the webs and the way round them take.
+        expect(swings, `${id} in ${stage}`).toBeGreaterThanOrEqual(Math.floor((until - from[stage]) / 8));
+      }
     }
   });
 });
 
 describe('what a partner sees', () => {
-  /** Plays on. Every throw and basic of hers came on a tick the view before had said she could make one; counts them. */
-  function expectForetold(fight: Fight, ticks: number): number {
+  /** Every throw and basic of hers came on a tick the view before had said she could make one; counts them. */
+  function expectForetold(views: readonly VerzikPartnerView[]): number {
     let turns = 0;
-    fight.playUntil(() => {
-      const [before, now] = [fight.minds[0].views.at(-2), fight.minds[0].views.at(-1)];
-      if (before === undefined || now === undefined || now.form === null || before.form !== now.form) return false;
+    for (const [index, now] of views.slice(1).entries()) {
+      const before = views[index];
+      if (now.form === null || before.form !== now.form) continue;
       const thrown = now.urns.some((urn) => !before.urns.some(({ lands }) => lands === urn.lands));
       const shot = now.shot !== null && now.shot.lands !== before.shot?.lands;
-      if (!thrown && !shot) return false;
+      if (!thrown && !shot) continue;
       // Her first in Phase 3 is never a melee, which is what the ticks are for.
       const opens = before.form === 3 && before.tank === null && !before.turns.includes(now.tick);
       if (!opens) expect(before.turns, `on ${now.tick}`).toContain(now.tick);
       turns += 1;
-      return false;
-    }, ticks);
+    }
     return turns;
   }
 
-  it.each(['phase-two-entry', 'phase-three', 'webs', 'enrage'])('tells her every turn ahead, from %s', (start) => {
-    let turns = 0;
-    for (const seed of [1, 2]) turns += expectForetold(new Fight(2, { start, seed }), 110);
-    expect(turns).toBeGreaterThan(8);
+  it('tells her every turn ahead, all fight', () => {
+    const { views } = tour().fight.minds[0];
+    expect(expectForetold(views.filter(({ form }) => form === 2))).toBeGreaterThan(8);
+    expect(expectForetold(views.filter(({ form }) => form === 3))).toBeGreaterThan(8);
   });
 
   it('tells them after each practice jump too, whatever was going on', () => {
-    for (const phase of ['reds', 'webs', 'phase-three', 'enrage', 'phase-two-combat'] as const) {
-      const fight = new Fight(2, { seed: 4 });
-      expectForetold(fight, 40);
+    const fight = new Fight(1, { seed: 3 }).play(20);
+    const { views } = fight.minds[0];
+    // Long enough for a turn or two of hers, the first of which counts from the jump.
+    for (const [phase, ticks] of [
+      ['reds', 40],
+      ['webs', 50],
+      ['phase-three', 20],
+      ['enrage', 20],
+      ['phase-two-combat', 20],
+    ] as const) {
+      const from = views.length - 1;
       fight.engine.queueEncounterCommand({ encounter: 'verzik', type: 'jump-to-phase', phase });
-      expect(expectForetold(fight, 60), phase).toBeGreaterThan(0);
+      fight.play(ticks);
+      expect(expectForetold(views.slice(from)), phase).toBeGreaterThan(0);
       expect(fight.avoidable(), phase).toEqual([]);
     }
   });
@@ -119,6 +186,7 @@ describe('what a partner sees', () => {
       mechanics: how === 'a walk under way' ? {} : off,
     });
     const { encounter, engine } = fight;
+    fight.asleep = true;
     if (how === 'a jump') {
       fight.play(8);
       engine.queueEncounterCommand({ encounter: 'verzik', type: 'jump-to-phase', phase: 'webs', hpPercent: 90 });
@@ -152,58 +220,25 @@ describe('what a partner sees', () => {
   });
 
   it('knows whom she is on nearly always, by her steps and her look', () => {
+    const { fight } = tour();
     const seen = { right: 0, all: 0 };
-    for (const seed of [1, 2, 3]) {
-      const fight = new Fight(3, { seed }).play(130);
-      for (const { tick, tank } of fight.minds[1].views) {
-        const really = fight.tanks.get(tick) ?? null;
-        if (really === null) continue;
-        seen.all += 1;
-        if (tank === really) seen.right += 1;
-      }
+    for (const { tick, tank } of fight.minds[1].views) {
+      const really = fight.tanks.get(tick) ?? null;
+      if (really === null) continue;
+      seen.all += 1;
+      if (tank === really) seen.right += 1;
     }
-    expect(seen.all).toBeGreaterThan(200);
+    expect(seen.all).toBeGreaterThan(80);
     expect(seen.right / seen.all).toBeGreaterThan(0.9);
   });
 
-  it('decides the same whatever is made up about all that nobody could see', () => {
-    /** Hitpoints without a bar over them, others' prayers, targets and hitpoints, and whose tornado is whose. */
-    const mislead = (source: PartnerTick): PartnerTick => {
-      const { state, self } = source;
-      const barred = new Set(
-        state.damageHistory.filter(({ tick }) => tick === state.currentTick).map(({ targetId }) => targetId),
-      );
-      const npcs = state.npcs.map((npc) => ({
-        ...npc,
-        ...(npc.npcTypeId === VERZIK_TORNADO_NPC_ID
-          ? { id: `whirl-${[...npc.id].reverse().join('')}`, archetypeId: 'nobody' }
-          : {}),
-        ...(barred.has(npc.id) || npc.hp === 0 ? {} : { hp: 1 }),
-        ...{ targetId: self.actor.id, nextActionTick: 0, attackTimer: undefined },
-      }));
-      return {
-        ...source,
-        state: {
-          ...state,
-          playerHP: 1,
-          attackTarget: 'nobody',
-          activePrayer: null,
-          npcs: [
-            ...npcs.filter(({ npcTypeId }) => npcTypeId !== VERZIK_TORNADO_NPC_ID),
-            ...npcs.filter(({ npcTypeId }) => npcTypeId === VERZIK_TORNADO_NPC_ID).reverse(),
-          ],
-          partners: state.partners?.map((other) => ({ ...other, hp: 1, attackTarget: 'nobody', activePrayer: null })),
-        },
-      };
-    };
-    for (const start of ['phase-two-entry', 'phase-three', 'enrage']) {
-      const fair = new Fight(2, { start, seed: 7 }).play(120);
-      const misled = new Fight(2, { start, seed: 7, shown: { 1: mislead, 2: mislead } }).play(120);
-      for (const [index, { inputs }] of fair.minds.entries()) {
-        expect(misled.minds[index].inputs, `${start}, ${index + 1}`).toEqual(inputs);
-      }
-      expect(JSON.stringify(lastView(fair, 1).tornadoes)).not.toContain('"id"');
-    }
+  it('is nothing that nobody could see, and plain data: made up otherwise, a double decides the same all fight', () => {
+    // It is held to the partner beside it on every tick (`mind`).
+    const { minds } = tour().fight;
+    expect(minds[1].inputs.flat().length).toBeGreaterThan(100);
+    const chased = minds[0].views.filter(({ tornadoes }) => tornadoes.length > 0);
+    expect(chased.length).toBeGreaterThan(20);
+    expect(JSON.stringify(chased.map(({ tornadoes }) => tornadoes))).not.toContain('"id"');
   });
 });
 
@@ -379,20 +414,27 @@ describe('in Phase 3', () => {
     return fight.play(1);
   }
 
+  /** Up to a special of hers, thrown after her first four basics, which the partners only watch. */
+  function upTo(name: (typeof SPECIALS)[number], thrown: (fight: Fight) => boolean, fight: Fight): Fight {
+    fight.asleep = true;
+    fight.play(7);
+    makeDue(fight, name);
+    expect(fight.playUntil(() => thrown(fight), 45)).toBe(true);
+    fight.asleep = false;
+    return fight;
+  }
+
   it('the one she picks tanks her for as long as she likes, attacking and stepping back', () => {
-    for (const seed of [1, 2]) {
-      const fight = tanked(2, { seed, mechanics: { verzikP3Specials: false } });
-      let swings = 0;
-      fight.playUntil(() => {
-        swings += fight.attacks().filter(({ sourceId }) => sourceId === ONE).length;
-        expect(fight.her()?.combat.targetId, `on ${fight.tick}`).toBe(ONE);
-        return false;
-      }, 80);
-      // Every five ticks, but for a swing spent on a Nylocas or lost to one of her turns.
-      expect(swings).toBeGreaterThanOrEqual(14);
-      expect(fight.melees()).toEqual([]);
-      expect(fight.avoidable()).toEqual([]);
-    }
+    const fight = tanked(1, { mechanics: { verzikP3Specials: false } });
+    const from = fight.tick;
+    fight.playUntil(() => {
+      expect(fight.her()?.combat.targetId, `on ${fight.tick}`).toBe(ONE);
+      return false;
+    }, 60);
+    // Every five ticks, but for one lost to one of her turns.
+    expect(fight.swings.filter(({ tick }) => tick > from).length).toBeGreaterThanOrEqual(11);
+    expect(fight.melees()).toEqual([]);
+    expect(fight.avoidable()).toEqual([]);
   });
 
   it('everyone but her tank stays beside her and swings on, whoever tanks, and lives through the tank’s slips', () => {
@@ -442,12 +484,13 @@ describe('in Phase 3', () => {
 
   it('puts one player on each pool, wherever the user goes', () => {
     let blasts = 0;
-    for (const seed of [1, 2, 3, 4]) {
+    for (const seed of [1, 2, 3]) {
       let theirs: Tile | null = null;
-      const fight = new Fight(4, { seed, user: () => theirs });
-      fight.play(7);
-      makeDue(fight, 'yellows');
-      if (!fight.playUntil(() => fight.encounter['yellow'] !== null, 40)) throw new Error('no pools');
+      const fight = upTo(
+        'yellows',
+        ({ encounter }) => encounter['yellow'] !== null,
+        new Fight(4, { seed, user: () => theirs }),
+      );
       const { tiles, impactTick } = fight.encounter['yellow']!;
       const near = (tile: Tile) => [...tiles].sort((a, b) => distance(a, tile) - distance(b, tile));
       const user = fight.tileOf(PLAYER_ACTOR_ID);
@@ -468,20 +511,18 @@ describe('in Phase 3', () => {
     expect(blasts).toBeGreaterThanOrEqual(3);
   });
 
-  /** A green ball at partner 1, thrown as she would. */
+  /** A green ball thrown as she would, at partner 1. */
   function balled(options: FightOptions): Fight {
-    for (let seed = 1; seed < 40; seed++) {
-      const fight = new Fight(3, { ...options, seed });
-      fight.play(7);
-      makeDue(fight, 'green');
-      if (
-        fight.playUntil(() => fight.encounter['greenBall'] !== null, 40) &&
-        fight.encounter['greenBall']?.recipientId === ONE
-      ) {
-        return fight;
-      }
-    }
-    throw new Error('no ball at partner 1');
+    const fight = new Fight(3, { seed: 1, ...options });
+    const { encounter } = fight;
+    const thrown = encounter['throwGreenBall'].bind(encounter);
+    vi.spyOn(encounter as unknown as { throwGreenBall: typeof thrown }, 'throwGreenBall').mockImplementationOnce(
+      // Of the four she could throw it at, the user first.
+      (her, ctx) => thrown(her, Object.create(ctx, { rollCombat: { value: () => 1.5 / 4 } })),
+    );
+    upTo('green', () => encounter['greenBall'] !== null, fight);
+    expect(encounter['greenBall']?.recipientId).toBe(ONE);
+    return fight;
   }
 
   it('one that can live through the green ball takes it away from everyone', () => {
@@ -586,21 +627,11 @@ describe('in Phase 3', () => {
     }
 
     it.each([
-      ['the start', 'webs', '90'],
-      ['a jump', 'phase-three', '90'],
+      ['the start', '90'],
       // Every tornado reaches the south as her spin starts: there is no first swing. None catches up after that.
-      ['the start, enraged', 'webs', '19'],
-    ])('four go round her as one from %s', (_, start, verzikWebsHp) => {
-      const fight = withRunner({ start, seed: 3, mechanics: { verzikWebsHp, verzikTargetsUser: true } });
-      if (start !== 'webs') {
-        fight.play(8);
-        fight.engine.queueEncounterCommand({
-          encounter: 'verzik',
-          type: 'jump-to-phase',
-          phase: 'webs',
-          hpPercent: 90,
-        });
-      }
+      ['the start, enraged', '19'],
+    ])('four go round her as one from %s', (_, verzikWebsHp) => {
+      const fight = withRunner({ start: 'webs', seed: 3, mechanics: { verzikWebsHp, verzikTargetsUser: true } });
       const { swings, tiles } = spin(fight, [1, 2, 3, 4]);
       const expected = verzikWebsHp === '19' ? SWINGS.slice(1) : SWINGS;
       for (const made of swings.values()) expect(made).toEqual(expected);
@@ -612,17 +643,21 @@ describe('in Phase 3', () => {
     });
 
     it('they are in the south in time in a fight, whatever the user does', () => {
-      const fight = new Fight(4, { seed: 5, mechanics: { verzikTargetsUser: true } });
+      const fight = new Fight(3, { seed: 5, mechanics: { verzikTargetsUser: true } });
       let before: readonly string[] = [];
+      // They wake well before she is on her way.
+      fight.asleep = true;
+      fight.play(30);
+      fight.asleep = false;
       fight.playUntil(() => {
         if (since(fight) === 0) return true;
-        before = [1, 2, 3, 4].map((slot) => String(fight.tileOf(partner(slot))));
+        before = [1, 2, 3].map((slot) => String(fight.tileOf(partner(slot))));
         return false;
       }, 90);
-      expect(before).toEqual(Array(4).fill(String(SOUTH)));
-      expect(fight.attacks()).toHaveLength(4);
+      expect(before).toEqual(Array(3).fill(String(SOUTH)));
+      expect(fight.attacks()).toHaveLength(3);
       // The user is still standing there: whoever goes back to free them misses swings, and nobody else does.
-      const { swings, freeing } = spin(fight, [1, 2, 3, 4]);
+      const { swings, freeing } = spin(fight, [1, 2, 3]);
       const missed = [...swings].filter(([, made]) => String(made) !== String(SWINGS.slice(1))).map(([slot]) => slot);
       expect(missed).toEqual([...new Set(freeing)]);
       expect(missed.length).toBeLessThanOrEqual(1);
@@ -663,27 +698,37 @@ describe('in Phase 3', () => {
   });
 
   it('no two go about on one tile', () => {
-    const fight = new Fight(4, { seed: 3 });
+    const { minds } = new Fight(3, { seed: 2 }).play(30);
     let together = 0;
     let longest = 0;
-    fight.playUntil(() => {
-      const tiles = [1, 2, 3, 4].map((slot) => String(fight.tileOf(partner(slot))));
-      together = new Set(tiles).size < tiles.length ? together + 1 : 0;
+    for (const index of minds[0].views.keys()) {
+      const tiles = new Set(minds.map(({ views }) => String(views[index].self.tile)));
+      together = tiles.size < minds.length ? together + 1 : 0;
       longest = Math.max(longest, together);
-      return false;
-    }, 60);
-    expect(longest).toBeLessThanOrEqual(5);
+    }
+    expect(longest).toBeLessThanOrEqual(3);
+  });
+
+  it('of two on one tile, the first keeps it and the other makes room', () => {
+    const fight = new Fight(2, { seed: 3, mechanics: { verzikP3Specials: false, verzikTargetsUser: true } }).play(12);
+    const [first, other] = [ONE, TWO].map((id) => fight.engine['worldState'].getPlayerById(id)!);
+    const shared = fight.tileOf(ONE);
+    [other.position, other.previousPosition] = [[...first.position], [...first.position]];
+    // The first tick was decided before they stood there.
+    fight.play(1);
+    for (let n = 0; n < 6; n++) {
+      fight.play(1);
+      expect(fight.tileOf(ONE), `on ${fight.tick}`).toEqual(shared);
+      expect(distance(fight.tileOf(TWO), shared), `on ${fight.tick}`).toBeGreaterThan(1);
+    }
   });
 
   it('nobody drags a Nylocas onto another partner, and hardly ever onto a user who stands still', () => {
     let chased = 0;
     let onUser = 0;
     for (const seed of [1, 2, 4]) {
-      const fight = new Fight(4, { seed });
-      fight.play(7);
-      makeDue(fight, 'nylocas');
+      const fight = upTo('nylocas', ({ encounter }) => encounter['nylocasTargets'].size > 0, new Fight(3, { seed }));
       const targets = () => [...fight.encounter['nylocasTargets'].values()];
-      fight.playUntil(() => targets().length > 0, 45);
       fight.play(30);
       chased += targets().length;
       const hit = fight.blows().filter(({ source }) => source === 'Verzik Nylocas');

@@ -3236,6 +3236,103 @@ EQUIPMENT_PRESETS.nylocas = {
   naked: NO_EQUIPMENT_FALLBACK,
 };
 
+/** What every Sotetseg set carries after its one switch. */
+const SOTETSEG_SUPPLIES = [
+  { id: 21003 }, // Elder maul
+  { id: 13652 }, // Dragon claws
+  { id: 23685 }, // Divine super combat potion(4)
+  { id: 3024 }, // Super restore(4)
+  { id: 3024 },
+  { id: 6685 }, // Saradomin brew(4)
+  { id: 6685 },
+  { id: 3024 },
+  { id: 12625 }, // Stamina potion(4)
+  { id: 6685 },
+  { id: 6685 },
+  { id: 385 }, // Shark
+  { id: 385 },
+  { id: 4417 }, // Guthix rest(4)
+  { id: 4417 },
+  { id: 11090 }, // Phoenix necklace
+  { id: 11090 },
+  { id: 385 },
+  { id: 385 },
+  { id: 25818 }, // Book of the Dead
+  { id: 27281 }, // Divine rune pouch
+];
+const SOTETSEG_COMBAT_SUPPLIES: CombatSupplies = {
+  equippedAmmo: { id: 33595 }, // Seeking dragon arrow
+  quiverAmmo: null,
+  runePouch: ARCEUUS_DIVINE_RUNE_POUCH,
+  blowpipe: null,
+  selectedSpell: null,
+  spellbook: 'arceuus',
+};
+
+/** The set each start opens in (`EncounterDescriptor.defaultPreset`). */
+export const SOTETSEG_START_PRESETS = { range: 'max_scythe', melee: 'melee_start', maze: 'melee_start' } as const;
+
+EQUIPMENT_PRESETS.sotetseg = {
+  // Worn: what the players of a recorded team shoot him in from the entrance, before they change to the Scythe set of
+  // Theatre of Blood Strategies on the run to him (docs/encounters/sotetseg-facts-spec.md, "The start").
+  max_scythe: {
+    name: 'Range Start',
+    equipment: {
+      head: 11664, // Void ranger helm
+      cape: 28955, // Blessed Dizana's quiver
+      amulet: 33639, // Necklace of rupture
+      weapon: 20997, // Twisted bow
+      body: 13072, // Elite void top
+      legs: 13073, // Elite void robe
+      hands: 8842, // Void knight gloves
+      boots: 31097, // Avernic treads (max)
+      ring: 28307, // Ultor ring
+    },
+    // The one switch, to melee, zig-zags from slot 1 to 4: Scythe, cape, chest, legs, amulet, gloves, helm. The specials
+    // follow it, then the boost. Brews in columns 1-2, and the Guthix rests beside two Phoenix necklaces: a ball tick
+    // eaten with a rest leaves few enough hitpoints to set one off. The utilities are bottom-right. The bow is
+    // two-handed, so nothing drops and there is no free slot.
+    inventory: parseInventoryFromSetup([
+      { id: 22325 }, // Scythe of Vitur
+      { id: 30779 }, // Radiant oathplate chest
+      { id: 29801 }, // Amulet of rancour
+      { id: 28254 }, // Sanguine torva full helm
+      { id: 24224 }, // Infernal cape (l)
+      { id: 30781 }, // Radiant oathplate legs
+      { id: 22981 }, // Ferocious gloves
+      ...SOTETSEG_SUPPLIES,
+    ]),
+    supplies: SOTETSEG_COMBAT_SUPPLIES,
+  },
+  // The same set, already changed into melee: the bow and its Void take the slots the melee pieces came from.
+  melee_start: {
+    name: 'Melee Start',
+    equipment: {
+      head: 28254, // Sanguine torva full helm
+      cape: 24224, // Infernal cape (l)
+      amulet: 29801, // Amulet of rancour
+      weapon: 22325, // Scythe of Vitur
+      body: 30779, // Radiant oathplate chest
+      legs: 30781, // Radiant oathplate legs
+      hands: 22981, // Ferocious gloves
+      boots: 31097, // Avernic treads (max)
+      ring: 28307, // Ultor ring
+    },
+    inventory: parseInventoryFromSetup([
+      { id: 20997 }, // Twisted bow
+      { id: 13072 }, // Elite void top
+      { id: 33639 }, // Necklace of rupture
+      { id: 11664 }, // Void ranger helm
+      { id: 28955 }, // Blessed Dizana's quiver
+      { id: 13073 }, // Elite void robe
+      { id: 8842 }, // Void knight gloves
+      ...SOTETSEG_SUPPLIES,
+    ]),
+    supplies: SOTETSEG_COMBAT_SUPPLIES,
+  },
+  naked: NO_EQUIPMENT_FALLBACK,
+};
+
 // Derive every real set's requirements from the items it uses (see itemRequirements.ts),
 // so a set is only selectable when the player can wield/wear all of its gear. The
 // No-Equipment fallback stays requirement-free by design.

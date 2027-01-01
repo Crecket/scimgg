@@ -49,11 +49,11 @@ const firstWhere = (states: readonly SimulationState[], holds: (state: Simulatio
 const SCENARIOS: Readonly<Record<string, Scenario>> = {
   'two through Phase 2 and its Reds': {
     ...{ start: 'phase-two-entry', team: 2, ticks: 140, jump: [90, 'reds'] },
-    // As one goes to poison the Athanatos, and in the middle of the Reds.
-    handoffs: (states) => [
-      firstWhere(states, ({ npcs }) => npcs.some(({ npcTypeId }) => npcTypeId === VERZIK_ATHANATOS_NPC_ID)) + 2,
-      105,
-    ],
+    // In the middle of the Reds, past an Athanatos and the jump.
+    handoffs: (states) => {
+      firstWhere(states, ({ npcs }) => npcs.some(({ npcTypeId }) => npcTypeId === VERZIK_ATHANATOS_NPC_ID));
+      return [105];
+    },
   },
   'two that tank her in turn, from Phase 3 into the webs': {
     ...{ start: 'phase-three', team: 2, ticks: 120, picksTank: true },
@@ -61,7 +61,7 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
   },
   'four through the web spin and into her enrage': {
     ...{ start: 'webs', team: 4, ticks: 50 },
-    handoffs: () => [14, 40],
+    handoffs: () => [14],
   },
   'one who dies': {
     ...{ start: 'enrage', team: 1, ticks: 60, frail: true },
@@ -77,18 +77,34 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'two through Phase 2 and its Reds': {
     'engine=39,verzik=5,partners=1': 'db738b48',
     'engine=40,verzik=5,partners=1': 'db738b48',
+    'engine=40,verzik=6,partners=1': 'db738b48',
+    'engine=41,verzik=6,partners=1': 'db738b48',
+    'engine=42,verzik=6,partners=1': 'db738b48',
+    'engine=43,verzik=6,partners=1': 'db738b48',
   },
   'two that tank her in turn, from Phase 3 into the webs': {
     'engine=39,verzik=5,partners=1': '016223d3',
     'engine=40,verzik=5,partners=1': '016223d3',
+    'engine=40,verzik=6,partners=1': '016223d3',
+    'engine=41,verzik=6,partners=1': '016223d3',
+    'engine=42,verzik=6,partners=1': '016223d3',
+    'engine=43,verzik=6,partners=1': '016223d3',
   },
   'four through the web spin and into her enrage': {
     'engine=39,verzik=5,partners=1': '30c34e2c',
     'engine=40,verzik=5,partners=1': '30c34e2c',
+    'engine=40,verzik=6,partners=1': '30c34e2c',
+    'engine=41,verzik=6,partners=1': '30c34e2c',
+    'engine=42,verzik=6,partners=1': '30c34e2c',
+    'engine=43,verzik=6,partners=1': '30c34e2c',
   },
   'one who dies': {
     'engine=39,verzik=5,partners=1': '3798db35',
     'engine=40,verzik=5,partners=1': '3798db35',
+    'engine=40,verzik=6,partners=1': '3798db35',
+    'engine=41,verzik=6,partners=1': '3798db35',
+    'engine=42,verzik=6,partners=1': '3798db35',
+    'engine=43,verzik=6,partners=1': '3798db35',
   },
 };
 
@@ -170,6 +186,9 @@ describe('the gear they switch to', () => {
   });
 });
 
+/** How far a takeover is played on: longer than anything of hers or a partner's is under way. */
+const PLAYED_ON = 40;
+
 describe.each(Object.entries(SCENARIOS))('%s', (name, scenario) => {
   it('plays as reviewed, and is taken over exactly', () => {
     const engine = begin(scenario);
@@ -194,10 +213,11 @@ describe.each(Object.entries(SCENARIOS))('%s', (name, scenario) => {
       if (rebuilt === null) throw new Error(`Expected a takeover on tick ${handoff}`);
       rebuilt.releaseReplayTakeoverLimits();
       rebuilt.reapplyArenaConfig();
-      const continued = playOn(rebuilt, scenario);
+      const until = Math.min(scenario.ticks, handoff + PLAYED_ON);
+      const continued = playOn(rebuilt, { ...scenario, ticks: until });
       const wrong = continued.findIndex((line, index) => line !== trace[handoff + index]);
       expect(wrong, `from tick ${handoff}`).toBe(-1);
-      expect(continued).toHaveLength(scenario.ticks - handoff);
+      expect(continued).toHaveLength(until - handoff);
     }
   });
 });

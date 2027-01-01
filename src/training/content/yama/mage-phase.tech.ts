@@ -2,9 +2,14 @@ import { learnerTech } from './learnerPath';
 
 export default learnerTech({
   id: 'yama-mage-phase',
-  title: 'The whole phase',
+  title: 'Defeat Yama in phase 3',
   goalVersion: 3,
-  about: 'Play all of phase 3 with everything on, until Yama dies.',
+  about: 'Fight through phase 3 until Yama dies. Switch prayers, dodge fireballs, skip waves and kill the flares.',
+  teaching: {
+    opening: 'Cast Mark of Darkness, then attack Yama. This time the fight continues until he dies.',
+    focus: 'Click Yama again after each dodge or pair of flares. Watch for his next attack as you cast.',
+  },
+  aliases: ['Spellbook', 'whole phase', 'full phase'],
   buildsOn: 'yama-mage-flares',
   layers: { fireballs: true, waves: true, voidFlares: true },
   untilKill: true,
@@ -19,9 +24,4 @@ export default learnerTech({
     'src/core/combat/player/ordinaryAttackModifiers.ts',
     'src/core/timers.ts',
   ],
-  summaries: {
-    opening:
-      'It starts fast: cast Mark of Darkness, then attack Yama. Two void flares appear just over half a minute in. Kill each in one cast, then attack Yama again.',
-    loop: 'Each cycle has three Shadow Crashes, three shadow waves and two void flares. The cycle repeats until Yama dies.',
-  },
 });

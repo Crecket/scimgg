@@ -27,7 +27,7 @@ import { nylocasCertification } from '../certification';
 import { isJob, nylocasDuty } from '../duties';
 import { type NylocasWeapon, weaponsOf } from '../gear';
 import { Forecast } from '../ground';
-import { nylocasPartners } from '../index';
+import { nylocasDefaultPartners, nylocasPartners } from '../index';
 import { chooseAim, TARGET_PARAMS, takesAlong } from '../targets';
 import type { NylocasPartnerView, SeenNylocas } from '../view';
 
@@ -315,7 +315,7 @@ describe('the default party', () => {
     ['melee', ['mage', 'ranger']],
     ['freezer', ['mage', 'ranger']],
   ])('fills in around the %s', (role, expected) => {
-    expect(nylocasPartners.defaultPartners?.({ [NYLOCAS_ROLE_KEY]: role })).toEqual(
+    expect(nylocasDefaultPartners({ [NYLOCAS_ROLE_KEY]: role })).toEqual(
       expected.map((other, index) => ({ slot: index + 1, roleId: nylocasPartnerId(other) })),
     );
   });

@@ -5,11 +5,13 @@ import type { NpcActor } from '../../actors/NpcActor';
 import type { PlayerActor } from '../../actors/PlayerActor';
 import type { RicochetFlight, WeaponMotion } from '../../events/types';
 import { isPartner } from '../../players/playerIds';
+import { spendSpellbookSwap } from '../../spellbookSwap';
 import type { ResolvedAttackResources } from '../attackResources';
 import type { AttackResolution, DamageAppliedInfo } from '../CombatSystem';
 import { chebyshevDistanceToRect } from '../distance';
 import type { CombatFormulaStyle } from '../formulas';
 import { calculateProjectileEndTime } from '../hitDelay';
+import { damageableHitpoints } from '../npcHealthHold';
 import type { BoltEffect } from '../playerAttackTypes';
 import { appliedPlayerHitDamage } from '../playerHitApplication';
 import { notifyNpcOfPlayerAttack } from '../retaliation';
@@ -108,7 +110,7 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
   const forcedMiss = isForcedMiss(input, input.target, firstHit);
   const supplementalLaunches = (input.supplementalTargets ?? []).map((supplemental) => ({
     ...supplemental,
-    hpAtLaunch: supplemental.target.vitals.hp,
+    hpAtLaunch: damageableHitpoints(supplemental.target),
     forcedMisses: supplemental.hits.map((hit) => isForcedMiss(input, supplemental.target, hit)),
   }));
   const onKillEffect = input.isSpecialAttack
@@ -116,7 +118,7 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
     : input.manualCast
       ? undefined
       : kerisSunKillHeal(input.player.equipment.weapon, input.deps.encounterRules?.raid);
-  const targetHpAtLaunch = input.target.vitals.hp;
+  const targetHpAtLaunch = damageableHitpoints(input.target);
   const equipmentHitEffects = captureEquipmentHitEffects(input.player.equipment, input.formulaStyle);
   const accuracySucceeded = !forcedMiss && firstHit.accurate;
   // A crossbow shot is one hit on one target, so only the primary's first hit can carry a bolt effect.
@@ -159,6 +161,8 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
     },
     onDamageApplied: (info: DamageAppliedInfo): void => input.deps.onDamageApplied(info),
     onAttackStarted: (): void => {
+      // Only the clicked spell itself: a special that casts its own in its place (Condemn) has no spell resources.
+      if (input.manualCast && input.resources.kind === 'spell') spendSpellbookSwap(input.player);
       // Healing resolves HERE, on the fire tick, not on the hitsplat — see {@link LaunchHeal}. For
       // a Blood Burst/Barrage that means one heal per target the cast rolled against, all of them
       // before any of the damage lands.
@@ -166,8 +170,11 @@ export function launchPlayerAttack(input: PlayerAttackLaunchInput): void {
         ? input.specialAttackDef?.launchHeal
         : resolveSpellLaunchHeal(input.spellId);
       if (launchHeal !== undefined) {
-        if (accuracySucceeded) restoreAtLaunch(input, launchHeal, firstHit);
+        // A special attack's own heal is not a spell's life leech.
+        const heals = ({ immuneToLifeLeech }: NpcActor): boolean => input.isSpecialAttack || !immuneToLifeLeech;
+        if (accuracySucceeded && heals(input.target)) restoreAtLaunch(input, launchHeal, firstHit);
         for (const supplemental of supplementalLaunches) {
+          if (!heals(supplemental.target)) continue;
           for (const [hitIndex, hit] of supplemental.hits.entries()) {
             if (supplemental.forcedMisses[hitIndex] !== true && hit.accurate) {
               restoreAtLaunch(input, launchHeal, hit);

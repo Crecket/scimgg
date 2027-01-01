@@ -355,6 +355,20 @@ describe('Overload (+) potion (20996..20993)', () => {
     expect(engine.getState().stats.attack.current).toBe(drainedBeforePulse + 21);
   });
 
+  it('sets off a Phoenix necklace with one of its hits', () => {
+    const engine = createEngine(51);
+    engine.setInventory([{ id: OVERLOAD_4 }, ...Array(27).fill(null)]);
+    engine['worldState'].getPlayer()!.equipment = { amulet: 11090 };
+    engine.queueItemAction(0);
+    const after = Array.from({ length: 10 }, () => {
+      engine.advanceTick(START_POS);
+      return engine.getState().playerHP;
+    });
+    // The hits on ticks 4, 6, 8 and 10: the last leaves 11, and the necklace adds 30% of 99.
+    expect(after).toEqual([51, 51, 51, 41, 41, 31, 31, 21, 21, 40]);
+    expect(engine['worldState'].getPlayer()!.equipment.amulet).toBeUndefined();
+  });
+
   it.each([
     { label: 'exact 10 HP lethal hit with Redemption active', hpBeforeFinalTick: 10, expectedHitsplat: 10 },
     {

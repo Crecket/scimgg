@@ -1,6 +1,9 @@
+import { PLAYER_ACTOR_ID } from '../../core/players/playerIds';
 import { VENOM_IMMUNITY_CUTOFF } from '../../core/poison';
+import { THRALL_VARIANTS, type ThrallVariant } from '../../core/thralls/thrallData';
 import { INFOBOX_ITEM_IDS } from '../../data/infoboxItemIds';
 import { encounterInfobox } from '../../encounters/practiceChrome';
+import { type ArceuusTimersOptions, DEFAULT_ARCEUUS_TIMERS_OPTIONS } from '../../types/arceuusTimers';
 import {
   type CombatTimers,
   POISON_TICK_INTERVAL,
@@ -8,7 +11,13 @@ import {
   type RaidSupplyEffectType,
 } from '../../types/playerState';
 import type { SimulationState } from '../../types/simulation';
-import { resolveTickColor, type TickColorOverrides, tickCycleValue } from '../../util/tickColor';
+import { SPELLBOOK_DISPLAY_NAMES } from '../../types/spellbook';
+import {
+  resolveTickColor,
+  type TickColorOverrides,
+  type TickCounterNumber,
+  tickCounterNumber,
+} from '../../util/tickColor';
 import type { InfoBoxData } from './infoboxTypes';
 import { formatTicksToClock } from './timerFormat';
 
@@ -18,6 +27,10 @@ export interface InfoBoxSettings {
   /** The tick the count shows as 1. */
   tickCounterOrigin?: number;
   tickCounterColors?: TickColorOverrides;
+  /** Shown in place of the cycle: a lesson's own count. */
+  tickCounterNumber?: TickCounterNumber;
+  /** The Arceuus Timers plugin's boxes: null while it is off, all of them when unset. */
+  arceuusTimers?: ArceuusTimersOptions | null;
   /** Visual: whether the outline is drawn on ALL infobox text (used when enabled). */
   infoboxTextOutlineEnabled?: boolean;
   /** Visual: outline color applied to ALL infobox text (not selection). */
@@ -70,6 +83,97 @@ function saturatedHeartTicksRemaining(timers: CombatTimers): number {
   return lock?.source === 'saturated_heart' ? lock.ticksRemaining : 0;
 }
 
+const ARCEUUS_SPELL_ICONS = '/assets/ui/packs/pack-vanilla/spells/arceuus_spell';
+
+/** The user's own live thrall, or null. */
+function ownThrall(state: SimulationState): { variant: ThrallVariant; ticksRemaining: number | null } | null {
+  for (const npc of state.npcs) {
+    if (npc.ownerId !== PLAYER_ACTOR_ID || !npc.alive) continue;
+    const variant = THRALL_VARIANTS.find(({ npcTypeId }) => npcTypeId === npc.npcTypeId);
+    if (!variant) continue;
+    // Recordings from before the snapshot carried a thrall's expiry have no time to show.
+    return { variant, ticksRemaining: npc.despawnTick === undefined ? null : npc.despawnTick - state.currentTick };
+  }
+  return null;
+}
+
+/** The Arceuus Timers plugin's boxes: for each spell what its live cast has left, then its cooldown. */
+function arceuusInfoboxes(state: SimulationState, shown: ArceuusTimersOptions): InfoBoxData[] {
+  const infoboxes: InfoBoxData[] = [];
+  const { combatTimers } = state;
+  const addTimer = (id: string, icon: string, title: string, ticks: number, detail: (time: string) => string) => {
+    // Not `ticks <= 0`: a recording from before a timer existed has no value for it.
+    if (!(ticks > 0)) return;
+    const time = formatTicksToClock(ticks);
+    infoboxes.push({
+      id,
+      spriteUrl: `${ARCEUUS_SPELL_ICONS}/${icon}.png`,
+      text: time,
+      ticksRemaining: ticks,
+      sampledAtTick: state.currentTick,
+      tooltipTitle: title,
+      tooltipDetail: detail(time),
+    });
+  };
+  const recastIn = (time: string) => `Can be recast in ${time}`;
+
+  if (shown.markOfDarkness) {
+    addTimer(
+      'mark-of-darkness',
+      'mark_of_darkness',
+      'Mark of Darkness',
+      state.markOfDarknessTicksRemaining,
+      (time) => `Demonbane bonus active (${time} remaining)`,
+    );
+  }
+  if (shown.markOfDarknessCooldown) {
+    addTimer(
+      'mark-of-darkness-cooldown',
+      'mark_of_darkness_disabled',
+      'Mark of Darkness',
+      combatTimers.markOfDarknessCooldownTicks,
+      recastIn,
+    );
+  }
+
+  const chargeTicks = combatTimers.deathChargeActiveTicks;
+  if (shown.deathCharge && chargeTicks > 0) {
+    const charges = combatTimers.deathChargeProcsRemaining;
+    infoboxes.push({
+      id: 'death-charge',
+      spriteUrl: `${ARCEUUS_SPELL_ICONS}/death_charge.png`,
+      // A count, not a countdown, so `ticksRemaining` is deliberately unset — setting it makes the
+      // tile render the interpolated timer INSTEAD of this text.
+      text: charges.toString(),
+      ...(charges > 1 ? { tone: 'boost' as const } : {}),
+      tooltipTitle: 'Death Charge',
+      tooltipDetail: `${charges} ${charges === 1 ? 'kill' : 'kills'} left to restore 15% special attack (${formatTicksToClock(chargeTicks)} remaining)`,
+    });
+  }
+  // From the cast, charges left or not: the spell is on cooldown either way.
+  if (shown.deathChargeCooldown) {
+    addTimer(
+      'death-charge-cooldown',
+      'death_charge_disabled',
+      'Death Charge',
+      combatTimers.deathChargeCooldownTicks,
+      recastIn,
+    );
+  }
+
+  const thrall = ownThrall(state);
+  // The sprites' own spelling.
+  const thrallIcon = `ressurect_greater_${thrall?.variant.kind ?? 'ghost'}`;
+  if (shown.thrall && thrall !== null && thrall.ticksRemaining !== null) {
+    const name = thrall.variant.spellName.replace('Resurrect ', '');
+    addTimer('thrall', thrallIcon, 'Thrall', thrall.ticksRemaining, (time) => `${name} (${time} remaining)`);
+  }
+  if (shown.thrallCooldown) {
+    addTimer('thrall-cooldown', `${thrallIcon}_disabled`, 'Thrall', combatTimers.resurrectCooldownTicks, recastIn);
+  }
+  return infoboxes;
+}
+
 export function selectInfoboxes(state: SimulationState, settings?: InfoBoxSettings): InfoBoxData[] {
   const infoboxes: InfoBoxData[] = [];
 
@@ -82,14 +186,20 @@ export function selectInfoboxes(state: SimulationState, settings?: InfoBoxSettin
   const tickCounterMax = settings?.tickCounterMax ?? 4;
 
   if (showTickCounterInfobox && tickCounterMax > 0) {
-    const cycleValue = tickCycleValue(state.currentTick, tickCounterMax, settings?.tickCounterOrigin);
+    const { value, max } = tickCounterNumber(
+      state.currentTick,
+      tickCounterMax,
+      settings?.tickCounterOrigin,
+      settings?.tickCounterNumber,
+    );
     infoboxes.push({
       id: 'tick-counter',
       spriteUrl: '',
-      text: cycleValue.toString(),
-      textColor: resolveTickColor(cycleValue, tickCounterMax, settings?.tickCounterColors),
+      // The box stays while there is no number, so the boxes after it never move.
+      text: value === null ? '-' : value.toString(),
+      textColor: value === null ? undefined : resolveTickColor(value, max, settings?.tickCounterColors),
       tooltipTitle: 'Tick Counter',
-      tooltipDetail: `Tick ${cycleValue} of ${tickCounterMax}`,
+      tooltipDetail: value === null ? 'Not counting right now' : `Tick ${value} of ${max}`,
     });
   }
 
@@ -157,55 +267,48 @@ export function selectInfoboxes(state: SimulationState, settings?: InfoBoxSettin
     });
   }
 
-  const modTicksRemaining = state.markOfDarknessTicksRemaining;
+  const arceuusTimers = settings?.arceuusTimers === undefined ? DEFAULT_ARCEUUS_TIMERS_OPTIONS : settings.arceuusTimers;
+  if (arceuusTimers) infoboxes.push(...arceuusInfoboxes(state, arceuusTimers));
 
-  if (modTicksRemaining > 0) {
-    const modTimeText = formatTicksToClock(modTicksRemaining);
-
+  // Two boxes that can show together, as RuneLite's timers plugin has them (`TimersAndBuffsPlugin`,
+  // VENGEANCE_ACTIVE and VENGEANCE): an unspent cast outlives its cooldown. It draws the live cast with the
+  // Vengeance Other icon (`GameCounter.VENGEANCE_ACTIVE`).
+  if (state.combatTimers.vengeanceActive) {
     infoboxes.push({
-      id: 'mark-of-darkness',
-      spriteUrl: '/assets/ui/packs/pack-vanilla/spells/arceuus_spell/mark_of_darkness.png',
-      text: modTimeText,
-      ticksRemaining: modTicksRemaining,
-      sampledAtTick: state.currentTick,
-      tooltipTitle: 'Mark of Darkness',
-      tooltipDetail: `Demonbane bonus active (${modTimeText} remaining)`,
+      id: 'vengeance',
+      spriteUrl: '/assets/ui/packs/pack-vanilla/spells/lunar_spell/vengeance_other.png',
+      text: '1',
+      tooltipTitle: 'Vengeance',
+      tooltipDetail: 'The next hit you take from an NPC reflects 75% of its damage',
     });
   }
 
-  // Death Charge shows as TWO boxes, because the two numbers a player acts on are never the same
-  // number. While the cast is live what matters is how many kills it will still pay out on; once
-  // it is spent or expired what matters is when it can be recast. Splitting them also stops the
-  // common case rendering two identical countdowns: the window and the cooldown are both 100 ticks
-  // and start on the same tick, so they only diverge after the procs are used.
-  const deathChargeActive = state.combatTimers.deathChargeActiveTicks;
-  const deathChargeCooldown = state.combatTimers.deathChargeCooldownTicks;
-
-  if (deathChargeActive > 0) {
-    const charges = state.combatTimers.deathChargeProcsRemaining;
-    const windowText = formatTicksToClock(deathChargeActive);
+  const vengeanceCooldown = state.combatTimers.vengeanceCooldownTicks;
+  if (vengeanceCooldown > 0) {
+    const cooldownText = formatTicksToClock(vengeanceCooldown);
     infoboxes.push({
-      id: 'death-charge',
-      spriteUrl: '/assets/ui/packs/pack-vanilla/spells/arceuus_spell/death_charge.png',
-      // A count, not a countdown, so `ticksRemaining` is deliberately unset — setting it makes the
-      // tile render the interpolated timer INSTEAD of this text.
-      text: charges.toString(),
-      ...(charges > 1 ? { tone: 'boost' as const } : {}),
-      tooltipTitle: 'Death Charge',
-      tooltipDetail: `${charges} ${charges === 1 ? 'kill' : 'kills'} left to restore 15% special attack (${windowText} remaining)`,
-    });
-  }
-
-  if (deathChargeCooldown > 0 && deathChargeActive === 0) {
-    const cooldownText = formatTicksToClock(deathChargeCooldown);
-    infoboxes.push({
-      id: 'death-charge-cooldown',
-      spriteUrl: '/assets/ui/packs/pack-vanilla/spells/arceuus_spell/death_charge_disabled.png',
+      id: 'vengeance-cooldown',
+      spriteUrl: '/assets/ui/packs/pack-vanilla/spells/lunar_spell/vengeance.png',
       text: cooldownText,
-      ticksRemaining: deathChargeCooldown,
+      ticksRemaining: vengeanceCooldown,
       sampledAtTick: state.currentTick,
-      tooltipTitle: 'Death Charge',
+      tooltipTitle: 'Vengeance',
       tooltipDetail: `Can be recast in ${cooldownText}`,
+    });
+  }
+
+  // RuneLite's Spellbook Reset timer (`GameTimer.SPELLBOOK_SWAP`).
+  const { swappedSpellbook } = state;
+  if (swappedSpellbook !== undefined) {
+    const resetText = formatTicksToClock(swappedSpellbook.ticksRemaining);
+    infoboxes.push({
+      id: 'spellbook-swap',
+      spriteUrl: '/assets/ui/packs/pack-vanilla/spells/lunar_spell/spellbook_swap.png',
+      text: resetText,
+      ticksRemaining: swappedSpellbook.ticksRemaining,
+      sampledAtTick: state.currentTick,
+      tooltipTitle: 'Spellbook Swap',
+      tooltipDetail: `One ${SPELLBOOK_DISPLAY_NAMES[swappedSpellbook.book]} spell (${resetText} remaining)`,
     });
   }
 

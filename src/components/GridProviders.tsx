@@ -13,6 +13,8 @@ import type { ApplyBossHpPreset, DebugActionInfo, MechanicsToggleInfo } from '..
 import type { GameEvent } from '../core/events/types';
 import type { GamePanelTabStore } from '../core/gamePanelTabStore';
 import type { SimulationEngine } from '../core/SimulationEngine';
+import { SceneArrival, type ShownScene } from '../core/sceneArrival';
+import type { SwappableSpellbook } from '../core/spellbookSwap';
 import { TickProgressStore } from '../core/tickProgressStore';
 import { encounterPresentationModuleForKind } from '../encounters/presentationModules';
 import type { InfoboxPinTarget, UIPosition } from '../hooks/usePersistedSettings';
@@ -40,7 +42,8 @@ interface GridProvidersSimulationProps {
   activeEncounterKind: string;
   activeMechanicsConfig: MechanicsConfig;
   gamePanelTabStore: GamePanelTabStore;
-  addMarker: (x: number, y: number, regionId?: number) => void;
+  /** Absent while the tiles drawn are not the player's to edit: see `GridProps.onMarkTile`. */
+  addMarker?: (x: number, y: number, regionId?: number) => void;
   antiDragState: AntiDragState;
   cacheManager: CacheManager;
   encounterDebugActions: readonly DebugActionInfo[];
@@ -74,6 +77,9 @@ interface GridProvidersSimulationProps {
   handleIntroComplete: () => void;
   handleMarkOfDarknessCast: () => void;
   handleDeathChargeCast: () => void;
+  handleVengeanceCast: () => void;
+  handleCureMeCast: () => void;
+  handleSpellbookSwapCast: (book: SwappableSpellbook) => void;
   handleThrallCast: (spellName: string) => void;
   handleMechanicsConfigChange: (config: MechanicsConfig) => void;
   /** The active setup's context and actions (`GridProps.setupContext`). */
@@ -124,18 +130,19 @@ interface GridProvidersSimulationProps {
   tileMarkerLastColor: string;
   tileMarkerLastOpacity: number;
   tileMarkers: TileMarker[];
-  /** Training's static places: drawn with the player's markers, never editable as theirs. */
-  teachingTileMarkers?: TileMarker[];
   /** Training's ghost for both world views; stable between changes, so the scene does not rebuild it. */
   ghostActor?: GridProps['ghostActor'];
   stepMarks?: GridProps['stepMarks'];
   playerSpeech?: GridProps['playerSpeech'];
+  tickCounterNumber?: GridProps['tickCounterNumber'];
   /** Receives the mounted world view's projection to client pixels (training's pointer). Stable. */
   onWorldToClientChange?: GridProps['onWorldToClientChange'];
   /** Receives the hover-text probe (training's pointer). Stable. */
   onTooltipProbeChange?: GridProps['onTooltipProbeChange'];
   /** Bumped at each real attempt boundary (a training re-arm), so the scene drops transient state. */
   presentationAttempt?: number;
+  /** Training holds the run (`UseSimulationWiringReturn.trainingHeld`). */
+  trainingHeld: boolean;
   tileMarkerWidth: number;
   lineMarkers: LineMarker[];
   showLineMarkers: boolean;
@@ -254,7 +261,7 @@ export function presentationTimelineKey(timeline: {
   readonly sceneLoadId: number;
   readonly engineId: number;
   readonly attempt: number;
-  readonly shown: 'live' | 'replay' | 'training-frame';
+  readonly shown: ShownScene['shown'];
 }): string {
   const shown = timeline.shown === 'replay' ? 'R' : timeline.shown === 'training-frame' ? 'T' : 'L';
   return `${timeline.encounterKind}:${timeline.sceneLoadId}:${shown}:${timeline.engineId}:${timeline.attempt}`;
@@ -327,6 +334,9 @@ export function GridProviders({
     handleIntroComplete,
     handleMarkOfDarknessCast,
     handleDeathChargeCast,
+    handleVengeanceCast,
+    handleCureMeCast,
+    handleSpellbookSwapCast,
     handleThrallCast,
     handleMechanicsConfigChange,
     setupContext,
@@ -383,13 +393,14 @@ export function GridProviders({
     tileMarkerLastColor,
     tileMarkerLastOpacity,
     tileMarkers,
-    teachingTileMarkers,
     ghostActor = null,
     stepMarks = null,
     playerSpeech = null,
+    tickCounterNumber,
     onWorldToClientChange,
     onTooltipProbeChange,
     presentationAttempt = 0,
+    trainingHeld,
     updateMarkerColor,
     updateMarkerLabel,
   } = simulation;
@@ -452,7 +463,7 @@ export function GridProviders({
     textureLoader,
     underlayLoader,
   } = loaders;
-  const { ctrlToDrag, dragDelay, enabled: antiDragEnabled } = antiDragState;
+  const { ctrlToDrag, dragDelay, enabled: antiDragEnabled, onShiftOnly: dragOnShiftOnly } = antiDragState;
   const { lastColor: inventoryTagLastColor, removeTag, setTag, showTags, tags: inventoryTags } = inventoryTagState;
   const {
     highlights: npcHighlights,
@@ -549,12 +560,20 @@ export function GridProviders({
   // Encounter-agnostic replay-timeline identity: changes on scene load, engine
   // takeover/swap, and live↔replay. The base SceneCompositor uses it to detect
   // timeline-change discontinuities and reset transient render/audio state.
+  const shown = replayMode ? 'replay' : trainingSceneFrame !== null ? 'training-frame' : 'live';
   const replayTimelineKey = presentationTimelineKey({
     encounterKind: activeEncounterKind,
     sceneLoadId,
     engineId: engineIdRef.current,
     attempt: presentationAttempt,
-    shown: replayMode ? 'replay' : trainingSceneFrame !== null ? 'training-frame' : 'live',
+    shown,
+  });
+  // Idempotent per render, as the engine identity above.
+  const sceneSettled = useRef(new SceneArrival()).current.next({
+    training: trainingHeld,
+    attempt: presentationAttempt,
+    shown,
+    tick: scene.state.currentTick,
   });
   // A replay or a training frame in the scene is not the live engine's.
   const historicalScene = replayMode || trainingSceneFrame !== null;
@@ -571,9 +590,11 @@ export function GridProviders({
     () => ({
       animationSystem: animationSystem ?? undefined,
       activeGamePanelTab: effectiveGamePanelTab,
-      antiDragCtrlToDrag: ctrlToDrag,
+      // Part of the plugin, unlike the plain drag threshold, so switched off with it.
+      antiDragCtrlToDrag: antiDragEnabled && ctrlToDrag,
       antiDragDelay: dragDelay,
       antiDragEnabled,
+      dragOnShiftOnly,
       cacheManager,
       debugActions: encounterDebugActions,
       encounterDebugFlags,
@@ -622,6 +643,9 @@ export function GridProviders({
       onIntroTimingGetterChange,
       onMarkOfDarknessCast: handleMarkOfDarknessCast,
       onDeathChargeCast: handleDeathChargeCast,
+      onVengeanceCast: handleVengeanceCast,
+      onCureMeCast: handleCureMeCast,
+      onSpellbookSwapCast: handleSpellbookSwapCast,
       onThrallCast: handleThrallCast,
       onMechanicsConfigChange: handleMechanicsConfigChange,
       onBoostPrayerChange: handleBoostPrayerChange,
@@ -655,7 +679,7 @@ export function GridProviders({
       onDropItem: handleDropItem,
       onTakeGroundItem: handleTakeGroundItem,
       onLocInteraction: handleLocInteraction,
-      onMarkTile: (tile, regionId) => addMarker(tile[0], tile[1], regionId),
+      onMarkTile: addMarker && ((tile, regionId) => addMarker(tile[0], tile[1], regionId)),
       onMarkLine: (ref) => addLineEdge(ref),
       onUnmarkLine: (ref) => removeLineEdge(ref),
       onUpdateLineColor: (ref, color, opacity) => updateEdgeColor(ref, color, opacity),
@@ -679,6 +703,7 @@ export function GridProviders({
       onReplayViewportSample: replay.recordViewportSample,
       replayTimelineKey,
       restoredPresentation,
+      sceneSettled,
       sceneLoadId,
       showInventoryTags: showTags,
       showNpcHighlights: showHighlights,
@@ -695,10 +720,10 @@ export function GridProviders({
       tileMarkerLastColor,
       tileMarkerLastOpacity,
       tileMarkers,
-      teachingTileMarkers,
       ghostActor,
       stepMarks,
       playerSpeech,
+      tickCounterNumber,
       onWorldToClientChange,
       onTooltipProbeChange,
       underlayLoader: underlayLoader ?? undefined,
@@ -719,6 +744,7 @@ export function GridProviders({
       sceneState,
       effectiveDisplayState,
       dragDelay,
+      dragOnShiftOnly,
       encounterDebugActions,
       encounterDebugFlags,
       encounterDescriptor,
@@ -742,6 +768,9 @@ export function GridProviders({
       handleIntroComplete,
       handleMarkOfDarknessCast,
       handleDeathChargeCast,
+      handleVengeanceCast,
+      handleCureMeCast,
+      handleSpellbookSwapCast,
       handleThrallCast,
       handleMechanicsConfigChange,
       setupContext,
@@ -794,6 +823,7 @@ export function GridProviders({
       replayMode,
       replayTimelineKey,
       restoredPresentation,
+      sceneSettled,
       replayPlayerConfig,
       sceneLoadId,
       quickPrayerSetupOpen,
@@ -811,10 +841,10 @@ export function GridProviders({
       tileMarkerLastColor,
       tileMarkerLastOpacity,
       tileMarkers,
-      teachingTileMarkers,
       ghostActor,
       stepMarks,
       playerSpeech,
+      tickCounterNumber,
       onWorldToClientChange,
       onTooltipProbeChange,
       tileMarkerWidth,

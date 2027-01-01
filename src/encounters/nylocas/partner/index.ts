@@ -1,4 +1,5 @@
 import { definePartnerSupport } from '../../../core/partners/partner';
+import type { MechanicsConfig } from '../../../types/simulation';
 import { NYLOCAS_KIND } from '../constants';
 import { NYLOCAS_MAX_PARTNERS } from '../players';
 import { type NylocasRole, nylocasPartnerId, nylocasRole } from '../roles';
@@ -13,12 +14,13 @@ const TRIO: Readonly<Record<NylocasRole, readonly NylocasRole[]>> = {
   freezer: ['mage', 'ranger'],
 };
 
+export const nylocasDefaultPartners = (mechanics: Readonly<Partial<MechanicsConfig>>) =>
+  TRIO[nylocasRole(mechanics)].map((role, index) => ({ slot: index + 1, roleId: nylocasPartnerId(role) }));
+
 /** The simulated partners for the Nylocas room, a raid party of five at most. */
 export const nylocasPartners = definePartnerSupport({
   kind: NYLOCAS_KIND,
   maxPartners: NYLOCAS_MAX_PARTNERS,
-  defaultPartners: (mechanics) =>
-    TRIO[nylocasRole(mechanics)].map((role, index) => ({ slot: index + 1, roleId: nylocasPartnerId(role) })),
   facts: nylocasFacts,
   createObserver: createNylocasObserver,
   roles: nylocasPartnerRoles,

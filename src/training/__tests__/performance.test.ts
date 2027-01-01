@@ -1,16 +1,14 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ObjTypeLoader } from '../../rs/config/objtype/ObjTypeLoader';
-import { REAL_CACHE_TEST_TIMEOUT_MS } from '../../test/helpers/real-cache';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TECHS as CATALOG } from '../catalog';
 import { exampleTake, runAttempt, scriptedPerformer } from '../driver';
 import type { Sample, Tech } from '../model';
-import { PerformanceCache, performanceKey, performTake, withoutEventId } from '../performance';
+import { PerformanceCache, performanceKey, performTake } from '../performance';
 import { retainSample } from '../sample';
 import { protect, tech, walkTo } from '../tech';
 import { FIXTURE_TECHS } from './fixtures';
-import { engineFor, itemStatsAvailable, loadItemStats, reliesOnItemStats, saveArena } from './testEngine';
+import { engineFor, saveArena } from './testEngine';
 
-/** The catalog's Techs and the framework's test Techs, pre-rolled alike. */
+/** The catalog's Techs and the framework's test Techs. */
 const TECHS: readonly Tech[] = [...CATALOG, ...FIXTURE_TECHS];
 
 let restoreArena: () => void = () => {};
@@ -21,12 +19,6 @@ afterEach(() => {
   restoreArena();
   vi.restoreAllMocks();
 });
-
-function learnerRun(engine: ReturnType<typeof engineFor>, tech: Tech): Sample[] {
-  const samples: Sample[] = [];
-  runAttempt(engine, tech, scriptedPerformer(exampleTake(tech)), ({ sample }) => samples.push(retainSample(sample)));
-  return samples;
-}
 
 function byId(id: string): Tech {
   return TECHS.find((candidate) => candidate.id === id)!;
@@ -58,40 +50,8 @@ function throwingOn(offset: number): Tech {
   });
 }
 
-/** A Tech whose take relies on the game's item stats is pre-rolled on them, so only where the pinned cache is. */
-const WITH_ITEM_STATS = TECHS.some(reliesOnItemStats) && itemStatsAvailable();
-let itemStats: ObjTypeLoader | null = null;
-beforeAll(async () => {
-  if (WITH_ITEM_STATS) itemStats = await loadItemStats();
-}, REAL_CACHE_TEST_TIMEOUT_MS);
-
+// That a pre-roll leaves the learner's run unchanged is played for every Tech in `contract.test.ts`.
 describe('performance pre-roll', () => {
-  describe.each(TECHS.map((tech) => [tech.id, tech] as const))('%s', (_id, tech) => {
-    const needs = reliesOnItemStats(tech);
-    it.skipIf(needs && !WITH_ITEM_STATS)(
-      "leaves the learner's run unchanged: state deep-equal, events equal but for their ids",
-      () => {
-        const stats = needs ? itemStats : null;
-        const plain = learnerRun(engineFor(tech, stats), tech);
-
-        const engine = engineFor(tech, stats);
-        const performance = performTake(engine, tech);
-        expect(performance.verdict.passed).toBe(true);
-        expect(engine.currentTick).toBe(tech.situation.throughTick);
-        const afterPreRoll = learnerRun(engine, tech);
-
-        expect(afterPreRoll.map((sample) => sample.state)).toEqual(plain.map((sample) => sample.state));
-        expect(afterPreRoll.map((sample) => sample.events.map(withoutEventId))).toEqual(
-          plain.map((sample) => sample.events.map(withoutEventId)),
-        );
-        // Ids are engine-lifetime: the learner's continue after the pre-roll's, never rewound.
-        const learnerIds = afterPreRoll.flatMap((sample) => sample.events.map((event) => event.eventId));
-        const plainIds = plain.flatMap((sample) => sample.events.map((event) => event.eventId));
-        if (learnerIds.length > 0) expect(Math.min(...learnerIds)).toBeGreaterThan(Math.max(...plainIds));
-      },
-    );
-  });
-
   it('emits one beat per marked decision, on the sample that shows the tell', () => {
     const tech = byId('yama-prayer-switch');
     const performance = performTake(engineFor(tech), tech);

@@ -6,7 +6,7 @@ import { setStorageNamespace } from '../../../../util/storage';
 import { engineFor, saveArena } from '../../../__tests__/testEngine';
 import { TECHS } from '../../../catalog';
 import { exampleTake, runAttempt, scriptedPerformer } from '../../../driver';
-import type { Take, Tech } from '../../../model';
+import type { Sample, Take, Tech } from '../../../model';
 import { loadTechProgress, recordSoloVerdict } from '../../../progress';
 import { listTechs } from '../../../sessionView';
 import { variationName, variationsOf } from '../../../tech';
@@ -66,22 +66,35 @@ interface Seen {
   readonly castsAtYama: number[];
 }
 
+/** The events of a whole run of `world`, by tick; its example's run is played once. */
+function eventsOf(world: Tech, take?: Take): readonly Pick<Sample, 'tick' | 'events'>[] {
+  const known = take === undefined ? EXAMPLES.get(world) : undefined;
+  if (known !== undefined) return known;
+  const played: Pick<Sample, 'tick' | 'events'>[] = [];
+  runAttempt(engineFor(world), world, scriptedPerformer(take ?? exampleTake(world), world), ({ sample }) => {
+    played.push({ tick: sample.tick, events: [...sample.events] });
+  });
+  if (take === undefined) EXAMPLES.set(world, played);
+  return played;
+}
+const EXAMPLES = new Map<Tech, readonly Pick<Sample, 'tick' | 'events'>[]>();
+
 /** What a run of `world` shows from tick `from` through `to`, for `take` (its example by default). */
-function seen(world: Tech, window: readonly [number, number], take: Take = exampleTake(world)): Seen {
+function seen(world: Tech, window: readonly [number, number], take?: Take): Seen {
   const [from, to] = window;
   const found: Seen = { hazards: [], hisAttacks: [], castsAtYama: [] };
-  runAttempt(engineFor(world), world, scriptedPerformer(take, world), ({ sample }) => {
-    if (sample.tick < from || sample.tick > to) return;
-    for (const event of sample.events) {
+  for (const { tick, events } of eventsOf(world, take)) {
+    if (tick < from || tick > to) continue;
+    for (const event of events) {
       if (/^(fireball_spawned|fireball_impact|voidflare_spawned|voidflare_exploded)$/.test(event.type)) {
         const at = 'targetPosition' in event ? event.targetPosition : 'position' in event ? event.position : null;
-        found.hazards.push(`${sample.tick} ${event.type} ${JSON.stringify(at)}`);
+        found.hazards.push(`${tick} ${event.type} ${JSON.stringify(at)}`);
       }
       if (event.type !== 'attack_started' || !('sourceId' in event) || !('targetId' in event)) continue;
-      if (event.sourceId === 'yama') found.hisAttacks.push(sample.tick);
-      if (event.sourceId === 'player' && event.targetId === 'yama') found.castsAtYama.push(sample.tick);
+      if (event.sourceId === 'yama') found.hisAttacks.push(tick);
+      if (event.sourceId === 'player' && event.targetId === 'yama') found.castsAtYama.push(tick);
     }
-  });
+  }
   return found;
 }
 
@@ -115,7 +128,9 @@ describe('a one-mechanic lesson has only its mechanic live', () => {
       const prompts = world.sections.flatMap((section) => section.example.map((input) => input.decision ?? ''));
       expect(prompts.filter((prompt) => /Protect from/.test(prompt))).toEqual([]);
       expect((world.tips ?? []).filter((tip) => /Protect from/.test(tip.text))).toEqual([]);
-      const copy = [world.about, ...world.sections.map((section) => section.summary)].join(' ');
+      const copy = [world.about, ...world.sections.flatMap(({ example }) => example.map(({ say }) => say ?? ''))].join(
+        ' ',
+      );
       expect(copy).not.toMatch(/pray|Protect from|his attack/i);
     }
   });
@@ -243,12 +258,14 @@ describe('results stored before his attacks were taken out', () => {
       goalVersion: shadowWaves.goalVersion,
       attempts: 1,
       successes: 1,
+      lastResult: { outcome: 'clean' },
     });
     const [[lesson]] = PREVIOUS;
     expect(recordSoloVerdict({ techId: lesson.id, goalVersion: lesson.goalVersion, passed: false })).toEqual({
       goalVersion: lesson.goalVersion,
       attempts: 1,
       successes: 0,
+      lastResult: { outcome: 'miss' },
     });
   });
 });

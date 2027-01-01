@@ -387,7 +387,7 @@ describe('searchLobbyStarts', () => {
     ['rotation', ['zulrah']],
     // Described by a contract, not its name.
     ['purifying sigil top', ['yama_p3']],
-    ['raids', ['great_olm', 'verzik', 'wardens', 'xarpus', 'nylocas']],
+    ['raids', ['great_olm', 'verzik', 'wardens', 'xarpus', 'nylocas', 'sotetseg']],
     ['graardor', ['bandos']],
     ["tumeken's warden", ['wardens']],
     ['wardens', ['wardens']],
@@ -417,10 +417,10 @@ describe('searchLobbyStarts', () => {
 
   it('puts names before starts, and starts before descriptions', () => {
     expect(find('sol')[0]).toBe('sol_heredit: Wave 12');
-    expect(find('blood')).toEqual(['verzik', 'xarpus', 'nylocas', 'yama_p3: Bloodied Blows']);
+    expect(find('blood')).toEqual(['verzik', 'xarpus', 'nylocas', 'sotetseg', 'yama_p3: Bloodied Blows']);
     expect(find('full')).toEqual(['vardorvis: Full', 'duke', 'leviathan']);
     // One letter could still become any start.
-    expect(find('v')).toEqual(['vardorvis', 'verzik', 'doom', 'yama_p3', 'duke', 'whisperer']);
+    expect(find('v')).toEqual(['vardorvis', 'verzik', 'doom', 'yama_p3', 'duke', 'whisperer', 'nylocas']);
   });
 
   it('drops a description matched by how a word begins once a name has every word in full', () => {

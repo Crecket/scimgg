@@ -20,8 +20,8 @@ import { z } from 'zod';
 import type { EncounterCommand } from '../core/encounters/commands';
 import type { EncounterDescriptor } from '../core/encounters/encounterFactory';
 import type { BossHpPreset, Encounter, EncounterControls, MechanicsToggleInfo } from '../core/encounters/types';
-import type { PartnerSupport } from '../core/partners/partner';
-import { COLOSSEUM_DEFAULT_PRESETS } from '../data/playerPresets';
+import type { OptionChoices, PartnerSupport } from '../core/partners/partner';
+import { COLOSSEUM_DEFAULT_PRESETS, SOTETSEG_START_PRESETS } from '../data/playerPresets';
 import type { Coordinate, MechanicsConfig } from '../types/simulation';
 import { BandosEncounter, parseBandosOptions } from './bandos/BandosEncounter';
 import {
@@ -75,7 +75,7 @@ import {
 } from './nylocas/constants';
 import { NYLOCAS_CONTROLS } from './nylocas/controls';
 import { NylocasEncounter } from './nylocas/NylocasEncounter';
-import { nylocasPartners } from './nylocas/partner';
+import { nylocasDefaultPartners, nylocasPartners } from './nylocas/partner';
 import { nylocasPartnerStart } from './nylocas/players';
 import { NYLOCAS_ROLE_PRESETS, nylocasRole } from './nylocas/roles';
 import { effectiveRaidScale } from './raidScale';
@@ -90,6 +90,19 @@ import {
 } from './solHeredit/controls';
 import { SOL_HEREDIT_MODIFIERS, SOL_HEREDIT_SETUP_NOTES } from './solHeredit/modifiers';
 import { SolHereditEncounter } from './solHeredit/SolHereditEncounter';
+import {
+  SOTETSEG_KIND,
+  SOTETSEG_LOC_INTERACTIONS,
+  SOTETSEG_MAP_SQUARE,
+  SOTETSEG_MAP_SQUARE_OFFSETS,
+  SOTETSEG_PLAYER_START,
+  SOTETSEG_RUNNER_START,
+} from './sotetseg/constants';
+import { readSotetsegStart, SOTETSEG_CONTROLS, SOTETSEG_START_KEY, sotetsegOpeningLabel } from './sotetseg/controls';
+import { sotetsegPartners } from './sotetseg/partner';
+import { sotetsegMelee } from './sotetseg/partner/melee';
+import { sotetsegPartnerStart } from './sotetseg/players';
+import { SotetsegEncounter } from './sotetseg/SotetsegEncounter';
 import { BESIDE_BOSS_TILE as VARDORVIS_START } from './vardorvis/arena';
 import { VARDORVIS_MAP_SQUARE } from './vardorvis/constants';
 import { VARDORVIS_CONTROLS } from './vardorvis/controls';
@@ -154,7 +167,7 @@ export interface EncounterCoreModule {
   readonly enableIntro?: boolean;
   /**
    * Static control surface the UI renders without instantiating a fight. The Infinite Health,
-   * Infinite Prayer, Infinite Special Attack and Infinite Run Energy aids are appended by
+   * Infinite Boss Health, Infinite Prayer, Infinite Special Attack and Infinite Run Energy aids are appended by
    * {@link encounterControlsForKind}; listing one here again renders it twice.
    */
   readonly controls: EncounterControls;
@@ -213,7 +226,14 @@ export interface EncounterPartners {
    * run's setup may move it (`PartnerSetup.startTile`).
    */
   readonly startTile: (slot: number, mechanics: Readonly<Partial<MechanicsConfig>>) => Readonly<Coordinate>;
+  /** Who is in the setup until the player changes it, or who that is on its `mechanics`. Absent, nobody. */
+  readonly defaults?: DefaultPartners | ((mechanics: Readonly<Partial<MechanicsConfig>>) => DefaultPartners);
 }
+type DefaultPartners = readonly {
+  readonly slot: number;
+  readonly roleId: string;
+  readonly options?: OptionChoices;
+}[];
 
 /** The openings an encounter names itself ({@link EncounterCoreModule.openingLabel}). */
 type ModuleNamedOpening =
@@ -547,7 +567,12 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
           { name: 'Gorzoid', github: 'Gorzoid' },
           { name: 'Mango', github: 'Mangodrink' },
         ],
-        thanks: [{ name: 'jerm' }, { name: 'Crecket', github: 'Crecket' }, { name: 'Ashey' }],
+        thanks: [
+          { name: 'jerm' },
+          { name: 'Crecket', github: 'Crecket' },
+          { name: 'Ashey' },
+          { name: 'Nickje6796', github: 'Nickje6796' },
+        ],
       },
       mapSquare: OLM_MAP_SQUARE,
       playerStart: [...OLM_PLAYER_START],
@@ -727,7 +752,47 @@ export const ENCOUNTER_CORE_MODULES: readonly EncounterCoreModule[] = [
       },
     },
     controls: NYLOCAS_CONTROLS,
-    partners: { support: nylocasPartners, startTile: nylocasPartnerStart },
+    partners: { support: nylocasPartners, startTile: nylocasPartnerStart, defaults: nylocasDefaultPartners },
+  },
+  {
+    kind: SOTETSEG_KIND,
+    factory: () => new SotetsegEncounter(),
+    descriptor: {
+      kind: SOTETSEG_KIND,
+      displayName: 'Sotetseg',
+      description:
+        'Fight Sotetseg in Normal Mode from a range or melee start, or open on the first maze as runner or follower.',
+      defaultPreset: (mechanics) => SOTETSEG_START_PRESETS[readSotetsegStart(mechanics[SOTETSEG_START_KEY])],
+      mapSquare: SOTETSEG_MAP_SQUARE,
+      mapSquareOffsets: SOTETSEG_MAP_SQUARE_OFFSETS,
+      playerStart: [...SOTETSEG_PLAYER_START],
+      loadsMapLocs: true,
+      collision: {
+        mode: 'auto',
+        seed: [...SOTETSEG_PLAYER_START],
+        extraSeeds: [SOTETSEG_RUNNER_START],
+      },
+      locInteractions: SOTETSEG_LOC_INTERACTIONS,
+      isWorkInProgress: true,
+      credits: { authors: [{ name: 'Crecket', github: 'Crecket' }] },
+      victory: {
+        eyebrow: 'Triumphant',
+        title: 'VICTORY',
+        narrative: 'SOTETSEG DEFEATED',
+        accent: 'gold',
+      },
+    },
+    controls: SOTETSEG_CONTROLS,
+    openingLabel: (opening) => ('command' in opening ? null : sotetsegOpeningLabel(opening.mechanics)),
+    partners: {
+      support: sotetsegPartners,
+      startTile: sotetsegPartnerStart,
+      // Spec orders 1/2 and 2/3, which leaves 1/3 for the user.
+      defaults: [
+        { slot: 1, roleId: sotetsegMelee.id },
+        { slot: 2, roleId: sotetsegMelee.id, options: { specOnEntry: false, specAfterSecondMaze: true } },
+      ],
+    },
   },
 ];
 
@@ -758,6 +823,12 @@ export function partnersForKind(kind: string): EncounterPartners | undefined {
  * mid-fight. Every encounter gets the infinite cheats through this one path.
  */
 const INFINITE_HEALTH_TOGGLE: MechanicsToggleInfo = { key: 'infiniteHealth', label: 'Infinite Health', group: 'aid' };
+const INFINITE_BOSS_HEALTH_TOGGLE: MechanicsToggleInfo = {
+  key: 'infiniteBossHealth',
+  label: 'Infinite Boss Health',
+  group: 'aid',
+  info: "Your hits land, but the boss's health stays where you set it. Other enemies still die.",
+};
 const INFINITE_PRAYER_TOGGLE: MechanicsToggleInfo = { key: 'infinitePrayer', label: 'Infinite Prayer', group: 'aid' };
 const INFINITE_SPECIAL_ATTACK_TOGGLE: MechanicsToggleInfo = {
   key: 'infiniteSpecialAttack',
@@ -781,6 +852,7 @@ const CONTROLS_BY_KIND: ReadonlyMap<string, EncounterControls> = new Map(
           mechanicsToggles: [
             ...controls.mechanicsToggles,
             INFINITE_HEALTH_TOGGLE,
+            INFINITE_BOSS_HEALTH_TOGGLE,
             INFINITE_PRAYER_TOGGLE,
             INFINITE_SPECIAL_ATTACK_TOGGLE,
             INFINITE_RUN_ENERGY_TOGGLE,

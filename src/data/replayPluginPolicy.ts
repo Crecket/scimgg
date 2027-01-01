@@ -23,6 +23,7 @@ export const REPLAY_PLUGIN_POLICY = {
   nyloDeathIndicators: 'snapshot',
   nylocasAdditions: 'snapshot',
   nyloer: 'snapshot',
+  sotetsegAdditions: 'snapshot',
   tobMistakes: 'snapshot',
   tzhaarHpTracker: 'snapshot',
   setTimer: 'unavailable',
@@ -30,6 +31,8 @@ export const REPLAY_PLUGIN_POLICY = {
   whispererAdditions: 'snapshot',
   animationSmoothing: 'viewer',
   antiDrag: 'viewer',
+  // Its boxes come from the recorded timers; which ones show is up to the viewer.
+  arceuusTimers: 'viewer',
   attackTimerMetronome: 'snapshot',
   bossHealthBar: 'viewer',
   camera: 'viewer',
@@ -42,7 +45,8 @@ export const REPLAY_PLUGIN_POLICY = {
   lineMarkers: 'markers',
   npcHighlights: 'snapshot',
   prayer: 'viewer',
-  prayerFlickHelper: 'unavailable',
+  // The clicks it draws are the recorder's (`ReplayPrayerClick`); showing them is up to the viewer.
+  prayerFlickHelper: 'viewer',
   statusBars: 'viewer',
   stretchedMode: 'layout',
   tickAudioMetronome: 'viewer',

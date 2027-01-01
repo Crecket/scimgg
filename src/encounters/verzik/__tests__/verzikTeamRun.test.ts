@@ -353,7 +353,7 @@ describe('the end', () => {
   });
 });
 
-describe('a recorded fight with four partners', () => {
+describe('a recorded fight with two partners', () => {
   beforeEach(() => {
     // A new run draws its encounter's seed here.
     vi.spyOn(Math, 'random').mockImplementation(mulberry32(0x01a5eed));
@@ -375,8 +375,6 @@ describe('a recorded fight with four partners', () => {
       partners: [
         { slot: 1, roleId: verzikMelee.id },
         { slot: 2, roleId: verzikMelee.id },
-        { slot: 3, roleId: verzikMelee.id },
-        { slot: 4, roleId: verzikMelee.id },
       ],
     });
   }
@@ -430,24 +428,13 @@ describe('a recorded fight with four partners', () => {
     return rebuilt;
   }
 
-  const TICKS = 60;
-  const HANDOFF = 33;
-
-  it.each(STARTS)('is taken over exactly, from %s', (start) => {
-    const engine = newRun({ [VERZIK_START_KEY]: start });
-    const recorder = record(engine);
-    const trace = playOn(engine, TICKS, recorder);
-    const continued = playOn(takeOver(recorder.exportData(), HANDOFF), TICKS);
-    expect(continued.findIndex((line, index) => line !== trace[HANDOFF + index])).toBe(-1);
-    expect(continued).toHaveLength(TICKS - HANDOFF);
-  });
-
+  // Taken over from each of her starts, in `verzikPartnerReplay.test.ts`.
   it('is taken over exactly around a jump made with someone in the webs', () => {
     const engine = newRun({ [VERZIK_START_KEY]: 'webs' });
     const recorder = record(engine);
     const trace = playOn(engine, 24, recorder);
     const encounter = engine['encounter'] as Team['encounter'];
-    const bound = () => EVERYONE.filter((id) => encounter['players'].of(id).boundWeb !== null).length;
+    const bound = () => [USER, ONE, TWO].filter((id) => encounter['players'].of(id).boundWeb !== null).length;
     while (bound() === 0 && engine.currentTick < 60) trace.push(...playOn(engine, engine.currentTick + 1, recorder));
     expect(bound()).toBeGreaterThan(0);
     const jumpedFrom = engine.currentTick;
@@ -456,16 +443,18 @@ describe('a recorded fight with four partners', () => {
     engine.applyAction({ type: 'encounterCommand', command: jump });
     trace.push(...playOn(engine, jumpedFrom + 1, recorder));
     expect(bound()).toBe(0);
-    trace.push(...playOn(engine, jumpedFrom + 25, recorder));
-    for (const handoff of [jumpedFrom, jumpedFrom + 10]) {
+    trace.push(...playOn(engine, jumpedFrom + 13, recorder));
+    // From before it, which has the jump made again, and from after it, which rebuilds it.
+    for (const handoff of [jumpedFrom, jumpedFrom + 1]) {
       const rebuilt = takeOver(recorder.exportData(), handoff);
       if (handoff === jumpedFrom) rebuilt.applyAction({ type: 'encounterCommand', command: jump });
-      const continued = playOn(rebuilt, jumpedFrom + 25);
-      expect(continued, `from tick ${handoff}`).toEqual(trace.slice(handoff));
+      const continued = playOn(rebuilt, handoff + 12);
+      expect(continued, `from tick ${handoff}`).toEqual(trace.slice(handoff, handoff + 12));
     }
   });
 
-  it.each(STARTS)('restarts as the same party and the same fight, from %s', (start) => {
+  // Out of the pillars' fall, and out of the middle of her spin.
+  it.each(['phase-two-entry', 'webs'])('restarts as the same party and the same fight, from %s', (start) => {
     const engine = newRun({ [VERZIK_START_KEY]: start });
     const first = playOn(engine, 25);
     engine.reset(undefined, engine.getRunConfig());

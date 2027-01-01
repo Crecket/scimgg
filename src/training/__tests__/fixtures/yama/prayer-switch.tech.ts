@@ -15,13 +15,13 @@ export default tech({
     prefix: [beforeTick(11, protect('magic'))],
     throughTick: 18,
   }),
+  markers: { places: [] },
   guidance: yama.prayerSwitchGuidance(),
   sections: [
     {
       id: 'switch',
       start: yama.tell('range'),
       example: [decision('Ranged tell: switch to Protect from Missiles.', beforeOffset(1, protect('range')))],
-      summary: 'Yama starts a ranged attack: switch to Protect from Missiles before it lands.',
       goal: yama.nextHitPrayedAgainst('range'),
     },
   ],

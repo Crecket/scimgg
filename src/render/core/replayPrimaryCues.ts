@@ -29,6 +29,8 @@ export type PlayerPrimaryCue = {
   readonly tick: number;
   readonly kind: PlayerPrimaryKind;
   readonly sequenceIds: readonly number[];
+  /** Where the sequence is cut off, in client cycles (`player_graphic_applied.sequenceCycles`). */
+  readonly cycles?: number;
 };
 export type PlayerAttackIntent =
   | { readonly kind: 'spell'; readonly castAnimationId: number; readonly fallbackAnimationId: number | undefined }
@@ -130,7 +132,12 @@ export function describePlayerPrimaryEvents(
         sequenceIds: getPlayerBlockAnimations(equipment.weapon, equipment.shield),
       });
     if (own && isCoreEvent(event, 'player_graphic_applied') && event.sequenceId !== undefined)
-      cues.push({ tick: event.tick, kind: 'graphic', sequenceIds: [event.sequenceId] });
+      cues.push({
+        tick: event.tick,
+        kind: 'graphic',
+        sequenceIds: [event.sequenceId],
+        ...(event.sequenceCycles === undefined ? {} : { cycles: event.sequenceCycles }),
+      });
     if (
       own &&
       event.type === 'spell_self_cast' &&

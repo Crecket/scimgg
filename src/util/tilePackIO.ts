@@ -13,6 +13,10 @@
  * comes back as two, one per region: the format cannot tell that pair from two markers that only look alike, and those
  * must stay apart to be edited apart.
  *
+ * `z` is written as 0 and ignored on import, since the markers of a square are all on the arena's one floor. A square
+ * loaded from another of its levels (`MapSquareOffset.sourceLevel`) is the exception: its markers carry that level, and
+ * only those on it come back, as the square's other levels are other rooms.
+ *
  * RuneLite colors use alpha-first `#AARRGGBB`; local markers use `#RRGGBB` and separate opacity.
  */
 
@@ -78,20 +82,25 @@ function isPlaceablePoint(point: unknown): point is RuneLiteGroundMarkerPoint {
   return typeof regionId === 'number' && Number.isFinite(regionId) && isRegionTile(regionX) && isRegionTile(regionY);
 }
 
+export interface ArenaRegion {
+  readonly tileOffsetX: number;
+  readonly tileOffsetY: number;
+  /** The one level of the region that is in the arena, where its square is loaded from another level. */
+  readonly sourceLevel?: number;
+}
+
 /**
  * Each arena square's region id, mapped to where its tile (0, 0) sits in simulation coordinates.
  * Null for an encounter with no known arena.
  */
-export function arenaRegionOffsets(
-  encounterKind: string,
-): ReadonlyMap<number, { readonly tileOffsetX: number; readonly tileOffsetY: number }> | null {
+export function arenaRegionOffsets(encounterKind: string): ReadonlyMap<number, ArenaRegion> | null {
   const footprint = getEncounterFootprint(encounterKind);
   if (footprint === null) return null;
   const { origin } = footprint;
-  const offsets = new Map(
-    footprint.arenaBlock.map(({ dx, dy, tileOffsetX, tileOffsetY }) => [
+  const offsets = new Map<number, ArenaRegion>(
+    footprint.arenaBlock.map(({ dx, dy, tileOffsetX, tileOffsetY, sourceLevel }) => [
       mapSquareRegionId({ x: origin.x + dx, y: origin.y + dy }),
-      { tileOffsetX, tileOffsetY },
+      { tileOffsetX, tileOffsetY, sourceLevel },
     ]),
   );
   // An alternate square lies over the origin's own tiles.
@@ -119,6 +128,7 @@ export function importRuneLiteMarkers(jsonString: string, encounterKind: string)
     const regionId = Math.round(point.regionId);
     const region = arenaRegions.get(regionId);
     if (!region) continue;
+    if (region.sourceLevel !== undefined && point.z !== region.sourceLevel) continue;
 
     // The JSON is whatever was on the clipboard, so `color` is only trusted to be a
     // string once checked; `parseRuneLiteColor` calls string methods on it.
@@ -144,7 +154,7 @@ export function importRuneLiteMarkers(jsonString: string, encounterKind: string)
 export function exportRuneLiteMarkers(markers: TileMarker[], encounterKind: string): string | null {
   const footprint = getEncounterFootprint(encounterKind);
   if (footprint === null) return null;
-  const { origin } = footprint;
+  const { origin, sceneOffsets } = footprint;
 
   const regions = markerRegions(getEncounterRenderConfig(encounterKind));
 
@@ -155,7 +165,7 @@ export function exportRuneLiteMarkers(markers: TileMarker[], encounterKind: stri
     const point = {
       regionX: marker.x - dx * MAP_SQUARE_SIZE,
       regionY: marker.y - dy * MAP_SQUARE_SIZE,
-      z: 0,
+      z: sceneOffsets.find((square) => square.dx === dx && square.dy === dy)?.sourceLevel ?? 0,
       color: toRuneLiteColor(marker.color, marker.opacity),
       ...(marker.label ? { label: marker.label } : {}),
     };

@@ -137,13 +137,26 @@ export function firstFrameBasedSequence(system: AnimationSystem, seqIds: readonl
   return null;
 }
 
+/** `sequence` cut off after `cycles` client cycles, or whole without them. */
+export function cutSequence(sequence: AnimationSequence, cycles: number | undefined): AnimationSequence {
+  if (cycles === undefined) return sequence;
+  let left = cycles;
+  const frameLengths = sequence.frameLengths.map((length) => {
+    const kept = Math.min(length, Math.max(0, left));
+    left -= length;
+    return kept;
+  });
+  const frames = frameLengths.filter((length) => length > 0).length;
+  return { ...sequence, frameIds: sequence.frameIds.slice(0, frames), frameLengths: frameLengths.slice(0, frames) };
+}
+
 /** The clip a primary cue plays: its first frame-based candidate, or null when it has none. */
 export function resolvePlayerPrimary(
   system: AnimationSystem,
   cue: PlayerPrimaryCue,
 ): PrimarySpec<PlayerPrimaryClip> | null {
   const sequence = firstFrameBasedSequence(system, cue.sequenceIds);
-  return sequence ? playerPrimarySpec(sequence, cue.kind) : null;
+  return sequence ? playerPrimarySpec(cutSequence(sequence, cue.cycles), cue.kind) : null;
 }
 
 function slotSequence(

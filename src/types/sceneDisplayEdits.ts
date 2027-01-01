@@ -9,8 +9,8 @@ export interface SceneNpcMark {
 }
 
 /**
- * What an encounter plugin changes in how the scene is drawn, and nothing else: LOCs and
- * spotanims left undrawn, projectile spotanims drawn as others and hitpoints written over NPCs. Collision, line of sight, timing and the replayed state
+ * What an encounter plugin changes in how the scene is drawn, and nothing else: LOCs and spotanims left undrawn,
+ * projectile spotanims drawn as others, hitpoints written over NPCs and the encounter's flashes left out. Collision, line of sight, timing and the replayed state
  * never read it. The plugin builds it (for example `vardorvisDisplayEdits`), so the scene needs no
  * knowledge of which encounter or plugin asked.
  */
@@ -33,6 +33,8 @@ export interface SceneDisplayEdits {
   readonly npcMenuColor?: (npcTypeId: number) => string | undefined;
   /** Whether an NPC is left undrawn, its bars, splats and marks with it, and cannot be clicked. */
   readonly hidesNpc?: (npc: Pick<NpcSnapshot, 'npcTypeId' | 'alive' | 'deathForeseen'>) => boolean;
+  /** The encounter's on-screen interface (`EncounterPresentationModule.interfaceOverlay`) leaves out the light it flashes over the view. */
+  readonly hideScreenFlash: boolean;
 }
 
 const NO_IDS: ReadonlySet<number> = new Set();
@@ -42,6 +44,7 @@ export const NO_SCENE_DISPLAY_EDITS: SceneDisplayEdits = {
   outlinedLocIds: NO_IDS,
   projectileSpotAnims: new Map(),
   hpTextNpcTypeIds: NO_IDS,
+  hideScreenFlash: false,
 };
 
 const unions = new WeakMap<ReadonlySet<number>, WeakMap<ReadonlySet<number>, ReadonlySet<number>>>();

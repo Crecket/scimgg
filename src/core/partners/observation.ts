@@ -23,6 +23,8 @@ export interface CharacterState {
       | 'boostPrayers'
       | 'inventory'
       | 'equipment'
+      | 'specialAttack'
+      | 'isSpecialAttackActive'
       | 'cooldownTracks'
       | 'combatTimers'
       | 'activeEffects'
