@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ENCOUNTER_CATALOG } from '../../../encounters/catalog';
 import { DukeEncounter } from '../../../encounters/duke/DukeEncounter';
 import { encounterControlsForKind } from '../../../encounters/modules';
+import { NYLOCAS_BARRIER_KEY } from '../../../encounters/nylocas/constants';
+import { NYLOCAS_START_KEY } from '../../../encounters/nylocas/controls';
 import { encounterRegistry } from '../../../encounters/registry';
 import { YamaEncounter } from '../../../encounters/yamaP3/YamaEncounter';
 import { ZulrahEncounter } from '../../../encounters/zulrah/ZulrahEncounter';
@@ -344,7 +346,10 @@ describe('Infinite Boss Health', () => {
     verzik: { verzikStart: 'phase-three' },
     // Phase 1 waits for the player at the barrier.
     great_olm: { olmStartPhase: '2' },
+    nylocas: { [NYLOCAS_START_KEY]: 'boss' },
   };
+  /** The barrier the player goes in through, where the fight waits outside one. */
+  const BARRIERS: Readonly<Record<string, string>> = { nylocas: NYLOCAS_BARRIER_KEY };
   const HIT = 300;
 
   it.each(
@@ -353,6 +358,7 @@ describe('Infinite Boss Health', () => {
     const engine = fight(kind, { ...HELD, ...OPENINGS[kind] });
     const world = requireWorld(engine);
     const boss = () => world.getNpcs().find(({ role }) => role === 'boss');
+    if (BARRIERS[kind]) engine.applyAction({ type: 'locInteraction', key: BARRIERS[kind] });
     for (let tick = 0; tick < 60 && !boss()?.alive; tick++) advance(engine);
 
     const heldIds = new Set<string>();
