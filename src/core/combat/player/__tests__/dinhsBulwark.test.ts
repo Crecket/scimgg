@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { CollisionFlag } from '../../../../rs/collision/CollisionFlag';
+import type { CollisionMap } from '../../../../rs/collision/WalkabilityAnalyzer';
 import { createEmptyCombatSupplies } from '../../../../types/encounterLoadout';
 import { createEmptyStats } from '../../../../types/equipmentStats';
 import type { NpcActor } from '../../../actors/NpcActor';
@@ -209,7 +211,36 @@ describe('Shield Bash', () => {
     const player = armed();
     const npcs = Array.from({ length: 15 }, (_, index) => beside(player, `npc-${index}`, 2));
     const primary = beside(player, 'primary', 1);
-    expect(selectShieldBashTargets(player.position, primary, [...npcs, primary], () => true)).toHaveLength(9);
+    expect(selectShieldBashTargets(player.position, primary, [...npcs, primary], () => true)).toHaveLength(8);
+  });
+
+  it('takes the eastern ones first in a crowd', () => {
+    const player = armed();
+    const npcs = Array.from({ length: 10 }, (_, index) => beside(player, `npc-${index}`, index - 5));
+    const chosen = selectShieldBashTargets(player.position, beside(player, 'primary', 0, 1), npcs, () => true);
+    expect(chosen.map((npc) => npc.id)).toEqual([
+      'npc-9',
+      'npc-8',
+      'npc-7',
+      'npc-6',
+      'npc-5',
+      'npc-4',
+      'npc-3',
+      'npc-2',
+    ]);
+  });
+
+  it('does not reach behind a wall', () => {
+    const player = armed();
+    const [x, y] = player.position;
+    const collisionMap = {
+      getFlag: (tileX: number, tileY: number) =>
+        tileX === x + 2 && tileY === y ? CollisionFlag.OBJECT_PROJECTILE_BLOCKER : 0,
+    } as CollisionMap;
+    setArenaConfig({ bounds: null, walkableTiles: null, collisionMap }, true);
+    const npcs = [beside(player, 'behind', 3), beside(player, 'open', -3)];
+    const chosen = selectShieldBashTargets(player.position, beside(player, 'primary', 0, 1), npcs, () => true);
+    expect(chosen.map((npc) => npc.id)).toEqual(['open']);
   });
 
   it('has 20% more accuracy and no more damage', () => {

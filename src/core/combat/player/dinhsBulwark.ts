@@ -4,7 +4,7 @@ import type { EquipmentStats } from '../../../types/equipmentStats';
 import type { Coordinate, TickNumber } from '../../../types/simulation';
 import type { NpcActor } from '../../actors/NpcActor';
 import type { PlayerActor } from '../../actors/PlayerActor';
-import { chebyshevDistanceToRect } from '../distance';
+import { chebyshevDistanceToRect, hasLineOfSightToNpc } from '../distance';
 
 /**
  * Dinh's bulwark and its ornament (/w/Dinh's_bulwark, rev 15445034): Pummel's Strength bonus, Block's
@@ -16,8 +16,9 @@ const DINHS_BULWARK_ID = 21015;
 /** Both of the wiki's delays: before Block reduces damage, and before an attack after leaving Block. */
 export const BULWARK_STANCE_DELAY_TICKS = 8;
 
-/** "hits up to 10 enemies ... in a 11×11 area around the player", the target among them. */
-export const SHIELD_BASH_MAX_TARGETS = 10;
+/** Observed: 9 enemies, the clicked one among them, so 10 hits with its second. The wiki says 10 enemies. */
+export const SHIELD_BASH_MAX_TARGETS = 9;
+/** "a 11×11 area around the player". */
 const SHIELD_BASH_RADIUS = 5;
 
 type StyledWeapon = Readonly<{
@@ -59,7 +60,10 @@ export function bulwarkStrengthBonus(
   return Math.max(0, Math.floor((defence - 800) / 12) - 38);
 }
 
-/** Shield Bash's other targets: NPCs with a tile within 5 of the player, in `candidates` order. */
+/**
+ * Shield Bash's other targets: NPCs within 5 tiles and in line of sight of the player. In a crowd the
+ * eastern ones come first, the closest this gets to the observed order (docs/research/dinhs-bulwark.md).
+ */
 export function selectShieldBashTargets(
   player: Readonly<Coordinate>,
   primary: Pick<NpcActor, 'id'>,
@@ -72,7 +76,9 @@ export function selectShieldBashTargets(
         npc.id !== primary.id &&
         chebyshevDistanceToRect(player[0], player[1], npc.position[0], npc.position[1], npc.size) <=
           SHIELD_BASH_RADIUS &&
+        hasLineOfSightToNpc(player[0], player[1], npc.position[0], npc.position[1], npc.size) &&
         canTarget(npc),
     )
+    .sort((a, b) => b.position[0] - a.position[0] || b.position[1] - a.position[1])
     .slice(0, SHIELD_BASH_MAX_TARGETS - 1);
 }
