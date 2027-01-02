@@ -125,6 +125,7 @@ export type SpecialAttackProfileKey =
   | 'toxicBlowpipe'
   | 'elderMaul'
   | 'eyeOfAyak'
+  | 'zoryasFlow'
   | 'eviscerate'
   | 'flamesOfRalos'
   | 'brutalSwing'

@@ -224,6 +224,7 @@ describe('weapons with accepted limitations', () => {
       '33631',
       '34681',
       '34715',
+      '34725',
     ]);
     expect(findEquipmentCatalogItem(29000)?.slot).toBe('weapon');
     expect(VERIFIED_WEAPONS[29000]).toBeUndefined();
@@ -268,6 +269,7 @@ describe('weapons with accepted limitations', () => {
 
   it.each([
     [34715, 'extending_chain_mace'],
+    [34725, 'powered_book'],
     [34681, 'crossbow'],
   ])("approves the Fractured Archive's %i as a %s with its notices", (id, category) => {
     expect(findWeaponCategoryKey(id)).toBe(category);
@@ -284,11 +286,6 @@ describe('weapons with accepted limitations', () => {
     [34727, "Zorya's tome"],
   ])('does not offer the uncharged %i (%s)', (id) => {
     expect(findEquipmentCatalogItem(id)).toBeUndefined();
-  });
-
-  it("leaves Zorya's tome unarmed and unapproved", () => {
-    expect(findWeaponCategoryKey(34725)).toBeUndefined();
-    expect(getEquipmentVerificationStatus(weapon(34725))).toBe('unverified');
   });
 
   // Observed in game (community encounter recordings) only on other players, whose crossbow shots carry

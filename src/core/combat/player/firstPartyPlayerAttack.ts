@@ -27,6 +27,7 @@ import { selectPlayerAttackProfile } from './playerAttackProfileSelection';
 import type { ScytheMaximumFractions } from './scythe';
 import { soulreaperStackCount, soulreaperStrengthBonusPercent } from './soulreaper';
 import { getSpecialAttackDef } from './specialAttacks/registry';
+import { isZoryasFlowAttack } from './zoryasFlow';
 
 export type FirstPartyPlayerAttackInput = {
   readonly player: Readonly<
@@ -41,7 +42,7 @@ export type FirstPartyPlayerAttackInput = {
       | 'combatTimers'
     >
   > &
-    Readonly<Partial<Pick<PlayerActor, 'id' | 'vitals' | 'soulreaper'>>>;
+    Readonly<Partial<Pick<PlayerActor, 'id' | 'vitals' | 'soulreaper' | 'zoryasFlow'>>>;
   readonly target: Readonly<Pick<NpcActor, 'size' | 'npcTypeId' | 'formulaStats' | 'debuffs'>> &
     Readonly<
       Partial<
@@ -247,6 +248,7 @@ export function planFirstPartyPlayerAttack(
     targetMeleeDefence: input.target.formulaStats?.defensive,
     weaponMotion: obligatorMotion(input.player.equipment.weapon, input.player.selectedAttackStyleIndex),
     obligatorRangeTiles: input.obligatorRangeTiles,
+    zoryasFlowActive: isZoryasFlowAttack(input.player.equipment.weapon, input.player.zoryasFlow),
     scytheMaximumFractions,
     // The bind left on the launch tick; without an encounter context the tick is unknown.
     ...(encounterContext === undefined

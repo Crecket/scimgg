@@ -147,6 +147,7 @@ import {
 } from './combat/player/specialAttacks/instantSpecial';
 import { hasSpecialAttack } from './combat/player/specialAttacks/registry';
 import type { OnKillEffect } from './combat/player/specialAttacks/types';
+import { tickZoryasFlowExpiry } from './combat/player/zoryasFlow';
 import { processNpcRetaliations } from './combat/retaliation';
 import { canCastSpell } from './combat/runeAvailability';
 import {
@@ -877,6 +878,8 @@ export class SimulationEngine {
     player.facing = facing;
     // A snap: an earlier forced move this tick is no longer what the renderer should glide.
     delete player.forcedMove;
+    // "Teleporting clears any stored buffed attacks" (/w/Zorya's_tome); scripted teleports are assumed to as well.
+    player.zoryasFlow = undefined;
     // The player's turn reconciles collision flags before it steps; until then NPCs see the new tile.
     this.worldState.occupancy.reconcile(this.worldState.actors.values());
   }
@@ -2223,6 +2226,8 @@ export class SimulationEngine {
     const loc = this.getLocInteractionTarget(player);
     this.movePlayer(who, player, tick, walkTarget, npc, loc);
     if (swap !== null) swap.walking = player.isMoving;
+
+    player.zoryasFlow = tickZoryasFlowExpiry(player.zoryasFlow, tick);
 
     // Post-move interaction. A forced move holds it for the tick, target kept, so an
     // attack due now fires next tick (Great Olm Crystal Burst recordings: 0 of 16 fired on the shove).

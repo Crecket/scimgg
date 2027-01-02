@@ -401,6 +401,7 @@ describe('a recorded run with partners', () => {
       'engine=41,partners=1': '489ba02a',
       'engine=42,partners=1': '489ba02a',
       'engine=43,partners=1': '489ba02a',
+      'engine=44,partners=1': '489ba02a',
     };
     const { bootstrap } = newRun().getRunConfig();
     const played = recordRun().data.frames.map(({ state }) => ({

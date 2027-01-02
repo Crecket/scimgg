@@ -148,7 +148,9 @@ export interface PartnerBootstrap {
 // back only.
 // Version 43: a Phoenix necklace (11090) heals and breaks at 20% of the wearer's hitpoints or below; before, it did
 // nothing. Version 42 plays back only.
-export const ENGINE_RUN_BOOTSTRAP_VERSION = 43;
+// Version 44: Zorya's tome (34725) attacks with Powered Book styles and has Zorya's flow; an imported setup could
+// already carry it, which attacked as if unarmed before. Version 43 plays back only.
+export const ENGINE_RUN_BOOTSTRAP_VERSION = 44;
 
 export interface EngineRunConfig {
   completionOwnership: EncounterCompletionOwnership;

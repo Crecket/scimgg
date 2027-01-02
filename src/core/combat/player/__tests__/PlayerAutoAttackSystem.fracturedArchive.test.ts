@@ -20,10 +20,12 @@ import {
 } from '../obligator';
 import type { PlayerAutoAttackDeps } from '../PlayerAutoAttackSystem';
 import { processPlayerAutoAttack } from '../PlayerAutoAttackSystem';
+import { afterZoryasTomeAttack, tickZoryasFlowExpiry } from '../zoryasFlow';
 import { baselineNpc, baselinePlayer } from './playerAttackActors';
 
 // Real categories, ranges, timings, profiles and launch: each weapon's whole attack.
 const OBLIGATOR = 34715;
+const ZORYAS_TOME = 34725;
 const ASCENSION_CROSSBOWS = 34681;
 const DIAMOND_ASCENSION_BOLTS_E = 34696;
 const THRUST = 0;
@@ -32,6 +34,7 @@ const TICK = 10;
 /** Each weapon's cache speed and range; nothing else matters to these flows. */
 const WEAPON_STATS: Readonly<Record<number, EquipmentStats>> = {
   [OBLIGATOR]: { ...createEmptyStats(), attackCrush: 120, meleeStrength: 40, attackSpeed: 5, attackRange: 1 },
+  [ZORYAS_TOME]: { ...createEmptyStats(), attackMagic: 45, magicDamage: 15, attackSpeed: 3, attackRange: 7 },
   [ASCENSION_CROSSBOWS]: {
     ...createEmptyStats(),
     attackRanged: 34,
@@ -67,6 +70,7 @@ function fixture(
     readonly position?: [number, number];
     readonly styleIndex?: number;
     readonly encounterRules?: EncounterEngineRules;
+    readonly random?: () => number;
   } = {},
 ) {
   setArenaConfig({ bounds: null, walkableTiles: null, collisionMap: null }, true);
@@ -90,7 +94,7 @@ function fixture(
     // The cache's +58 ranged strength for the bolts; nothing else is looked up.
     lookupItemStats: (itemId) => (itemId === DIAMOND_ASCENSION_BOLTS_E ? DIAMOND_ASCENSION_BOLT_STATS : null),
     // 0 lands every accuracy roll.
-    random: () => 0,
+    random: options.random ?? (() => 0),
   };
   deps.tickEvents.setTick(TICK);
   /** Attacks on `tick`, the first one the cooldown allows when omitted. */
@@ -256,5 +260,74 @@ describe('Ascension crossbows', () => {
 
     expect(started(fire(TICK))).toBeUndefined();
     expect(player.ascensionCrossbowSide).toBeUndefined();
+  });
+});
+
+describe("Zorya's tome", () => {
+  const special = { isSpecialAttack: true, successful: true };
+  const missedSpecial = { isSpecialAttack: true, successful: false };
+  const stored = (attacks: number) => (attacks === 0 ? undefined : { attacks, expiresTick: 100 });
+
+  // The game's own count (varp 5926) through recorded casts; only the special from 3 or more that lands is the
+  // wiki's "up to five" (/w/Zorya's_tome § Special attack).
+  it.each([
+    { what: 'a landed special', from: 0, attack: special, to: 3 },
+    { what: 'a missed special', from: 0, attack: missedSpecial, to: 0 },
+    { what: 'a landed special while empowered', from: 2, attack: special, to: 4 },
+    { what: 'a missed special while empowered', from: 3, attack: missedSpecial, to: 2 },
+    { what: 'a landed special right after another', from: 3, attack: special, to: 5 },
+    { what: 'a landed special with five stored', from: 5, attack: special, to: 5 },
+    { what: 'a cast', from: 3, attack: { isSpecialAttack: false, successful: true }, to: 2 },
+    { what: 'a cast that misses', from: 1, attack: { isSpecialAttack: false, successful: false }, to: 0 },
+  ])('goes from $from stored to $to on $what', ({ from, attack, to }) => {
+    expect(afterZoryasTomeAttack(stored(from), 60, attack)?.attacks ?? 0).toBe(to);
+  });
+
+  it('keeps stored attacks for 30 seconds after the last one used', () => {
+    const state = afterZoryasTomeAttack(stored(3), 60, { isSpecialAttack: false, successful: true });
+    expect(tickZoryasFlowExpiry(state, 109)).toBe(state);
+    expect(tickZoryasFlowExpiry(state, 110)).toBeUndefined();
+  });
+
+  it('casts every 3 ticks, and every 2 while empowered, drawn as empowered', () => {
+    const { player, fire, started, deps } = fixture(ZORYAS_TOME, [npc('primary', [10, 9])]);
+    player.isSpecialAttackActive = true;
+    const gaps: number[] = [];
+    const motions: unknown[] = [];
+    for (let cast = 0; cast < 5; cast++) {
+      const event = started(fire());
+      if (!event || !isCoreEvent(event, 'attack_started')) throw new Error('no attack');
+      motions.push(event.weaponMotion);
+      gaps.push((deps.combatSystem.getNextAttackTick(player.id) ?? 0) - event.tick);
+    }
+    expect(player.specialAttack.energy).toBe(50);
+    expect(gaps).toEqual([3, 2, 2, 2, 3]);
+    expect(motions).toEqual([undefined, 'empowered', 'empowered', 'empowered', undefined]);
+  });
+
+  // Recorded: three of three specials cast while empowered were followed 2 ticks later.
+  it('takes 2 ticks for a special cast while empowered', () => {
+    const { player, fire, deps } = fixture(ZORYAS_TOME, [npc('primary', [10, 9])]);
+    player.zoryasFlow = { attacks: 2, expiresTick: 100 };
+    player.isSpecialAttackActive = true;
+    fire();
+    expect(deps.combatSystem.getNextAttackTick(player.id)).toBe(TICK + 2);
+    expect(player.zoryasFlow?.attacks).toBe(4);
+  });
+
+  it('stores nothing on a special that misses', () => {
+    const { player, fire } = fixture(ZORYAS_TOME, [npc('primary', [10, 9])], { random: () => 0.999999 });
+    player.isSpecialAttackActive = true;
+    fire();
+    expect(player.zoryasFlow).toBeUndefined();
+  });
+
+  it('leaves the stored attacks alone on attacks with another weapon', () => {
+    const flow = { attacks: 3, expiresTick: 100 };
+    const other = fixture(OBLIGATOR, [npc('primary', [10, 6])]);
+    other.player.zoryasFlow = flow;
+    expect(other.started(other.fire())).toBeDefined();
+    expect(other.player.zoryasFlow).toBe(flow);
+    expect(other.deps.combatSystem.getNextAttackTick(other.player.id)).toBe(TICK + 5);
   });
 });
