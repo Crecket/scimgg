@@ -663,7 +663,7 @@ function selectAttackTargets(input: {
     const others = selectShieldBashTargets(player.position, npc, deps.world.getNpcs(), canTakeMeleeSecondary);
     return {
       targets: [
-        { target: npc, options: { shieldBashDoubled: true } },
+        { target: npc, options: { shieldBashDoubled: others.length > 0 } },
         ...others.map((target) => ({ target, options: secondaryOptions })),
       ],
       sharesPrimaryAccuracy: false,

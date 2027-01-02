@@ -18,7 +18,7 @@ Other wiki pages add or contradict:
 | Page | What it says | Here |
 | --- | --- | --- |
 | [Special attacks](https://oldschool.runescape.wiki/w/Special_attacks), rev 15445561 | The tooltip says 10x10, and "The actual area is 11x11" | 11x11, as observed |
-| The same | The special is "hitting targets twice (except in PvP)" | Only the clicked target is hit twice, as the bulwark's own page says and the recordings show |
+| The same | The special is "hitting targets twice (except in PvP)" | Only the clicked target is hit twice, and only when another enemy is hit too, as the recordings show |
 | The same | The special has 20% less accuracy "when in non-PvP and using defensive" | Cannot happen: Block cannot attack |
 | [Talk page](https://oldschool.runescape.wiki/w/Talk:Dinh%27s_bulwark), 2026-12-06 | A reader counts 9 enemies. An editor undid that the next day (rev 15428547): "it hits 10, feedbacker is mistaken" | 9, as observed |
 | [Crush weapons](https://oldschool.runescape.wiki/w/Crush_weapons), rev 15412230 | The 20% reduction is "against Crush damage" | All damage, as the bulwark's own page says |
@@ -49,6 +49,8 @@ From other players and raids:
 - **Swapping away.** That player had another weapon on 3 and 4 ticks after the special and attacked with it 6 to 8 ticks after. Of the 66 Blert specials followed by another attack, 47 were at exactly 5 ticks.
 - **Accuracy in practice.** With 8 or fewer other visible Nylocas in range, 110 of 118 melee ones lost hitpoints. That includes the occasional hit by a teammate.
 - **Reach.** In the same Blert rooms, Nylocas other than the clicked one lost hitpoints up to 5 tiles away and none of 533 farther off did.
+- **Large enemies.** They are measured to their south-west tile. In 346 specials in Nylocas rooms (community encounter recordings; see [the evidence doc](./weapon-wiki-gameval-evidence.md#community-encounter-recordings)), counting visible 2x2 melee Nylocas that no teammate had targeted, 275 of 311 with that tile within 5 lost hitpoints, and none of 50 with only their edge within 5.
+- **A target alone.** In multicombat, the clicked enemy was hit once on all 4 specials with no other enemy in range, and at least twice on all 55 of the recording players' own with another in range (community encounter recordings).
 - **Walls.** Only what the player can see is hit. In the recordings, with server tiles and the room's collision map, all 5 visible Nylocas in range took a splat in the less crowded special, and none of the 4 behind a pillar in the two did. None of 9 behind one in the Blert rooms lost hitpoints.
 - **Nine enemies.** The crowded recorded special hit 9 of 13 visible enemies, the clicked one among them, and no Blert special damaged more than 8 others.
 - **Who is hit in a crowd.** By 8x8 map area from the east and then the north, the newest arrival in an area first. Counting the clicked one, melee Nylocas among the first 9 lost hitpoints 118 of 136 times and the rest 4 of 38. By easternmost tile alone it is 106 of 127 for the first 8 others and 16 of 47 for the rest.
@@ -70,6 +72,7 @@ The sources leave these open:
 - The Strength bonus also counts for Shield Bash, which is made on Pummel.
 - Spells and the next weapon's attacks are locked alike after Block.
 - Outside multicombat Shield Bash hits its target once, since "These effects only occur in multicombat areas".
+- Block's 8 ticks count from Block going up, by changing style too, where the wiki names only switching to the bulwark. Block worn into the fight is already up.
 - Each hit rolls its own accuracy and damage. Other targets are taken from the easternmost tile, which approximates the observed order without map areas or arrival times.
 - An enemy that melee cannot attack at all, such as TzKal-Zuk, is skipped and uses no place. Nothing observed covers this.
 - A miss or a hit for no damage drains nothing. Only the clicked enemy's first hit can drain it: if that one misses and the second lands, it is not drained.

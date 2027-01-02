@@ -169,7 +169,8 @@ describe('Shield Bash', () => {
       beside(player, 'near', -5, 5),
       beside(player, 'primary', 1),
       beside(player, 'far', 6),
-      beside(player, 'large', -8, 0, 4),
+      beside(player, 'large', -5, 0, 4),
+      beside(player, 'overhanging', -6, 0, 4),
     ];
     const { world } = attack(player, npcs);
     const hits = world.pendingHits.map(({ targetId, impactTick }) => [targetId, impactTick]);
@@ -188,6 +189,13 @@ describe('Shield Bash', () => {
       hit.postHitEffects?.some(({ effect }) => effect === 'drain_highest_offensive'),
     );
     expect(drains.map((hit) => hit.targetId).sort()).toEqual(['large', 'near', 'primary']);
+  });
+
+  // docs/research/dinhs-bulwark.md: once on 4 of 4 with no other enemy to hit.
+  it('hits a target alone once, in multicombat too', () => {
+    const player = armed();
+    const { world } = attack(player, [beside(player, 'primary', 1), beside(player, 'far', 6)]);
+    expect(world.pendingHits.map((hit) => hit.targetId)).toEqual(['primary']);
   });
 
   it('hits its target once, and no one else, outside multicombat', () => {

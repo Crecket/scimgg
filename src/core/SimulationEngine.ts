@@ -123,6 +123,7 @@ import {
   bulwarkAttackRefusal,
   isBulwarkBlocking,
   updateBulwarkBlock,
+  wearBulwarkBlockIntoFight,
 } from './combat/player/dinhsBulwark';
 import {
   type FirstPartyPlayerAttackProjectionSummary,
@@ -2164,6 +2165,7 @@ export class SimulationEngine {
     }
 
     who.redemptionDamageCap = undefined;
+    if (tick === 1) wearBulwarkBlockIntoFight(player, tick);
     this.processInputBand(who, tick);
     updateBulwarkBlock(this.actorOf(who), tick);
     if (who.spellbookSwap?.castTick === tick) who.spellbookSwap.chasedNpcId = chasedNpcId;

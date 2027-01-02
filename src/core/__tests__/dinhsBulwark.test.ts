@@ -139,13 +139,22 @@ describe("Dinh's bulwark in the engine", () => {
         },
       ],
     };
-    const { engine, to } = fight({ 1: [style(BLOCK)] }, { 8: blow, 9: blow });
-    to(7);
-    const start = engine.getState().playerHP;
+    const { engine, to } = fight({ 2: [style(BLOCK)] }, { 9: blow, 10: blow });
     to(8);
-    expect(start - engine.getState().playerHP).toBe(30);
+    const start = engine.getState().playerHP;
     to(9);
+    expect(start - engine.getState().playerHP).toBe(30);
+    to(10);
     expect(start - engine.getState().playerHP).toBe(54);
+  });
+
+  it('reduces from the first tick when the fight starts on Block', () => {
+    const hazard: ScriptedTick = { hazards: () => [{ baseDamage: 10, attackType: 'typeless', source: 'Hazard' }] };
+    const { engine, to } = fight({}, { 1: hazard });
+    engine.setAttackStylePerCategory({ bulwark: BLOCK });
+    const start = engine.getState().playerHP;
+    to(1);
+    expect(start - engine.getState().playerHP).toBe(8);
   });
 
   it.each([

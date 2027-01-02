@@ -4,7 +4,7 @@ import type { EquipmentStats } from '../../../types/equipmentStats';
 import type { Coordinate, TickNumber } from '../../../types/simulation';
 import type { NpcActor } from '../../actors/NpcActor';
 import type { PlayerActor } from '../../actors/PlayerActor';
-import { chebyshevDistanceToRect, hasLineOfSightToNpc } from '../distance';
+import { hasLineOfSightToNpc } from '../distance';
 
 /**
  * Dinh's bulwark and its ornament (/w/Dinh's_bulwark, rev 15445034): Pummel's Strength bonus, Block's
@@ -34,6 +34,11 @@ export function isDinhsBulwark(weaponId: number | undefined): boolean {
 export function isBulwarkBlocking(player: StyledWeapon): boolean {
   if (!isDinhsBulwark(player.equipment.weapon)) return false;
   return getWeaponCategory(player.equipment.weapon).styles[player.selectedAttackStyleIndex]?.attackType === 'None';
+}
+
+/** Block worn into the fight is already up: its delay is only for switching to it. Call before the first tick's inputs. */
+export function wearBulwarkBlockIntoFight(player: PlayerActor, tick: TickNumber): void {
+  if (isBulwarkBlocking(player)) player.bulwarkBlockSinceTick = tick - BULWARK_STANCE_DELAY_TICKS;
 }
 
 /**
@@ -79,8 +84,9 @@ export function bulwarkStrengthBonus(
 }
 
 /**
- * Shield Bash's other targets: NPCs within 5 tiles and in line of sight of the player. In a crowd the
- * eastern ones come first, the closest this gets to the observed order (docs/research/dinhs-bulwark.md).
+ * Shield Bash's other targets: NPCs with their south-west tile within 5 tiles of the player, and in line of
+ * sight. A large NPC that only overhangs the area is not hit. In a crowd the eastern ones come first, the
+ * closest this gets to the observed order (docs/research/dinhs-bulwark.md).
  */
 export function selectShieldBashTargets(
   player: Readonly<Coordinate>,
@@ -92,8 +98,8 @@ export function selectShieldBashTargets(
     .filter(
       (npc) =>
         npc.id !== primary.id &&
-        chebyshevDistanceToRect(player[0], player[1], npc.position[0], npc.position[1], npc.size) <=
-          SHIELD_BASH_RADIUS &&
+        Math.abs(npc.position[0] - player[0]) <= SHIELD_BASH_RADIUS &&
+        Math.abs(npc.position[1] - player[1]) <= SHIELD_BASH_RADIUS &&
         hasLineOfSightToNpc(player[0], player[1], npc.position[0], npc.position[1], npc.size) &&
         canTarget(npc),
     )
