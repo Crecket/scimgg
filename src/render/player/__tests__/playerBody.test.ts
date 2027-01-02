@@ -7,7 +7,7 @@ import { SeqBase } from '../../../rs/model/seq/SeqBase';
 import { SeqFrame } from '../../../rs/model/seq/SeqFrame';
 import { SeqTransformType } from '../../../rs/model/seq/SeqTransformType';
 import type { AnimationSystem } from '../../core/animation';
-import { PlayerModelAdapter, restPose } from '../playerBody';
+import { cutSequence, PlayerModelAdapter, restPose } from '../playerBody';
 
 const CACHE: CacheInfo = {
   name: 'test',
@@ -128,5 +128,15 @@ describe('player bodies loaded from one cache', () => {
     expect([...after.model.faceAlphas]).toEqual([20]);
     after.adapter.resetPose();
     expect([...after.model.faceAlphas]).toEqual([20]);
+  });
+});
+
+describe('cutSequence', () => {
+  const sequence = { frameIds: [1, 2, 3], frameLengths: [4, 4, 2000] } as unknown as Parameters<typeof cutSequence>[0];
+
+  it('ends a held last frame, or drops the frames past the cut', () => {
+    expect(cutSequence(sequence, 90)).toMatchObject({ frameIds: [1, 2, 3], frameLengths: [4, 4, 82] });
+    expect(cutSequence(sequence, 6)).toMatchObject({ frameIds: [1, 2], frameLengths: [4, 2] });
+    expect(cutSequence(sequence, undefined)).toBe(sequence);
   });
 });

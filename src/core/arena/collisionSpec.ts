@@ -38,6 +38,8 @@ export interface EncounterCollisionSpec {
    * Defaults to the descriptor's `playerStart`.
    */
   readonly seed?: readonly [number, number];
+  /** A walkable tile in each further room of the arena that cannot be walked to from {@link seed}. */
+  readonly extraSeeds?: readonly (readonly [number, number])[];
   /**
    * Extra sim-layer loc placements baked into the collision map on top of the
    * static cache map-square locs — for dynamic/packet-spawned locs that are not

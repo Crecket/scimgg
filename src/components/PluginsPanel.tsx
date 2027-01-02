@@ -16,6 +16,11 @@ import { INNER_ZOOM_LEVEL_MAX, INNER_ZOOM_LEVEL_MIN } from '../render/projection
 import { MINIMAP } from '../resourcePack';
 import { pluginSearchId, settingsSearchId } from '../settingsSearch/ids';
 import {
+  ARCEUUS_TIMERS_OPTION_GROUPS,
+  type ArceuusTimersOptions,
+  DEFAULT_ARCEUUS_TIMERS_OPTIONS,
+} from '../types/arceuusTimers';
+import {
   COMPACT_ORB_LABELS,
   COMPACT_ORBS_LAYOUT_LABELS,
   COMPACT_ORBS_LAYOUTS,
@@ -61,6 +66,12 @@ import {
   type PillarAdditionsOptions,
 } from '../types/pillarAdditions';
 import { PROJECTILE_STYLES } from '../types/projectileStyles';
+import {
+  DEFAULT_SOTETSEG_ADDITIONS_OPTIONS,
+  hasSotetsegDeathBall,
+  SOTETSEG_PROJECTILE_STYLES,
+  type SotetsegAdditionsOptions,
+} from '../types/sotetsegAdditions';
 import { TILE_GRID_WIDTH_MAX, TILE_GRID_WIDTH_MIN, TILE_GRID_WIDTH_STEP } from '../types/tileGrid';
 import {
   DEFAULT_TILE_INDICATOR_CONFIG,
@@ -251,6 +262,11 @@ interface PluginsPanelProps {
    * this is what makes that visible instead of swallowing the click.
    */
   markersReadOnly?: boolean;
+  /**
+   * A lesson is drawing its own tiles in place of the player's markers and packs: the Tile Markers
+   * row is read-only, as under a replay, and the Line Markers row is not.
+   */
+  lessonHidesTileMarkers?: boolean;
   /** A replay is drawing its recorder's settings for the plugins it carries (`ReplayPluginSettings`). */
   pluginsReadOnly?: boolean;
   /** A replay is drawing its recorder's layout (`ReplayPresentationState`). */
@@ -340,6 +356,10 @@ interface PluginsPanelProps {
   onCameraRightClickMovesCameraToggle: () => void;
   cameraZoomIncrement: number;
   onCameraZoomIncrementChange: (v: number) => void;
+  arceuusTimersEnabled: boolean;
+  onArceuusTimersToggle: () => void;
+  arceuusTimers: ArceuusTimersOptions;
+  onArceuusTimersChange: (options: ArceuusTimersOptions) => void;
   attackTimerMetronomeEnabled: boolean;
   onAttackTimerMetronomeToggle: () => void;
   attackTimerMetronomeShowBar: boolean;
@@ -429,6 +449,10 @@ interface PluginsPanelProps {
   onWhispererAdditionsToggle: () => void;
   whispererAdditions: WhispererAdditionsOptions;
   onWhispererAdditionsChange: (options: WhispererAdditionsOptions) => void;
+  sotetsegAdditionsEnabled: boolean;
+  onSotetsegAdditionsToggle: () => void;
+  sotetsegAdditions: SotetsegAdditionsOptions;
+  onSotetsegAdditionsChange: (options: SotetsegAdditionsOptions) => void;
   uiScale: number;
   onUiScaleChange: (scale: number) => void;
   /** Stretched Mode's size for the Fixed layout, shown in place of the UI scale there. */
@@ -468,6 +492,8 @@ interface PluginToggleProps {
   onToggleExpand: () => void;
   /** Leaves the row readable and expandable, but refuses the toggle. */
   toggleDisabled?: boolean;
+  /** Refuses the toggle and every option, as a replay's lock does; the row's own content says why. */
+  locked?: boolean;
   /** The row's own line while a replay locks it, for one that does not show the recorder's settings. */
   replayNote?: string;
   /**
@@ -514,6 +540,7 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
   expanded,
   onToggleExpand,
   toggleDisabled,
+  locked = false,
   replayNote,
   absentOptions,
   scope,
@@ -521,6 +548,7 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
 }) => {
   const scopeId = useId();
   const replayLock = useReplayLock(pluginKey);
+  const rowLocked = locked || replayLock !== null;
   const hubSources = PLUGIN_HUB_SOURCES[pluginKey];
   const lockedNote =
     replayLock === null || replayLock === 'markers'
@@ -578,7 +606,7 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
           <OsrsToggle
             checked={!!isOn}
             onChange={() => onToggle()}
-            disabled={toggleDisabled || replayLock !== null}
+            disabled={toggleDisabled || rowLocked}
             size="default"
             accessibleLabel={label}
           />
@@ -609,14 +637,14 @@ const PluginRow: React.FC<PluginToggleProps & { children?: React.ReactNode }> = 
           {lockedNote !== null ? (
             <p className="plugin-off-note">{lockedNote}</p>
           ) : (
-            replayLock === null &&
+            !rowLocked &&
             children &&
             onToggle &&
             isOn === false && <p className="plugin-off-note">Plugin is off. Changes apply when enabled.</p>
           )}
           {/* Locks the setting rows. A control outside one is disabled on its own, so links, export and
               a list's scrolling still work. */}
-          <SettingRowsLockedContext.Provider value={replayLock !== null}>{children}</SettingRowsLockedContext.Provider>
+          <SettingRowsLockedContext.Provider value={rowLocked}>{children}</SettingRowsLockedContext.Provider>
         </div>
       )}
     </div>
@@ -956,7 +984,7 @@ function ProjectileStyleSetting<T extends string>({
   disabled = false,
   onChange,
 }: {
-  pluginKey: 'vardorvisAdditions' | 'whispererAdditions';
+  pluginKey: 'sotetsegAdditions' | 'vardorvisAdditions' | 'whispererAdditions';
   choices: ReadonlyArray<{ readonly value: T; readonly label: string }>;
   value: T;
   defaultValue: T;
@@ -1134,6 +1162,50 @@ function VardorvisAdditionsSettings({
   );
 }
 
+function SotetsegAdditionsSettings({
+  options,
+  onChange,
+}: {
+  options: SotetsegAdditionsOptions;
+  onChange: (options: SotetsegAdditionsOptions) => void;
+}) {
+  const defaults = DEFAULT_SOTETSEG_ADDITIONS_OPTIONS;
+  const checkbox = (
+    key: Exclude<keyof SotetsegAdditionsOptions, 'projectileStyle'>,
+    label: string,
+    disabled = false,
+  ) => (
+    <SettingRow
+      isModified={options[key] !== defaults[key]}
+      onReset={() => onChange({ ...options, [key]: defaults[key] })}
+      searchId={pluginSearchId('sotetsegAdditions', label)}
+    >
+      <OsrsCheckbox
+        label={label}
+        checked={options[key]}
+        disabled={disabled}
+        onChange={() => onChange({ ...options, [key]: !options[key] })}
+      />
+    </SettingRow>
+  );
+  return (
+    <>
+      <ProjectileStyleSetting
+        pluginKey="sotetsegAdditions"
+        choices={SOTETSEG_PROJECTILE_STYLES}
+        value={options.projectileStyle}
+        defaultValue={defaults.projectileStyle}
+        onChange={(projectileStyle) => onChange({ ...options, projectileStyle })}
+      />
+      {checkbox('replaceDeathBall', 'Replace death ball', !hasSotetsegDeathBall(options.projectileStyle))}
+      {checkbox('deathBallAlarm', 'Death ball alarm')}
+      {checkbox('hideWalls', 'Hide walls')}
+      {checkbox('hideWhiteScreen', 'Hide white screen')}
+      {checkbox('hideShadowRealmRocks', 'Hide Shadow Realm rocks')}
+    </>
+  );
+}
+
 function CompactOrbsLayoutGlyph({ layout }: { layout: CompactOrbsLayout }) {
   const dots: readonly (readonly [number, number])[] =
     layout === 'vertical'
@@ -1245,6 +1317,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onImportLineMarkers,
   lineImportStatus,
   markersReadOnly = false,
+  lessonHidesTileMarkers = false,
   pluginsReadOnly = false,
   layoutReadOnly = false,
   replaying = false,
@@ -1327,6 +1400,10 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onCameraRightClickMovesCameraToggle,
   cameraZoomIncrement,
   onCameraZoomIncrementChange,
+  arceuusTimersEnabled,
+  onArceuusTimersToggle,
+  arceuusTimers,
+  onArceuusTimersChange,
   attackTimerMetronomeEnabled,
   onAttackTimerMetronomeToggle,
   attackTimerMetronomeShowBar,
@@ -1416,6 +1493,10 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   onWhispererAdditionsToggle,
   whispererAdditions,
   onWhispererAdditionsChange,
+  sotetsegAdditionsEnabled,
+  onSotetsegAdditionsToggle,
+  sotetsegAdditions,
+  onSotetsegAdditionsChange,
   uiScale,
   onUiScaleChange,
   fixedLayoutScale,
@@ -1463,6 +1544,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
   const showLeviathanAdditions = isEncounterPluginShown('leviathanAdditions', encounterKind);
   const showVardorvisAdditions = isEncounterPluginShown('vardorvisAdditions', encounterKind);
   const showWhispererAdditions = isEncounterPluginShown('whispererAdditions', encounterKind);
+  const showSotetsegAdditions = isEncounterPluginShown('sotetsegAdditions', encounterKind);
   const showAnnoyanceMute = isEncounterPluginShown('annoyanceMute', encounterKind);
   const showTobMistakes = isEncounterPluginShown('tobMistakes', encounterKind);
   const hasEncounterPlugins =
@@ -1473,6 +1555,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
     showLeviathanAdditions ||
     showVardorvisAdditions ||
     showWhispererAdditions ||
+    showSotetsegAdditions ||
     showTobMistakes ||
     showAnnoyanceMute;
   const encounterSectionName = hasEncounterPlugins ? encounterPluginSectionName(encounterKind) : null;
@@ -1522,6 +1605,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
     special: MINIMAP.orbSpecialIcon,
   };
 
+  const tileMarkersReadOnly = markersReadOnly || lessonHidesTileMarkers;
   const replayLocks = useMemo<ReplayLocks>(
     () => ({
       snapshot: pluginsReadOnly,
@@ -1632,6 +1716,20 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                 onToggleExpand={() => toggleExpand('leviathanAdditions')}
               >
                 <LeviathanAdditionsSettings options={leviathanAdditions} onChange={onLeviathanAdditionsChange} />
+              </PluginRow>
+            )}
+
+            {showSotetsegAdditions && (
+              <PluginRow
+                label="Sotetseg Additions"
+                pluginKey="sotetsegAdditions"
+                scope={ENCOUNTER_PLUGINS.sotetsegAdditions.label}
+                isOn={sotetsegAdditionsEnabled}
+                onToggle={onSotetsegAdditionsToggle}
+                expanded={expandedPlugins.sotetsegAdditions}
+                onToggleExpand={() => toggleExpand('sotetsegAdditions')}
+              >
+                <SotetsegAdditionsSettings options={sotetsegAdditions} onChange={onSotetsegAdditionsChange} />
               </PluginRow>
             )}
 
@@ -1928,6 +2026,37 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                   </span>
                 </div>
               </SettingRow>
+            </PluginRow>
+
+            <PluginRow
+              label="Arceuus Timers"
+              pluginKey="arceuusTimers"
+              isOn={arceuusTimersEnabled}
+              onToggle={onArceuusTimersToggle}
+              expanded={expandedPlugins.arceuusTimers}
+              onToggleExpand={() => toggleExpand('arceuusTimers')}
+            >
+              {ARCEUUS_TIMERS_OPTION_GROUPS.map(({ title, options }) => (
+                <div key={title} className="plugin-group">
+                  <div className="plugin-group-label">{title}</div>
+                  {options.map(({ key, label, searchLabel }) => (
+                    <SettingRow
+                      key={key}
+                      isModified={arceuusTimers[key] !== DEFAULT_ARCEUUS_TIMERS_OPTIONS[key]}
+                      onReset={() =>
+                        onArceuusTimersChange({ ...arceuusTimers, [key]: DEFAULT_ARCEUUS_TIMERS_OPTIONS[key] })
+                      }
+                      searchId={pluginSearchId('arceuusTimers', searchLabel)}
+                    >
+                      <OsrsCheckbox
+                        label={label}
+                        checked={arceuusTimers[key]}
+                        onChange={() => onArceuusTimersChange({ ...arceuusTimers, [key]: !arceuusTimers[key] })}
+                      />
+                    </SettingRow>
+                  ))}
+                </div>
+              ))}
             </PluginRow>
 
             <PluginRow
@@ -3308,10 +3437,15 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
               onToggle={onToggleShowTileMarkers}
               expanded={expandedPlugins.tileMarkers}
               onToggleExpand={() => toggleExpand('tileMarkers')}
+              locked={tileMarkersReadOnly}
             >
               <div className="tile-marker-panel">
-                {markersReadOnly && (
-                  <div className="tile-marker-io-status">This replay is drawing its own markers.</div>
+                {tileMarkersReadOnly && (
+                  <div className="tile-marker-io-status">
+                    {markersReadOnly
+                      ? 'This replay is drawing its own markers.'
+                      : 'Your tile markers are hidden during lessons.'}
+                  </div>
                 )}
                 {availablePresets.length > 0 && (
                   <div className="tile-preset-section">
@@ -3321,7 +3455,9 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                         <OsrsButton
                           variant="small"
                           onClick={onDeactivateAllPresets}
-                          disabled={markersReadOnly || !availablePresets.some((p) => activePresetIds.includes(p.id))}
+                          disabled={
+                            tileMarkersReadOnly || !availablePresets.some((p) => activePresetIds.includes(p.id))
+                          }
                         >
                           Clear
                         </OsrsButton>
@@ -3336,7 +3472,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                               <button
                                 type="button"
                                 className="tile-preset-item-toggle"
-                                disabled={markersReadOnly}
+                                disabled={tileMarkersReadOnly}
                                 onClick={() => onTogglePreset(preset.id)}
                               >
                                 <div className="tile-preset-item-info">
@@ -3347,7 +3483,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                               <OsrsToggle
                                 checked={isActive}
                                 onChange={() => onTogglePreset(preset.id)}
-                                disabled={markersReadOnly}
+                                disabled={tileMarkersReadOnly}
                                 size="small"
                               />
                               {preset.link && (
@@ -3413,7 +3549,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                           <HoverHintButton
                             type="button"
                             className="tile-marker-panel-remove-btn"
-                            disabled={markersReadOnly}
+                            disabled={tileMarkersReadOnly}
                             onClick={() => onRemoveMarker(marker.x, marker.y, marker.regionId)}
                             aria-label="Remove marker"
                           >
@@ -3429,7 +3565,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                       <OsrsButton
                         className="tile-marker-panel-clear-btn"
                         onClick={onClearAllMarkers}
-                        disabled={markersReadOnly || tileMarkers.length === 0}
+                        disabled={tileMarkersReadOnly || tileMarkers.length === 0}
                       >
                         Clear All
                       </OsrsButton>
@@ -3445,7 +3581,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                         variant="small"
                         className="tile-marker-io-btn"
                         onClick={onImportMarkers}
-                        disabled={markersReadOnly}
+                        disabled={tileMarkersReadOnly}
                       >
                         Import
                       </OsrsButton>
@@ -3461,14 +3597,14 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                   <SettingRow
                     isModified={!showTileMarkerLabels}
                     onReset={onToggleShowTileMarkerLabels}
-                    hideReset={markersReadOnly}
+                    hideReset={tileMarkersReadOnly}
                     searchId={pluginSearchId('tileMarkers', 'Show Labels')}
                   >
                     <OsrsCheckbox
                       label="Show Labels"
                       checked={showTileMarkerLabels}
                       onChange={() => onToggleShowTileMarkerLabels()}
-                      disabled={markersReadOnly}
+                      disabled={tileMarkersReadOnly}
                     />
                   </SettingRow>
                   <SettingRow
@@ -3477,7 +3613,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                       onTileMarkerWidthChange(DEFAULT_TILE_MARKER_WIDTH);
                       setEditingTileWidth(null);
                     }}
-                    hideReset={markersReadOnly}
+                    hideReset={tileMarkersReadOnly}
                     searchId={pluginSearchId('tileMarkers', 'Border width')}
                   >
                     <div className="plugin-setting-row">
@@ -3487,7 +3623,7 @@ const PluginsPanelContent: React.FC<PluginsPanelProps> = ({
                         max={TILE_MARKER_WIDTH_MAX}
                         step={TILE_MARKER_WIDTH_STEP}
                         value={editingTileWidth ?? String(tileMarkerWidth)}
-                        disabled={markersReadOnly}
+                        disabled={tileMarkersReadOnly}
                         onMouseDown={blockNonLeftClick}
                         onChange={(e) => {
                           const raw = e.target.value;

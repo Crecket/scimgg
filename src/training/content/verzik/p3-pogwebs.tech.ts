@@ -29,7 +29,9 @@ const loop = pogtankLoop({
   first: CLAW_HIT + 4,
   count: 5,
   at: HER,
-  beforeHerAttack: { missed: 'You missed the first Scythe swing. Switch back on the run to NE.' },
+  beforeHerAttack: {
+    missed: 'You missed your first Scythe swing after the claws. Switch back as you run to the northeast corner.',
+  },
   says: [
     { click: 'This swing comes before her first attack.' },
     { click: 'From here, you swing as she attacks.' },
@@ -66,7 +68,10 @@ const clawHit = hitFrom('north', {
     );
     return clawed
       ? { passed: true }
-      : { passed: false, reason: 'You missed the north claw hit. Equip claws on the run from West to Turn.' };
+      : {
+          passed: false,
+          reason: 'You missed the claw hit on the north side. Equip your claws as you run to the Turn tile.',
+        };
   },
 });
 const RUN_END: RunEnd = {
@@ -81,7 +86,7 @@ const RUN_END: RunEnd = {
 
 const at = (tick: number, input: TakeInput) => beforeOffset(tick - START, input);
 const intoPogtank: OffsetInput[] = [
-  decision('Click Verzik from the west.', at(SECOND_WEST, ATTACK), 'Swing west, then run to Turn.'),
+  decision('Click Verzik from the west.', at(SECOND_WEST, ATTACK), 'Run to the Turn tile.'),
   decision('Run to the Turn tile.', at(SECOND_WEST + 1, walkTo(WEB_TILES.northwest)), null),
   decision('Switch to your dragon claws.', at(SECOND_WEST + 2, equip(CLAWS)), 'Claws on: they save you a tick.'),
   decision('Run to the Claw tile.', at(SECOND_WEST + 3, walkTo(WEB_TILES.north)), null),
@@ -119,7 +124,9 @@ export default tech({
   topic: 'Pogwebs',
   buildsOn: 'verzik-p3-pogtank',
   pauseAfterAttempt: true,
-  about: 'Start on your second west hit with the tornadoes already out. Claw north, then Pogtank one lap.',
+  about:
+    'The tornadoes are already out. Take your second swing on the west side, use claws on the north side, then run one Pogtank lap.',
+  teaching: { focus: 'Switch to your claws for the north hit. Switch back to your Scythe before you go under her.' },
   evidence: [
     'docs/encounters/verzik-facts-spec.md#pogwebs-lesson',
     'docs/encounters/verzik-facts-spec.md#tornadoes',
@@ -129,8 +136,10 @@ export default tech({
   variations: worlds,
   count: { starts: herAttack, length: ENRAGE_INTERVAL },
   // The run turns a tile outside the corner the loop later uses, so the two have names of their own.
-  places: [WEB_TILES.west, WEB_TILES.northwest, WEB_TILES.north, ...loop.corners],
-  placeLabels: ['West', 'Turn', 'Claw', 'NE', 'SE', 'SW', 'NW'],
+  markers: {
+    places: [WEB_TILES.west, WEB_TILES.northwest, WEB_TILES.north, ...loop.corners],
+    placeLabels: ['West', 'Turn', 'Claw', 'NE', 'SE', 'SW', 'NW'],
+  },
   tips: loop.tips,
   comparability: loop.comparability,
   guidance: {

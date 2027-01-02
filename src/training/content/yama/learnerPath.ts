@@ -1,5 +1,5 @@
 import { getPresetById } from '../../../data/tilePackPresets';
-import type { OffsetInput, Take, Tech, Tile, Variation } from '../../model';
+import type { LessonPlaces, LessonTeaching, OffsetInput, Take, Tech, Tile, Variation } from '../../model';
 import { beforeOffset, decision, tech } from '../../tech';
 import { type CrashAim, type PhaseLayers, phase3, type RouteStep } from './binding';
 
@@ -16,8 +16,10 @@ import { type CrashAim, type PhaseLayers, phase3, type RouteStep } from './bindi
  * The wiki's Yama Mage Contract tiles (`yama_p3_mage_contract`): the five solid tiles a mage stands
  * on in phase 3, which share the pack's first color; the rest of the pack is reference marks.
  */
-const MAGE_PACK = getPresetById('yama_p3_mage_contract');
-export const MAGE_TILES: readonly Tile[] = (MAGE_PACK?.markers ?? [])
+const MAGE_PACK_ID = 'yama_p3_mage_contract';
+const MAGE_PACK = getPresetById(MAGE_PACK_ID);
+if (MAGE_PACK === undefined) throw new Error(`Yama training: tile pack ${MAGE_PACK_ID} is gone`);
+export const MAGE_TILES: readonly Tile[] = MAGE_PACK.markers
   .filter((marker, _, markers) => marker.color === markers[0].color)
   .map((marker): Tile => [marker.x, marker.y]);
 
@@ -25,6 +27,11 @@ export const MAGE_TILES: readonly Tile[] = (MAGE_PACK?.markers ?? [])
 export const HOME: Tile = [30, 36];
 /** The tiles a wave's arms reach as the moment to click comes, for a learner on the middle tile (`phase3.waveCueTiles`). */
 export const WAVE_CUE_TILES: readonly Tile[] = phase3.waveCueTiles(HOME);
+/**
+ * The marks of a lesson with waves live: the middle tile, the only one to stand on there (one step passes
+ * a wave), and the two cues.
+ */
+export const WAVE_MARKERS: LessonPlaces = { places: [HOME, ...WAVE_CUE_TILES], cuePlaces: WAVE_CUE_TILES };
 
 /**
  * The fights the learner meets, the same in every Tech of the path. Yama's first attack is either
@@ -34,8 +41,8 @@ export const WAVE_CUE_TILES: readonly Tile[] = phase3.waveCueTiles(HOME);
  * Yama in its third, and the ghost of open-ended practice matches the fight that long.
  */
 const WORLDS = [
-  { opener: 'range', fireballSeed: 10500, name: 'Yama opens with shadow' },
-  { opener: 'magic', fireballSeed: 15584, name: 'Yama opens with fire' },
+  { opener: 'range', fireballSeed: 10500, name: 'Yama opens with shadow', aliases: ['shadow first'] },
+  { opener: 'magic', fireballSeed: 15584, name: 'Yama opens with fire', aliases: ['fire first'] },
 ] as const;
 type World = (typeof WORLDS)[number];
 
@@ -102,7 +109,7 @@ function plan(world: World, layers: PhaseLayers, openingLines: Readonly<Record<n
         ? [
             // Mark of Darkness lasts 1,485 ticks with the Purging staff: cast once, it outlasts the phase.
             ...(layers.voidFlares === true
-              ? [decision('Start: Mark of Darkness.', beforeOffset(1, phase3.markOfDarkness))]
+              ? [decision('Cast Mark of Darkness.', beforeOffset(1, phase3.markOfDarkness))]
               : []),
             // Asked for: re-attacking after a step is a reminder, but the first attack is the learner's to start.
             decision(phase3.firstAttackPrompt, beforeOffset(1, phase3.attackYama)),
@@ -130,6 +137,15 @@ export function learnerTech(definition: {
   readonly evidence: readonly string[];
   /** What the example's figure says once, in the opening, by the tick of the tell it is said on (`phase3.withLines`). */
   readonly openingLines?: Readonly<Record<number, string>>;
+  /** What the lesson teaches around its example; every lesson of the path starts as phase 3 does. */
+  readonly teaching: LessonTeaching;
+  /** Other words a learner searches it by. */
+  readonly aliases?: readonly string[];
+  /**
+   * What a world teaches differently, by Yama's first attack. Never its `opening` or
+   * `focus`: which attack comes first is for the learner to read.
+   */
+  readonly openerTeaching?: Readonly<Record<World['opener'], Pick<Partial<LessonTeaching>, 'ending'>>>;
   /**
    * The whole phase: Yama on the phase's own HP and the loop repeating until he dies, which the
    * example's kill relies on the game's item stats for. Otherwise practice is open-ended, with Yama
@@ -160,9 +176,11 @@ export function learnerTech(definition: {
       // Open-ended practice: Yama on his whole pool, so the loops run on instead of ending on the kill.
       ...(definition.untilKill === true ? {} : { bossHp: phase3.fullPoolHp }),
     });
-  const variations: Variation[] = WORLDS.map((world, index) =>
-    index === 0 ? { name: world.name } : { name: world.name, situation: situation(world), example: plans[index].take },
-  );
+  const variations: Variation[] = WORLDS.map((world, index) => {
+    const own = definition.openerTeaching?.[world.opener];
+    const shared = { name: world.name, aliases: world.aliases, ...(own === undefined ? {} : { teaching: own }) };
+    return index === 0 ? shared : { ...shared, situation: situation(world), example: plans[index].take };
+  });
   return tech({
     id: definition.id,
     title: definition.title,
@@ -170,6 +188,8 @@ export function learnerTech(definition: {
     // The path adds one mechanic at a time, open-ended; to the kill, it is the fight itself.
     purpose: definition.untilKill === true ? 'fight' : 'learn',
     about: definition.about,
+    teaching: definition.teaching,
+    ...(definition.aliases === undefined ? {} : { aliases: definition.aliases }),
     ...(definition.buildsOn === undefined ? {} : { buildsOn: definition.buildsOn }),
     evidence: [
       'docs/encounters/yama-facts-spec.md#1-shared-sigil-baseline',
@@ -188,10 +208,7 @@ export function learnerTech(definition: {
       ...(layers.waves === true ? [phase3.tips.waves] : []),
       ...(layers.voidFlares === true ? [phase3.tips.flares] : []),
     ],
-    // With waves live, the two tiles their arms reach as the moment to click comes are marked too.
-    // With waves, only the middle tile is one to stand on (one step passes a wave there): it and the cues.
-    places: layers.waves === true ? [HOME, ...WAVE_CUE_TILES] : MAGE_TILES,
-    ...(layers.waves === true ? { cuePlaces: WAVE_CUE_TILES } : {}),
+    markers: layers.waves === true ? WAVE_MARKERS : { places: MAGE_TILES },
     guidance: phase3.guidance(plans.map((plan) => plan.route)),
     comparability: phase3.comparable(
       phase3.castOrder(WORLDS.map((world) => world.opener)),
@@ -222,7 +239,7 @@ export function learnerTech(definition: {
                 within: KILL_LOOPS * phase3.loopTicks,
                 onTimeout: {
                   passed: false,
-                  reason: `Yama was still alive after ${KILL_LOOPS} cycles. Attack him whenever there is no flare to kill, and kill the flares before they explode: each one that explodes heals him.`,
+                  reason: `Yama was still alive after ${KILL_LOOPS} cycles. Kill flares before they explode and heal him. Attack Yama whenever there are no flares.`,
                 },
                 ending: 'Yama is dead. Phase 3 is done.',
               },

@@ -30,6 +30,8 @@ export interface CharacterState {
       | 'activeEffects'
       | 'isRunEnabled'
       | 'runEnergy'
+      | 'specialAttack'
+      | 'isSpecialAttackActive'
       | 'attackTarget'
       | 'attackInteractionActive'
     >

@@ -20,6 +20,7 @@ export const PLUGIN_DESCRIPTIONS = {
   colosseumAdditions: "Marks the tiles under the Colosseum's pillars, and can hide them.",
   infernoAdditions: "Marks the tiles under the Inferno's pillars, and can hide them.",
   leviathanAdditions: "Outlines the Leviathan's tornado and the area around its abyssal pathfinder.",
+  sotetsegAdditions: "Restyles Sotetseg's projectiles, and hides walls and effects that block your view.",
   tobMistakes: 'Shows overhead messages for Theatre of Blood mistakes like bounces, webs and tornado hits.',
   tzhaarHpTracker: "Writes each monster's hitpoints over it and marks it alive or dead.",
   setTimer: "Times Zuk's sets by hand.",
@@ -28,6 +29,7 @@ export const PLUGIN_DESCRIPTIONS = {
   // The general list, in panel order.
   animationSmoothing: 'Smooths the animations of players, NPCs and objects.',
   antiDrag: 'Keeps clicks on items, prayers and spells from becoming drags.',
+  arceuusTimers: 'Shows infobox timers for Death Charge, thralls and Mark of Darkness.',
   attackTimerMetronome: 'Counts down the ticks to your next attack.',
   bossHealthBar: "Shows the boss's health in an OSRS-style bar.",
   camera: "Changes the camera's zoom and pitch limits, its speed and its controls.",

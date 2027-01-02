@@ -25,6 +25,11 @@ import {
 import { INNER_ZOOM_LEVEL_MAX, INNER_ZOOM_LEVEL_MIN } from '../render/projections/Projection3D';
 import { ReplayUiPositionSchema, ReplayUiScaleSchema } from '../replay/format/presentationFormat';
 import {
+  type ArceuusTimersOptions,
+  DEFAULT_ARCEUUS_TIMERS_OPTIONS,
+  parseArceuusTimersOptions,
+} from '../types/arceuusTimers';
+import {
   type CompactOrbId,
   type CompactOrbsLayout,
   DEFAULT_COMPACT_ORBS_LAYOUT,
@@ -50,6 +55,11 @@ import {
   parsePillarAdditionsOptions,
 } from '../types/pillarAdditions';
 import { BOOLEAN_MECHANICS_KEY_SET, type MechanicsConfig } from '../types/simulation';
+import {
+  DEFAULT_SOTETSEG_ADDITIONS_OPTIONS,
+  parseSotetsegAdditionsOptions,
+  type SotetsegAdditionsOptions,
+} from '../types/sotetsegAdditions';
 import {
   clampTileGridWidth,
   DEFAULT_TILE_GRID_COLOR,
@@ -159,8 +169,8 @@ export interface UIPosition {
 
 /**
  * Where the infobox strip is pinned:
- * - 'hud'       → "Chatbox": locked above the chatbox at the bottom left, in balanced rows as
- *                 wide as the chatbox, wrapping upward (layout/topChromeLayout.ts). The token is the
+ * - 'hud'       → "Chatbox": locked above the chatbox at the bottom left, in rows that fill the
+ *                 chatbox's width, wrapping upward (layout/topChromeLayout.ts). The token is the
  *                 stored and recorded value from when the strip sat above the HUD; it is kept so
  *                 saved settings and recordings still mean that corner without a format change.
  * - 'inventory' → locked above the inventory/game panel (OSRS-style), left-aligned
@@ -563,6 +573,9 @@ export interface PersistedSettings {
   statusBarsShowValues: boolean;
   /** Animation Smoothing plugin (RuneLite's), off by default as there. Presentation only. */
   animationSmoothingEnabled: boolean;
+  /** Arceuus Timers plugin (the plugin-hub one), on by default: the switch, and which infoboxes it shows. Presentation only. */
+  arceuusTimersEnabled: boolean;
+  arceuusTimers: ArceuusTimersOptions;
   /** Entity Hider plugin (RuneLite's): the switch, and what it hides while on. Presentation only. */
   entityHiderEnabled: boolean;
   entityHider: EntityHiderOptions;
@@ -592,6 +605,9 @@ export interface PersistedSettings {
   /** Whisperer Additions plugin: DT2 Boss Utilities' projectile swap for her volley. Presentation only. */
   whispererAdditionsEnabled: boolean;
   whispererAdditions: WhispererAdditionsOptions;
+  /** Sotetseg Additions plugin: ToB QoL's options for him and Boss Wall Remover's. Presentation only. */
+  sotetsegAdditionsEnabled: boolean;
+  sotetsegAdditions: SotetsegAdditionsOptions;
   /**
    * Zuk set timer overlay position. `null` = never dragged, so the overlay's own
    * default slot applies. Replay presentation frames carry it as `panels.zukSetTimer` on a strict
@@ -755,7 +771,7 @@ export const DEFAULT_MINIMAP_POSITION: UIPosition = { x: 0, y: 0, anchorX: 'righ
 export const DEFAULT_COMPACT_ORBS_POSITION: UIPosition = { x: 0, y: 60, anchorX: 'right', anchorY: 'top' };
 /**
  * `null` = follow the computed default (strip flush above the game panel,
- * left-aligned with it). The default is computed at render time in
+ * left-aligned with it, or above the chatbox in Fixed). The default is computed at render time in
  * InfoBoxPanel so it tracks strip-width changes and re-uses the GamePanel's
  * actual default slot. Once the user drags the strip, this becomes a
  * concrete UIPosition and is persisted.
@@ -891,6 +907,8 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   statusBarsEnabled: false,
   statusBarsShowValues: true,
   animationSmoothingEnabled: false,
+  arceuusTimersEnabled: true,
+  arceuusTimers: DEFAULT_ARCEUUS_TIMERS_OPTIONS,
   entityHiderEnabled: false,
   entityHider: DEFAULT_ENTITY_HIDER_OPTIONS,
   lowDetailEnabled: false,
@@ -910,6 +928,8 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   vardorvisAdditions: DEFAULT_VARDORVIS_ADDITIONS_OPTIONS,
   whispererAdditionsEnabled: false,
   whispererAdditions: DEFAULT_WHISPERER_ADDITIONS_OPTIONS,
+  sotetsegAdditionsEnabled: false,
+  sotetsegAdditions: DEFAULT_SOTETSEG_ADDITIONS_OPTIONS,
   zukSetTimerPosition: DEFAULT_ZUK_SET_TIMER_POSITION,
   compactOrbsEnabled: false,
   compactOrbsLayout: DEFAULT_COMPACT_ORBS_LAYOUT,
@@ -1434,6 +1454,8 @@ const PersistedSettingsShape = {
   statusBarsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.statusBarsEnabled),
   statusBarsShowValues: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.statusBarsShowValues),
   animationSmoothingEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.animationSmoothingEnabled),
+  arceuusTimersEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.arceuusTimersEnabled),
+  arceuusTimers: z.unknown().transform(parseArceuusTimersOptions),
   entityHiderEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.entityHiderEnabled),
   entityHider: z.unknown().transform(parseEntityHiderOptions),
   lowDetailEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.lowDetailEnabled),
@@ -1453,6 +1475,8 @@ const PersistedSettingsShape = {
   vardorvisAdditions: z.unknown().transform(parseVardorvisAdditionsOptions),
   whispererAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.whispererAdditionsEnabled),
   whispererAdditions: z.unknown().transform(parseWhispererAdditionsOptions),
+  sotetsegAdditionsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.sotetsegAdditionsEnabled),
+  sotetsegAdditions: z.unknown().transform(parseSotetsegAdditionsOptions),
   zukSetTimerPosition: z.unknown().transform(parseStoredPosition),
   compactOrbsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.compactOrbsEnabled),
   compactOrbsLayout: z.unknown().transform(normalizeCompactOrbsLayout),

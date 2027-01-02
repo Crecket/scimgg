@@ -1,5 +1,5 @@
 import { getReplayClickDurationMs } from '../input/replayClickFeedback';
-import type { ReplayCapture } from '../replay/format/capture';
+import type { RecordedReplayCapture } from '../replay/format/capture';
 import type { ReplayCursorTrack, ReplayModifierSample, ReplayViewportTrack } from './ReplayRecorder';
 import type { ReplayMenuEvent } from './replayMenu';
 import type { ReplayPresentationSample } from './replayPresentation';
@@ -12,7 +12,7 @@ export function getReplayDurationMs(
   modifierSamples: readonly ReplayModifierSample[] = [],
   menuEvents: readonly ReplayMenuEvent[] = [],
   presentationSamples: readonly Pick<ReplayPresentationSample, 'tMs'>[] = [],
-  capture?: ReplayCapture,
+  capture?: RecordedReplayCapture,
 ): number {
   const lastFrameBoundaryMs = frameStartMs(frames, frames.length - 1);
   const finalCursorSampleMs = cursorTrack.samples.at(-1)?.tMs ?? 0;
@@ -35,7 +35,7 @@ export function getReplayDurationMs(
   }
   if (capture) {
     for (const status of Object.values(capture)) {
-      durationMs = Math.max(durationMs, status.stoppedAtMs ?? 0);
+      durationMs = Math.max(durationMs, status?.stoppedAtMs ?? 0);
     }
   }
   return durationMs;

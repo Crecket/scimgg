@@ -14,10 +14,15 @@ import { type CameraAction, type CameraKeybindMap, DEFAULT_CAMERA_KEYBINDS } fro
 import { useClickAnimation } from '../../hooks/useClickAnimation';
 import { useDevicePixelRatio } from '../../hooks/useDevicePixelRatio';
 import { useIsTouchOnly } from '../../hooks/useIsTouchOnly';
-import { isDragCameraKeyHeld, isLayoutKeyHeld } from '../../input/holdKeys';
+import { isDragCameraButton, isDragCameraKeyHeld, isLayoutKeyHeld } from '../../input/holdKeys';
 import { isSyntheticInput } from '../../input/inputProvenance';
-import { isEditableTarget, isKeyHeld, MOUSE_BUTTON_BIT } from '../../input/keyState';
-import { pressedMouseButton } from '../../input/mouseButton';
+import { isEditableTarget, isKeyHeld } from '../../input/keyState';
+import {
+  CAMERA_DRAG_BUTTON_BIT,
+  type CameraDragButton,
+  pressedMouseButton,
+  WINDOW_DRAG_BUTTON_MASK,
+} from '../../input/mouseButton';
 import { pinchZoomDelta } from '../../input/pinchZoom';
 import { REPLAY_CLICK_OWNERSHIP_PROPS, type WorldClickType } from '../../input/replayClickFeedback';
 import { isTouchPointer } from '../../input/touchHold';
@@ -208,10 +213,8 @@ type MouseMoveSample = {
   readonly movementY: number;
 };
 
-type CameraDragButton = 'left' | 'middle' | 'right';
-
 /** `MouseEvent.button` to the drag it can hold. */
-const CAMERA_DRAG_BUTTONS: readonly (CameraDragButton | undefined)[] = ['left', 'middle', 'right'];
+const CAMERA_DRAG_BUTTONS: readonly (CameraDragButton | undefined)[] = ['left', 'middle', 'right', 'back', 'forward'];
 
 export type ViewportInputOwnership =
   | { readonly kind: 'camera-drag' }
@@ -492,6 +495,8 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   const simulationContext = useSimulationContext();
   const restoredPresentation = simulationContext?.restoredPresentation;
   const restoredPresentationRef = useRef(restoredPresentation);
+  const sceneSettledRef = useRef(false);
+  sceneSettledRef.current = simulationContext?.sceneSettled === true;
   const fightStartCountdownRef = useRef(simulationContext?.fightStartCountdown);
   fightStartCountdownRef.current = simulationContext?.fightStartCountdown;
 
@@ -1901,8 +1906,10 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
           )
         : undefined;
       const paused = ordinaryPaused || restoredSample?.held === true;
+      const settled = !replayIsReplayingRef.current && sceneSettledRef.current;
+      const runningProgress = Math.min(elapsed / tickIntervalMs, 1.0);
       const tickProgress =
-        replayPresentation?.tickProgress ?? restoredSample?.tickProgress ?? Math.min(elapsed / tickIntervalMs, 1.0);
+        replayPresentation?.tickProgress ?? restoredSample?.tickProgress ?? (settled ? 1 : runningProgress);
       const interpolatedTick =
         replayPresentation?.interpolatedTick ??
         restoredSample?.interpolatedTick ??
@@ -1911,12 +1918,13 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
       // Publish for infobox timers. Only timer text subscribes, and it snapshots
       // the whole second, so this notification is a no-op on the frames where the
       // displayed value has not changed.
-      tickProgressStore?.set(interpolatedTick);
+      tickProgressStore?.set(settled ? currentState.currentTick + runningProgress : interpolatedTick, interpolatedTick);
 
       const motionClock: PlayerMotionClock = {
         currentTick: currentState.currentTick,
         timelineKey: replayTimelineKeyRef.current ?? 'live',
         paused,
+        settled,
         tickProgress,
         tickIntervalMs,
         deltaMs: actorDeltaMs,
@@ -2349,7 +2357,8 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
 
   const startCanvasDrag = useCallback(
     (button: 'left' | 'right', clientX: number, clientY: number) => {
-      if (cameraDragButtonRef.current === 'middle' || isCameraHeld()) return;
+      const held = cameraDragButtonRef.current;
+      if ((held && CAMERA_DRAG_BUTTON_BIT[held] & WINDOW_DRAG_BUTTON_MASK) || isCameraHeld()) return;
       cameraDragButtonRef.current = button;
       lastMouseRef.current = { x: clientX, y: clientY };
     },
@@ -2581,21 +2590,22 @@ export const RenderViewport3D: React.FC<RenderViewport3DProps> = ({
   useEffect(() => {
     // Middle-mouse camera rotation must start regardless of what is under the
     // cursor — including UI panels layered above the canvas — to match real
-    // OSRS. The canvas-scoped onMouseDown never fires when the press lands on a
+    // OSRS, and a side button bound to Drag camera does the same. The canvas-scoped onMouseDown never fires when the press lands on a
     // UI element, so initiation lives here at the window level. Capture phase
     // ensures a UI handler calling stopPropagation cannot swallow it.
     const handleWindowMouseDown = (e: MouseEvent) => {
-      if (e.button !== 1) return;
+      const button = CAMERA_DRAG_BUTTONS[e.button];
+      if (!button || (button !== 'middle' && !isDragCameraButton(e.button))) return;
       if (isWatchInputGated()) return;
       if (isCameraHeld()) return;
       e.preventDefault(); // suppress browser middle-click autoscroll
-      cameraDragButtonRef.current = 'middle';
+      cameraDragButtonRef.current = button;
       lastMouseRef.current = { x: e.clientX, y: e.clientY };
     };
     const handleWindowMouseMove = (e: MouseEvent) => {
       const dragButton = cameraDragButtonRef.current;
       if (!dragButton && !isPointerLockedRef.current) return;
-      if (dragButton && (e.buttons & MOUSE_BUTTON_BIT[dragButton]) === 0) {
+      if (dragButton && (e.buttons & CAMERA_DRAG_BUTTON_BIT[dragButton]) === 0) {
         stopDrag(dragButton);
         return;
       }

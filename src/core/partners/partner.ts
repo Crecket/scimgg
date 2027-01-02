@@ -1,4 +1,6 @@
 import type { EncounterLoadout } from '../../types/encounterLoadout';
+import type { PlayerStats } from '../../types/playerState';
+import type { MechanicsConfig } from '../../types/simulation';
 import type { PlayerInput } from '../playerInput';
 import type { GearSet, PartnerController } from './controller';
 import { observeTick, type PartnerObservation, type PartnerTick } from './observation';
@@ -22,6 +24,9 @@ export interface PartnerControllerInstance {
   decide(): readonly PlayerInput[];
 }
 
+export type PartnerOpeningGear = (mechanics: Readonly<Partial<MechanicsConfig>>) => GearSet['worn'];
+export type PartnerBoosts = Readonly<Partial<Record<keyof PlayerStats, number>>>;
+
 /** One way to play an encounter, as whoever offers or runs it sees it. */
 export interface PartnerRole {
   readonly id: string;
@@ -30,6 +35,10 @@ export interface PartnerRole {
   /** How this role fights, shown beside its options in the configurer. */
   readonly about?: string;
   readonly loadout: EncounterLoadout;
+  /** Levels it starts the fight above its own, from potions drunk before it. */
+  readonly boosts?: PartnerBoosts;
+  /** What it has changed into by the time a run with `mechanics` opens, out of its loadout. */
+  readonly opensIn?: PartnerOpeningGear;
   /** What the user may choose about how it plays, by id; absent when there is nothing to choose. */
   readonly options?: OptionSpecs;
   readonly params: ParamSpecs;
@@ -72,6 +81,8 @@ export function partnerStrategy<
   readonly label: string;
   readonly about?: string;
   readonly loadout: EncounterLoadout;
+  readonly boosts?: PartnerBoosts;
+  readonly opensIn?: PartnerOpeningGear;
   readonly options?: Options;
   readonly params: Params;
   readonly switchesTo?: (options: OptionsOf<Options>) => readonly GearSet[];

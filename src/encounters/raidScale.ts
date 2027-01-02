@@ -12,6 +12,9 @@ import type { MechanicsConfig } from '../types/simulation';
 /** The choice as mechanics hold it, a whole number in digits. Absent is Auto: the number of players. */
 export const RAID_SCALE_KEY = 'raidScale';
 
+/** Auto where the encounter has a default scale, which an absent key would read as. */
+export const RAID_SCALE_AUTO = 'auto';
+
 /** The scale the user chose, or null for Auto, which anything that is not a scale up to `maxScale` reads as. */
 export function chosenRaidScale(mechanics: Readonly<Partial<MechanicsConfig>>, maxScale: number): number | null {
   return parseRaidScale(mechanics[RAID_SCALE_KEY], maxScale);

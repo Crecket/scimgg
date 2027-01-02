@@ -83,20 +83,28 @@ const GONE: PartnerLife = { kind: 'gone' };
 
 type MortalPartner = Pick<PartnerState, 'id' | 'alive' | 'diedTick'>;
 
+/** Whether `encounter` has a partner out of the user's sight for now: it publishes `hidden` on its entry. */
+function isHiddenBy(encounter: EncounterSnapshot | undefined, actorId: ActorId): boolean {
+  if (!encounter || !('partners' in encounter.state)) return false;
+  return encounter.state.partners?.some((entry) => entry.id === actorId && 'hidden' in entry) ?? false;
+}
+
 /**
  * The last tick `encounter` keeps a dead partner's body in the fight, where its own rules say: it may publish
  * `bodyLastTick` on that partner's entry in its state's `partners`. Undefined otherwise.
  */
 function bodyLastTickOf(encounter: EncounterSnapshot | undefined, actorId: ActorId): number | undefined {
   if (!encounter || !('partners' in encounter.state)) return undefined;
-  return encounter.state.partners?.find(({ id }) => id === actorId)?.bodyLastTick;
+  const entry = encounter.state.partners?.find(({ id }) => id === actorId);
+  return entry && 'bodyLastTick' in entry ? entry.bodyLastTick : undefined;
 }
 
 /**
- * Whether a partner's body is still in the fight at `cycle`: through the last tick `encounter` says it is, else
+ * Whether a partner's body is in sight in the fight at `cycle`: through the last tick `encounter` says it is, else
  * until its death clip is over.
  */
 export function isPartnerPresentAt(partner: MortalPartner, cycle: number, encounter?: EncounterSnapshot): boolean {
+  if (isHiddenBy(encounter, partner.id)) return false;
   if (partner.alive) return true;
   if (partner.diedTick === undefined) return false;
   const lastTick = bodyLastTickOf(encounter, partner.id);
@@ -106,7 +114,7 @@ export function isPartnerPresentAt(partner: MortalPartner, cycle: number, encoun
 }
 
 /**
- * Whether a partner still stands at `cycle`, is falling, or has gone. `deathClip` is null where there
+ * Whether a partner still stands at `cycle`, is falling, or has gone, as one `encounter` hides has. `deathClip` is null where there
  * is none to play (the 2D view, which draws no models), and then it goes as it would fall, unless `encounter`
  * keeps the body in the fight ({@link isPartnerPresentAt}). The clip's last frame, the body on the ground, holds
  * for as long as that.
@@ -117,6 +125,7 @@ export function partnerLife(
   deathClip: () => PlayerPrimaryClip | null,
   encounter?: EncounterSnapshot,
 ): PartnerLife {
+  if (isHiddenBy(encounter, partner.id)) return GONE;
   if (partner.alive) return STANDING;
   if (partner.diedTick === undefined || !isPartnerPresentAt(partner, cycle, encounter)) return GONE;
   const elapsed = cycle - (partner.diedTick + PLAYER_DEATH_DELAY_TICKS) * CLIENT_CYCLES_PER_TICK;

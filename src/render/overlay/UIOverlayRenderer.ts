@@ -214,6 +214,9 @@ export class UIOverlayRenderer {
   private static readonly OSRS_OVERHEAD_TEXT_COLOR = '#ffff00';
   private static readonly OSRS_OVERHEAD_TEXT_FONT_SIZE = 16;
   private static readonly OVERHEAD_NUMBER_GAP = 2;
+  // Twice the bitmap font's own size, so its pixels stay whole.
+  private static readonly PLAYER_COUNTER_FONT_SIZE = 32;
+  private static readonly PLAYER_COUNTER_OFFSET = 34;
   /** TzHaar HP's "Above HP bar" clearance over the bar: 25 model units (logical height + 40 vs + 15). */
   private static readonly HP_TEXT_ABOVE_BAR_HEIGHT = 25 / 128;
   // The Attack Timer Metronome plugin-hub default color.
@@ -551,6 +554,26 @@ export class UIOverlayRenderer {
       fontSize: UIOverlayRenderer.OSRS_OVERHEAD_TEXT_FONT_SIZE,
       key,
       ...(opacity === undefined ? {} : { opacity }),
+    });
+  }
+
+  /** An encounter's counter, large and to the right of the head, clear of the prayer icon and what stands over it. */
+  buildPlayerCounter(
+    queue: RenderQueue,
+    projection: Projection2D,
+    visualPos: readonly [number, number],
+    { text, color }: { readonly text: string; readonly color: string },
+  ): void {
+    const head = this.headAnchor(projection, visualPos);
+    if (!head) return;
+    if (!queue.overheadTexts) queue.overheadTexts = [];
+    queue.overheadTexts.push({
+      screenX: head.x + UIOverlayRenderer.PLAYER_COUNTER_OFFSET,
+      screenY: head.y - UIOverlayRenderer.OVERHEAD_NUMBER_GAP,
+      text,
+      textColor: color,
+      fontSize: UIOverlayRenderer.PLAYER_COUNTER_FONT_SIZE,
+      key: 'player-counter',
     });
   }
 
@@ -939,8 +962,15 @@ export class UIOverlayRenderer {
     };
   }
 
+  /** Whether the row under the health bar is a despawn timer's. A thrall expires too, but is untargetable and has no bar. */
   private static hasDespawnTimer(npc: NpcSnapshot): npc is NpcSnapshot & { spawnTick: number; despawnTick: number } {
-    return npc.alive && npc.spawnTick != null && npc.despawnTick != null && npc.despawnTick > npc.spawnTick;
+    return (
+      npc.alive &&
+      npc.untargetable !== true &&
+      npc.spawnTick != null &&
+      npc.despawnTick != null &&
+      npc.despawnTick > npc.spawnTick
+    );
   }
 
   /** The NPC's charge bar while it is drawn: from its start until the NPC drops it or dies. */

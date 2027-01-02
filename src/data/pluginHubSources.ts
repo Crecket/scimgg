@@ -31,6 +31,10 @@ export const PLUGIN_HUB_SOURCES: { readonly [K in PluginKey]?: readonly PluginHu
   annoyanceMute: [{ name: 'Annoyance Mute', author: 'Brooklyn', slug: 'annoyance-mute' }],
   colosseumAdditions: [TZHAAR_COLO_ADDITIONS],
   infernoAdditions: [TZHAAR_COLO_ADDITIONS],
+  sotetsegAdditions: [
+    { name: 'ToB QoL', author: 'Damen', slug: 'tobqol' },
+    { name: 'Boss Wall Remover', author: 'Need Femboy', slug: 'sote-wall-remover' },
+  ],
   tobMistakes: [{ name: 'Tob Mistake Tracker', author: 'Questing Pet', slug: 'tob-mistake-tracker' }],
   tzhaarHpTracker: [{ name: 'Tzhaar/Colo Hp Tracker', author: 'Buchus, Supalosa and Bop', slug: 'tzhaar-hp-tracker' }],
   vardorvisAdditions: [
@@ -38,6 +42,7 @@ export const PLUGIN_HUB_SOURCES: { readonly [K in PluginKey]?: readonly PluginHu
     { name: 'Vardorvis Projectiles', author: 'InfernoStats', slug: 'vardorvis-projectiles' },
   ],
   whispererAdditions: [DT2_BOSS_UTILITIES],
+  arceuusTimers: [{ name: 'Arceuus Timers', author: 'Mantic', slug: 'arceuus-timers' }],
   attackTimerMetronome: [{ name: 'AttackTimer', author: 'ngraves95 and Lexer747', slug: 'attacktimer' }],
   compactOrbs: [{ name: 'Compact Orbs', author: 'cue', slug: 'compact-orbs' }],
   customMenuSwaps: [{ name: 'Custom Menu Swaps', author: 'geheur', slug: 'hotkeyable-menu-swaps' }],

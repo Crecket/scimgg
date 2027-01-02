@@ -960,6 +960,20 @@ describe('EncounterPanel', () => {
       expect(save).toHaveBeenCalledWith({ infiniteHealth: false, raidScale: '3' });
     });
 
+    it('saves Auto by name where the encounter has a default scale', () => {
+      const onMechanicsConfigChange = vi.fn();
+      const setup = (raidScale: string) => ({
+        encounterKind: 'sotetseg',
+        mechanicsConfig: { infiniteHealth: false, raidScale } as PanelProps['mechanicsConfig'],
+        onMechanicsConfigChange,
+      });
+      const view = render(<EncounterPanel {...panelProps(setup('3'))} />);
+      fireEvent.click(within(row()).getByRole('radio', { name: 'Auto' }));
+      expect(onMechanicsConfigChange).toHaveBeenCalledWith({ infiniteHealth: false, raidScale: 'auto' });
+      view.rerender(<EncounterPanel {...panelProps(setup('auto'))} />);
+      expect(chosen()).toBe('Auto');
+    });
+
     it('locks the row at full scale without changing the saved minimum or Auto', () => {
       const theatre = { encounterKind: 'xarpus', onPartnersChange: undefined };
       const save = show('4', 5, { ...theatre, restartsRunningFight: true, runningRaidScale: 4 });

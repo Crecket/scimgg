@@ -138,7 +138,8 @@ export const beesDefinition = createNpcDefinition<BeeState, undefined>({
       attackType: 'typeless',
       source: BEES_DAMAGE_SOURCE,
       playerPosition: [...player.position],
-      // No `recoilTargetId`: bees are immune to recoil (/w/Category:Monsters_immune_to_recoil, read 2026-11-27).
+      // Its own hit, though nothing is returned: bees are `immuneToRecoil`.
+      dealtById: actor.id,
       // Existing ordinary-poison scale: ceil(severity/5); severity 5 starts at one damage.
       ...(!protectedByAntipoison ? { applyPoison: 5 } : {}),
       // Each sting is hitsplat 65, the green poison splat (cache 2772 definition 65 shows as 68, sprite
@@ -224,7 +225,12 @@ export function createBeeSwarms(input: {
   return input.tiles.map((tile, index) => {
     const position: Coordinate = [tile[0], tile[1]];
     return beesDefinition.createActor(
-      { ...createColosseumActor('bees', `${input.idPrefix}_${index}`, position), spawnTick: input.tick },
+      {
+        ...createColosseumActor('bees', `${input.idPrefix}_${index}`, position),
+        spawnTick: input.tick,
+        // /w/Category:Monsters_immune_to_recoil, read 2026-11-27.
+        immuneToRecoil: true as const,
+      },
       {
         spawnPosition: [...position],
         nextStepTick: input.tick + 1,

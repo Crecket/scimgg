@@ -797,7 +797,10 @@ describe('processPlayerAutoAttack — first-party ordinary attack route', () => 
   // opponent's health." lands on the tick Blood Barrage FIRES, while that tick only schedules the
   // impact spotanim (delay=66). The heal must therefore be banked before any damage resolves, and
   // a Barrage draws one per target it rolled against.
-  it('heals a Blood Barrage on the cast tick, once per target, before any damage lands', () => {
+  it.each([
+    ['once per target', false, 34],
+    ['but not off a target immune to life leech', true, 27],
+  ])('heals a Blood Barrage on the cast tick, before any damage lands, %s', (_, isImmune, healedTo) => {
     // Guaranteed accurate maximum hits, so the 25% leech is an exact number rather than a
     // by-product of whichever way the shared RNG alternates across two targets.
     const certain = { ...FIRST_PARTY_TARGET_STATS, alwaysAccuratePlayerHit: true, alwaysMaximumPlayerHit: true };
@@ -808,6 +811,7 @@ describe('processPlayerAutoAttack — first-party ordinary attack route', () => 
       previousPosition: [31, 30],
       formulaStats: certain,
     });
+    if (isImmune) Object.assign(primary, { immuneToLifeLeech: true });
     const world = makeMultiNpcWorld(10, [primary, secondary]);
     const player = getRequiredPlayer(world);
     player.manualCastSpell = 'Blood Barrage';
@@ -828,8 +832,11 @@ describe('processPlayerAutoAttack — first-party ordinary attack route', () => 
 
     processPlayerAutoAttack(player, deps);
 
-    // 20 + floor(29 * 0.25) twice = 20 + 7 + 7.
-    expect({ hp: player.vitals.hp, mirrored: player.stats.hitpoints.current }).toEqual({ hp: 34, mirrored: 34 });
+    // 20 + floor(29 * 0.25) twice = 20 + 7 + 7, or once.
+    expect({ hp: player.vitals.hp, mirrored: player.stats.hitpoints.current }).toEqual({
+      hp: healedTo,
+      mirrored: healedTo,
+    });
     // Blood contributes no post-hit effect at all, so nothing can double-pay when the splats land.
     expect(resolveSpellHitEffects('Blood Barrage', () => 0, {})).toBeUndefined();
   });

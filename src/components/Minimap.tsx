@@ -41,7 +41,7 @@ import type { ArenaBounds } from '../rs/collision/WalkabilityAnalyzer';
 import type { OverlayTypeLoader, UnderlayTypeLoader } from '../rs/config/flotype/FloTypeLoader';
 import type { NpcTypeLoader } from '../rs/config/npctype/NpcTypeLoader';
 import { MAP_SQUARE_SIZE, type MapLoader, type MapSquareData } from '../rs/map/MapLoader';
-import { getMapSquareBlock, type MapSquareBlockEntry } from '../rs/map/mapSquareBlock';
+import { getMapSquareBlock, type MapSquareBlockEntry, mapSquareFromLevel } from '../rs/map/mapSquareBlock';
 import type { TextureLoader } from '../rs/texture/TextureLoader';
 import {
   type CompactOrbId,
@@ -654,7 +654,9 @@ export const Minimap = forwardRef<MinimapHandle, MinimapProps>(function Minimap(
     const loadData = async () => {
       try {
         const loaded = await Promise.all(
-          squares.map(({ dx, dy }) => mapLoader.loadMapSquare(origin.x + dx, origin.y + dy)),
+          squares.map(async ({ dx, dy, sourceLevel }) =>
+            mapSquareFromLevel(await mapLoader.loadMapSquare(origin.x + dx, origin.y + dy), sourceLevel),
+          ),
         );
         if (active) {
           setLoadedSquares({ key, squares: loaded });

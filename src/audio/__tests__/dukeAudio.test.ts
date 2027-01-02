@@ -34,7 +34,7 @@ const expectedIds: Record<DukeAudioCue, number[]> = {
 
 function audioPlayer() {
   const play = vi.fn();
-  const player = new EventAudioPlayer({ play } as unknown as AudioEngine, dukeAudioRules);
+  const player = new EventAudioPlayer({ play, isSoundReplaced: () => false } as unknown as AudioEngine, dukeAudioRules);
   return { play, player };
 }
 

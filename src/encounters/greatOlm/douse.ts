@@ -7,6 +7,7 @@
 import type { PlayerActor } from '../../core/actors/PlayerActor';
 import { checkSpellCast } from '../../core/combat/runeAvailability';
 import type { NpcInteractionReach } from '../../core/encounters/types';
+import { activeSpellbook } from '../../core/spellbookSwap';
 import {
   EMPTY_GOURD_VIAL_ITEM_ID,
   EMPTY_VIAL_ID,
@@ -34,6 +35,7 @@ export interface DouseSpell {
   /** Ice Burst's and Ice Barrage's fall onto the Fire from above it rather than flying from the player. */
   readonly projectileFromTarget?: true;
   readonly projectileEndHeight: number;
+  /** -1 for none. */
   readonly impactSpotAnimId: number;
   readonly impactHeight: number;
 }
@@ -98,9 +100,19 @@ export const DOUSE_SPELLS: Readonly<Record<SpellbookType, readonly DouseSpell[]>
       impactHeight: 0,
     },
   ],
-  // Humidify (Lunar, level 68) douses a Fire in the game: add it here once the Lunar spellbook exists
-  // (great-olm-policy.md, Flame Wall).
-  lunar: [],
+  // Observed 5 times: projectile 1669 with sound 3614 and no other graphic. The seq is RuneLite's
+  // `AnimationID.DREAM_PLAYER_HUMIDIFY_SPELL`; the projectile's end height is the Water spells' (policy).
+  lunar: [
+    {
+      name: 'Humidify',
+      castAnimationId: 6294,
+      castSpotAnimId: -1,
+      projectileId: 1669,
+      projectileEndHeight: 124,
+      impactSpotAnimId: -1,
+      impactHeight: 0,
+    },
+  ],
   arceuus: [],
 };
 
@@ -171,9 +183,7 @@ export function findDouseSpell(player: PlayerActor): DouseSpell | null {
     runePouch: player.combatSupplies.runePouch,
     magicLevel: player.stats.magic.current,
   };
-  return (
-    DOUSE_SPELLS[player.combatSupplies.spellbook].find((spell) => checkSpellCast(spell.name, castContext).ok) ?? null
-  );
+  return DOUSE_SPELLS[activeSpellbook(player)].find((spell) => checkSpellCast(spell.name, castContext).ok) ?? null;
 }
 
 /** What a Douse would use now: a spell first, else the first water vessel in the inventory, else null. */

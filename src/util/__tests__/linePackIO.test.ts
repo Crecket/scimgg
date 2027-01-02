@@ -47,6 +47,16 @@ describe('importRuneLiteLines', () => {
     ]);
   });
 
+  it('keeps only the loaded level of a square loaded from another of its levels', () => {
+    // Sotetseg's Shadow Realm: square 52_67, level 3.
+    const at = (plane: number, dx: number) => ({
+      ...line(0, 0, 'WEST'),
+      location: { x: 52 * 64 + dx, y: 67 * 64 + 21, plane },
+    });
+    const imported = importRuneLiteLines(JSON.stringify([group([at(0, 30), at(3, 32)])]), 'sotetseg');
+    expect(imported?.lines).toEqual([{ x: 96, y: 21, orientation: 'vertical', color: '#000000', opacity: 1 }]);
+  });
+
   it('leaves out groups switched off in RuneLite and counts their lines', () => {
     const imported = read([group([line(1, 1, 'WEST')]), group([line(2, 2, 'WEST'), line(3, 3, 'WEST')], false)]);
     expect(imported?.lines.map(({ x }) => x)).toEqual([1]);

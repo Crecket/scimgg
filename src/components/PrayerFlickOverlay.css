@@ -127,8 +127,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Hidden rather than unanimated: a replay moves it with an inline transform. */
   .prayer-flick__elapsed {
-    animation: none;
+    display: none;
   }
 }
 

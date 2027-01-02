@@ -14,6 +14,8 @@ interface LoadingScreenProps {
   cacheState: CacheDownloadState;
   isFullyLoaded: boolean;
   onRetry?: () => void;
+  /** Whether the screen still covers the page: it stays up a while after everything has loaded. */
+  onShownChange?: (shown: boolean) => void;
 }
 
 const STAGE_LABELS: Record<LoadingStage, string> = {
@@ -74,8 +76,9 @@ function formatFixedKeys(text: string) {
   });
 }
 
-export const LoadingScreen: React.FC<LoadingScreenProps> = ({ cacheState, isFullyLoaded, onRetry }) => {
+export const LoadingScreen: React.FC<LoadingScreenProps> = ({ cacheState, isFullyLoaded, onRetry, onShownChange }) => {
   const [shouldRender, setShouldRender] = useState(true);
+  useEffect(() => onShownChange?.(shouldRender), [shouldRender, onShownChange]);
   const [fadingOut, setFadingOut] = useState(false);
   const { status: statusText, detail: detailText } = loadingText(cacheState, isFullyLoaded);
   const statusElRef = useRef<HTMLDivElement>(null);

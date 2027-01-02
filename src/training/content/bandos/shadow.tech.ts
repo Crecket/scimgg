@@ -26,12 +26,19 @@ import {
  */
 export default tech({
   id: 'bandos-shadow',
-  title: 'Shadow 5:0 with the sergeants',
-  goalVersion: 1,
+  title: 'Keep casting while the sergeants attack',
+  goalVersion: 2,
   purpose: 'method',
   topic: 'Shadow 5:0',
-  about: 'Keep Protect from Missiles on and repeat the lap until Graardor dies.',
+  aliases: ['Protect from Missiles', 'kill Graardor'],
   buildsOn: 'bandos-shadow-lap',
+  about: 'Keep Protect from Missiles on and repeat the lap until Graardor dies.',
+  teaching: {
+    opening: 'Grimspike throws axes while you run.',
+    focus:
+      'Turn on Protect from Missiles before Graardor appears. Keep casting every five ticks as you repeat the lap.',
+    ending: "Protect from Missiles blocked Grimspike's axes. The other sergeants could still hurt you.",
+  },
   evidence: [
     ...SHADOW_EVIDENCE,
     'docs/encounters/bandos-facts-spec.md#sergeants',
@@ -39,8 +46,7 @@ export default tech({
     'docs/encounters/bandos-policy.md#6-when-the-sergeants-appear-and-act',
   ],
   situation: shadowSituation({ sergeants: true, ...SHADOW_SERGEANT_SEEDS, throughTick: APPEARS_ON - PREPARE_LEAD - 1 }),
-  places: ATTACK_TILES,
-  placeLabels: ATTACK_TILE_LABELS,
+  markers: { places: ATTACK_TILES, placeLabels: ATTACK_TILE_LABELS },
   tips: [MISSILES_TIP, SHADOW_RHYTHM_TIP, SHADOW_DETOUR_TIP],
   comparability: SHADOW_COMPARABILITY,
   guidance: SHADOW_GUIDANCE,
@@ -86,7 +92,7 @@ export default tech({
         to: LAP_TICKS,
         startsOn: 0,
         within: LAP_TICKS,
-        practice: { crossing: 'bandos-shadow-crossing', route: 'bandos-shadow-lap' },
+        practice: 'bandos-shadow-lap',
         also: [bandos.grimspikeUnprotected],
       }),
     },

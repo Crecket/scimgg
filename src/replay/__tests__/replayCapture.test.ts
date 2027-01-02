@@ -449,6 +449,8 @@ describe('projectReplayOverlays', () => {
       tileGridWidth: 2.5,
       entityHiderEnabled: true,
       entityHider: {
+        hideOthers: true,
+        hideOthers2D: true,
         hideLocalPlayer: true,
         hideLocalPlayer2D: true,
         hideNpcs: true,
@@ -456,6 +458,7 @@ describe('projectReplayOverlays', () => {
         hideAttackers: true,
         hideProjectiles: true,
         hideDeadNpcs: true,
+        hideThralls: true,
       },
       tzhaarHpTrackerEnabled: true,
       tzhaarHpTracker: {
@@ -499,6 +502,15 @@ describe('projectReplayOverlays', () => {
       },
       whispererAdditionsEnabled: true,
       whispererAdditions: { pillarHitpoints: false, projectileStyle: 'default' },
+      sotetsegAdditionsEnabled: true,
+      sotetsegAdditions: {
+        projectileStyle: 'toa',
+        replaceDeathBall: false,
+        hideWalls: false,
+        hideWhiteScreen: true,
+        hideShadowRealmRocks: true,
+        deathBallAlarm: true,
+      },
       attackTimerMetronomeEnabled: true,
       attackTimerMetronomeShowBar: false,
       attackTimerMetronomeShowTicks: true,

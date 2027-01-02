@@ -246,6 +246,12 @@ export function pointerTarget(input: TakeInput, before: ActorFrame | null): Poin
       return { kind: 'spell', panel: 'spellbook', spell: 'Mark of Darkness', on: null };
     case 'castDeathCharge':
       return { kind: 'spell', panel: 'spellbook', spell: 'Death Charge', on: null };
+    case 'castVengeance':
+      return { kind: 'spell', panel: 'spellbook', spell: 'Vengeance', on: null };
+    case 'castCureMe':
+      return { kind: 'spell', panel: 'spellbook', spell: 'Cure Me', on: null };
+    case 'castSpellbookSwap':
+      return { kind: 'spell', panel: 'spellbook', spell: 'Spellbook Swap', on: null };
     case 'castThrall':
       return { kind: 'spell', panel: 'spellbook', spell: action.spellName, on: null };
     case 'manualCast':

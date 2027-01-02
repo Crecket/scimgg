@@ -7,6 +7,7 @@ import type { LocationData } from '../rs/map/MapLoader';
  * floors. Two plugins stop drawing them, and only draw less: collision, actor heights, the minimap
  * and the fight never read this. Objects an encounter places itself (`SceneObjectController`, such
  * as Xarpus' exhumeds and the Wardens' floor tiles) are not the map's, so neither plugin hides them.
+ * A room can also keep its map's (`EncounterRenderConfig.keepsGroundObjects`).
  *
  * - Low Detail follows RuneLite's core plugin (BSD-2, runelite/runelite
  *   632d8ef906b5fb3647e236477e1dbc4bfe5484a8, `plugins/lowmemory`): "Hides ground detail and

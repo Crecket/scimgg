@@ -5,13 +5,14 @@ import type { BossCard } from '../EncounterPicker';
 import { galleryChooser, galleryFrame, galleryLayout, gallerySections } from '../lobbyExploreLayout';
 import { lobbyStarts } from '../lobbyStarts';
 
-const order = {
-  Awakened: ['leviathan', 'duke', 'vardorvis', 'whisperer'],
-  Raids: ['great_olm', 'wardens', 'xarpus', 'verzik'],
-  Waves: ['inferno', 'sol_heredit'],
-  Bosses: ['yama_p3', 'doom', 'bandos', 'zulrah'],
-};
-const cards = Object.entries(order).flatMap(([section, kinds]) => kinds.map((kind) => ({ kind, section }) as BossCard));
+const groups: [string, string[]][] = [
+  ['Awakened', ['leviathan', 'duke', 'vardorvis', 'whisperer']],
+  ['Raids', ['great_olm', 'wardens']],
+  ['Raids', ['sotetseg', 'xarpus', 'verzik']],
+  ['Waves', ['inferno', 'sol_heredit']],
+  ['Bosses', ['yama_p3', 'doom', 'bandos', 'zulrah']],
+];
+const cards = groups.flatMap(([section, kinds]) => kinds.map((kind) => ({ kind, section }) as BossCard));
 const sections = gallerySections(
   [...cards].reverse(),
   cards.map((card) => card.kind),
@@ -28,16 +29,16 @@ describe('Explore placement against the settled camera', () => {
     });
   });
 
-  it.each(['Awakened', 'Raids'] as const)('fits the display names and starts for %s at 1440 x 900', (section) => {
-    const anchors = lobbyExploreAnchors({ section, kinds: order[section] }, 1440, 900);
+  it.each(groups.slice(0, 3))('fits the display names and starts for %s (%s) at 1440 x 900', (section, kinds) => {
+    const anchors = lobbyExploreAnchors({ section, kinds }, 1440, 900);
     const { stations } = galleryLayout(1440, 900, false, anchors, -1);
     for (const station of stations) {
       expect(station.large).toBe(true);
       expect(station.showSummary).toBe(true);
     }
-    if (section === 'Raids') {
+    if (kinds.includes('wardens')) {
       // The Warden's full name and chevron take 266px on a single line in the display face.
-      expect(stations[order.Raids.indexOf('wardens')].captionWidth).toBeGreaterThanOrEqual(266);
+      expect(stations[kinds.indexOf('wardens')].captionWidth).toBeGreaterThanOrEqual(266);
     }
   });
 
@@ -47,7 +48,7 @@ describe('Explore placement against the settled camera', () => {
     [390, 844],
     [430, 932],
   ])('keeps each phone caption nearest its own statue with room on both sides at %i x %i', (width, height) => {
-    for (const [section, kinds] of Object.entries(order)) {
+    for (const [section, kinds] of groups) {
       const anchors = lobbyExploreAnchors({ section, kinds, compact: height < 590 }, width, height);
       const { stations } = galleryLayout(width, height, true, anchors, -1);
       const gutter = width < 332 ? 3 : 4;
@@ -66,7 +67,7 @@ describe('Explore placement against the settled camera', () => {
   it('divides short, wide scenes at the projected midpoints, not at the caption edges', () => {
     for (const height of [320, 324, 334, 350, 375, 389, 390, 409, 410, 440]) {
       for (let width = 600; width <= 1440; width += 40) {
-        for (const [group, kinds] of Object.entries(order)) {
+        for (const [group, kinds] of groups) {
           const anchors = lobbyExploreAnchors({ section: group, kinds, compact: true }, width, height);
           const { stations } = galleryLayout(width, height, true, anchors, -1);
           for (const [i, station] of stations.entries()) {
@@ -139,6 +140,8 @@ describe('Explore placement against the settled camera', () => {
     [640, 320],
     [844, 320],
     [960, 320],
+    [844, 300],
+    [740, 300],
     [512, 334],
     [390, 844],
     [360, 640],
@@ -150,7 +153,7 @@ describe('Explore placement against the settled camera', () => {
       for (const [at, card] of cards.entries()) {
         const { first, cards: frame, closeUpOnPick } = galleryFrame(sections, at, w, h);
         expect(frame[at - first]).toBe(card);
-        expect(frame.map((item) => item.kind)).toEqual(order[card.section as keyof typeof order]);
+        expect(frame.map((item) => item.kind)).toEqual(groups.find(([, kinds]) => kinds.includes(card.kind))?.[1]);
         for (const selected of [false, true]) {
           const shown = selected && closeUpOnPick ? [card] : frame;
           const index = selected ? shown.indexOf(card) : -1;
@@ -166,7 +169,9 @@ describe('Explore placement against the settled camera', () => {
             expect(panel.width).toBeGreaterThanOrEqual(294);
             expect(panel.left).toBeGreaterThanOrEqual(0);
             expect(panel.left + panel.width).toBeLessThanOrEqual(w);
-            expect(panel.top + 2 * row + gap + (compact ? 0 : 6)).toBeLessThanOrEqual(h - foot);
+            const rows = panel.sideBySide ? row : 2 * row + gap;
+            expect(panel.column).toBeGreaterThanOrEqual(294);
+            expect(panel.top + rows + (compact ? 0 : 6)).toBeLessThanOrEqual(h - foot);
             if (['inferno', 'sol_heredit'].includes(card.kind)) {
               expect(panel.top - 4 - head).toBeGreaterThanOrEqual(46 + (mobile ? 44 : 28));
             }
@@ -204,6 +209,40 @@ describe('Explore placement against the settled camera', () => {
     }
   });
 
+  it('puts the start picker beside the launch buttons only where a phone held sideways has no height to stack them', () => {
+    const panelAt = (w: number, h: number, hasStarts = true) => {
+      const anchors = lobbyExploreAnchors({ section: 'Waves', kinds: ['inferno', 'sol_heredit'], compact: true }, w, h);
+      return galleryLayout(w, h, true, anchors, 0, 336, hasStarts).panel!;
+    };
+    expect(panelAt(844, 300)).toMatchObject({ sideBySide: true, column: 336 });
+    const alone = panelAt(844, 300, false);
+    expect(alone.sideBySide).toBe(false);
+    expect(alone.width).toBe(alone.column);
+    expect(panelAt(844, 334).sideBySide).toBe(false);
+    expect(panelAt(568, 300).sideBySide).toBe(false);
+  });
+
+  it.each([
+    [844, 280],
+    [740, 260],
+    [667, 240],
+    [568, 250],
+  ])('keeps names and controls on the screen at %i x %i, where they may cover the feet', (w, h) => {
+    for (const [at, card] of cards.entries()) {
+      const { first, cards: frame } = galleryFrame(sections, at, w, h);
+      const kinds = frame.map((item) => item.kind);
+      const anchors = lobbyExploreAnchors({ section: card.section, kinds, compact: true }, w, h);
+      const { stations, panel, head, foot, row, gap } = galleryLayout(w, h, true, anchors, at - first, 336);
+      expect(panel!.left).toBeGreaterThanOrEqual(8);
+      expect(panel!.left + panel!.width).toBeLessThanOrEqual(w - 8);
+      expect(panel!.top + (panel!.sideBySide ? row : 2 * row + gap)).toBeLessThanOrEqual(h - foot);
+      for (const { labelTop, caption } of stations) {
+        expect(labelTop).toBeGreaterThanOrEqual(head);
+        expect(labelTop + caption + gap).toBeLessThanOrEqual(panel!.top);
+      }
+    }
+  });
+
   it.each([
     [765, 503, false],
     [844, 390, true],
@@ -235,6 +274,32 @@ describe('Explore placement against the settled camera', () => {
         expect(Math.ceil(starts.choices.length / columns) * (row + 4) + 6).toBeLessThanOrEqual(maxHeight);
       }
     }
+  });
+
+  it.each([
+    [844, 300],
+    [740, 260],
+    [932, 250],
+    [568, 300],
+    [568, 270],
+  ])('fits a whole wave row in the open chooser under a phone browser’s bars, at %i x %i', (w, h) => {
+    const at = cards.findIndex((card) => card.kind === 'inferno');
+    const kinds = ['inferno', 'sol_heredit'];
+    const anchors = lobbyExploreAnchors({ section: 'Waves', kinds, compact: true }, w, h);
+    const { panel, row, chooserHead } = galleryLayout(w, h, true, anchors, 0, 336);
+    const chooser = { ...panel!, width: panel!.column };
+    const { left, width, maxHeight } = galleryChooser(
+      w,
+      chooser,
+      chooserHead,
+      row,
+      lobbyStarts({ ...cards[at], variants: [] }),
+    );
+    // The readout and borders, then a row that shares its page with the heading.
+    expect(maxHeight).toBeGreaterThanOrEqual(46 + 66);
+    expect(panel!.top - 4 - maxHeight).toBeGreaterThanOrEqual(0);
+    expect(panel!.left + left).toBeGreaterThanOrEqual(8);
+    expect(panel!.left + left + width).toBeLessThanOrEqual(w - 8);
   });
 
   it('uses the projected front edge when present and leaves a fixed gap at a fallback station', () => {

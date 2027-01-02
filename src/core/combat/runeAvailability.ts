@@ -67,6 +67,11 @@ export function hasRune(runeId: number, ctx: RuneSourceContext): boolean {
   return false;
 }
 
+/** The spell's runes the player has no source of, in the spell's order; none for a spell without rune data. */
+export function missingRunes(spellName: string, ctx: RuneSourceContext): readonly number[] {
+  return (getSpellRuneRequirement(spellName) ?? []).filter((runeId) => !hasRune(runeId, ctx));
+}
+
 /** Checks the Magic level before the runes, the order the game checks them in. */
 export function checkSpellCast(spellName: string, ctx: SpellCastContext): SpellCastCheck {
   const requiredRunes = getSpellRuneRequirement(spellName);
@@ -74,8 +79,7 @@ export function checkSpellCast(spellName: string, ctx: SpellCastContext): SpellC
 
   if (!meetsSpellLevel(spellName, ctx.magicLevel)) return { ok: false, reason: 'missing-level' };
 
-  const hasEveryRune = requiredRunes.every((runeId) => hasRune(runeId, ctx));
-  return hasEveryRune ? { ok: true } : { ok: false, reason: 'missing-runes' };
+  return missingRunes(spellName, ctx).length === 0 ? { ok: true } : { ok: false, reason: 'missing-runes' };
 }
 
 export function meetsSpellLevel(spellName: string, magicLevel: number | undefined): boolean {

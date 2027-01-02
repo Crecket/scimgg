@@ -4,6 +4,7 @@ import { layBurnStack } from '../../../core/combat/burnStacks';
 import type { CombatSystem } from '../../../core/combat/CombatSystem';
 import { applyNpcPoison } from '../../../core/combat/npcPoison';
 import { isEncounterVisualEvent } from '../../../core/events/encounterVisual';
+import { TickEvents } from '../../../core/events/TickEvents';
 import { BOOK_OF_THE_DEAD_ITEM_ID } from '../../../core/thralls/thrallData';
 import { getMonsterFormulaStats } from '../../../data/monsterData';
 import { doomLarvaState } from '../../../npcs/doom/actors';
@@ -498,6 +499,63 @@ describe('the demonic shield', () => {
       kind: 'shield',
       startTick: shield.engineTick,
       fireTick: shield.engineTick + 17,
+    });
+  });
+
+  describe('under Infinite Boss Health (policy 40)', () => {
+    const HELD = { ...QUIET, infiniteBossHealth: true } as const;
+
+    const shooting = (last: DoomTraceRow | null) => (last === null || last.playerShot === null ? [attack()] : []);
+
+    it('the shield still breaks, and the fight goes round again on the health he had', () => {
+      const run = startDoomRun({ seed: 4, mechanics: HELD });
+      toShield(run);
+      const own = Math.floor(675 * 0.7);
+      expect(run.boss()!.vitals.maxHp).toBe(DOOM_SHIELD_HP);
+
+      const shield = run.stepUntil((row) => row.phase === 'burrow', 300, shooting);
+      expect(shield.flatMap((row) => row.attacks).some(({ name }) => name === 'beam')).toBe(false);
+      run.stepUntil((row) => row.bossForm === 14709, 10);
+      expect(run.boss()!.vitals).toEqual({ hp: own, maxHp: 675 });
+
+      // What the broken shield costs him, and a larva's blast, show and take nothing.
+      const [px, py] = run.player.position;
+      const after = [run.step([walk(px, py)]), run.step(), run.step()].flatMap((row) => row.bossHitsplats);
+      expect(after.at(-1)).toBeGreaterThanOrEqual(4);
+      const hazards: { kind: string; tick: number }[] = Reflect.get(run.encounter, 'hazards');
+      hazards.push({ kind: 'blastDoom', tick: run.engine.currentTick + 1 });
+      const [blast] = run.step().bossHitsplats;
+      expect(blast).toBeGreaterThanOrEqual(5);
+      expect(blast).toBeLessThanOrEqual(10);
+      expect(run.boss()!.vitals.hp).toBe(own);
+
+      toSurface(run);
+      run.stepUntil(
+        (row) => row.phase === 'shield',
+        300,
+        (last) => {
+          if (run.boss()!.vitals.maxHp === 675) expect(run.boss()!.vitals.hp).toBe(own);
+          return shooting(last);
+        },
+      );
+    });
+
+    it('a shot at his last hitpoint shows its whole hit, and gives its experience', () => {
+      const run = startDoomRun({ seed: 4, mechanics: HELD });
+      toT0(run);
+      setDoomHp(run, 1);
+      let experience = 0;
+      const rows = run.stepUntil(
+        (row) => {
+          for (const event of run.engine.getLastTickEvents())
+            if (event.type === 'xp_drop' && 'predictedHit' in event) experience += Number(event.predictedHit);
+          return row.bossHitsplats.some((amount) => amount > 1);
+        },
+        40,
+        (last) => (experience === 0 ? shooting(last) : []),
+      );
+      expect(rows.at(-1)?.bossHitsplats).toEqual([experience]);
+      expect(run.boss()).toMatchObject({ alive: true, vitals: { hp: 1 } });
     });
   });
 
@@ -1251,7 +1309,7 @@ describe('a burn or poison pulse on him is not an attack (policy 35)', () => {
     toShield(run);
     run.player.equipment = { ...run.player.equipment, ring: 2550 };
     const combat = Reflect.get(run.engine, 'combatSystem') as CombatSystem;
-    combat.queueRecoil(run.world, run.boss()!, run.player, 60);
+    combat.queueRecoil(run.world, new TickEvents(), run.boss()!, run.player, 60);
     const row = run.step();
     expect(row.bossHitsplats).toEqual([0]);
     expect(row.messages).toEqual([DOOM_MESSAGES.shieldResists]);
@@ -1263,7 +1321,13 @@ describe("a recoil ring's hit and the shield (policy 35)", () => {
   /** The ring answers a hit of 60 on the tick just run: 7 back at him, landing on the next. */
   function recoil(run: DoomRun): void {
     run.player.equipment = { ...run.player.equipment, ring: 2550 };
-    (Reflect.get(run.engine, 'combatSystem') as CombatSystem).queueRecoil(run.world, run.boss()!, run.player, 60);
+    (Reflect.get(run.engine, 'combatSystem') as CombatSystem).queueRecoil(
+      run.world,
+      new TickEvents(),
+      run.boss()!,
+      run.player,
+      60,
+    );
   }
 
   it('is not demonbane for a demonbane arrow launched on its tick, and the arrow still is', () => {
@@ -1359,7 +1423,7 @@ describe("his forms' own stats and immunities (W-D)", () => {
     toT0(run);
     const boss = run.boss()!;
     const poison = () => applyNpcPoison({ target: boss, sourceId: run.player.id, severity: 20, tick: run.world.tick });
-    const own = () => expect(boss.formulaStats).toEqual(getMonsterFormulaStats(boss.npcTypeId!));
+    const own = () => expect(boss.formulaStats).toEqual(getMonsterFormulaStats(boss.npcTypeId!, 'Delve 8'));
     boss.debuffs = { ...boss.debuffs, defenceDrain: 20 };
     own();
     expect(boss.formulaStats).toMatchObject({ poisonResistance: 0, freezeResistance: 0 });

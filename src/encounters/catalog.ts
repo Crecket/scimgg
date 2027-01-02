@@ -99,12 +99,14 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // the player underneath used to). 2 plays back only.
   // 4: the base fight's void flares explode, and heal Yama, by the hitpoints they have left instead of
   // for 10-27 whatever they were. 3 plays back only.
+  // 5: a shadow wave's hit lands after that tick's attacks instead of before them, drops the protection
+  // prayer and refuses it for two ticks (five in Divine Severance). 4 plays back only.
   {
     kind: 'yama_p3',
     variantKinds: YAMA_VARIANT_KINDS,
     slug: 'yama',
     registered: true,
-    replayVersion: 4,
+    replayVersion: 5,
     partnerReplayVersion: 1,
   },
   // 3: six statues (Vardorvis added), respaced, so the blocked tiles around them moved. 1 and 2 play
@@ -123,7 +125,8 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
   // (31, 11). Versions 1-12 play back only.
   // 14: a blocker added for the Whisperer, and those from Duke to Verzik moved a tile to make room. Versions 1-13 play back only.
   // 15: respacing the gallery moved the blockers, including Raids into the north aisle. Versions 1-14 play back only.
-  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 15 },
+  // 16: Sotetseg joins the gallery and blockers move on both sides of the aisle. Versions 1-15 play back only.
+  { kind: 'lobby', variantKinds: [], slug: null, registered: true, replayVersion: 16 },
   // 2: the Fortis Colosseum waves before Sol, the Quartet warbander leaving at its death sequence + 3
   // and exploding with Volatility, molten pools, and a tick-zero start-wave edit rebuilding the opening
   // and its default modifiers; 1 plays back only.
@@ -247,6 +250,14 @@ export const ENCOUNTER_CATALOG: readonly EncounterCatalogEntry[] = [
     registered: true,
     replayVersion: 2,
     partnerReplayVersion: 10,
+  },
+  {
+    kind: 'sotetseg',
+    variantKinds: [],
+    slug: 'sotetseg',
+    registered: true,
+    replayVersion: 1,
+    partnerReplayVersion: 1,
   },
 ];
 

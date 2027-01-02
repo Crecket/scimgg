@@ -34,5 +34,5 @@ Shared engine support it relies on: the island's second map square (the descript
 (`NpcActor.hidden`), the attack lock that keeps Zulrah clickable but not attackable while it surfaces
 and sinks (`NpcActor.attackBlockedUntilTick`), a per-NPC hit cap (`incomingHitCap`, which the
 player's expected damage and max hit also follow), recoil (`CombatSystem.queueRecoil`), with environmental damage naming its recoil target
-(`EnvironmentalDamage.recoilTargetId`) so the tail recoils, the `playerStunned` engine rule, and
+(`EnvironmentalDamage.dealtById`) so the tail recoils, the `playerStunned` engine rule, and
 venom-immune helms (`data/venomImmunity.ts`).

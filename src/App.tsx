@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { XARPUS_ANNOYANCE_SOUNDS } from './audio/annoyanceMute';
@@ -117,6 +118,7 @@ import { useIsMobile } from './hooks/useIsMobile';
 import { useIsMobileDevice } from './hooks/useIsMobileDevice';
 import { useIsTouchOnly } from './hooks/useIsTouchOnly';
 import { useLeaveSiteGuard } from './hooks/useLeaveSiteGuard';
+import { useLessonLaunch } from './hooks/useLessonLaunch';
 import { useLineMarkerClipboard } from './hooks/useLineMarkerClipboard';
 import { useLineMarkers } from './hooks/useLineMarkers';
 import { useLiveSetting } from './hooks/useLiveSetting';
@@ -136,7 +138,7 @@ import { useSimulationWiring } from './hooks/useSimulationWiring';
 import { effectiveTileIndicatorConfig, useTileIndicators } from './hooks/useTileIndicators';
 import { useTileMarkerClipboard } from './hooks/useTileMarkerClipboard';
 import { useTileMarkers } from './hooks/useTileMarkers';
-import { lessonPlaceMarkers, useTraining } from './hooks/useTraining';
+import { coursePractice, lessonPlaceMarkers, useTraining } from './hooks/useTraining';
 import { useViewportInteraction } from './hooks/useViewportInteraction';
 import { useWorkspaceDockLayout } from './hooks/useWorkspaceDockLayout';
 import { useXpDropSettings } from './hooks/useXpDropSettings';
@@ -158,10 +160,15 @@ import { projectReplayOverlays, projectReplayPresentation } from './replay/repla
 import { normalizeReplayPluginSettings } from './replay/replayPluginSettings';
 import { preloadUiAssets } from './services/AssetPreloader';
 import { KEYBOARD_SHORTCUTS_REFERENCE_ID } from './settingsSearch/ids';
+import { TECHS } from './training/catalog';
 import { TrainingPointer } from './training/components/TrainingPointer';
 import { TrainingStrip } from './training/components/TrainingStrip';
 import { phase3 } from './training/content/yama/binding';
-import { HOME, WAVE_CUE_TILES } from './training/content/yama/learnerPath';
+import { HOME, WAVE_MARKERS } from './training/content/yama/learnerPath';
+import type { ExampleBookmark, LessonSelection } from './training/lessonLaunch';
+import type { ActiveSetupFilter } from './training/model';
+import type { PracticeOffer } from './training/sessionView';
+import { launchWorlds } from './training/tech';
 import { getTutorialById } from './tutorial/content';
 import { hasOpenedTutorialPicker, markTutorialPickerOpened } from './tutorial/persistence';
 import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/runtime/useTutorialDirector';
@@ -170,6 +177,7 @@ import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
 import { withLowDetail } from './types/sceneDisplayEdits';
 import type { SetupContextControls } from './types/setupContext';
 import { type MechanicsConfig, PrayerType } from './types/simulation';
+import { sotetsegDisplayEdits, sotetsegReplacedSounds } from './types/sotetsegAdditions';
 import type { TileGridStyle } from './types/tileGrid';
 import { DEFAULT_TILE_MARKER_WIDTH } from './types/tileMarkers';
 import { vardorvisDisplayEdits } from './types/vardorvisAdditions';
@@ -203,6 +211,15 @@ const SIDEBAR_PANEL_WIDTH_PX = 320;
 
 /** The least scene width the docked Training panel leaves beside it; narrower, the chooser stays centred. */
 const TRAINING_DOCK_MIN_SCENE_PX = 640;
+/** Two setup filters (or none) that keep the same worlds. */
+function sameSetupFilter(a: ActiveSetupFilter | null, b: ActiveSetupFilter | null): boolean {
+  return (
+    a === b || (a !== null && b !== null && a.encounter === b.encounter && a.key === b.key && a.choice === b.choice)
+  );
+}
+
+/** A subscription that hears nothing: App reads the game tab only while Guided runs. */
+const NO_TAB_SUBSCRIPTION = (): (() => void) => () => {};
 
 /** Popout window default size when the user hasn't locked a resolution. */
 const POPOUT_DEFAULT_WIDTH_PX = 1280;
@@ -227,7 +244,7 @@ const devWaveCue =
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).has('trainingCueDebug')
     ? {
-        markers: lessonPlaceMarkers({ places: [HOME, ...WAVE_CUE_TILES], cuePlaces: WAVE_CUE_TILES }),
+        markers: lessonPlaceMarkers(WAVE_MARKERS),
         tick:
           new URLSearchParams(window.location.search).get('trainingCueDebug') === 'wave'
             ? phase3.waveArrivals(HOME, 70)[0] - 2
@@ -425,6 +442,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     lowDetailEnabled,
     groundObjectHiderEnabled,
     groundObjectHider,
+    arceuusTimersEnabled,
+    arceuusTimers,
     statusBarsEnabled,
     statusBarsShowValues,
     annoyanceMuteEnabled,
@@ -467,15 +486,22 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // A fight or replay the player cannot see does not carry on: held, as under a modal, from the
   // moment the view stops drawing (the overlay's delay is display-only) until it reports `ok`.
   const graphicsHeld = effectiveRendererType === 'webgl' && renderStatus.kind !== 'ok';
+  const [loadingScreenShown, setLoadingScreenShown] = useState(!harnessMode);
   const activeRenderScale =
     gpuStatus.status === 'hardware' ? settings.renderScaleHardware : settings.renderScaleSoftware;
   const [tutorialPickerOpen, setTutorialPickerOpen] = useState(false);
+  const [signKeyOpen, setSignKeyOpen] = useState(false);
   /**
    * The Training chooser shows as a panel docked beside the scene (TutorialPickerModal reports it):
    * the fight runs beside it and the scene re-centres in the room it leaves, instead of a pause.
    */
   const [trainingMenuDocked, setTrainingMenuDocked] = useState(false);
-  const [trainingMenuPlayingPreview, setTrainingMenuPlayingPreview] = useState(false);
+  /**
+   * The chooser's own example runs (`useTraining`'s `previewing`): the chooser then covers nothing, in
+   * either presentation, so it never holds the example it opened. Mirrored here because the cover
+   * feeds the wiring training is built on.
+   */
+  const [trainingPreviewRuns, setTrainingPreviewRuns] = useState(false);
   // Capture deliberate author opt-in before encounter routing changes the address.
   const [trainingAuthorTools] = useState(
     () => import.meta.env.DEV && new URLSearchParams(window.location.search).get('trainingAuthoring') === '1',
@@ -483,7 +509,13 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   /** Development harness only: the chooser's presentation forced, for captures (`open=training:panel`). */
   const [trainingMenuForced, setTrainingMenuForced] = useState<'panel' | 'centred' | null>(null);
   const [tutorialPickerInitialCourseId, setTutorialPickerInitialCourseId] = useState<string | null>(null);
+  /** The lesson the chooser opens on, selected (a result's Next); null for none. */
   const [tutorialPickerInitialTechId, setTutorialPickerInitialTechId] = useState<string | null>(null);
+  /** The setup filter the chooser opens with; picker-local after that. */
+  const [tutorialPickerInitialFilter, setTutorialPickerInitialFilter] = useState<ActiveSetupFilter | null>(null);
+  const [tutorialPickerInitialVariation, setTutorialPickerInitialVariation] = useState<number | null>(null);
+  /** The chooser opens its lesson at the beginning, its paused example left alone (a result's Next). */
+  const [tutorialPickerInitialFromStart, setTutorialPickerInitialFromStart] = useState(false);
   const [tutorialPickerSeen, setTutorialPickerSeen] = useState<boolean>(hasOpenedTutorialPicker);
   useEffect(() => {
     if (!tutorialPickerOpen || tutorialPickerSeen) return;
@@ -1104,11 +1136,6 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     activeEncounterKind,
     importLines: importLineMarkers,
   });
-  const { importExportStatus, handleExportMarkers, handleExportPreset, handleImportMarkers } = useTileMarkerClipboard({
-    activeEncounterKind,
-    markers,
-    importMarkers,
-  });
   // A getter, not a value: recording reads the tab at execution time, so a tab
   // change needs no App render to reach the recorder.
   const getReplayUiState = useCallback<() => ReplayUiState>(
@@ -1225,8 +1252,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
    * below). The death and victory dialogs do not: the fight has already stopped under them.
    */
   const modalCoversFight =
-    // Browsing holds the fight. Only a deliberately selected docked preview plays beside the list.
-    (tutorialPickerOpen && !(trainingMenuDocked && trainingMenuPlayingPreview)) ||
+    // Browsing holds the fight, docked or centred alike; only the chooser's own example runs beside it.
+    (tutorialPickerOpen && !trainingPreviewRuns) ||
+    signKeyOpen ||
     cacheExplorerOpen ||
     encounterPickerOpen ||
     quickSearchOpen ||
@@ -1274,6 +1302,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     setTutorialPaused,
     handleMarkOfDarknessCast,
     handleDeathChargeCast,
+    handleVengeanceCast,
+    handleCureMeCast,
+    handleSpellbookSwapCast,
     handleThrallCast,
     handleQuickPrayerToggle,
     handleBoostPrayerChange,
@@ -1290,8 +1321,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     handleExecuteEncounterCommand,
     training: trainingSeam,
     isLearnerInputBlocked,
+    tickMayRun,
     admitLearnerIntent,
     presentationAttempt,
+    trainingHeld,
     getPresentationAttempt,
     // The encounter's own practice session, where the fight has stages a player repeats rather than
     // one run to restart (Inferno's waves). Shown in the top chrome's session slot, the Mobile Tools
@@ -1330,6 +1363,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     // The lobby has no fight to hold, so it keeps ticking (and the player walking) under a modal.
     modalPaused: (modalCoversFight || openEncounterTools > 0) && sceneState.kind !== 'lobby',
     graphicsHeld,
+    loadingScreenShown,
     replayPracticeHeld: replayPracticeTutorialRef,
     replayPracticeUnavailableReason: tutorialMode ? 'Replay practice is unavailable during lesson setup.' : null,
     // Tutorial Mode's runs have their own hold.
@@ -1408,6 +1442,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     vardorvisAdditions,
     whispererAdditionsEnabled,
     whispererAdditions,
+    sotetsegAdditionsEnabled,
+    sotetsegAdditions,
     attackTimerMetronomeEnabled,
     attackTimerMetronomeShowBar,
     attackTimerMetronomeShowTicks,
@@ -1495,7 +1531,23 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     whispererAdditions,
   );
   const whispererEdits = useMemo(() => whispererDisplayEdits(activeWhispererAdditions), [activeWhispererAdditions]);
-  const encounterDisplayEdits = activeWhispererAdditions ? whispererEdits : vardorvisEdits;
+  const activeSotetsegAdditions = encounterPluginOptions(
+    'sotetsegAdditions',
+    settledEncounterKind,
+    sotetsegAdditionsEnabled,
+    sotetsegAdditions,
+  );
+  const sotetsegEdits = useMemo(() => sotetsegDisplayEdits(activeSotetsegAdditions), [activeSotetsegAdditions]);
+  const replacedSounds = sotetsegReplacedSounds(activeSotetsegAdditions);
+  useEffect(() => {
+    audioEngine.setReplacedSounds(replacedSounds);
+    return () => audioEngine.setReplacedSounds(null);
+  }, [audioEngine, replacedSounds]);
+  const encounterDisplayEdits = activeWhispererAdditions
+    ? whispererEdits
+    : activeSotetsegAdditions
+      ? sotetsegEdits
+      : vardorvisEdits;
   // The viewer's own, in a replay too: they only draw less, and Low Detail is there for a slow machine.
   const displayEdits = useMemo(
     () =>
@@ -1559,7 +1611,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // The render loop's interpolated tick: the grid's timers and training's pointer read the same one.
   const tickProgressStore = useRef(new TickProgressStore()).current;
   const devStepMarks = useDevStepMarks(devWaveCue ? HOME : simulationState.playerPosition, simulationState.currentTick);
-  /** The scene being entered is the Lessons chooser's own (a lesson, its preview, Learn): it stays open for it. */
+  /** The scene being entered is the Lessons chooser's own (a lesson, its example, Learn, back to its lobby): it stays open for it. */
   const chooserLoadsSceneRef = useRef(false);
   const training = useTraining({
     seam: trainingSeam,
@@ -1578,6 +1630,15 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   });
   trainingPendingRef.current = training.pending;
   endTrainingRef.current = training.end;
+  useLayoutEffect(() => setTrainingPreviewRuns(training.previewing), [training.previewing]);
+  // The game tab on screen now, for a Guided hold that points at a prayer or an attack style (the strip's `openTab`):
+  // none while the panel is closed, though its last tab stays selected. Read only while Guided
+  // runs: otherwise a tab switch or panel toggle never re-renders App (see GamePanelTabStore).
+  const trainingOpenTab =
+    useSyncExternalStore(
+      training.view?.mode === 'guided' ? tabStore.subscribeShown : NO_TAB_SUBSCRIPTION,
+      tabStore.getShownTab,
+    ) ?? undefined;
   // What the graphics hold has paused, for the 3D view's status notice to name: the replay being
   // viewed, or a fight still in progress. Nothing in the lobby, while loading or once a fight ends.
   const graphicsHeldActivity: 'fight' | 'replay' | null = !graphicsHeld
@@ -1967,16 +2028,40 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     setEncounterPickerOpen(false);
     setEncounterPickerSelection(null);
   }, []);
-  const closeTutorialPicker = useCallback(() => {
+  /**
+   * The chooser was opened from the lobby, and nothing deliberate has been launched from it since:
+   * browsing never moves the learner, so closing it (or exiting the example it opened) goes back
+   * to the lobby, whatever encounter an example loaded meanwhile. Set as the chooser opens; cleared
+   * by a launch (Guided, Drill, a tour, a centred Play), by the player entering an encounter
+   * themselves and by closing.
+   */
+  const chooserFromLobbyRef = useRef(false);
+  /** The lesson a miss offered to practice, while the chooser it opened is up: starting it keeps the way back. */
+  const offeredTechRef = useRef<string | null>(null);
+  const sceneIsLobbyRef = useRef(false);
+  sceneIsLobbyRef.current = sceneState.kind === 'lobby';
+  /** Closes the chooser alone: an example it played stays, with the floating strip over the scene. */
+  const dismissTutorialPicker = useCallback(() => {
+    offeredTechRef.current = null;
     setTutorialPickerOpen(false);
-    setTrainingMenuPlayingPreview(false);
     setTutorialPickerInitialCourseId(null);
     setTutorialPickerInitialTechId(null);
+    setTutorialPickerInitialFilter(null);
+    setTutorialPickerInitialVariation(null);
+    setTutorialPickerInitialFromStart(false);
     setTrainingMenuForced(null);
+  }, []);
+  const closeTutorialPicker = useCallback(() => {
+    dismissTutorialPicker();
     // A preview lives only beside the chooser: closing it returns to a clean run. A start chosen
     // from it has already replaced the preview, and stays.
     training.endPreview();
-  }, [training.endPreview]);
+    // Browsing from the lobby ends there, not in the encounter an example loaded.
+    if (chooserFromLobbyRef.current) {
+      chooserFromLobbyRef.current = false;
+      if (!sceneIsLobbyRef.current) enterLobby();
+    }
+  }, [dismissTutorialPicker, training.endPreview, enterLobby]);
   // Any other scene change is the player going elsewhere: the lesson page, its example and the leave to
   // drop a fight it was given are all of the scene left behind. After useTraining's own effects, which
   // retire the example with its scene, so closing never restores a run into the new one.
@@ -1995,10 +2080,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
    * - closed first, since they only show something: the encounter, tutorial and modifier pickers,
    *   Keyboard Shortcuts and Credits;
    * - left alone, with Ctrl+K doing nothing, because closing them would lose work or a decision:
-   *   an encounter's loadout editor, the cache explorer, and a fight's death or victory dialog.
+   *   a held Sign key, an encounter's loadout editor, the cache explorer, and a fight's death or victory dialog.
    * A new modal belongs on one of these two lists, and on `modalCoversFight` too.
    */
-  const quickSearchHeldOff = selectedLobbyEncounter !== null || cacheExplorerOpen || terminalDialog !== 'none';
+  const quickSearchHeldOff =
+    signKeyOpen || selectedLobbyEncounter !== null || cacheExplorerOpen || terminalDialog !== 'none';
   const openQuickSearch = () => {
     if (quickSearchHeldOff) return;
     closeEncounterPicker();
@@ -2049,6 +2135,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     setArmedSpell,
     previewTargetTile,
     isLearnerInputBlocked,
+    tickMayRun,
     admitLearnerIntent,
     presentationAttempt,
     getPresentationAttempt,
@@ -2105,13 +2192,18 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
    * back to is never written here, so exiting the replay restores the viewer's.
    */
   const displayOverlays = replay.displayOverlays;
-  // A lesson draws its own places (`teachingTileMarkers`), so while training runs the encounter's
-  // tile packs stay off screen: only the player's own markers are kept. The packs' choices are not
-  // touched, so they reappear when training ends.
-  const displayTileMarkers = useMemo(
-    () => (displayOverlays ? [...displayOverlays.tileMarkers] : training.active ? markers : effectiveMarkers),
-    [displayOverlays, training.active, markers, effectiveMarkers],
-  );
+  /** The tiles a lesson draws in place of the player's markers and packs; null while no lesson runs. */
+  const lessonTiles = devWaveCue?.markers ?? (training.active ? training.placeMarkers : null);
+  // The one source of the tile overlay, with its own switches: a recording's, a lesson's (always shown,
+  // with labels), or the player's. Never a mix, and the player's settings are not written.
+  const tileOverlay = useMemo(() => {
+    if (displayOverlays) {
+      const { tileMarkers, showTileMarkers, showTileMarkerLabels } = displayOverlays;
+      return { tileMarkers: [...tileMarkers], showMarkers: showTileMarkers, showLabels: showTileMarkerLabels };
+    }
+    if (lessonTiles) return { tileMarkers: lessonTiles, showMarkers: true, showLabels: true };
+    return { tileMarkers: effectiveMarkers, showMarkers, showLabels };
+  }, [displayOverlays, lessonTiles, effectiveMarkers, showMarkers, showLabels]);
   const displayLineMarkers = useMemo(
     () => (displayOverlays ? [...displayOverlays.lineMarkers] : lineMarkers),
     [displayOverlays, lineMarkers],
@@ -2125,27 +2217,37 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
    * panel. In the scene the tile under the cursor carries the RECORDER's marker, so
    * "Remove" would either do nothing or delete the viewer's own marker on that tile;
    * in the Plugins panel every control would edit a list that is not on screen, so
-   * "Clear all" would wipe the viewer's markers with no visible effect at all.
+   * "Clear all" would wipe the viewer's markers with no visible effect at all. A lesson's
+   * tiles replace the player's in the same way, but leave their line markers alone.
    * Routed through one object so the display and the edits cannot disagree.
    */
   const markersReadOnly = displayOverlays !== null;
+  const tileMarkersReadOnly = markersReadOnly || lessonTiles !== null;
+  const { importExportStatus, handleExportMarkers, handleExportPreset, handleImportMarkers } = useTileMarkerClipboard({
+    activeEncounterKind,
+    markers,
+    importMarkers,
+    readOnly: tileMarkersReadOnly,
+  });
   const markerEdits = useMemo(() => {
     const editable = !markersReadOnly;
+    const tilesEditable = !tileMarkersReadOnly;
     return {
-      addMarker: editable ? addMarker : ignoreMarkerEdit,
-      removeMarker: editable ? removeMarker : ignoreMarkerEdit,
-      updateMarkerColor: editable ? updateMarkerColor : ignoreMarkerEdit,
-      updateMarkerLabel: editable ? updateMarkerLabel : ignoreMarkerEdit,
+      // Absent rather than ignored: the scene offers no tile edit without it.
+      addMarker: tilesEditable ? addMarker : undefined,
+      removeMarker: tilesEditable ? removeMarker : ignoreMarkerEdit,
+      updateMarkerColor: tilesEditable ? updateMarkerColor : ignoreMarkerEdit,
+      updateMarkerLabel: tilesEditable ? updateMarkerLabel : ignoreMarkerEdit,
       addLineEdge: editable ? addLineEdge : ignoreMarkerEdit,
       removeLineEdge: editable ? removeLineEdge : ignoreMarkerEdit,
       updateEdgeColor: editable ? updateLineEdgeColor : ignoreMarkerEdit,
       updateEdgeLabel: editable ? updateLineEdgeLabel : ignoreMarkerEdit,
-      toggleShowMarkers: editable ? toggleShowMarkers : ignoreMarkerEdit,
-      toggleShowLabels: editable ? toggleShowLabels : ignoreMarkerEdit,
-      setTileMarkerWidth: editable ? setTileMarkerWidth : ignoreMarkerEdit,
-      clearAllMarkers: editable ? clearAllMarkers : ignoreMarkerEdit,
-      togglePreset: editable ? togglePreset : ignoreMarkerEdit,
-      importMarkers: editable ? handleImportMarkers : ignoreMarkerEdit,
+      toggleShowMarkers: tilesEditable ? toggleShowMarkers : ignoreMarkerEdit,
+      toggleShowLabels: tilesEditable ? toggleShowLabels : ignoreMarkerEdit,
+      setTileMarkerWidth: tilesEditable ? setTileMarkerWidth : ignoreMarkerEdit,
+      clearAllMarkers: tilesEditable ? clearAllMarkers : ignoreMarkerEdit,
+      togglePreset: tilesEditable ? togglePreset : ignoreMarkerEdit,
+      importMarkers: tilesEditable ? handleImportMarkers : ignoreMarkerEdit,
       toggleShowLineMarkers: editable ? toggleShowLineMarkers : ignoreMarkerEdit,
       toggleShowLineMarkerLabels: editable ? toggleShowLineMarkerLabels : ignoreMarkerEdit,
       setLineMarkerWidth: editable ? setLineMarkerWidth : ignoreMarkerEdit,
@@ -2157,6 +2259,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     };
   }, [
     markersReadOnly,
+    tileMarkersReadOnly,
     addMarker,
     removeMarker,
     updateMarkerColor,
@@ -2404,10 +2507,14 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
           setEncounterPickerOpen(true);
         },
         openQuickSearch,
+        // The harness's explicit `open=training` reach: a named lesson, else the loaded encounter's course
+        // when it has lessons, else the home. The player's Lessons entries stay global.
         openTutorialPicker: (presentation, lessonId) => {
           setTrainingMenuForced(presentation ?? null);
-          setTutorialPickerInitialTechId(lessonId ?? null);
-          handleOpenTutorialPicker();
+          const kind = sceneState.kind === 'encounter' ? sceneState.encounterKind : null;
+          if (TECHS.some((lesson) => lesson.id === lessonId)) openLessonInChooser(lessonId!, false);
+          else if (kind !== null && hasTrainingForEncounter(kind)) openCourseInChooser(kind);
+          else handleOpenTutorialPicker();
         },
         openShortcuts: () => setShortcutsModalOpen(true),
         openCredits: () => setCreditsModalOpen(true),
@@ -2472,6 +2579,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     enterEncounter(kind, undefined, { tutorial: tutorialSetup(kind) });
     // The runners are mutually exclusive: training restores the player's run before the tutorial's.
     endTrainingRef.current();
+    chooserFromLobbyRef.current = false;
     closeTutorialPicker();
     // Wipe any in-flight engine state (live Yama attacks, falling axes,
     // projectiles in mid-air, drifted player position) so entering
@@ -2625,12 +2733,16 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     setEncounterPickerSelection(null);
     setEncounterPickerOpen(true);
   }, []);
-  // A drawer open beside the lobby would cover part of the gallery.
+  // A drawer open beside the lobby would cover part of the gallery, and so would the docked Lessons
+  // chooser, whose example would also take the scene from under it. No lesson runs in the playable
+  // lobby, so closing the chooser ends none.
   useEffect(() => {
     if (!lobbyExploreOpen) return;
     setControlsVisible(false);
     setPluginsVisible(false);
-  }, [lobbyExploreOpen, setControlsVisible]);
+    chooserFromLobbyRef.current = false;
+    dismissTutorialPicker();
+  }, [lobbyExploreOpen, setControlsVisible, dismissTutorialPicker]);
   const configuringKind = selectedLobbyEncounter?.encounterKind;
   // A setup opened from Explore returns to it. If Explore goes from under the setup, a hold on the
   // graphics is only a pause, after which it opens again on the encounter being set up; a scene that is
@@ -2836,8 +2948,50 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     } else {
       setTutorialPickerInitialCourseId(null);
     }
+    setTutorialPickerInitialTechId(null);
+    setTutorialPickerInitialFilter(null);
+    setTutorialPickerInitialVariation(null);
+    setTutorialPickerInitialFromStart(false);
     setTutorialPickerOpen(true);
   }, [tutorialMode, tutorialModeKind]);
+
+  /**
+   * Opens the chooser on encounter `kind`'s course (a launcher for the fight on screen). The general
+   * Lessons entries open its home instead: the chooser never follows the encounter loaded, which a
+   * preview changes.
+   */
+  const openCourseInChooser = useCallback((kind: string) => {
+    setTutorialPickerInitialCourseId(trainingCourseForEncounterKind(kind)?.id ?? null);
+    setTutorialPickerInitialTechId(null);
+    setTutorialPickerInitialFilter(null);
+    setTutorialPickerInitialVariation(null);
+    setTutorialPickerInitialFromStart(false);
+    setTutorialPickerOpen(true);
+  }, []);
+
+  /**
+   * Opens the chooser on lesson `techId`'s course with it selected: nothing launches. `fromStart` (a
+   * result's Next) opens it at its beginning, its paused example left alone; otherwise (the strip's
+   * Lessons) a paused example of it is restored.
+   */
+  const openLessonInChooser = useCallback(
+    (
+      techId: string,
+      fromStart: boolean,
+      { filter = null, variation = null }: { filter?: ActiveSetupFilter | null; variation?: number | null } = {},
+    ) => {
+      const lesson = TECHS.find((candidate) => candidate.id === techId);
+      if (lesson === undefined) return;
+      setTutorialPickerInitialCourseId(trainingCourseForEncounterKind(lesson.situation.encounter)?.id ?? null);
+      // Separate practice is in no list: its page is the lesson's it is for.
+      setTutorialPickerInitialTechId(lesson.practiceFor ?? techId);
+      setTutorialPickerInitialFilter(filter);
+      setTutorialPickerInitialVariation(lesson.practiceFor === undefined ? variation : null);
+      setTutorialPickerInitialFromStart(fromStart);
+      setTutorialPickerOpen(true);
+    },
+    [],
+  );
 
   // Browse the current fight as Menu > Training does. Train (startTutorialMode) would reset
   // the run before the chooser can ask the player whether to leave it.
@@ -2847,7 +3001,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       !tutorialChromeActive &&
       !replay.replayMode &&
       hasTrainingForEncounter(runningEncounterKind)
-        ? { open: tutorialPickerOpen, onToggle: tutorialPickerOpen ? closeTutorialPicker : handleOpenTutorialPicker }
+        ? {
+            open: tutorialPickerOpen,
+            onToggle: tutorialPickerOpen ? closeTutorialPicker : () => openCourseInChooser(runningEncounterKind),
+          }
         : null,
     [
       runningEncounterKind,
@@ -2855,7 +3012,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
       replay.replayMode,
       tutorialPickerOpen,
       closeTutorialPicker,
-      handleOpenTutorialPicker,
+      openCourseInChooser,
     ],
   );
   const restartSlot = mobileEntry.fullscreenControl ? 1 : 0;
@@ -2894,6 +3051,240 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     if (needsLobby) enterLobby();
     startTourAfter(needsLobby ? 600 : 300, id, 'lobby');
   };
+
+  // The Lessons surface's launches. What a launch would end: a tour, a lesson (never the chooser's
+  // own example) or the player's own fight, by name.
+  const runningTourId = tutorialDirector.spotlightActive ? tutorialDirector.activeTutorialId : null;
+  const lessonTitle = (techId: string) => TECHS.find((candidate) => candidate.id === techId)?.title ?? techId;
+  const tourTitle = (tourId: string) => getTutorialById(tourId)?.title ?? tourId;
+  const ownFightActive =
+    settledEncounterKind !== null &&
+    settledEncounterKind !== 'lobby' &&
+    simulationState.encounterOutcome.phase === 'active' &&
+    !simulationState.failedCondition &&
+    !training.active;
+  const protectedLessonId = training.active && !training.previewing ? training.runningTechId : null;
+  const protectedActivity =
+    runningTourId !== null
+      ? tourTitle(runningTourId)
+      : protectedLessonId !== null
+        ? lessonTitle(protectedLessonId)
+        : ownFightActive
+          ? `your ${trainingCourseForEncounterKind(settledEncounterKind)?.title ?? 'current'} fight`
+          : null;
+  /** The setup filter the chooser's example was opened with, to tell whether a launch needs another. */
+  const exampleFilterRef = useRef<ActiveSetupFilter | null>(null);
+  /** The world that example was asked for; undefined for the usual one. */
+  const exampleVariationRef = useRef<number | undefined>(undefined);
+  /** The chooser's example: its held opening, played at once with `play`; the same one is not set up twice. */
+  const showExample = (selection: LessonSelection & { readonly resume?: ExampleBookmark }, play: boolean) => {
+    const filter = selection.filter ?? null;
+    const { resume } = selection;
+    const { controls, view } = training;
+    // From its start (Continue, Next): an example of it already under way is replaced, so its frame is
+    // kept as its paused example and the new one opens on its beginning.
+    const fromStart = selection.fromStart === true && view?.watch?.state !== 'opening';
+    const same =
+      training.previewing &&
+      training.runningTechId === selection.techId &&
+      controls !== null &&
+      !fromStart &&
+      sameSetupFilter(exampleFilterRef.current, filter);
+    if (same) {
+      if (resume !== undefined) {
+        // Already shown, its own frame on: left alone. Resting on another world's or its own opening,
+        // the paused example is restored over it.
+        const watch = view?.watch;
+        if (view?.transport != null && (watch?.variation !== resume.variation || watch.state === 'opening')) {
+          controls.openExample(resume.variation, resume.position);
+        }
+      } else if (play) controls.watch(selection.variation);
+      else if (selection.variation !== undefined && view?.watch?.variation !== selection.variation) {
+        controls.openExample(selection.variation);
+      }
+      return;
+    }
+    exampleFilterRef.current = filter;
+    exampleVariationRef.current = resume?.variation ?? selection.variation;
+    training.startTech(selection.techId, 'preview', {
+      watch: play && resume === undefined ? 'play' : 'open',
+      ...(resume !== undefined
+        ? { resume }
+        : selection.variation === undefined
+          ? {}
+          : { variation: selection.variation }),
+      ...(filter === null ? {} : { filter }),
+      ...(offeredTechRef.current === selection.techId ? { offered: true } : {}),
+    });
+  };
+  /**
+   * The paused example a selection restores: the lesson's kept one, unless the selection asks for its
+   * beginning (`fromStart`), for another world, or under a filter that excludes the bookmark's world
+   * (that bookmark is left as it is).
+   */
+  const pausedExampleFor = (selection: LessonSelection): ExampleBookmark | null => {
+    if (selection.fromStart === true) return null;
+    const bookmark = training.bookmarkOf(selection.techId);
+    if (bookmark === null) return null;
+    if (selection.variation !== undefined && selection.variation !== bookmark.variation) return null;
+    const lesson = TECHS.find((candidate) => candidate.id === selection.techId);
+    if (lesson === undefined || !launchWorlds(lesson, selection.filter ?? undefined).includes(bookmark.variation)) {
+      return null;
+    }
+    return bookmark;
+  };
+  const lessonLaunch = useLessonLaunch({
+    protectedActivity,
+    // A tour's own start resumes it; anything else replaces what runs.
+    ends: (launch) => !(launch.kind === 'tour' && launch.tourId === runningTourId),
+    describe: (launch) => {
+      if (launch.kind === 'tour') return { destination: tourTitle(launch.tourId), action: 'Start tour' };
+      const setup = launch.kind === 'practice' && launch.back ? training.returnTo?.setup : null;
+      return {
+        destination: [lessonTitle(launch.techId), setup].filter(Boolean).join(' · '),
+        action:
+          launch.kind === 'example'
+            ? launch.resume !== undefined
+              ? 'Open paused example'
+              : launch.play
+                ? 'Play example'
+                : 'Open example'
+            : launch.mode === 'guided'
+              ? 'Guided'
+              : 'Drill',
+      };
+    },
+    perform: (launch) => {
+      if (launch.kind === 'example') {
+        // A paused example is restored held, never played.
+        const play = launch.play === true && launch.resume === undefined;
+        showExample(launch, play);
+        // The centred chooser covers the scene: a deliberate Play leaves it for the example, playing
+        // under the floating strip, a launch like any other. Docked, it plays beside the chooser.
+        if (play && !trainingMenuDocked) {
+          chooserFromLobbyRef.current = false;
+          dismissTutorialPicker();
+        }
+        return;
+      }
+      // A launch: the learner goes where it takes them.
+      chooserFromLobbyRef.current = false;
+      if (launch.kind === 'practice') {
+        training.startTech(launch.techId, launch.mode, {
+          ...(launch.variation === undefined ? {} : { variation: launch.variation }),
+          ...(launch.filter ? { filter: launch.filter } : {}),
+          ...(offeredTechRef.current === launch.techId ? { offered: true } : {}),
+        });
+        // The start has replaced any example beside the chooser, so closing it leaves the start running.
+        closeTutorialPicker();
+        return;
+      }
+      closeTutorialPicker();
+      if (launch.tourId === runningTourId) return;
+      if (tutorialDirector.spotlightActive) tutorialDirector.exitTutorial();
+      startTutorialById(launch.tourId);
+    },
+    // Selecting a lesson only ever shows its held opening; deselecting ends the chooser's example.
+    // Tutorial Mode's chooser browses over its own setup, which a selection never replaces.
+    preview: (selection) => {
+      if (tutorialMode) return;
+      if (selection === null) {
+        training.endPreview();
+        return;
+      }
+      // A launch over a fight ends it, and the chooser then selects what it launched. While that example's
+      // encounter still loads, the launch stands: selecting it again would load the scene twice and drop Play.
+      if (
+        training.pending &&
+        training.previewing &&
+        training.runningTechId === selection.techId &&
+        sameSetupFilter(exampleFilterRef.current, selection.filter ?? null) &&
+        (selection.variation === undefined || selection.variation === exampleVariationRef.current)
+      ) {
+        return;
+      }
+      const resume = pausedExampleFor(selection);
+      showExample(resume === null ? selection : { ...selection, resume }, false);
+    },
+  });
+  // The floating strip's own Guided and Drill on the chooser's example are launches like the
+  // chooser's: a practice start (selecting the practice path), never a mode of the example.
+  const { onLaunch: launchLesson } = lessonLaunch;
+  const exampleTechId = training.view?.preview ? training.view.techId : null;
+  const trainingControls = training.controls;
+  const stripControls = useMemo(() => {
+    const controls = trainingControls;
+    if (controls === null || exampleTechId === null) return controls;
+    const practice = (mode: 'guided' | 'drill') => () =>
+      launchLesson({ kind: 'practice', techId: exampleTechId, mode, filter: exampleFilterRef.current });
+    return { ...controls, startGuided: practice('guided'), startDrill: practice('drill') };
+  }, [trainingControls, exampleTechId, launchLesson]);
+  // The practice a miss offers, on the setup it was missed on: a listed lesson opens in the chooser, an
+  // unlisted one has no page there and starts at once.
+  const openPractice = ({ techId, variation, setup, unlisted }: PracticeOffer) => {
+    const situation = TECHS.find((candidate) => candidate.id === techId)?.situation;
+    const key = situation?.trainingMenu?.filter?.key;
+    const filter = situation && key && setup ? { encounter: situation.encounter, key, choice: setup } : null;
+    if (unlisted) {
+      training.startTech(techId, 'watch', {
+        ...(variation === undefined ? {} : { variation }),
+        ...(filter ? { filter } : {}),
+        offered: true,
+      });
+      return;
+    }
+    openLessonInChooser(techId, true, { filter, variation });
+    offeredTechRef.current = techId;
+  };
+  // Back to the run the practice was offered in: that lesson again, in its mode and on its setup. Over the
+  // running practice it asks first, as any launch does, and the chooser is where it asks.
+  const { returnTo } = training;
+  const wayBack = returnTo && {
+    techId: returnTo.techId,
+    title: returnTo.title,
+    detail: [returnTo.setup, returnTo.mode === 'guided' ? 'Guided' : 'Drill'].filter(Boolean).join(' · '),
+    label: 'Back to lesson',
+    open: () => {
+      const { techId, mode, variation, filter } = returnTo;
+      if (protectedActivity !== null) openLessonInChooser(techId, true, { filter, variation });
+      launchLesson({ kind: 'practice', techId, mode, variation, filter, back: true });
+    },
+  };
+  // Where the chooser was opened from, read as it opens (see `chooserFromLobbyRef`).
+  const openedOverLobbyRef = useRef(false);
+  openedOverLobbyRef.current = sceneState.kind === 'lobby' && !training.active;
+  useLayoutEffect(() => {
+    if (tutorialPickerOpen) chooserFromLobbyRef.current = openedOverLobbyRef.current;
+  }, [tutorialPickerOpen]);
+  // An encounter the player enters themselves beside the docked chooser (a statue's setup, the encounter
+  // picker) is where they mean to be: only an example's own load is still browsing.
+  const lessonLoadsSceneRef = useRef(false);
+  lessonLoadsSceneRef.current = training.pending;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the load is a trigger, not an input.
+  useLayoutEffect(() => {
+    if (!sceneIsLobbyRef.current && !lessonLoadsSceneRef.current) chooserFromLobbyRef.current = false;
+  }, [sceneLoadId]);
+  // The chooser's example ended while it stays open (back to its home): back to the lobby it was opened from.
+  useEffect(() => {
+    if (training.active || !chooserFromLobbyRef.current || sceneIsLobbyRef.current) return;
+    chooserLoadsSceneRef.current = true;
+    enterLobby();
+  }, [training.active, enterLobby]);
+  // A confirmation belongs to the chooser visit it was asked in.
+  const { onCancelLeave } = lessonLaunch;
+  useEffect(() => {
+    if (!tutorialPickerOpen) onCancelLeave();
+  }, [tutorialPickerOpen, onCancelLeave]);
+  // Fixed for the chooser's visit: the course it was opened on, never the encounter loaded since.
+  const pickerCourseId = tutorialPickerInitialCourseId;
+  // The chooser's Continue and missed-step link, from the practice path: read again as each attempt
+  // is recorded.
+  const practiceStamp = `${training.view?.stats.attempts ?? 0}:${training.view?.latestJudged?.id ?? 0}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the stamp is a trigger (progress was written), not an input.
+  const pickerPractice = useMemo(
+    () => (tutorialPickerOpen ? coursePractice() : { next: null, lastMiss: null }),
+    [tutorialPickerOpen, practiceStamp],
+  );
 
   const startHere = !tutorialPickerSeen && !tutorialChromeActive;
   // The one Exit's name for what it ends: a lesson, Tutorial Mode (lesson setup) or a tour.
@@ -3013,7 +3404,12 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
         {/* Nothing to load in the harness, and the screen holds a full-viewport
           "Welcome to Gielinor" beat for ~3s that would block every interaction. */}
         {!harnessMode && (
-          <LoadingScreen cacheState={cacheDownloadState} isFullyLoaded={isFullyLoaded} onRetry={handleCacheRetry} />
+          <LoadingScreen
+            cacheState={cacheDownloadState}
+            isFullyLoaded={isFullyLoaded}
+            onRetry={handleCacheRetry}
+            onShownChange={setLoadingScreenShown}
+          />
         )}
         <MobileEntry entry={mobileEntry} frame={mobileMenuFrame} />
         {gpuStatus.status !== 'hardware' && (
@@ -3209,9 +3605,12 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
           // Each Learn opens a chooser of its own: nothing agreed or read in the last one is about its run.
           key={tutorialHoldRequest}
           open={tutorialPickerOpen}
-          initialCourseId={tutorialPickerInitialCourseId}
+          initialCourseId={pickerCourseId}
           initialTechId={tutorialPickerInitialTechId}
-          currentSceneKind={settledEncounterKind}
+          initialFilter={tutorialPickerInitialFilter}
+          initialVariation={tutorialPickerInitialVariation}
+          initialFromStart={tutorialPickerInitialFromStart}
+          pausedExamples={training.pausedExamples}
           dock={
             (
               trainingMenuForced === null
@@ -3227,29 +3626,19 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
               : null
           }
           onDockedChange={setTrainingMenuDocked}
-          fightInProgress={
-            settledEncounterKind !== null &&
-            settledEncounterKind !== 'lobby' &&
-            simulationState.encounterOutcome.phase === 'active' &&
-            !simulationState.failedCondition &&
-            !training.active
-          }
-          previewTechId={training.previewing ? training.runningTechId : null}
-          runningTourId={tutorialDirector.spotlightActive ? tutorialDirector.activeTutorialId : null}
-          onClose={closeTutorialPicker}
-          onStart={(id) => {
-            if (tutorialDirector.spotlightActive) tutorialDirector.exitTutorial();
-            startTutorialById(id);
-          }}
+          onSignKeyChange={setSignKeyOpen}
+          runningTourId={runningTourId}
           runningTechId={training.previewing ? null : training.runningTechId}
-          onEndPreview={() => {
-            setTrainingMenuPlayingPreview(false);
-            training.endPreview();
-          }}
-          onStartTech={(id, mode) => {
-            setTrainingMenuPlayingPreview(mode === 'preview');
-            training.startTech(id, mode);
-          }}
+          onClose={closeTutorialPicker}
+          onLaunch={lessonLaunch.onLaunch}
+          onSelectLesson={lessonLaunch.onSelectLesson}
+          session={training.view && training.controls ? { view: training.view, controls: training.controls } : null}
+          next={pickerPractice.next}
+          lastMiss={pickerPractice.lastMiss}
+          protectedActivity={protectedActivity}
+          pendingLeave={lessonLaunch.pendingLeave}
+          onConfirmLeave={lessonLaunch.onConfirmLeave}
+          onCancelLeave={lessonLaunch.onCancelLeave}
         />
 
         <KeyboardShortcutsModal
@@ -3517,6 +3906,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             handleIntroComplete,
                             handleMarkOfDarknessCast,
                             handleDeathChargeCast,
+                            handleVengeanceCast,
+                            handleCureMeCast,
+                            handleSpellbookSwapCast,
                             handleThrallCast,
                             handleMechanicsConfigChange,
                             setupContext: activeSetupContext,
@@ -3557,10 +3949,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             sceneLoadId,
                             quickPrayerSetupOpen,
                             quickPrayerSetupRequest,
-                            showLabels: shownOverlays.showTileMarkerLabels,
-                            showMarkers: shownOverlays.showTileMarkers,
-                            // Drawn by the scene even with the player's markers off; never editable as theirs.
-                            teachingTileMarkers: devWaveCue?.markers ?? training.placeMarkers,
+                            ...tileOverlay,
                             ghostActor: training.ghostActor,
                             stepMarks: devStepMarks ?? training.stepMarks,
                             playerSpeech:
@@ -3571,11 +3960,11 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             onWorldToClientChange: training.onWorldToClientChange,
                             onTooltipProbeChange: training.onTooltipProbeChange,
                             presentationAttempt,
+                            trainingHeld,
                             targetTile,
                             tileIndicatorState: shownTileIndicatorState,
                             tileMarkerLastColor: lastColor,
                             tileMarkerLastOpacity: lastOpacity,
-                            tileMarkers: displayTileMarkers,
                             tileMarkerWidth: shownOverlays.tileMarkerWidth ?? DEFAULT_TILE_MARKER_WIDTH,
                             updateMarkerColor: markerEdits.updateMarkerColor,
                             updateMarkerLabel: markerEdits.updateMarkerLabel,
@@ -3636,6 +4025,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                           }}
                         >
                           <Grid
+                            lessonOpening={training.lessonOpening}
+                            reviewedWorld={training.reviewedWorld}
                             // Practice's "Restart fight": the lobby has no fight to restart, so Practice
                             // offers none there. Ctrl+R and the Mobile Restart stone are unchanged.
                             onRestart={sceneState.kind === 'lobby' ? undefined : handleReset}
@@ -3746,6 +4137,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             bossHealthBarShowPercentage={bossHealthBarState.showPercentage}
                             bossHealthBarPosition={bossHealthBarState.position}
                             onBossHealthBarPositionChange={bossHealthBarState.setPosition}
+                            arceuusTimers={arceuusTimersEnabled ? arceuusTimers : null}
                             infoboxTextOutlineColor={infoboxTextOutlineColor}
                             infoboxTextOutlineEnabled={infoboxTextOutlineEnabled}
                             chatboxVisible={effectiveChatboxVisible}
@@ -3790,8 +4182,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             prayerEnabled={prayerEnabled}
                             prayerFlickOrbEnabled={prayerFlickOrbEnabled}
                             prayerFlickAlwaysOn={prayerFlickAlwaysOn}
-                            // A recording holds no click or arrival times, so there is nothing to show.
-                            prayerFlickEnabled={prayerFlickEnabled && !replay.replayMode}
+                            prayerFlickEnabled={prayerFlickEnabled}
                             prayerFlickPosition={prayerFlickPosition}
                             onPrayerFlickPositionChange={(position) => updateSetting('prayerFlickPosition', position)}
                             visualTicks={visualTicksEnabled ? visualTicks : null}
@@ -3822,25 +4213,29 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                   </div>
                 </WorkspaceDockContext.Provider>
                 {/* A preview is shown by the Training chooser beside it; the strip has nothing to add. */}
-                {training.view && training.controls && !training.view.preview && (
-                  <div hidden={tutorialPickerOpen}>
+                {/* The chooser's own example shows in its dock when docked, else here, floating over it. */}
+                {training.view && training.controls && (!training.view.preview || !trainingMenuDocked) && (
+                  <div hidden={tutorialPickerOpen && !(training.view.preview && !trainingMenuDocked)}>
                     <TrainingStrip
                       key={training.sessionId}
                       view={training.view}
-                      controls={training.controls}
+                      controls={stripControls ?? training.controls}
+                      onSignKeyChange={setSignKeyOpen}
                       onSaveReplay={
                         training.view.attemptEnd && replay.displayHistory.length > 1
                           ? () => saveLessonReplay(training.view!.title, replay.displayHistory, training.placeMarkers)
                           : undefined
                       }
                       destinations={trainingDestinations(runningEncounterKind, handleReturnToLobby)}
-                      onLessons={handleOpenTutorialPicker}
+                      // The running lesson's own course, with it selected; not the encounter on screen.
+                      onLessons={() => openLessonInChooser(training.view?.techId ?? '', false)}
                       offersFor={training.offersFor}
-                      onOpenLesson={(id) => {
-                        setTutorialPickerInitialTechId(id);
-                        handleOpenTutorialPicker();
-                      }}
+                      onPractice={openPractice}
+                      wayBack={wayBack ?? undefined}
+                      // Next: the chooser opened on that lesson, selected; nothing launches.
+                      onOpenLesson={(id) => openLessonInChooser(id, true)}
                       authorTools={trainingAuthorTools}
+                      openTab={trainingOpenTab}
                     />
                   </div>
                 )}
@@ -4011,6 +4406,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onImportLineMarkers={markerEdits.importLineMarkers}
             lineImportStatus={lineImportStatus ?? undefined}
             markersReadOnly={markersReadOnly}
+            lessonHidesTileMarkers={lessonTiles !== null}
             replaying={replay.replayMode}
             pluginsReadOnly={pluginsReadOnly}
             layoutReadOnly={layoutReadOnly}
@@ -4083,6 +4479,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             }
             cameraZoomIncrement={cameraZoomIncrement}
             onCameraZoomIncrementChange={(v) => updateSetting('cameraZoomIncrement', v)}
+            arceuusTimersEnabled={arceuusTimersEnabled}
+            onArceuusTimersToggle={() => updateSetting('arceuusTimersEnabled', !arceuusTimersEnabled)}
+            arceuusTimers={arceuusTimers}
+            onArceuusTimersChange={(options) => updateSetting('arceuusTimers', options)}
             attackTimerMetronomeEnabled={attackTimerMetronomeEnabled}
             onAttackTimerMetronomeToggle={() =>
               updatePluginSetting('attackTimerMetronomeEnabled', !attackTimerMetronomeEnabled)
@@ -4117,9 +4517,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             prayerFlickAlwaysOn={prayerFlickAlwaysOn}
             onPrayerFlickAlwaysOnToggle={() => updateSetting('prayerFlickAlwaysOn', !prayerFlickAlwaysOn)}
             prayerFlickEnabled={prayerFlickEnabled}
-            onPrayerFlickToggle={() => {
-              if (!replay.replayMode) updateSetting('prayerFlickEnabled', !prayerFlickEnabled);
-            }}
+            onPrayerFlickToggle={() => updateSetting('prayerFlickEnabled', !prayerFlickEnabled)}
             tickAudioMetronomeEnabled={tickAudioMetronomeEnabled}
             onTickAudioMetronomeToggle={() => updateSetting('tickAudioMetronomeEnabled', !tickAudioMetronomeEnabled)}
             tickAudioMetronomeTock={tickAudioMetronomeTock}
@@ -4190,6 +4588,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             }
             whispererAdditions={whispererAdditions}
             onWhispererAdditionsChange={(options) => updatePluginSetting('whispererAdditions', options)}
+            sotetsegAdditionsEnabled={sotetsegAdditionsEnabled}
+            onSotetsegAdditionsToggle={() => updatePluginSetting('sotetsegAdditionsEnabled', !sotetsegAdditionsEnabled)}
+            sotetsegAdditions={sotetsegAdditions}
+            onSotetsegAdditionsChange={(options) => updatePluginSetting('sotetsegAdditions', options)}
             uiScale={uiScale}
             stretchedModePluginEnabled={stretchedModePluginEnabled}
             onStretchedModePluginToggle={() =>
@@ -4222,7 +4624,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             activePresetIds={activePresetIds}
             onTogglePreset={markerEdits.togglePreset}
             onDeactivateAllPresets={() =>
-              markersReadOnly
+              tileMarkersReadOnly
                 ? undefined
                 : deactivateAllPresets(getPresetsForEncounter(activeEncounterKind).map((p) => p.id))
             }

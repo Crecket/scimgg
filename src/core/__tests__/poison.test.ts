@@ -27,6 +27,8 @@ function createTestState(overrides: Partial<ItemActionState> = {}): ItemActionSt
       resurrectCooldownTicks: 0,
       deathChargeActiveTicks: 0,
       deathChargeProcsRemaining: 0,
+      vengeanceCooldownTicks: 0,
+      vengeanceActive: false,
       saturatedHeartCooldownTicks: 0,
       surgePotionCooldownTicks: 0,
       statBoostDecayTick: 100,

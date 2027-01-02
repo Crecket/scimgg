@@ -2,7 +2,7 @@ import { type HiddenGroundObjects, NO_HIDDEN_GROUND_OBJECTS } from './groundObje
 
 /**
  * What plugins change in how the scene is drawn, and nothing else: LOCs left undrawn,
- * projectile spotanims drawn as others and hitpoints written over NPCs. Collision, line of sight, timing and the replayed state
+ * projectile spotanims drawn as others, hitpoints written over NPCs and the encounter's flashes left out. Collision, line of sight, timing and the replayed state
  * never read it. An encounter's plugin builds it (for example `vardorvisDisplayEdits`) and the general ones add
  * theirs (`withLowDetail`), so the scene needs no knowledge of which encounter or plugin asked.
  */
@@ -19,6 +19,8 @@ export interface SceneDisplayEdits {
   readonly hiddenGroundObjects: HiddenGroundObjects;
   /** Draws every texture at half its size, as RuneLite's Low Detail does. */
   readonly simplifyTextures: boolean;
+  /** The encounter's on-screen interface (`EncounterPresentationModule.interfaceOverlay`) leaves out the light it flashes over the view. */
+  readonly hideScreenFlash: boolean;
 }
 
 const NO_IDS: ReadonlySet<number> = new Set();
@@ -30,6 +32,7 @@ export const NO_SCENE_DISPLAY_EDITS: SceneDisplayEdits = {
   hpTextNpcTypeIds: NO_IDS,
   hiddenGroundObjects: NO_HIDDEN_GROUND_OBJECTS,
   simplifyTextures: false,
+  hideScreenFlash: false,
 };
 
 /** `edits` with what Low Detail and Ground Object Hider add; `edits` itself while they add nothing. */

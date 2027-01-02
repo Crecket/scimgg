@@ -144,6 +144,14 @@ describe('starts', () => {
     expect(npc(engine, WARDEN_ACTOR_ID).vitals.hp).toBeLessThanOrEqual(123 + 492 + 1);
   });
 
+  it('heals into the enrage under Infinite Boss Health too, and stays there', () => {
+    const { engine, step } = run({ wardensStart: 'enrage', wardensRaidLevel: '450', infiniteBossHealth: true });
+    step(2);
+    expect(npc(engine, WARDEN_ACTOR_ID).vitals.hp).toBe(123 + 492);
+    step(150);
+    expect(npc(engine, WARDEN_ACTOR_ID).vitals.hp).toBe(123 + 492);
+  });
+
   it('rebuilds the opening when the setup changes before the first tick', () => {
     const { engine } = run();
     engine.setMechanicsConfig({ ...engine.getState().mechanicsConfig, wardensStart: 'enrage', wardensRaidLevel: '0' });
@@ -1040,6 +1048,12 @@ describe('raid level', () => {
     const { levels, defensive } = wardenFormulaStats(500);
     expect(levels.defence).toBe(180);
     expect(defensive.crush + 64).toBeCloseTo((20 + 64) * 3);
+  });
+
+  it('keeps his freeze immunity and his zero offensive bonuses, which differ from the infobox', () => {
+    const { freezeResistance, offensive } = wardenFormulaStats(0);
+    expect(freezeResistance).toBe(100);
+    expect(Object.values(offensive).every((bonus) => bonus === 0)).toBe(true);
   });
 });
 
