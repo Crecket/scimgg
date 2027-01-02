@@ -88,29 +88,29 @@ From [/w/Zorya's_tome](https://oldschool.runescape.wiki/w/Zorya%27s_tome) (read 
 
 In the simulator (`src/core/combat/player/zoryasFlow.ts`), the stored attacks are `PlayerActor.zoryasFlow`. `processPlayerAutoAttack` updates them after the attack's rolls, and `getPlayerEffectiveCombatParams` gives the 2 ticks while any are stored. The increases come last on the attack roll and the max hit (`zoryasTomeProfile`). An empowered cast carries the weapon motion `empowered`, which picks its impact graphic.
 
-**Recorded**: 32 casts and 11 specials of one player (body type B) in 5 Scim recordings at the Whisperer, 15 to 23 December 2026. The game sends the stored count as varp 5926, which the Plugin Hub's Zorya's Tome Stacks also reads, with a 50-tick timer restarted when the count changes (bop, BSD-2-Clause, [`ZoryasTomePlugin.java`](https://github.com/bopsec/bop-plugins/blob/bdf02ff83ba32215c3ff4d7dfe804869739fb97a/src/main/java/com/example/ZoryasTomePlugin.java)):
+**Recorded**: 32 casts and 11 specials of one player (body type B) in 5 Scim recordings at the Whisperer, 15 to 23 December 2026, and 14 casts and 2 specials on Lesser demons (2x2) on 2 January 2027. The game sends the stored count as varp 5926, which the Plugin Hub's Zorya's Tome Stacks also reads, with a 50-tick timer restarted when the count changes (bop, BSD-2-Clause, [`ZoryasTomePlugin.java`](https://github.com/bopsec/bop-plugins/blob/bdf02ff83ba32215c3ff4d7dfe804869739fb97a/src/main/java/com/example/ZoryasTomePlugin.java)):
 
 | From | Attack | To | Seen |
 |---|---|---|---|
-| 0 | special lands | 3 | 6 |
+| 0 | special lands | 3 | 7 |
 | 0 | special misses | 0 | 2 |
-| 2 | special lands | 4 (sent as 5, then 4) | 2 |
+| 2 | special lands | 4 (sent as 5, then 4) | 3 |
 | 3 | special misses | 2 | 1 |
-| 1 to 4 | cast, hit or miss | one less | 21 |
+| 1 to 4 | cast, hit or miss | one less | 26 |
 
-So a special spends a stored attack like any other cast. Two landed specials in a row therefore leave five (3 - 1 + 3), which is user-confirmed. The next cast came 2 ticks after all three specials cast while empowered, and 3 after all eight others. The earlier reading, that a special spends none and always takes 3 ticks, was wrong.
+So a special spends a stored attack like any other cast. Two landed specials in a row therefore leave five (3 - 1 + 3), which is user-confirmed. At the Whisperer, the next cast came 2 ticks after all three specials cast while empowered, and 3 after all eight others. The earlier reading, that a special spends none and always takes 3 ticks, was wrong.
 
 | Value | Id | Evidence |
 |---|---|---|
 | Cast | `TFA_HUMAN_ZORYA_TOME_ATTACK` 15139 with `VFX_ZORYA_TOME_STANDARD_SPOTANIM` 4433, height 0 | **observed**, 85 casts |
 | Special | `TFA_HUMAN_ZORYA_TOME_SPECIAL_ATTACK` 15140 with `VFX_ZORYA_TOME_SPEC_SPOTANIM` 4432 | **observed**, 27 specials |
-| Projectiles | `VFX_ZORYA_TOME_PROJ` 4427 and `_SPECIAL_PROJ` 4428: leave at 30, heights 140/124, slope 25, start offset 75 | **observed** 101/101, recorded 43/43 |
-| Flight | lands at `35 + 5 × distance` to the target's nearest tile | recorded 43/43, distance 1–9 |
-| Impact, as the projectile lands | 4429 at height 124 on a plain cast, 4431 at 124 on an empowered one, 4430 at 60 on the special; the splash 85 on a miss | recorded 8, 18 and 8; 9 splashes |
+| Projectiles | `VFX_ZORYA_TOME_PROJ` 4427 and `_SPECIAL_PROJ` 4428: leave at 30, heights 140/124, slope 25, start offset 75 | **observed** 101/101, recorded 59/59 |
+| Flight | lands at `35 + 5 × distance` to the target's nearest tile | recorded 59/59, distance 1–9 |
+| Impact, as the projectile lands | 4429 at height 124 on a plain cast, 4431 at 124 on an empowered one, 4430 at 60 on the special; the splash 85 on a miss | recorded 17, 23 and 10; 9 splashes |
 | Idle, walk/turns, walk back, run | `_READY` 15135, `_WALK_F` 15136, `_WALK_B` 15137, `_RUN` 15138 | **observed**, 27 pose sets |
 | Block | `TFA_HUMAN_ZORYA_TOME_DEFEND` 15141 | **observed**, 21 blocks |
 
-The impact heights are counted from the target's ground, as Tumeken's shadow's same constant 124 is. Only one 3x3 target is recorded, so that is an inference.
+The impact heights are counted from the target's ground, as Tumeken's shadow's same constant 124 is. They are the same on a 3x3 and a 2x2 target; that they count from the ground is an inference.
 
 Sounds, recorded: `tfa_zaryas_tome_book_standard_attack_projectile_01` 12662 at 0 on 32/32 casts, with 1460 as an area sound on arrival on the 26 that land. `_special_attack_projectile_01` 12661 at 0 on 11/11 specials, with 1460 on arrival to the player alone, landing or not. Splashes add 227.
 

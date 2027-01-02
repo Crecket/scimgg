@@ -2207,6 +2207,7 @@ describe('Grid', () => {
   });
 
   it("shows Zorya's tome stacks in the infobox and on the tome, and neither while the plugin is off", () => {
+    drawSidePanel();
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1280);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(720);
     const grid = (zoryasTomeStacks: ComponentProps<typeof Grid>['zoryasTomeStacks']) => (

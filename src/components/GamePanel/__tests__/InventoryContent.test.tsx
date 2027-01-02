@@ -147,16 +147,16 @@ describe("InventoryContent Zorya's tome text", () => {
 
   it.each([false, true])('writes the count and timer on the tome alone (tagged: %s)', (tagged) => {
     renderInventory({ count: '3', timer: '50' }, tagged);
-    expect(screen.getByLabelText('Item 34725').textContent).toBe('350');
+    expect(screen.getByRole('button', { name: 'Item 34725' }).textContent).toBe('350');
     expect(screen.getByLabelText('Item 4151').textContent).toBe('');
   });
 
   it('leaves the timer out without one, and everything while nothing is stored', () => {
     const { unmount } = renderInventory({ count: '3', timer: null });
-    expect(screen.getByLabelText('Item 34725').textContent).toBe('3');
+    expect(screen.getByRole('button', { name: 'Item 34725' }).textContent).toBe('3');
     unmount();
     renderInventory(null);
-    expect(screen.getByLabelText('Item 34725').textContent).toBe('');
+    expect(screen.getByRole('button', { name: 'Item 34725' }).textContent).toBe('');
   });
 });
 

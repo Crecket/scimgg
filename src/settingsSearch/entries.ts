@@ -1658,7 +1658,7 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
     keywords: ['info box', 'counter'],
   }),
   pluginOption('zoryasTomeStacks', "Zorya's Tome Stacks", 'Show inventory timer', {
-    resultTitle: "Show Zorya's tome timer",
+    resultTitle: "Show Zorya's tome inventory timer",
     description: 'Counts down on the tome in your inventory until the stored attacks expire.',
     keywords: ['countdown', 'expire', 'time left'],
   }),
