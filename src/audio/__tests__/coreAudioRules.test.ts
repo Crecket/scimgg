@@ -2102,6 +2102,32 @@ describe('coreAudioRules', () => {
     });
   });
 
+  // docs/research/dinhs-bulwark.md, recorded on the ornament.
+  it.each([
+    21015, 28682,
+  ])("plays bulwark %i's swing sound on Pummel and Shield Bash, and its wield sound", (weaponId) => {
+    const swing: GameEvent = {
+      type: 'attack_started',
+      eventId: 1,
+      tick: 0,
+      sourceId: 'player',
+      targetId: 'boss',
+      style: 'melee',
+      attackKind: 'melee_crush',
+      weaponId,
+    };
+    const heard = (event: GameEvent) => {
+      mockAudioEngine.play.mockClear();
+      createPlayer().onEvents([event], [0, 0]);
+      return mockAudioEngine.play.mock.calls.map(([id]) => id);
+    };
+    expect(heard(swing)).toEqual([3454]);
+    expect(heard({ ...swing, usingSpecialAttack: true })).toEqual([3454]);
+    expect(
+      heard({ type: 'item_equipped', eventId: 2, tick: 0, slot: 'weapon', itemId: weaponId, equipSound: 'fun' }),
+    ).toEqual([2245]);
+  });
+
   it('preloads every bolt effect sound and keeps it in a trimmed cache', () => {
     const preloaded = new Set(createPlayer().getAllSoundIds());
     for (const [gem, { soundId }] of Object.entries(BOLT_EFFECT_CUES)) {

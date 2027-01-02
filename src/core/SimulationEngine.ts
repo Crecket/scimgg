@@ -119,6 +119,13 @@ import { advanceNpcHitpointRegen } from './combat/npcRegeneration';
 import { phoenixNecklaceHeal } from './combat/phoenixNecklace';
 import { isConflictionAttackEligible } from './combat/player/confliction';
 import {
+  applyBulwarkBlock,
+  bulwarkAttackRefusal,
+  isBulwarkBlocking,
+  updateBulwarkBlock,
+  wearBulwarkBlockIntoFight,
+} from './combat/player/dinhsBulwark';
+import {
   type FirstPartyPlayerAttackProjectionSummary,
   projectFirstPartyPlayerAttack,
 } from './combat/player/firstPartyPlayerAttack';
@@ -2158,7 +2165,9 @@ export class SimulationEngine {
     }
 
     who.redemptionDamageCap = undefined;
+    if (tick === 1) wearBulwarkBlockIntoFight(player, tick);
     this.processInputBand(who, tick);
+    updateBulwarkBlock(this.actorOf(who), tick);
     if (who.spellbookSwap?.castTick === tick) who.spellbookSwap.chasedNpcId = chasedNpcId;
     player.pendingInputOps.push(...heldPrayerClicks);
 
@@ -2219,6 +2228,7 @@ export class SimulationEngine {
 
     // A bound player drops the walk target, keeping the attack intent (EncounterContext.bindPlayerMovementUntil).
     if (tick < who.movementUnbindTick) who.walkTargetDiscarded = true;
+    this.refuseBulwarkAttack(who, player, tick);
     const npc = this.getNpcInteractionTarget(who, player);
     const loc = this.getLocInteractionTarget(player);
     this.movePlayer(who, player, tick, walkTarget, npc, loc);
@@ -2259,6 +2269,18 @@ export class SimulationEngine {
       player.pendingLocInteraction = undefined;
       this.encounter.onLocInteraction?.({ kind: 'locInteraction', key: loc.key }, ctx, who.id);
     }
+  }
+
+  /** Drops an attack Dinh's bulwark does not allow, before any step toward its target: the player only turns to it. */
+  private refuseBulwarkAttack(who: PlayerRuntime, player: PlayerActor, tick: number): void {
+    if (!player.alive || player.attackTarget === null || !player.attackInteractionActive) return;
+    const refusal = bulwarkAttackRefusal(player, tick);
+    const target = this.worldState.getNpc(player.attackTarget);
+    if (refusal === undefined || !target || !canPlayerStartAttackOn(player, target)) return;
+    facePlayerTowardNpc(player, target);
+    clearPlayerAttackIntent(player);
+    who.walkTargetDiscarded = true;
+    if (refusal === 'message') this.sendGameMessage(who, [{ text: 'Your bulwark gets in the way.' }]);
   }
 
   /** One player's steps for the tick: to an object, an NPC or an attack target in hand, else the walk target. */
@@ -3848,7 +3870,7 @@ export class SimulationEngine {
         this.worldState.getNpcs().find((npc) => npc.role === 'boss'))
       : this.worldState.getNpcs().find((npc) => npc.role === 'boss');
 
-    if (!target || target.vitals.hp <= 0) {
+    if (!target || target.vitals.hp <= 0 || isBulwarkBlocking(player)) {
       return null;
     }
 
@@ -5914,6 +5936,7 @@ export class SimulationEngine {
     }
     const hpBefore = player.vitals.hp;
     if (attackType === 'melee') baseDamage = Math.floor(baseDamage * powerOfDeathMeleeMultiplier(player, tick));
+    if (damageOverTime === undefined) baseDamage = applyBulwarkBlock(baseDamage, player, tick);
     const effectiveDamage = capToCalculationHp(
       calculatePrayerDamage(baseDamage, attackType, overhead, prayerReduction),
       hpAtCalculation,

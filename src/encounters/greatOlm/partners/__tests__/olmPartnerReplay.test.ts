@@ -117,7 +117,8 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=41,great_olm=10,partners=1': '443cda83',
     'engine=42,great_olm=10,partners=1': '443cda83',
     'engine=43,great_olm=10,partners=1': '443cda83',
-    'engine=43,great_olm=10,partners=2': '443cda83',
+    'engine=44,great_olm=10,partners=1': '443cda83',
+    'engine=44,great_olm=10,partners=2': '443cda83',
   },
   'three, two of whom would set it': {
     'engine=39,great_olm=10,partners=1': '1cee7947',
@@ -125,7 +126,8 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=41,great_olm=10,partners=1': '1cee7947',
     'engine=42,great_olm=10,partners=1': '1cee7947',
     'engine=43,great_olm=10,partners=1': '1cee7947',
-    'engine=43,great_olm=10,partners=2': '1cee7947',
+    'engine=44,great_olm=10,partners=1': '1cee7947',
+    'engine=44,great_olm=10,partners=2': '1cee7947',
   },
   'one who crosses at once, through a change of hands': {
     'engine=39,great_olm=10,partners=1': '4519f540',
@@ -134,7 +136,8 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=41,great_olm=10,partners=1': '3510f66e',
     'engine=42,great_olm=10,partners=1': '3510f66e',
     'engine=43,great_olm=10,partners=1': '3510f66e',
-    'engine=43,great_olm=10,partners=2': '3510f66e',
+    'engine=44,great_olm=10,partners=1': '3510f66e',
+    'engine=44,great_olm=10,partners=2': '3510f66e',
   },
   'one who dies': {
     'engine=39,great_olm=10,partners=1': '3c124717',
@@ -142,7 +145,8 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=41,great_olm=10,partners=1': '3c124717',
     'engine=42,great_olm=10,partners=1': '3c124717',
     'engine=43,great_olm=10,partners=1': '3c124717',
-    'engine=43,great_olm=10,partners=2': '3c124717',
+    'engine=44,great_olm=10,partners=1': '3c124717',
+    'engine=44,great_olm=10,partners=2': '3c124717',
   },
   'one on the Melee Hand beside a runner': {
     'engine=39,great_olm=10,partners=1': 'ef3df798',
@@ -150,11 +154,12 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=41,great_olm=10,partners=1': 'ef3df798',
     'engine=42,great_olm=10,partners=1': 'ef3df798',
     'engine=43,great_olm=10,partners=1': 'ef3df798',
+    'engine=44,great_olm=10,partners=1': 'ef3df798',
     // In a trio it hits the Mage Hand first in P1 and P2.
-    'engine=43,great_olm=10,partners=2': 'bf02823f',
+    'engine=44,great_olm=10,partners=2': 'bf02823f',
   },
   'one on the Melee Hand in a team of four, through a clench': {
-    'engine=43,great_olm=10,partners=2': '6eac4d84',
+    'engine=44,great_olm=10,partners=2': '6eac4d84',
   },
   'one on the Melee Hand with nobody to lead him, through an Auto-Heal': {
     'engine=39,great_olm=10,partners=1': '4df2460a',
@@ -163,8 +168,9 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=41,great_olm=10,partners=1': '2faccbf1',
     'engine=42,great_olm=10,partners=1': '2faccbf1',
     'engine=43,great_olm=10,partners=1': '2faccbf1',
+    'engine=44,great_olm=10,partners=1': '2faccbf1',
     // In a duo it hits the Mage Hand first.
-    'engine=43,great_olm=10,partners=2': '18adcdb8',
+    'engine=44,great_olm=10,partners=2': '18adcdb8',
   },
 };
 

@@ -152,6 +152,13 @@ const SWEEP_LARGE_TARGET_PROFILE: PlayerAttackProfile = {
   ],
 };
 
+// Shield Bash (/w/Dinh's_bulwark, rev 15445034): "20% increased accuracy" and no damage modifier; in
+// multicombat "The targeted monster gets hit twice", but not always (`selectShieldBashTargets`). Each hit
+// is assumed to roll on its own.
+const SHIELD_BASH_ACCURACY: FormulaRatio = { numerator: 6, denominator: 5 };
+const SHIELD_BASH_PROFILE = singleHitSpecialProfile(SHIELD_BASH_ACCURACY);
+const SHIELD_BASH_DOUBLED_PROFILE = independentSpecialProfile(SHIELD_BASH_ACCURACY, WHOLE);
+
 function sweepProfile(targetSize: number): PlayerAttackProfile {
   return targetSize > 1 ? SWEEP_LARGE_TARGET_PROFILE : SWEEP_SMALL_TARGET_PROFILE;
 }
@@ -398,6 +405,8 @@ export type PlayerAttackProfileSelectionInput = {
   readonly obligatorRangeTiles?: number | undefined;
   /** This target's shares of a Scythe swing after secondary targets have been selected. */
   readonly scytheMaximumFractions?: ScytheMaximumFractions | undefined;
+  /** Whether Shield Bash hits this target twice (`selectShieldBashTargets`). Unknown is false. */
+  readonly shieldBashDoubled?: boolean | undefined;
   /**
    * Whether the encounter imposes its own damage roll on this attack (`EncounterEngineRules.playerDamageRoll`), which
    * replaces Swarm's 40% cap. Unknown is false.
@@ -611,6 +620,8 @@ function selectSpecialAttackProfile(input: PlayerAttackProfileSelectionInput): P
       return snapshotProfile(input);
     case 'sweep':
       return sweepProfile(input.targetSize);
+    case 'shieldBash':
+      return input.shieldBashDoubled === true ? SHIELD_BASH_DOUBLED_PROFILE : SHIELD_BASH_PROFILE;
     case 'pulsate':
       return PULSATE_PROFILE;
     case 'breakShackles':

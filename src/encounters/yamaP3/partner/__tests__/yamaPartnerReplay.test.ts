@@ -104,7 +104,9 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=41,yama=4,partners=1': '8d541fb5',
     'engine=42,yama=4,partners=1': '8d541fb5',
     'engine=43,yama=4,partners=1': '8d541fb5',
+    'engine=44,yama=4,partners=1': '8d541fb5',
     'engine=43,yama=5,partners=1': '8d541fb5',
+    'engine=44,yama=5,partners=1': '8d541fb5',
   },
   'melee, through a flare switch': {
     'engine=39,yama=4,partners=1': 'd09a6777',
@@ -112,7 +114,9 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=41,yama=4,partners=1': 'd09a6777',
     'engine=42,yama=4,partners=1': 'd09a6777',
     'engine=43,yama=4,partners=1': 'd09a6777',
+    'engine=44,yama=4,partners=1': 'd09a6777',
     'engine=43,yama=5,partners=1': 'd09a6777',
+    'engine=44,yama=5,partners=1': 'd09a6777',
   },
   'mage that dies': {
     'engine=39,yama=4,partners=1': '00b84180',
@@ -120,7 +124,9 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=41,yama=4,partners=1': '00b84180',
     'engine=42,yama=4,partners=1': '00b84180',
     'engine=43,yama=4,partners=1': '00b84180',
+    'engine=44,yama=4,partners=1': '00b84180',
     'engine=43,yama=5,partners=1': '00b84180',
+    'engine=44,yama=5,partners=1': '00b84180',
   },
 };
 

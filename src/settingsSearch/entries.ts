@@ -228,7 +228,7 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
     panel: 'gamepanel',
     breadcrumb: ['Game panel', 'Settings', 'Keybindings'],
     kind: 'setting',
-    description: 'Changes the keys that rotate the camera, and the key held to drag it with the mouse.',
+    description: 'Changes the keys that rotate the camera, and the key or mouse side button held to drag it.',
     keywords: [
       'camera keys',
       'camera keybinds',
@@ -242,6 +242,9 @@ const SETTINGS_ENTRIES: SearchEntry[] = [
       'alt click',
       'left click drag',
       'mouse camera',
+      'mouse 4',
+      'mouse 5',
+      'side button',
       'rotate with mouse',
     ],
     needsKeyboard: true,
@@ -1233,8 +1236,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
 
   plugin('customMenuSwaps', 'Custom Menu Swaps', {
     keywords: [
-      'menu entry swapper',
-      'mes',
       'left click',
       'left click option',
       'swap option',
@@ -1352,6 +1353,19 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   pluginOption('lineMarkers', 'Line Markers', 'Line width', {
     resultTitle: 'Line marker width',
     keywords: ['thickness', 'line thickness', 'width'],
+  }),
+
+  plugin('menuEntrySwapper', 'Menu Entry Swapper', {
+    keywords: [
+      'mes',
+      'left click',
+      'shift click',
+      'swap option',
+      'default option',
+      'menu swap',
+      'right click menu',
+      'walk here',
+    ],
   }),
 
   plugin('npcHighlights', 'NPC Highlights', {
