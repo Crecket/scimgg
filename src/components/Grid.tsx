@@ -133,6 +133,7 @@ import { type GroundItem, groundItemsAtTile } from '../types/groundItems';
 import type { Inventory } from '../types/inventory';
 import type { LineMarker, TileEdgeRef } from '../types/lineMarkers';
 import { DEFAULT_LINE_MARKER_WIDTH } from '../types/lineMarkers';
+import { hasMenuEntrySwaps, type MenuEntrySwapControls, menuEntrySwapContext } from '../types/menuEntrySwaps';
 import {
   getNpcHighlightMenuColor,
   type NpcHighlightEntry,
@@ -934,6 +935,8 @@ export interface GridProps {
   customMenuSwapsEnabled?: boolean;
   /** Raw Custom Menu Swaps rule text, one left-click rule per line. */
   customMenuSwaps?: string;
+  /** Menu Entry Swapper, while it is on. */
+  menuEntrySwaps?: MenuEntrySwapControls;
   showTileMarkerLabels?: boolean;
   tileMarkerWidth?: number;
   /**
@@ -1034,6 +1037,7 @@ const ViewportContextMenuBridge: React.FC<{
   onSetNpcHighlightColor?: (npcName: string, npcTypeId: number, mode: NpcHighlightMode, color: string) => void;
   onOpenNpcTagColorPicker?: (npcName: string, npcTypeId: number, mode: NpcHighlightMode, currentColor: string) => void;
   customMenuSwaps?: readonly CustomMenuSwap[];
+  menuEntrySwaps?: MenuEntrySwapControls;
   rightClickMovesCamera: boolean;
   /** Another view covers the game: a menu left open over it closes. */
   covered: boolean;
@@ -1072,6 +1076,7 @@ const ViewportContextMenuBridge: React.FC<{
   onSetNpcHighlightColor,
   onOpenNpcTagColorPicker,
   customMenuSwaps,
+  menuEntrySwaps,
   rightClickMovesCamera,
   covered,
   projection3D,
@@ -1172,6 +1177,8 @@ const ViewportContextMenuBridge: React.FC<{
           onNpcActionByTarget,
           groundItemContext: groundItemCtx,
           customMenuSwaps,
+          // The extras flag also covers Ctrl, which Firefox needs; the order follows Shift itself.
+          menuEntrySwaps: menuEntrySwapContext(menuEntrySwaps, getModifiers().shift, shiftKey),
           tileMarkerContext,
           lineMarkerContext: lineMarkerCtx,
           npcHighlightContext: npcHighlightCtx,
@@ -1219,6 +1226,7 @@ const ViewportContextMenuBridge: React.FC<{
       onColorLine,
       hasEdge,
       customMenuSwaps,
+      menuEntrySwaps,
       rightClickMovesCamera,
     ],
   );
@@ -1243,6 +1251,7 @@ const ViewportEntityBridge: React.FC<{
   isLobby?: boolean;
   onHoveredNpcChange: (actorId: string | null) => void;
   customMenuSwaps?: readonly CustomMenuSwap[];
+  menuEntrySwaps?: MenuEntrySwapControls;
   /** Same ground-item stack the right-click menu lists, so a rule sees one menu everywhere. */
   resolveGroundItemMenuItems?: (tile: Coordinate | null, screenPx?: { x: number; y: number }) => GroundItemMenuItem[];
   objTypeLoader?: ObjTypeLoader | null;
@@ -1261,6 +1270,7 @@ const ViewportEntityBridge: React.FC<{
   isLobby,
   onHoveredNpcChange,
   customMenuSwaps,
+  menuEntrySwaps,
   resolveGroundItemMenuItems,
   objTypeLoader: groundItemObjTypeLoader,
   onTakeGroundItem,
@@ -1280,7 +1290,10 @@ const ViewportEntityBridge: React.FC<{
   // changes), the key must incorporate the dynamic data, otherwise the tooltip will
   // display stale content while hovering the same target.
   const lastHoverKeyRef = useRef<string>('none');
-  const lastHoverScreenPxRef = useRef<{ x: number; y: number }>({ x: -1, y: -1 });
+  const lastHoverRef = useRef<{ tile: Coordinate | null; screenPx: { x: number; y: number } }>({
+    tile: null,
+    screenPx: { x: -1, y: -1 },
+  });
 
   /**
    * What hovering the world at `screenPx` (canvas-local) over `tile` means: the tooltip, the left
@@ -1300,7 +1313,8 @@ const ViewportEntityBridge: React.FC<{
         return hover('none', null, 'yellow', null);
       }
 
-      if (shift) {
+      const entrySwaps = menuEntrySwapContext(menuEntrySwaps, shift);
+      if (shift && !hasMenuEntrySwaps(entrySwaps)) {
         return hover('shift', null, 'yellow', null);
       }
 
@@ -1315,11 +1329,11 @@ const ViewportEntityBridge: React.FC<{
       const picks = entityContext.pickNpcs?.(ray, screenPx) ?? [];
       const hoverContext: ViewportEntityContext = { ...entityContext, pickNpcs: () => picks };
 
-      // A swap rule decides the left click, so it decides the hover text too. The promoted
+      // A swap decides the click, so it decides the hover text too. The promoted
       // entry can belong to an NPC further back than the nearest one under the cursor, which
       // is the whole point of a rule: without this the tooltip would keep naming whatever is
       // in front while the click acted on something else.
-      if (customMenuSwaps && customMenuSwaps.length > 0) {
+      if (hasMenuEntrySwaps(entrySwaps) || (customMenuSwaps && customMenuSwaps.length > 0)) {
         const groundItems = onTakeGroundItem ? (resolveGroundItemMenuItems?.(tile, screenPx) ?? []) : [];
         const swapped = resolveViewportLeftClickSwap({
           tile,
@@ -1331,6 +1345,7 @@ const ViewportEntityBridge: React.FC<{
               ? { items: groundItems, objTypeLoader: groundItemObjTypeLoader, onTake: onTakeGroundItem }
               : undefined,
           customMenuSwaps,
+          menuEntrySwaps: entrySwaps,
         });
         if (swapped?.kind === 'walk') {
           return hover('swap:walk', null, 'yellow', null);
@@ -1345,6 +1360,10 @@ const ViewportEntityBridge: React.FC<{
             ownOptionActorId,
           );
         }
+      }
+
+      if (shift) {
+        return hover('shift', null, 'yellow', null);
       }
 
       // Every NPC under the cursor, nearest first, reduced to the one that owns the
@@ -1411,6 +1430,7 @@ const ViewportEntityBridge: React.FC<{
       projection3D,
       isLobby,
       customMenuSwaps,
+      menuEntrySwaps,
       resolveGroundItemMenuItems,
       groundItemObjTypeLoader,
       onTakeGroundItem,
@@ -1420,7 +1440,7 @@ const ViewportEntityBridge: React.FC<{
   /** Applies the hover, and returns its `optionNpcId` for the scene to light. */
   const handleHoveredTileChange = useCallback(
     (tile: Coordinate | null, screenPx: { x: number; y: number }): string | null => {
-      lastHoverScreenPxRef.current = screenPx;
+      lastHoverRef.current = { tile, screenPx };
       const { key, tooltip, clickType, npcId, optionNpcId } = resolveHover(tile, screenPx, getModifiers().shift);
       if (lastHoverKeyRef.current === key) return optionNpcId;
       lastHoverKeyRef.current = key;
@@ -1465,8 +1485,8 @@ const ViewportEntityBridge: React.FC<{
     return () => onTooltipProbeChange(null);
   }, [onTooltipProbeChange, tooltipAt, tooltipShowing, projection3D]);
 
-  // Shift makes the left click "Walk here", so the tooltip naming the entity under
-  // the cursor is wrong for as long as it is held. Hover is otherwise only
+  // Shift makes the left click "Walk here", or the target's Shift-click swap, so the tooltip naming
+  // the plain click is wrong for as long as it is held. Hover is otherwise only
   // recomputed on pointer movement, which leaves a stale tooltip on screen for a
   // player who presses Shift without moving the mouse — the normal way to do it.
   useEffect(() => {
@@ -1474,7 +1494,8 @@ const ViewportEntityBridge: React.FC<{
     return subscribeModifiers(({ shift }) => {
       if (shift === previousShift) return;
       previousShift = shift;
-      handleHoveredTileChange(null, lastHoverScreenPxRef.current);
+      const { tile, screenPx } = lastHoverRef.current;
+      handleHoveredTileChange(tile, screenPx);
     });
   }, [handleHoveredTileChange]);
 
@@ -1712,6 +1733,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     npcHighlightColorMenuEntries = true,
     customMenuSwapsEnabled = false,
     customMenuSwaps = '',
+    menuEntrySwaps,
     showTileMarkerLabels = true,
     tileMarkerWidth = DEFAULT_TILE_MARKER_WIDTH,
     onMarkTile,
@@ -2928,16 +2950,18 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
 
   const handleVoidClick = useCallback(
     (screenPx: { x: number; y: number }, ctrlKey: boolean): boolean => {
-      if (getModifiers().shift) return false;
+      const { shift } = getModifiers();
+      const entrySwaps = menuEntrySwapContext(menuEntrySwaps, shift);
+      if (shift && !hasMenuEntrySwaps(entrySwaps)) return false;
 
       const ray = projection3DRef.current.screenToRay(screenPx);
       if (!ray) return false;
 
-      // Custom Menu Swaps outranks the built-in priority below: the promoted entry IS
-      // the left click, exactly as the top of the right-click menu shows it. A promoted
+      // A swap outranks the built-in priority below: the entry it put on top IS
+      // the click, exactly as the top of the right-click menu shows it. A promoted
       // "Walk here" falls through instead of running its own handler, so the viewport
       // still walks with the yellow click marker rather than this path's red one.
-      if (activeMenuSwaps.length > 0) {
+      if (hasMenuEntrySwaps(entrySwaps) || activeMenuSwaps.length > 0) {
         const tile = projection3DRef.current.screenToTile(screenPx);
         // Swapped left clicks use the initiating pointer's Ctrl flag, not a later menu selection.
         const groundItems = onTakeGroundItem
@@ -2957,6 +2981,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
               ? { items: groundItems, objTypeLoader, onTake: onTakeGroundItem }
               : undefined,
           customMenuSwaps: activeMenuSwaps,
+          menuEntrySwaps: entrySwaps,
         });
         if (swapped) {
           if (swapped.kind === 'walk') {
@@ -2967,6 +2992,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
           return true;
         }
       }
+      if (shift) return false;
 
       const resolved = resolveInteractiveNpcPick(pickNpcs(ray, screenPx), npcTypeLoader, entityContext.npcOwnOption);
       if (resolved && (resolved.ownOption || (resolved.npcType && hasNpcClickAction(resolved.npcType)))) {
@@ -3009,6 +3035,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     },
     [
       activeMenuSwaps,
+      menuEntrySwaps,
       entityContext,
       npcTypeLoader,
       objTypeLoader,
@@ -3396,6 +3423,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
           isLobby={encounterKind === 'lobby'}
           onHoveredNpcChange={handleHoveredNpcChange}
           customMenuSwaps={activeMenuSwaps}
+          menuEntrySwaps={menuEntrySwaps}
           resolveGroundItemMenuItems={resolveGroundItemMenuItems}
           objTypeLoader={objTypeLoader}
           onTakeGroundItem={onTakeGroundItem}
@@ -3428,6 +3456,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
               onSetNpcHighlightColor={onSetNpcHighlightColor}
               onOpenNpcTagColorPicker={handleOpenNpcTagColorPicker}
               customMenuSwaps={activeMenuSwaps}
+              menuEntrySwaps={menuEntrySwaps}
               rightClickMovesCamera={is3D && cameraPluginEnabled && cameraRightClickMovesCamera}
               covered={exploring}
               projection3D={projection3DRef.current}
@@ -3802,6 +3831,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         prayerFlickAlwaysOn={prayerFlickAlwaysOn}
                         onQuickPrayerToggle={onQuickPrayerToggle}
                         onQuickPrayerSetup={onQuickPrayerSetup}
+                        menuEntrySwaps={menuEntrySwaps}
                         onRunToggle={onRunToggle}
                         onSpecialAttackToggle={onSpecialAttackToggle}
                         xpDropsEnabled={xpDropsEnabled}
@@ -4057,6 +4087,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
                         hasSpecialAttack={weaponHasSimulatedSpecialAttack(playerEquipment?.weapon, enumTypeLoader)}
                         onQuickPrayerToggle={onQuickPrayerToggle}
                         onQuickPrayerSetup={onQuickPrayerSetup}
+                        menuEntrySwaps={menuEntrySwaps}
                         onRunToggle={onRunToggle}
                         mobileHotkeys={mobileHotkeys}
                         mobileHotkeysOpenOnLeft={mobileHotkeysOpenOnLeft}
