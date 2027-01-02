@@ -58,6 +58,10 @@ export interface PlayerActor extends ActorBase {
   isSpecialAttackActive: boolean;
   /** /w/Staff_of_the_dead#Special_attack; exclusive expiry tick, refreshed rather than stacked. */
   powerOfDeathUntilTick?: number;
+  /** The tick Dinh's bulwark went up on Block; absent while it is not (`dinhsBulwark.ts`). */
+  bulwarkBlockSinceTick?: TickNumber;
+  /** The first tick the player can attack again after leaving Block (`dinhsBulwark.ts`). */
+  bulwarkAttackLockedUntilTick?: TickNumber;
   /** Soulreaper axe soul stacks; absent while there are none. */
   soulreaper?: SoulreaperState;
   /** The side the ascension crossbows last fired from; absent before their first shot. */
