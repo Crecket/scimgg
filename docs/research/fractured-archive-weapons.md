@@ -170,4 +170,4 @@ shots, on either side, in place of the crossbows' shared 2695.
 - **Obligator splats.** The recordings occasionally show a second small hitsplat on a Thrust target,
   and 2–3 targets hit. The simulator makes one hitsplat per target, as the wiki describes.
 - **Uncharged Obligator.** It is not observed, so it is not offered.
-- **Zorya's tome.** Not observed: the stored attacks running out after 30 seconds, and the max hit below 30 Magic, which the simulator stops at 0.
+- **Zorya's tome.** Not observed: the stored attacks running out after 30 seconds.
