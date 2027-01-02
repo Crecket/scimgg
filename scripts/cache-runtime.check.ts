@@ -1297,6 +1297,8 @@ async function runWeaponFights(kind: string, weaponIds: readonly number[], ammoI
       engine.setCombatSupplies(supplies(ammo[0]));
       const styles = getWeaponCategory(weaponId).styles;
       for (let styleIndex = 0; styleIndex < styles.length; styleIndex++) {
+        // Dinh's bulwark cannot attack on Block.
+        if (styles[styleIndex].attackType === 'None') continue;
         await fightBoss(
           session,
           { styleIndex },

@@ -1,6 +1,7 @@
 import type { ActorId } from '../../core/actors/types';
 import { chebyshevDistanceToRect } from '../../core/combat/distance';
 import { calculateProjectileEndTime, PROJ_ANIM_TIMINGS, type ProjAnimTiming } from '../../core/combat/hitDelay';
+import { isDinhsBulwark } from '../../core/combat/player/dinhsBulwark';
 import { getSpecialAttackDef } from '../../core/combat/player/specialAttacks/registry';
 import type { SpecialAttackDef } from '../../core/combat/player/specialAttacks/types';
 import { isTwinflameDoubleCast, TWINFLAME_SECOND_PROJECTILE_EXTRA_CYCLES } from '../../core/combat/player/twinflame';
@@ -206,6 +207,13 @@ export function describePlayerEffects(frame: ReplayEffectSourceFrame): readonly 
     graphics.set(actorId, { kind: 'graphic', ...graphic, ...(actorId === PLAYER_ACTOR_ID ? {} : { actorId }) });
   for (const event of frame.events) {
     const key = `event-${event.eventId}`;
+    if (isCoreEvent(event, 'item_equipped') && isDinhsBulwark(event.itemId)) {
+      // Putting it on plays the glow its special does, without a clip: docs/research/dinhs-bulwark.md.
+      const spotAnimId = getSpecialAttackDef(event.itemId)?.graphicId;
+      if (spotAnimId !== undefined)
+        showGraphic(eventPlayerActorId(event), { key, tick: event.tick, spotAnimId, height: 0 });
+      continue;
+    }
     if (
       event.type === 'spell_self_cast' &&
       typeof event.spotAnimId === 'number' &&
