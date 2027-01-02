@@ -878,8 +878,6 @@ export class SimulationEngine {
     player.facing = facing;
     // A snap: an earlier forced move this tick is no longer what the renderer should glide.
     delete player.forcedMove;
-    // "Teleporting clears any stored buffed attacks" (/w/Zorya's_tome); scripted teleports are assumed to as well.
-    player.zoryasFlow = undefined;
     // The player's turn reconciles collision flags before it steps; until then NPCs see the new tile.
     this.worldState.occupancy.reconcile(this.worldState.actors.values());
   }

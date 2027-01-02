@@ -582,7 +582,7 @@ export const WEAPON_VERIFICATION_LIMITATIONS: Readonly<Record<number, Gaps>> = {
   ],
   // Zorya's tome: Zorya's flow in `zoryasFlow.ts`, its stored attacks, speed, impact graphics and sounds
   // from 43 recorded casts.
-  34725: [CHARGES_NOT_TRACKED, 'Loss of stored attacks after 30 seconds and on scripted teleports not observed.'],
+  34725: ['Runes not tracked; always charged.', 'Loss of stored attacks after 30 seconds not observed.'],
   // Ascension crossbows: alternating right and left shots in `ascensionCrossbows.ts`, the halved bolt
   // effects in `enchantedBolts.ts`.
   34681: ['Only diamond bolts (e) observed; other bolt graphics by name.'],

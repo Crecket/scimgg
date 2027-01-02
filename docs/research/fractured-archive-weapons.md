@@ -82,7 +82,7 @@ From [/w/Zorya's_tome](https://oldschool.runescape.wiki/w/Zorya%27s_tome) (read 
 - Two-handed, 85 Magic, +45 magic, +1/+5/+5/+10 stab/slash/crush/magic defence, +15% magic damage, +2 prayer, speed 3, range 7. The cache agrees.
 - `CombatStyles|Powered Book`: Accurate and Longrange (range 9), the `powered_book` category. Its style icons are not mirrored, so its buttons show only their labels.
 - Maximum hit `floor(Magic / 3) - 10` (`poweredStaffData.ts`).
-- Zorya's flow, the special: 50% energy, +150% accuracy and +60% damage. A successful hit gives the next three attacks the same increases, at 2 ticks each instead of 3. Cast while attacks are stored, its own increases are +300% and +120%. At most five are stored, for 30 seconds, through weapon switches, and each one used restarts the 30 seconds. Teleporting clears them.
+- Zorya's flow, the special: 50% energy, +150% accuracy and +60% damage. A successful hit gives the next three attacks the same increases, at 2 ticks each instead of 3. The runes it is charged with are not tracked. Cast while attacks are stored, its own increases are +300% and +120%. At most five are stored, for 30 seconds, through weapon switches, and each one used restarts the 30 seconds. Teleporting clears them, but being moved to Zuk does not (user-confirmed), so the simulator's scripted teleports keep them.
 - Since 1 December 2026 the special has Longrange's +2 range too.
 - [/w/Successful_hit](https://oldschool.runescape.wiki/w/Successful_hit) (rev 15341618): a successful hit is one whose accuracy roll lands, even if it deals 0.
 
@@ -98,7 +98,7 @@ In the simulator (`src/core/combat/player/zoryasFlow.ts`), the stored attacks ar
 | 3 | special misses | 2 | 1 |
 | 1 to 4 | cast, hit or miss | one less | 21 |
 
-So a special spends a stored attack like any other cast. That also gives the wiki's five attacks after two landed specials in a row (3 - 1 + 3), which is not recorded. The next cast came 2 ticks after all three specials cast while empowered, and 3 after all eight others. The earlier reading, that a special spends none and always takes 3 ticks, was wrong.
+So a special spends a stored attack like any other cast. Two landed specials in a row therefore leave five (3 - 1 + 3), which is user-confirmed. The next cast came 2 ticks after all three specials cast while empowered, and 3 after all eight others. The earlier reading, that a special spends none and always takes 3 ticks, was wrong.
 
 | Value | Id | Evidence |
 |---|---|---|
@@ -170,4 +170,4 @@ shots, on either side, in place of the crossbows' shared 2695.
 - **Obligator splats.** The recordings occasionally show a second small hitsplat on a Thrust target,
   and 2–3 targets hit. The simulator makes one hitsplat per target, as the wiki describes.
 - **Uncharged Obligator.** It is not observed, so it is not offered.
-- **Zorya's tome.** Not observed: the stored attacks running out after 30 seconds, whether a scripted teleport (the Zuk intro's) clears them as the simulator does, and the max hit below 30 Magic, which the simulator stops at 0.
+- **Zorya's tome.** Not observed: the stored attacks running out after 30 seconds, and the max hit below 30 Magic, which the simulator stops at 0.

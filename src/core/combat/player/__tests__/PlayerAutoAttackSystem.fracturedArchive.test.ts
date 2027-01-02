@@ -268,8 +268,8 @@ describe("Zorya's tome", () => {
   const missedSpecial = { isSpecialAttack: true, successful: false };
   const stored = (attacks: number) => (attacks === 0 ? undefined : { attacks, expiresTick: 100 });
 
-  // The game's own count (varp 5926) through recorded casts; only the special from 3 or more that lands is the
-  // wiki's "up to five" (/w/Zorya's_tome § Special attack).
+  // The game's own count (varp 5926) through recorded casts; two landed specials in a row leaving five is
+  // user-confirmed, and five is the wiki's most (/w/Zorya's_tome § Special attack).
   it.each([
     { what: 'a landed special', from: 0, attack: special, to: 3 },
     { what: 'a missed special', from: 0, attack: missedSpecial, to: 0 },
@@ -313,6 +313,28 @@ describe("Zorya's tome", () => {
     fire();
     expect(deps.combatSystem.getNextAttackTick(player.id)).toBe(TICK + 2);
     expect(player.zoryasFlow?.attacks).toBe(4);
+  });
+
+  it('spends a stored attack on a second special, which is stronger, and leaves five', () => {
+    const { player, world, fire, started } = fixture(ZORYAS_TOME, [npc('primary', [10, 9])]);
+    const special = () => {
+      world.pendingHits.length = 0;
+      player.isSpecialAttackActive = true;
+      fire();
+      return world.pendingHits[0]?.expectedHit ?? 0;
+    };
+    const first = special();
+    expect(player.zoryasFlow?.attacks).toBe(3);
+    const second = special();
+    expect(second).toBeGreaterThan(first);
+    expect(player.specialAttack.energy).toBe(0);
+    expect(player.zoryasFlow?.attacks).toBe(5);
+
+    const motions = Array.from({ length: 6 }, () => {
+      const event = started(fire());
+      return event && isCoreEvent(event, 'attack_started') ? event.weaponMotion : 'none';
+    });
+    expect(motions).toEqual(['empowered', 'empowered', 'empowered', 'empowered', 'empowered', undefined]);
   });
 
   it('stores nothing on a special that misses', () => {

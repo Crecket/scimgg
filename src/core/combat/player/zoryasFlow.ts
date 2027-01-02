@@ -5,12 +5,14 @@ import type { FormulaRatio } from '../playerAttackProfiles';
  * Zorya's flow, Zorya's tome's special attack, per /w/Zorya's_tome § Special attack: +150% accuracy and
  * +60% damage, and a successful hit gives the tome's next three attacks the same increases at 2 ticks
  * each instead of 3. A special cast with attacks stored doubles both increases. At most five are
- * stored, for 30 seconds, through weapon switches; each one used restarts the 30 seconds, and
- * teleporting clears them.
+ * stored, for 30 seconds, through weapon switches; each one used restarts the 30 seconds. The player's
+ * own teleports clear them, which no encounter has; being moved to Zuk does not (user-confirmed), so
+ * no scripted teleport does.
  *
  * Recorded (the game's own count, varp 5926, through 11 specials and 32 casts): a special spends one
  * of the stored attacks like any other cast, hit or miss, and takes 2 ticks when it does. One that
- * missed with three stored left two, and two that hit with two stored left four.
+ * missed with three stored left two, and two that hit with two stored left four. Two
+ * that land in a row leave five (user-confirmed).
  * docs/research/fractured-archive-weapons.md.
  */
 export const ZORYAS_TOME_ID = 34725;

@@ -2785,8 +2785,8 @@ describe('SimulationEngine scripted player control', () => {
     expect(player(engine).position).not.toEqual(LANDING);
   });
 
-  // "Teleporting clears any stored buffed attacks" (/w/Zorya's_tome § Special attack).
-  it("clears Zorya's flow on a teleport and after its 30 seconds, and not before", () => {
+  // Being moved to Zuk keeps them (user-confirmed), unlike the player's own teleports (/w/Zorya's_tome).
+  it("keeps Zorya's flow through a scripted teleport, until its 30 seconds are up", () => {
     const { engine, encounter } = makeScriptedEngine();
     encounter.teleports.set(3, { position: LANDING, facing: 1024 });
     player(engine).zoryasFlow = { attacks: 3, expiresTick: 1000 };
@@ -2794,7 +2794,8 @@ describe('SimulationEngine scripted player control', () => {
     engine.advanceTick(TARGET);
     expect(player(engine).zoryasFlow).toBeDefined();
     engine.advanceTick(TARGET);
-    expect(player(engine).zoryasFlow).toBeUndefined();
+    expect(player(engine).position).toEqual(LANDING);
+    expect(player(engine).zoryasFlow).toEqual({ attacks: 3, expiresTick: 1000 });
 
     player(engine).zoryasFlow = { attacks: 3, expiresTick: 5 };
     engine.advanceTick(TARGET);
