@@ -2871,7 +2871,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     (): GroundObjectMenuContext | undefined =>
       groundObjectHiderIds && onToggleHiddenGroundObject && !keepsGroundObjects && !alternateArenaShown
         ? {
-            objectsAt: (tile) => findGroundObjectsAtTile(tile, renderedLocs, groundObjectHiderIds, hiddenGroundObjects),
+            objectsAt: (tile) =>
+              findGroundObjectsAtTile(tile, renderedLocs, groundObjectHiderIds, hiddenGroundObjects.all),
             onToggle: onToggleHiddenGroundObject,
           }
         : undefined,

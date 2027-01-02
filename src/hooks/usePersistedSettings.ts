@@ -582,7 +582,7 @@ export interface PersistedSettings {
   /** Entity Hider plugin (RuneLite's): the switch, and what it hides while on. Presentation only. */
   entityHiderEnabled: boolean;
   entityHider: EntityHiderOptions;
-  /** Low Detail plugin (RuneLite's): no ground decorations, half-size textures. Presentation only. */
+  /** Low Detail plugin (RuneLite's): no ground decorations. Presentation only. */
   lowDetailEnabled: boolean;
   /** Ground Object Hider plugin (the Plugin Hub's): the switch, and what it hides while on. Presentation only. */
   groundObjectHiderEnabled: boolean;

@@ -175,7 +175,7 @@ import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/run
 import { resolveHiddenGroundObjects, toggleHiddenGroundObject } from './types/groundObjects';
 import { type MenuEntrySwapControls, setMenuEntrySwap } from './types/menuEntrySwaps';
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
-import { withLowDetail } from './types/sceneDisplayEdits';
+import { withHiddenGroundObjects } from './types/sceneDisplayEdits';
 import type { SetupContextControls } from './types/setupContext';
 import { type MechanicsConfig, PrayerType } from './types/simulation';
 import { sotetsegDisplayEdits, sotetsegReplacedSounds } from './types/sotetsegAdditions';
@@ -1566,10 +1566,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
   // The viewer's own, in a replay too: they only draw less, and Low Detail is there for a slow machine.
   const displayEdits = useMemo(
     () =>
-      withLowDetail(
+      withHiddenGroundObjects(
         encounterDisplayEdits,
         resolveHiddenGroundObjects(lowDetailEnabled, groundObjectHiderEnabled ? groundObjectHider : null),
-        lowDetailEnabled,
       ),
     [encounterDisplayEdits, lowDetailEnabled, groundObjectHiderEnabled, groundObjectHider],
   );

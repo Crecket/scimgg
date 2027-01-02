@@ -7,7 +7,7 @@ import {
   resolveHiddenGroundObjects,
   toggleHiddenGroundObject,
 } from '../groundObjects';
-import { NO_SCENE_DISPLAY_EDITS, withLowDetail } from '../sceneDisplayEdits';
+import { NO_SCENE_DISPLAY_EDITS, withHiddenGroundObjects } from '../sceneDisplayEdits';
 
 const GROUND = 22;
 const SCENERY = 10;
@@ -37,7 +37,7 @@ describe('hidden ground objects', () => {
   it('hides nothing while both plugins are off or the hider has nothing to hide', () => {
     expect(resolveHiddenGroundObjects(false, null)).toBe(NO_HIDDEN_GROUND_OBJECTS);
     expect(resolveHiddenGroundObjects(false, { hideAll: false, hiddenIds: [] })).toBe(NO_HIDDEN_GROUND_OBJECTS);
-    expect(withLowDetail(NO_SCENE_DISPLAY_EDITS, NO_HIDDEN_GROUND_OBJECTS, false)).toBe(NO_SCENE_DISPLAY_EDITS);
+    expect(withHiddenGroundObjects(NO_SCENE_DISPLAY_EDITS, NO_HIDDEN_GROUND_OBJECTS)).toBe(NO_SCENE_DISPLAY_EDITS);
   });
 
   it('adds and removes a picked id, and drops stored values that are not ids', () => {

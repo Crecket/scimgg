@@ -12,7 +12,8 @@ import type { LocationData } from '../rs/map/MapLoader';
  * - Low Detail follows RuneLite's core plugin (BSD-2, runelite/runelite
  *   632d8ef906b5fb3647e236477e1dbc4bfe5484a8, `plugins/lowmemory`): "Hides ground detail and
  *   simplifies textures." The client does the hiding there, so which objects count as detail is
- *   taken from Ground Object Hider's Hide All.
+ *   taken from Ground Object Hider's Hide All. Textures are left alone: RuneLite's API says only that
+ *   ground textures are drawn "in low quality" (`Client.changeMemoryMode`), and not how.
  * - Ground Object Hider follows the Plugin Hub's (BSD-2, dey0/pluginhub-plugins
  *   49ec944000c45bed16f96a6fe0669cf45a924727, `ObjectHiderPlugin.tryHideGroundObjectOnTile`): a list
  *   of picked ids, or Hide All, which spares objects with an action, a transform or a map icon.

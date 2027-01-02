@@ -112,7 +112,6 @@ describe('buildViewportContextMenu — Ground Object Hider', () => {
       location: { id, localX: x, localY: y, level: 0, type, rotation: 1 },
       locType: { name: 'null', actions: [], mapFunctionId: -1, sizeX: 1, sizeY: 1, ...locType },
     }) as unknown as LocWithType;
-  const none = { all: false, ids: new Set<number>() };
 
   it("finds the tile's ground objects by turned footprint, once each, and no scenery", () => {
     const locs = [
@@ -122,17 +121,18 @@ describe('buildViewportContextMenu — Ground Object Hider', () => {
       loc(3, 30, 32, 10),
       loc(4, 31, 32),
     ];
-    expect(findGroundObjectsAtTile(TILE, locs, [], none)).toEqual([
+    expect(findGroundObjectsAtTile(TILE, locs, [], false)).toEqual([
       { locId: 1, name: 'ground object', hidden: false },
       { locId: 2, name: 'Tendril', hidden: false },
     ]);
   });
 
-  it('offers a listed object to unhide, and none that only Hide All hides', () => {
-    const hidden = { all: true, ids: new Set([1]) };
-    expect(findGroundObjectsAtTile(TILE, [loc(1, 30, 32), loc(2, 30, 32)], [1], hidden)).toEqual([
-      { locId: 1, name: 'ground object', hidden: true },
-    ]);
+  it('offers a listed object to unhide, but not one that Hide All would keep hidden', () => {
+    const locs = [loc(1, 30, 32), loc(2, 30, 32, 22, { actions: ['Mine'] })];
+    const plain = { locId: 1, name: 'ground object', hidden: true };
+    const usable = { locId: 2, name: 'ground object', hidden: true };
+    expect(findGroundObjectsAtTile(TILE, locs, [1, 2], false)).toEqual([plain, usable]);
+    expect(findGroundObjectsAtTile(TILE, locs, [1, 2], true)).toEqual([usable]);
   });
 
   it('adds Hide or Unhide to the menu, and neither without the plugin', () => {

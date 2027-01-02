@@ -2418,7 +2418,6 @@ export class SceneCompositor {
     queue.brightness = options.brightness;
     queue.contrast = options.contrast;
     queue.saturation = options.saturation;
-    queue.simplifyTextures = options.displayEdits?.simplifyTextures ?? false;
 
     frameProfiler.beginPhase('syncNpcs');
     this.npcInterpFraction = Math.max(0, Math.min(1, (interpolatedTick ?? currentTick) - currentTick));

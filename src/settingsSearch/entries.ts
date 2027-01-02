@@ -1378,16 +1378,7 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
   }),
 
   plugin('lowDetail', 'Low Detail', {
-    keywords: [
-      'low memory',
-      'performance',
-      'fps',
-      'lag',
-      'ground decorations',
-      'ground detail',
-      'textures',
-      'clean floor',
-    ],
+    keywords: ['low memory', 'performance', 'fps', 'lag', 'ground decorations', 'ground detail', 'clean floor'],
   }),
 
   plugin('menuEntrySwapper', 'Menu Entry Swapper', {

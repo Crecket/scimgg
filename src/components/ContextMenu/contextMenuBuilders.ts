@@ -17,6 +17,7 @@ import type { ObjTypeLoader } from '../../rs/config/objtype/ObjTypeLoader';
 import { type CustomMenuSwap, findCustomMenuSwapIndex } from '../../types/customMenuSwaps';
 import {
   type HiddenGroundObjects,
+  isGroundDecoration,
   isGroundObject,
   isGroundObjectHidden,
   NO_HIDDEN_GROUND_OBJECTS,
@@ -300,13 +301,13 @@ export interface GroundObjectMenuItem {
 
 /**
  * The distinct ground objects whose footprint holds `tile`. One that Hide All or Low Detail hides is
- * left out unless it is on the list too: there is nothing there to see, and Unhide would not show it.
+ * left out, on the list or not: there is nothing there to see, and Unhide would not show it.
  */
 export function findGroundObjectsAtTile(
   [tx, ty]: Coordinate,
   locs: readonly LocWithType[] | undefined,
   hiddenIds: readonly number[],
-  hidden: HiddenGroundObjects,
+  hideAll: boolean,
 ): GroundObjectMenuItem[] {
   const found = new Map<number, GroundObjectMenuItem>();
   for (const { location, locType } of locs ?? []) {
@@ -316,12 +317,11 @@ export function findGroundObjectsAtTile(
     const sizeY = turned ? locType.sizeX : locType.sizeY;
     const { localX, localY } = location;
     if (tx < localX || tx >= localX + sizeX || ty < localY || ty >= localY + sizeY) continue;
-    const listed = hiddenIds.includes(location.id);
-    if (!listed && isGroundObjectHidden(location, locType, hidden)) continue;
+    if (hideAll && isGroundDecoration(locType)) continue;
     found.set(location.id, {
       locId: location.id,
       name: locType.name === 'null' ? 'ground object' : locType.name,
-      hidden: listed,
+      hidden: hiddenIds.includes(location.id),
     });
   }
   return [...found.values()];
