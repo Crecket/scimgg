@@ -173,6 +173,7 @@ import { getTutorialById } from './tutorial/content';
 import { hasOpenedTutorialPicker, markTutorialPickerOpened } from './tutorial/persistence';
 import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/runtime/useTutorialDirector';
 import { resolveHiddenGroundObjects, toggleHiddenGroundObject } from './types/groundObjects';
+import { type MenuEntrySwapControls, setMenuEntrySwap } from './types/menuEntrySwaps';
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
 import { withLowDetail } from './types/sceneDisplayEdits';
 import type { SetupContextControls } from './types/setupContext';
@@ -426,6 +427,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     cameraZoomIncrement,
     customMenuSwapsEnabled,
     customMenuSwaps,
+    menuEntrySwapperEnabled,
+    menuEntrySwaps,
     instantInventoryEnabled,
     instantPrayerEnabled,
     prayerEnabled,
@@ -1462,6 +1465,18 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     tickCounterOffsetX,
     tickCounterOffsetY,
   } = replayPlugins?.settings ?? settings;
+  // Memoized: the orbs and the world view's hover and click keep their identity between ticks.
+  const menuEntrySwapControls = useMemo<MenuEntrySwapControls | undefined>(
+    () =>
+      menuEntrySwapperEnabled
+        ? {
+            swaps: menuEntrySwaps,
+            onSwap: (mode, target, option) =>
+              updateSetting('menuEntrySwaps', setMenuEntrySwap(menuEntrySwaps, mode, target, option)),
+          }
+        : undefined,
+    [menuEntrySwapperEnabled, menuEntrySwaps, updateSetting],
+  );
   const attackCooldownTicks = useMemo(
     () =>
       attackTimerMetronomeEnabled && attackTimerMetronomeShowTicks
@@ -4118,6 +4133,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             onToggleHiddenGroundObject={toggleGroundObject}
                             customMenuSwapsEnabled={customMenuSwapsEnabled}
                             customMenuSwaps={customMenuSwaps}
+                            menuEntrySwaps={menuEntrySwapControls}
                             npcHighlightColorMenuEntries={shownNpcHighlightState.colorMenuEntries}
                             xpDropsEnabled={xpDropState.enabled}
                             onXpDropsToggle={xpDropState.toggleEnabled}
@@ -4608,6 +4624,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onCustomMenuSwapsToggle={() => updateSetting('customMenuSwapsEnabled', !customMenuSwapsEnabled)}
             customMenuSwaps={customMenuSwaps}
             onCustomMenuSwapsChange={(rules) => updateSetting('customMenuSwaps', rules)}
+            menuEntrySwapperEnabled={menuEntrySwapperEnabled}
+            onMenuEntrySwapperToggle={() => updateSetting('menuEntrySwapperEnabled', !menuEntrySwapperEnabled)}
             fixedLayout={frameClientLayoutMode === 'fixed'}
             mobileLayout={frameClientLayoutMode === 'mobile'}
             compactOrbsEnabled={effectiveCompactOrbsEnabled}

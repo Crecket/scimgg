@@ -1236,8 +1236,6 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
 
   plugin('customMenuSwaps', 'Custom Menu Swaps', {
     keywords: [
-      'menu entry swapper',
-      'mes',
       'left click',
       'left click option',
       'swap option',
@@ -1389,6 +1387,19 @@ const PLUGIN_ENTRIES: SearchEntry[] = [
       'ground detail',
       'textures',
       'clean floor',
+    ],
+  }),
+
+  plugin('menuEntrySwapper', 'Menu Entry Swapper', {
+    keywords: [
+      'mes',
+      'left click',
+      'shift click',
+      'swap option',
+      'default option',
+      'menu swap',
+      'right click menu',
+      'walk here',
     ],
   }),
 

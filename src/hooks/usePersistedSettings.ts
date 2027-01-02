@@ -49,6 +49,7 @@ import {
   type LeviathanAdditionsOptions,
   parseLeviathanAdditionsOptions,
 } from '../types/leviathanAdditions';
+import { type MenuEntrySwaps, MenuEntrySwapsSchema, NO_MENU_ENTRY_SWAPS } from '../types/menuEntrySwaps';
 import {
   DEFAULT_PILLAR_ADDITIONS_OPTIONS,
   type PillarAdditionsOptions,
@@ -506,6 +507,8 @@ export interface PersistedSettings {
    */
   customMenuSwapsEnabled: boolean;
   customMenuSwaps: string;
+  menuEntrySwapperEnabled: boolean;
+  menuEntrySwaps: MenuEntrySwaps;
   instantInventoryEnabled: boolean;
   /**
    * Instant Prayer clears conflicting local highlights before server receipt.
@@ -887,6 +890,8 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   npcAttackTimerMetronomeEnabled: false,
   customMenuSwapsEnabled: false,
   customMenuSwaps: '',
+  menuEntrySwapperEnabled: true,
+  menuEntrySwaps: NO_MENU_ENTRY_SWAPS,
   instantInventoryEnabled: false,
   instantPrayerEnabled: true,
   prayerEnabled: true,
@@ -1426,6 +1431,8 @@ const PersistedSettingsShape = {
   npcAttackTimerMetronomeEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.npcAttackTimerMetronomeEnabled),
   customMenuSwapsEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.customMenuSwapsEnabled),
   customMenuSwaps: z.string().catch(PERSISTED_SETTINGS_DEFAULTS.customMenuSwaps),
+  menuEntrySwapperEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.menuEntrySwapperEnabled),
+  menuEntrySwaps: MenuEntrySwapsSchema,
   instantInventoryEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.instantInventoryEnabled),
   instantPrayerEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.instantPrayerEnabled),
   prayerEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.prayerEnabled),
