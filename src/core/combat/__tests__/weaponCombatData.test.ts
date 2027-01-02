@@ -75,7 +75,7 @@ describe('capture-backed projectile timing', () => {
   it.each([
     // Eye of Ayak: 46 + 5d on 486/487 launches across the ToB captures.
     ['Eye of Ayak', 31113, false, [51, 56, 61, 86]],
-    // Zorya's tome: 35 + 5d on 43/43 recorded casts, the special's among them.
+    // Zorya's tome: 35 + 5d on 59/59 recorded casts, the special's among them.
     ["Zorya's tome", 34725, false, [40, 45, 50, 75]],
     ["Zorya's flow", 34725, true, [40, 45, 50, 75]],
     // Scorching bow special: 50 + 4d on 10/10 specs across the Yama sensory captures.

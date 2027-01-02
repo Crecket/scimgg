@@ -443,8 +443,8 @@ const SPECIAL_ATTACK_VISUALS: Readonly<Record<number, WeaponCombatVisuals>> = {
  * Zorya's tome, by RuneLite gameval name (commit 31bc6440), all at heights 140/124 and slope 25: a cast is
  * TFA_HUMAN_ZORYA_TOME_ATTACK (15139) with VFX_ZORYA_TOME_STANDARD_SPOTANIM (4433) and _PROJ (4427),
  * the special _SPECIAL_ATTACK (15140) with _SPEC_SPOTANIM (4432) and _SPECIAL_PROJ (4428). Recorded
- * impacts on the target, as the projectile lands: 4429 at height 124 on an ordinary cast (8/8), 4431 at
- * 124 on an empowered one (18/18) and 4430 at 60 on the special (8/8), a splash replacing each.
+ * impacts on the target, as the projectile lands: 4429 at height 124 on an ordinary cast (17/17), 4431 at
+ * 124 on an empowered one (23/23) and 4430 at 60 on the special (10/10), a splash replacing each.
  * They count from the target's ground (`actor`), as Tumeken's shadow's same constant 124 does: inferred.
  * Body type A's clips and graphics; B's (15146, 15147, 4434, 4435) are not drawn.
  * docs/research/fractured-archive-weapons.md.

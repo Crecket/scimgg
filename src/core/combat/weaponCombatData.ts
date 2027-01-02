@@ -267,7 +267,7 @@ const ITEM_PROJ_TIMING_OVERRIDE: Record<number, ProjAnimTiming> = {
   27275: PROJ_ANIM_TIMINGS.tumekens_shadow,
   31113: PROJ_ANIM_TIMINGS.eye_of_ayak,
   // Zorya's tome, cast and special alike: `endtime = 35 + 5 * distance` to the target's nearest tile on
-  // 43/43 recorded casts (d 1-9).
+  // 59/59 recorded casts (d 1-9).
   34725: { delay: 30, lengthAdjustment: 5, stepMultiplier: 5, progress: 75 },
   30070: PROJ_ANIM_TIMINGS.magic_spell,
   27665: ACCURSED_SCEPTRE_TIMING,
