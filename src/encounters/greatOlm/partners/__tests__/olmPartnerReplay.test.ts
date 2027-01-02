@@ -31,6 +31,7 @@ beforeEach(() => clearResolvedArenaConfigs());
 
 const LANCE = 22978;
 const SHADOW = 27275;
+const MAUL = 21003;
 
 const sets: FightRole = { roleId: olmHeadRunner.id, options: { setsHead: true } };
 const crosses: FightRole = { roleId: olmHeadRunner.id, options: { setsHead: false } };
@@ -90,14 +91,19 @@ const SCENARIOS: Readonly<Record<string, Scenario>> = {
       return [died - 1, died];
     },
   },
-  'one on the Melee Hand beside a runner': {
+  'one on the Melee Hand beside a runner, through a clench': {
     ...{ phase: '2', team: [sets, meleeHand], ticks: 200 },
-    // On the Mage Hand.
+    // While it helps at the Mage Hand.
     handoffs: (states) => [firstWhere(states, (state) => partnersIn(state)[1].equipment.weapon === SHADOW) + 3],
   },
-  'one on the Melee Hand in a team of four, through a clench': {
-    ...{ phase: '2', team: [sets, meleeHand, crosses], ticks: 110 },
-    handoffs: (states) => [firstWhere(states, (state) => olmIn(state).leftClaw.state === 'clenched') + 3],
+  'one told to leave the Melee Hand for last, beside a runner': {
+    ...{ phase: '2', team: [sets, { ...meleeHand, options: { meleeHandFirst: false } }], ticks: 150 },
+    // As it turns to the Melee Hand, which it has yet to open on.
+    handoffs: (states) => {
+      const holds = (weapon: number) => (state: SimulationState) => partnersIn(state)[1].equipment.weapon === weapon;
+      const from = firstWhere(states, holds(SHADOW));
+      return [firstWhere(states, (state) => state.currentTick > from && holds(MAUL)(state))];
+    },
   },
   'one on the Melee Hand with nobody to lead him, through an Auto-Heal': {
     ...{ phase: '3', team: [meleeHand], ticks: 130 },
@@ -148,18 +154,18 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=44,great_olm=10,partners=1': '3c124717',
     'engine=44,great_olm=10,partners=2': '3c124717',
   },
-  'one on the Melee Hand beside a runner': {
+  'one on the Melee Hand beside a runner, through a clench': {
     'engine=39,great_olm=10,partners=1': 'ef3df798',
     'engine=40,great_olm=10,partners=1': 'ef3df798',
     'engine=41,great_olm=10,partners=1': 'ef3df798',
     'engine=42,great_olm=10,partners=1': 'ef3df798',
     'engine=43,great_olm=10,partners=1': 'ef3df798',
     'engine=44,great_olm=10,partners=1': 'ef3df798',
-    // In a trio it hits the Mage Hand first in P1 and P2.
-    'engine=44,great_olm=10,partners=2': 'bf02823f',
+    // It opens with the Elder maul.
+    'engine=44,great_olm=10,partners=2': '3bf79d12',
   },
-  'one on the Melee Hand in a team of four, through a clench': {
-    'engine=44,great_olm=10,partners=2': '6eac4d84',
+  'one told to leave the Melee Hand for last, beside a runner': {
+    'engine=44,great_olm=10,partners=2': 'a816302d',
   },
   'one on the Melee Hand with nobody to lead him, through an Auto-Heal': {
     'engine=39,great_olm=10,partners=1': '4df2460a',
@@ -170,7 +176,7 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=43,great_olm=10,partners=1': '2faccbf1',
     'engine=44,great_olm=10,partners=1': '2faccbf1',
     // In a duo it hits the Mage Hand first.
-    'engine=44,great_olm=10,partners=2': '18adcdb8',
+    'engine=44,great_olm=10,partners=2': '204e9436',
   },
 };
 
@@ -247,7 +253,7 @@ describe('the gear a role switches to', () => {
     const weapons = (roleId: string) =>
       pieces.flatMap((piece) => (piece.roleId === roleId && piece.slot === 'weapon' ? [piece.itemId] : []));
     expect(weapons(olmHeadRunner.id)).toEqual([22323, LANCE, 20997]);
-    expect(weapons(olmMeleeHand.id)).toEqual([22325, SHADOW, 20997]);
+    expect(weapons(olmMeleeHand.id)).toEqual([MAUL, 22325, SHADOW, 20997]);
   });
 
   it.each(pieces)('must all be there when the fight starts, new or recorded: $roleId, $slot $itemId', (piece) => {
@@ -347,6 +353,8 @@ describe.each(Object.keys(SCENARIOS))('a recorded fight: %s', (name) => {
       const rebuilt = reconstructReplayPrefix(runConfig, frames, tick, createOlmTestObjTypeLoader());
       if (rebuilt === null) throw new Error(`tick ${tick} could not be taken over`);
       rebuilt.releaseReplayTakeoverLimits();
+      // The run above may have ended with a Flame Wall up.
+      rebuilt.reapplyArenaConfig();
       const until = Math.min(scenario.ticks, tick + PLAYED_ON);
       const continued = playOn(rebuilt, until);
       // By index: a whole tick's text says nothing a reader can use.
