@@ -7,6 +7,8 @@ import { LobbyEncounter } from '../../../encounters/lobby/LobbyEncounter';
 import { DEFAULT_ENTITY_HIDER_OPTIONS, type EntityHiderOptions } from '../../../types/entityHider';
 import { type PartnerState, PrayerType, type SimulationState } from '../../../types/simulation';
 import type { RenderQueue } from '../../core/commands';
+import { userMotionFacts } from '../../core/playerMotionFacts';
+import { recordedPlayerVisual } from '../../core/replayPresentation';
 import { SpotAnimRenderer } from '../../effects/SpotAnimRenderer';
 import { fakeAnimationSystem, settleGhostLoads } from '../../ghost/__tests__/ghostFixtures';
 import { PlayerAnimationController } from '../../player/PlayerAnimationController';
@@ -130,6 +132,63 @@ describe('simulated partners in the scene', () => {
     expect(bodyOf(together, 'partner:2')).toEqual([]);
     const apart = draw(context(stateAt(11, [stood(one), moved(two, [[21, 20]], 1536)]), 0.5));
     expect(bodyOf(apart, 'partner:2')).not.toEqual([]);
+    scene.dispose();
+  });
+
+  it('draws everyone running in step, and only the user once they stop', async () => {
+    const { scene, draw } = await loadedScene();
+    const path: [number, number][] = [
+      [29, 30],
+      [28, 30],
+    ];
+    const one = partnerState({ position: [30, 30] });
+    const two = partnerState({ id: 'partner:2', label: 'Tank', position: [30, 30] });
+    await drawLoaded(draw, context(stateAt(10, [one, two]), 0.5));
+    const running = [moved(one, path, 512), moved(two, path, 512)];
+    const inStep: SimulationState = {
+      ...stateAt(11, running),
+      playerPosition: [28, 30],
+      playerMovementPath: path,
+      playerIsRunning: true,
+    };
+    // Between two tiles, and on the one they run through.
+    for (const [progress, x] of [
+      [0.25, 29.5],
+      [0.5, 29],
+    ]) {
+      const playerVisual = recordedPlayerVisual(userMotionFacts(inStep), progress);
+      const queue = draw(context(inStep, progress, { playerVisual }));
+      expect(playerVisual.position).toEqual([x, 30]);
+      expect(scene['partners'].position('partner:1')).toEqual([x, 30]);
+      expect(bodyOf(queue, 'partner:1')).not.toEqual([]);
+      expect(bodyOf(queue, 'partner:2')).not.toEqual([]);
+      expect(scene['partners'].attachment('partner:1')).not.toBeNull();
+    }
+
+    const stopped = {
+      ...stateAt(
+        12,
+        running.map((partner) => stood(partner)),
+      ),
+      playerPosition: [28, 30],
+    };
+    const still = draw(context(stopped as SimulationState, 0.25));
+    expect(bodyOf(still, 'partner:1')).toEqual([]);
+    expect(bodyOf(still, 'partner:2')).toEqual([]);
+    scene.dispose();
+  });
+
+  it('draws the first partner on the user’s tile while Entity Hider hides the user', async () => {
+    const { scene, draw } = await loadedScene();
+    const together = [
+      partnerState({ position: [30, 30] }),
+      partnerState({ id: 'partner:2', label: 'Tank', position: [30, 30] }),
+    ];
+    const shown = context(stateAt(10, together), 0.5);
+    const entityHider = { ...DEFAULT_ENTITY_HIDER_OPTIONS, hideLocalPlayer: true };
+    const queue = await drawLoaded(draw, { ...shown, options: { ...shown.options, entityHider } });
+    const sorted = queue.commands.filter(isMesh).filter(({ depth }) => depth === 'sorted');
+    expect(sorted.map(({ playerBody }) => playerBody)).toEqual(['partner:1']);
     scene.dispose();
   });
 
@@ -571,7 +630,7 @@ describe('simulated partners live and in replay', () => {
     const listed = [partnerState()];
     partners.place({
       partners: listed,
-      userPosition: [30, 30],
+      userTile: [30, 30],
       clock: undefined,
       tickProgress: 0,
       cycle: 300,

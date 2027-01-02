@@ -95,9 +95,7 @@ function player(scene = new SceneCompositor()) {
   void scene.loadPlayer(loader);
   // Both stand in the same place, where the partner would be covered: this compares what each would look like.
   const place = scene['partners'].place.bind(scene['partners']);
-  vi.spyOn(scene['partners'], 'place').mockImplementation((input) =>
-    place({ ...input, userPosition: [Number.NEGATIVE_INFINITY, 0] }),
-  );
+  vi.spyOn(scene['partners'], 'place').mockImplementation((input) => place({ ...input, userTile: null }));
   const graphics = vi.spyOn(PlayerGraphicController.prototype, 'update');
   let motion: PlayerMotion | undefined;
   let worn: unknown;
@@ -435,7 +433,7 @@ describe('a partner that leaves the fight', () => {
     const place = () => scene['partners']['actors'].get(PARTNER)?.placed?.visual;
     scene['partners'].place({
       partners: alone.state.partners,
-      userPosition: [30, 30],
+      userTile: [30, 30],
       clock: undefined,
       tickProgress: 0,
       cycle: 300,

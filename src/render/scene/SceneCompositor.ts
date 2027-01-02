@@ -143,7 +143,7 @@ import {
 import { isNpcStandingAt } from '../npc/npcStanding';
 import { speechLineAt } from '../overlay/overheadSpeech';
 import { npcHealthBarKey, UIOverlayRenderer } from '../overlay/UIOverlayRenderer';
-import { PartnerActors } from '../partner/PartnerActors';
+import { PartnerActors, standingTile } from '../partner/PartnerActors';
 import { applyColorOverride, type ColorOverride } from '../player/colorOverride';
 import type { SorterCamera } from '../player/OwnedPlayerBody';
 import { type PlayerAnimatedMeshPair, PlayerAnimationController } from '../player/PlayerAnimationController';
@@ -2238,7 +2238,9 @@ export class SceneCompositor {
     // this frame's step still counts the clip playing before it. NPCs turn to partners placed here.
     this.partners.place({
       partners: simulationState.partners,
-      userPosition: ctx.playerVisual?.position ?? playerPosition,
+      userTile: options.entityHider?.hideLocalPlayer
+        ? null
+        : standingTile(playerPosition, ctx.playerVisual?.position ?? playerPosition),
       encounter: simulationState.encounter,
       clock: ctx.motionClock,
       tickProgress: (interpolatedTick ?? currentTick) - currentTick,

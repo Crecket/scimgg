@@ -4,7 +4,7 @@ import type { EncounterSnapshot } from '../../core/encounters/snapshot';
 import type { GameEvent } from '../../core/events/types';
 import { DEFAULT_MALE_APPEARANCE } from '../../rs/model/PlayerModelLoader';
 import type { SpotAnimModelLoader } from '../../rs/model/SpotAnimModelLoader';
-import type { PartnerState } from '../../types/simulation';
+import type { Coordinate, PartnerState } from '../../types/simulation';
 import { type AnimationSystem, CLIENT_CYCLES_PER_TICK } from '../core/animation';
 import type { Projection2D } from '../core/camera';
 import { type NpcMesh3DCommand, nextContentsRevision, type RenderQueue } from '../core/commands';
@@ -76,8 +76,9 @@ class PartnerMesh implements PlayerBodyMesh {
   }
 }
 
-/** Drawn nearer to each other than this, in tiles, two players stand in the same place. */
-const SAME_PLACE = 0.01;
+/** The tile a player stands on: its own once it is drawn there, null while it is still on its way. */
+export const standingTile = (tile: Readonly<Coordinate>, drawn: ProjectileAimPosition): Readonly<Coordinate> | null =>
+  drawn[0] === tile[0] && drawn[1] === tile[1] ? tile : null;
 
 /** Where and how a partner is drawn this frame. */
 export interface PlacedPartner {
@@ -99,14 +100,14 @@ interface PartnerActor {
   motion: PlayerMotion | null;
   readonly graphicId: string;
   readonly graphic: PlayerGraphicController;
-  /** `covered`: another player stands in the same place and is drawn instead. */
+  /** `covered`: another player stands on the same tile and is drawn instead. */
   placed: (PlacedPartner & { readonly life: PartnerLife; readonly covered: boolean }) | null;
 }
 
 export interface PartnerPlacementInput {
   readonly partners: readonly PartnerState[] | undefined;
-  /** The user's drawn south-west position. */
-  readonly userPosition: ProjectileAimPosition;
+  /** The user's `standingTile`, null too while the user's body is hidden: then it covers nobody. */
+  readonly userTile: Readonly<Coordinate> | null;
   /** Says how long a dead one's body stays, where its rules do; without it, the usual time. */
   readonly encounter?: EncounterSnapshot;
   /** The 3D view's clock; without it (in 2D) each one's path and facing alone place it, as they do the user. */
@@ -147,8 +148,8 @@ export interface PartnerGraphicsInput {
  * code: `PlayerMotion` moves it and `PlayerEventClips` plays its live clips. In replay its clips come from
  * the recording's `PartnerTimeline`.
  *
- * Of players in the same place the game draws one, and the user before anyone else. So a partner there has no body and
- * no graphic on it, while what it fires still flies. Its name stays.
+ * Of players standing on one tile the game draws one, and the user before anyone else. So a partner there has no body
+ * and no graphic on it, while what it fires still flies. Its name stays. Players moving together are all drawn.
  */
 export class PartnerActors {
   private readonly actors = new Map<ActorId, PartnerActor>();
@@ -169,7 +170,7 @@ export class PartnerActors {
    */
   place({
     partners,
-    userPosition,
+    userTile,
     encounter,
     clock,
     tickProgress,
@@ -185,7 +186,7 @@ export class PartnerActors {
     if (!partners) return;
     this.cycle = cycle;
     this.groundZ = groundZ;
-    const taken = [userPosition];
+    const taken = userTile ? [userTile] : [];
     for (const partner of partners) {
       let actor = this.actors.get(partner.id);
       if (!actor) {
@@ -194,9 +195,9 @@ export class PartnerActors {
       }
       const visual = this.move(actor, partnerMotionFacts(partner), clock, tickProgress);
       const life = partnerLife(partner, cycle, () => playerDeathClip(animationSystem, frameBasedSequence), encounter);
-      const [x, y] = visual.position;
-      const covered = taken.some((other) => Math.hypot(other[0] - x, other[1] - y) < SAME_PLACE);
-      if (!covered && life.kind !== 'gone') taken.push(visual.position);
+      const tile = standingTile(partner.position, visual.position);
+      const covered = tile !== null && taken.some(([x, y]) => x === tile[0] && y === tile[1]);
+      if (tile && !covered && life.kind !== 'gone') taken.push(tile);
       actor.placed = { state: partner, visual, life, covered };
     }
   }
