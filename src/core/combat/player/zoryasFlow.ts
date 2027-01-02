@@ -9,9 +9,9 @@ import type { FormulaRatio } from '../playerAttackProfiles';
  * own teleports clear them, which no encounter has; being moved to Zuk does not (user-confirmed), so
  * no scripted teleport does.
  *
- * Recorded (the game's own count, varp 5926, through 11 specials and 32 casts): a special spends one
+ * Recorded (the game's own count, varp 5926, through 13 specials and 46 casts): a special spends one
  * of the stored attacks like any other cast, hit or miss, and takes 2 ticks when it does. One that
- * missed with three stored left two, and two that hit with two stored left four. Two
+ * missed with three stored left two, and three that hit with two stored left four. Two
  * that land in a row leave five (user-confirmed).
  * docs/research/fractured-archive-weapons.md.
  */
