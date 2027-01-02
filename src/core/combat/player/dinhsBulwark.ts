@@ -16,8 +16,8 @@ const DINHS_BULWARK_ID = 21015;
 /** Both of the wiki's delays: before Block reduces damage, and before an attack after leaving Block. */
 export const BULWARK_STANCE_DELAY_TICKS = 8;
 
-/** Observed: 9 enemies, the clicked one among them, so 10 hits with its second. The wiki says 10 enemies. */
-export const SHIELD_BASH_MAX_TARGETS = 9;
+/** Observed: the area hits 9 enemies, on top of the hit on the clicked one, so 10 hits in a crowd. */
+const SHIELD_BASH_AREA_TARGETS = 9;
 /** "a 11×11 area around the player". */
 const SHIELD_BASH_RADIUS = 5;
 
@@ -83,26 +83,58 @@ export function bulwarkStrengthBonus(
   return Math.max(0, Math.floor((defence - 800) / 12) - 38);
 }
 
+/** The game's 8x8 map area along one axis. */
+const mapArea = (tile: number): number => tile >> 3;
+
+/** The tick the NPC entered the map area it stands in, as far back as its position history goes. */
+function mapAreaArrivalTick(npc: NpcActor, tick: TickNumber): TickNumber {
+  const [x, y] = npc.position;
+  let arrival = tick;
+  for (;;) {
+    const before = npc.history.get(arrival - 1);
+    if (before === undefined || mapArea(before[0]) !== mapArea(x) || mapArea(before[1]) !== mapArea(y)) return arrival;
+    arrival -= 1;
+  }
+}
+
+export interface ShieldBashTargets {
+  /** Every enemy hit besides the clicked one. */
+  readonly others: readonly NpcActor[];
+  /** Whether the area hits the clicked enemy too, on top of the hit it always takes. */
+  readonly primaryDoubled: boolean;
+}
+
 /**
- * Shield Bash's other targets: NPCs with their south-west tile within 5 tiles of the player, and in line of
- * sight. A large NPC that only overhangs the area is not hit. In a crowd the eastern ones come first, the
- * closest this gets to the observed order (docs/research/dinhs-bulwark.md).
+ * Who Shield Bash hits in multicombat besides the clicked enemy, and whether that one is hit twice. The
+ * area has nine places, the clicked enemy's included: NPCs in sight with their south-west tile within 5
+ * tiles, by map area from the east and then the north, the newest arrival in an area first. A clicked
+ * enemy that misses out on a place is hit once, and nine others are. docs/research/dinhs-bulwark.md.
  */
 export function selectShieldBashTargets(
   player: Readonly<Coordinate>,
   primary: Pick<NpcActor, 'id'>,
   candidates: readonly NpcActor[],
+  tick: TickNumber,
   canTarget: (candidate: NpcActor) => boolean,
-): readonly NpcActor[] {
-  return candidates
+): ShieldBashTargets {
+  const area = candidates
     .filter(
       (npc) =>
-        npc.id !== primary.id &&
         Math.abs(npc.position[0] - player[0]) <= SHIELD_BASH_RADIUS &&
         Math.abs(npc.position[1] - player[1]) <= SHIELD_BASH_RADIUS &&
         hasLineOfSightToNpc(player[0], player[1], npc.position[0], npc.position[1], npc.size) &&
-        canTarget(npc),
+        (npc.id === primary.id || canTarget(npc)),
     )
-    .sort((a, b) => b.position[0] - a.position[0] || b.position[1] - a.position[1])
-    .slice(0, SHIELD_BASH_MAX_TARGETS - 1);
+    .map((npc) => ({ npc, arrival: mapAreaArrivalTick(npc, tick) }))
+    .sort(
+      (a, b) =>
+        mapArea(b.npc.position[0]) - mapArea(a.npc.position[0]) ||
+        mapArea(b.npc.position[1]) - mapArea(a.npc.position[1]) ||
+        b.arrival - a.arrival ||
+        (b.npc.processingOrder ?? 0) - (a.npc.processingOrder ?? 0),
+    )
+    .slice(0, SHIELD_BASH_AREA_TARGETS)
+    .map(({ npc }) => npc);
+  const others = area.filter((npc) => npc.id !== primary.id);
+  return { others, primaryDoubled: others.length > 0 && others.length < area.length };
 }

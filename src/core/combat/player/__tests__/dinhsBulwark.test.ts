@@ -3,6 +3,7 @@ import { CollisionFlag } from '../../../../rs/collision/CollisionFlag';
 import type { CollisionMap } from '../../../../rs/collision/WalkabilityAnalyzer';
 import { createEmptyCombatSupplies } from '../../../../types/encounterLoadout';
 import { createEmptyStats } from '../../../../types/equipmentStats';
+import type { Coordinate } from '../../../../types/simulation';
 import type { NpcActor } from '../../../actors/NpcActor';
 import { setArenaConfig } from '../../../constants';
 import type { EncounterEngineRules } from '../../../encounters/types';
@@ -204,27 +205,141 @@ describe('Shield Bash', () => {
     expect(world.pendingHits.map((hit) => hit.targetId)).toEqual(['primary']);
   });
 
-  it('stops at 9 targets, the clicked one among them', () => {
+  const bash = (player: ReturnType<typeof wearer>, primary: NpcActor, npcs: readonly NpcActor[]) => {
+    const { others, primaryDoubled } = selectShieldBashTargets(
+      player.position,
+      primary,
+      [...npcs, primary],
+      TICK,
+      () => true,
+    );
+    return { others: others.map((npc) => npc.id), primaryDoubled };
+  };
+  /** Gives the NPC a past: on `before` up to the tick it arrived where it stands. */
+  const arrived = (npc: NpcActor, tick: number, before: Coordinate = [0, 0]): NpcActor => {
+    npc.history.set(tick - 1, before);
+    for (let at = tick; at <= TICK; at++) npc.history.set(at, npc.position);
+    return npc;
+  };
+
+  // The player stands at [10, 5]: map areas start at x 8 and 16, and at y 0 and 8.
+  it('hits 9 enemies, the clicked one twice, or 10 once each when 9 others come before the clicked one', () => {
     const player = armed();
-    const npcs = Array.from({ length: 15 }, (_, index) => beside(player, `npc-${index}`, 2));
-    const primary = beside(player, 'primary', 1);
-    expect(selectShieldBashTargets(player.position, primary, [...npcs, primary], () => true)).toHaveLength(8);
+    const crowd = Array.from({ length: 12 }, (_, index) => beside(player, `npc-${index}`, 2));
+    const among = bash(
+      player,
+      arrived(beside(player, 'primary', 1), TICK),
+      crowd.map((npc) => arrived(npc, TICK - 3)),
+    );
+    expect(among.others).toHaveLength(8);
+    expect(among.primaryDoubled).toBe(true);
+
+    const primary = arrived(beside(player, 'primary', 1), TICK - 5);
+    const after = bash(
+      player,
+      primary,
+      crowd.map((npc) => arrived(npc, TICK - 3)),
+    );
+    expect(after.others).toHaveLength(9);
+    expect(after.primaryDoubled).toBe(false);
+
+    const { world } = attack(player, [...crowd, primary]);
+    const targets = world.pendingHits.map((hit) => hit.targetId);
+    expect(targets).toHaveLength(10);
+    expect(new Set(targets).size).toBe(10);
   });
 
-  it('takes the eastern ones first in a crowd', () => {
+  it('takes map areas from the east, then the north, whatever the tile', () => {
     const player = armed();
-    const npcs = Array.from({ length: 10 }, (_, index) => beside(player, `npc-${index}`, index - 5));
-    const chosen = selectShieldBashTargets(player.position, beside(player, 'primary', 0, 1), npcs, () => true);
-    expect(chosen.map((npc) => npc.id)).toEqual([
-      'npc-9',
-      'npc-8',
-      'npc-7',
-      'npc-6',
-      'npc-5',
-      'npc-4',
-      'npc-3',
-      'npc-2',
-    ]);
+    const at = (id: string, count: number, x: number, y: number) =>
+      Array.from({ length: count }, (_, index) => baselineNpc(`${id}-${index}`, [x, y]));
+    // More than 9 in the east, so its northern area and the easternmost tiles compete for the places.
+    const npcs = [...at('south-east', 10, 15, 7), ...at('north-east', 3, 8, 8), ...at('north-west', 3, 7, 10)];
+    const { others } = bash(player, arrived(beside(player, 'primary', 1), TICK - 9), npcs);
+    const count = (id: string) => others.filter((other) => other.startsWith(id)).length;
+    expect([count('north-east'), count('south-east'), count('north-west')]).toEqual([3, 6, 0]);
+  });
+
+  // docs/research/dinhs-bulwark.md, policy: its second hit is the area's, which does not reach it.
+  it('hits a large clicked target once when its south-west tile is out of the area', () => {
+    const player = armed();
+    const { world } = attack(player, [beside(player, 'primary', -6, 0, 6), beside(player, 'near', 2)]);
+    expect(world.pendingHits.map((hit) => hit.targetId).sort()).toEqual(['near', 'primary']);
+  });
+
+  it('takes the newest arrival in an area first, a return to it included', () => {
+    const player = armed();
+    const settled = Array.from({ length: 9 }, (_, index) => arrived(beside(player, `npc-${index}`, 2), TICK - 4));
+    const primary = arrived(beside(player, 'primary', 1), TICK);
+    const returned = beside(player, 'returned', -2);
+    for (let at = 0; at <= TICK; at++) returned.history.set(at, at === TICK - 3 ? [7, 5] : [8, 5]);
+    expect(bash(player, primary, [...settled, returned]).others[0]).toBe('returned');
+
+    // Moving about inside the area is not a new arrival.
+    const wandered = beside(player, 'wandered', -2);
+    for (let at = 0; at <= TICK; at++) wandered.history.set(at, [8 + (at % 2), 5]);
+    expect(bash(player, primary, [...settled, wandered]).others).not.toContain('wandered');
+  });
+
+  it('takes the last to spawn first of those that arrived together', () => {
+    const player = armed();
+    const world = new WorldState();
+    const npcs = Array.from({ length: 10 }, (_, index) => beside(player, `npc-${index}`, 2));
+    for (const npc of npcs) world.registerNpc(npc);
+    expect(bash(player, arrived(beside(player, 'primary', 1), TICK - 1), npcs).others).toEqual(
+      [9, 8, 7, 6, 5, 4, 3, 2, 1].map((index) => `npc-${index}`),
+    );
+  });
+
+  it('gives no place to an enemy already dead', () => {
+    const player = armed();
+    const dead = Array.from({ length: 9 }, (_, index) =>
+      baselineNpc(`dead-${index}`, [12, 5], { alive: false, vitals: { hp: 0, maxHp: 8 } }),
+    );
+    const { world } = attack(player, [...dead, beside(player, 'primary', 1), beside(player, 'near', -4)]);
+    expect(world.pendingHits.map((hit) => hit.targetId).sort()).toEqual(['near', 'primary', 'primary']);
+  });
+
+  /**
+   * A solo Nylocas room on Blert, t246 (https://blert.io/raids/tob/f62f7efc-e587-4468-a504-726559d0b576/nylocas):
+   * each visible live Nylocas in reach, by tile, size and the tick it entered its 8x8 map area (235 for
+   * any that were there by then). Of the melee ones, `hit` lost hitpoints on t247 and `spared` did not; the clicked one did too.
+   */
+  it('hits whom a recorded swing hit, with the clicked one tenth in line', () => {
+    const rows: readonly (readonly [id: string, x: number, y: number, size: number, arrival: number])[] = [
+      ['hit-1', 3300, 4248, 2, 242],
+      ['hit-2', 3296, 4243, 1, 243],
+      ['ranged-1', 3297, 4247, 1, 242],
+      ['hit-3', 3299, 4244, 1, 235],
+      ['magic-1', 3299, 4243, 1, 235],
+      ['hit-4', 3299, 4245, 1, 235],
+      ['hit-5', 3298, 4244, 2, 235],
+      ['hit-6', 3300, 4245, 1, 235],
+      ['hit-7', 3290, 4247, 2, 246],
+      ['ranged-2', 3290, 4245, 1, 238],
+      ['spared-1', 3295, 4245, 1, 235],
+      ['spared-2', 3292, 4244, 1, 235],
+    ];
+    const recorded = (id: string, x: number, y: number, size: number, arrival: number): NpcActor => {
+      const npc = baselineNpc(id, [x, y], { size });
+      for (let at = arrival; at <= 246; at++) npc.history.set(at, [x, y]);
+      return npc;
+    };
+    const primary = recorded('primary', 3295, 4243, 1, 243);
+    const { others, primaryDoubled } = selectShieldBashTargets(
+      [3295, 4244],
+      primary,
+      [primary, ...rows.map((row) => recorded(...row))],
+      246,
+      () => true,
+    );
+    expect(others.map((npc) => npc.id).sort()).toEqual(
+      rows
+        .slice(0, 9)
+        .map(([id]) => id)
+        .sort(),
+    );
+    expect(primaryDoubled).toBe(false);
   });
 
   it('does not reach behind a wall', () => {
@@ -236,8 +351,7 @@ describe('Shield Bash', () => {
     } as CollisionMap;
     setArenaConfig({ bounds: null, walkableTiles: null, collisionMap }, true);
     const npcs = [beside(player, 'behind', 3), beside(player, 'open', -3)];
-    const chosen = selectShieldBashTargets(player.position, beside(player, 'primary', 0, 1), npcs, () => true);
-    expect(chosen.map((npc) => npc.id)).toEqual(['open']);
+    expect(bash(player, beside(player, 'primary', 0, 1), npcs).others).toEqual(['open']);
   });
 
   it('has 20% more accuracy and no more damage', () => {

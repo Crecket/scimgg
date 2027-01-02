@@ -153,8 +153,8 @@ const SWEEP_LARGE_TARGET_PROFILE: PlayerAttackProfile = {
 };
 
 // Shield Bash (/w/Dinh's_bulwark, rev 15445034): "20% increased accuracy" and no damage modifier; in
-// multicombat "The targeted monster gets hit twice", but once when it is the only one hit
-// (docs/research/dinhs-bulwark.md). Each hit is assumed to roll on its own.
+// multicombat "The targeted monster gets hit twice", but not always (`selectShieldBashTargets`). Each hit
+// is assumed to roll on its own.
 const SHIELD_BASH_ACCURACY: FormulaRatio = { numerator: 6, denominator: 5 };
 const SHIELD_BASH_PROFILE = singleHitSpecialProfile(SHIELD_BASH_ACCURACY);
 const SHIELD_BASH_DOUBLED_PROFILE = independentSpecialProfile(SHIELD_BASH_ACCURACY, WHOLE);
@@ -405,7 +405,7 @@ export type PlayerAttackProfileSelectionInput = {
   readonly obligatorRangeTiles?: number | undefined;
   /** This target's shares of a Scythe swing after secondary targets have been selected. */
   readonly scytheMaximumFractions?: ScytheMaximumFractions | undefined;
-  /** Whether Shield Bash hits this target twice: the clicked one, when others are hit too. Unknown is false. */
+  /** Whether Shield Bash hits this target twice (`selectShieldBashTargets`). Unknown is false. */
   readonly shieldBashDoubled?: boolean | undefined;
   /**
    * Whether the encounter imposes its own damage roll on this attack (`EncounterEngineRules.playerDamageRoll`), which

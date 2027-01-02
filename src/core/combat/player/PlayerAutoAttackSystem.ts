@@ -660,10 +660,16 @@ function selectAttackTargets(input: {
     };
   }
   if (input.special?.profile === 'shieldBash') {
-    const others = selectShieldBashTargets(player.position, npc, deps.world.getNpcs(), canTakeMeleeSecondary);
+    const { others, primaryDoubled } = selectShieldBashTargets(
+      player.position,
+      npc,
+      deps.world.getNpcs(),
+      deps.world.tick,
+      canTakeMeleeSecondary,
+    );
     return {
       targets: [
-        { target: npc, options: { shieldBashDoubled: others.length > 0 } },
+        { target: npc, options: { shieldBashDoubled: primaryDoubled } },
         ...others.map((target) => ({ target, options: secondaryOptions })),
       ],
       sharesPrimaryAccuracy: false,
