@@ -42,6 +42,7 @@ import { applyElysianDamageMitigation, ELYSIAN_SPIRIT_SHIELD_ID } from './elysia
 import { applyNpcHealing } from './npcHealing';
 import { damageableHitpoints, isHealthHeld } from './npcHealthHold';
 import { advanceNpcPoison } from './npcPoison';
+import { applyBulwarkBlock } from './player/dinhsBulwark';
 import { type EquipmentHitEffectsSnapshot, resolveEquipmentHitEffects } from './player/equipmentHitEffects';
 import { endPowerOfDeathOnDamage, powerOfDeathMeleeMultiplier } from './player/specialAttacks/instantSpecial';
 import {
@@ -1775,6 +1776,7 @@ export class CombatSystem {
     if (bridge.incomingDamageMultiplier !== undefined && target.kind === 'player') {
       baseDamage = Math.max(0, Math.floor(baseDamage * bridge.incomingDamageMultiplier));
     }
+    if (this.isPlayerActor(target)) baseDamage = applyBulwarkBlock(baseDamage, target, tick);
     const prayerAdjustedDamage = this.calculateDamage(baseDamage, attackType, activePrayer, prayerReduction);
     const cappedDamage = capToCalculationHp(prayerAdjustedDamage, damageCapAtCalculation);
     const mitigatedDamage =

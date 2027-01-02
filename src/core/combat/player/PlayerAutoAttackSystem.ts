@@ -36,6 +36,7 @@ import {
 import { isAscensionCrossbows, nextAscensionCrossbowSide } from './ascensionCrossbows';
 import { getChinchompaArea } from './chinchompa';
 import { getConflictionAccuracyMode, resolveConflictionAttackIdentity } from './confliction';
+import { selectShieldBashTargets } from './dinhsBulwark';
 import {
   type FirstPartyPlayerAttackOptions,
   planFirstPartyPlayerAttack,
@@ -655,6 +656,22 @@ function selectAttackTargets(input: {
           scytheMaximumFractions: maximumFractions,
         },
       })),
+      sharesPrimaryAccuracy: false,
+    };
+  }
+  if (input.special?.profile === 'shieldBash') {
+    const { others, primaryDoubled } = selectShieldBashTargets(
+      player.position,
+      npc,
+      deps.world.getNpcs(),
+      deps.world.tick,
+      canTakeMeleeSecondary,
+    );
+    return {
+      targets: [
+        { target: npc, options: { shieldBashDoubled: primaryDoubled } },
+        ...others.map((target) => ({ target, options: secondaryOptions })),
+      ],
       sharesPrimaryAccuracy: false,
     };
   }
