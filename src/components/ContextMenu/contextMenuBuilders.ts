@@ -9,6 +9,12 @@ import type { NpcType } from '../../rs/config/npctype/NpcType';
 import type { NpcTypeLoader } from '../../rs/config/npctype/NpcTypeLoader';
 import type { ObjTypeLoader } from '../../rs/config/objtype/ObjTypeLoader';
 import { type CustomMenuSwap, findCustomMenuSwapIndex } from '../../types/customMenuSwaps';
+import {
+  type HiddenGroundObjects,
+  isGroundObject,
+  isGroundObjectHidden,
+  NO_HIDDEN_GROUND_OBJECTS,
+} from '../../types/groundObjects';
 import type { TileEdge, TileEdgeRef } from '../../types/lineMarkers';
 import type { NpcHighlightMode } from '../../types/npcHighlight';
 import type { Coordinate } from '../../types/simulation';
@@ -86,7 +92,7 @@ export function rayHitsNpc(ray: Ray3D, npcPos: Coordinate, npcSize: number): boo
 
 /**
  * Filters rendered static scenery down to the subset eligible for fallback cache-LOC hover/click/menu
- * interaction: removes hidden pillar locs, encounter-declared non-interactive decorative locs, and
+ * interaction: removes hidden pillar locs and ground objects, encounter-declared non-interactive decorative locs, and
  * cache locs already owned by a declared `EncounterLocInteractionTarget` at the same anchor tile.
  */
 export function filterInteractiveSceneryLocs(
@@ -94,14 +100,17 @@ export function filterInteractiveSceneryLocs(
   hiddenLocIds: ReadonlySet<number>,
   nonInteractiveLocIds: readonly number[] | undefined,
   locInteractions: readonly EncounterLocInteractionTarget[],
+  hiddenGroundObjects: HiddenGroundObjects = NO_HIDDEN_GROUND_OBJECTS,
 ): LocWithType[] | undefined {
   if (!renderedLocs) return undefined;
   const nonInteractive = nonInteractiveLocIds?.length ? new Set(nonInteractiveLocIds) : null;
   const ownedPositions =
     locInteractions.length > 0 ? new Set(locInteractions.map(({ position: [x, y] }) => `${x},${y}`)) : null;
-  if (hiddenLocIds.size === 0 && !nonInteractive && !ownedPositions) return renderedLocs;
-  return renderedLocs.filter(({ location }) => {
+  const hidesGroundObjects = hiddenGroundObjects !== NO_HIDDEN_GROUND_OBJECTS;
+  if (hiddenLocIds.size === 0 && !hidesGroundObjects && !nonInteractive && !ownedPositions) return renderedLocs;
+  return renderedLocs.filter(({ location, locType }) => {
     if (hiddenLocIds.has(location.id)) return false;
+    if (isGroundObjectHidden(location, locType, hiddenGroundObjects)) return false;
     if (nonInteractive?.has(location.id)) return false;
     if (ownedPositions?.has(`${location.localX},${location.localY}`)) return false;
     return true;
@@ -259,6 +268,48 @@ export interface LineMarkerContext {
   callbacks: LineMarkerMenuCallbacks;
 }
 
+/** Ground Object Hider's entries: only while the plugin is on and Shift is held. */
+export interface GroundObjectMenuContext {
+  /** The ground objects on a tile that the plugin can hide, or has hidden by its list. */
+  readonly objectsAt: (tile: Coordinate) => readonly GroundObjectMenuItem[];
+  readonly onToggle: (locId: number) => void;
+}
+
+export interface GroundObjectMenuItem {
+  readonly locId: number;
+  readonly name: string;
+  readonly hidden: boolean;
+}
+
+/**
+ * The distinct ground objects whose footprint holds `tile`. One that Hide All or Low Detail hides is
+ * left out unless it is on the list too: there is nothing there to see, and Unhide would not show it.
+ */
+export function findGroundObjectsAtTile(
+  [tx, ty]: Coordinate,
+  locs: readonly LocWithType[] | undefined,
+  hiddenIds: readonly number[],
+  hidden: HiddenGroundObjects,
+): GroundObjectMenuItem[] {
+  const found = new Map<number, GroundObjectMenuItem>();
+  for (const { location, locType } of locs ?? []) {
+    if (!isGroundObject(location) || found.has(location.id)) continue;
+    const turned = location.rotation === 1 || location.rotation === 3;
+    const sizeX = turned ? locType.sizeY : locType.sizeX;
+    const sizeY = turned ? locType.sizeX : locType.sizeY;
+    const { localX, localY } = location;
+    if (tx < localX || tx >= localX + sizeX || ty < localY || ty >= localY + sizeY) continue;
+    const listed = hiddenIds.includes(location.id);
+    if (!listed && isGroundObjectHidden(location, locType, hidden)) continue;
+    found.set(location.id, {
+      locId: location.id,
+      name: locType.name === 'null' ? 'ground object' : locType.name,
+      hidden: listed,
+    });
+  }
+  return [...found.values()];
+}
+
 export interface NpcHighlightMenuContext {
   shiftKey: boolean;
   isHighlighted: (npcTypeId: number, mode: NpcHighlightMode) => boolean;
@@ -386,6 +437,7 @@ export interface ViewportMenuInputs {
   tileMarkerContext?: TileMarkerContext;
   lineMarkerContext?: LineMarkerContext;
   npcHighlightContext?: NpcHighlightMenuContext;
+  groundObjectContext?: GroundObjectMenuContext;
 }
 
 /** A world menu entry; one for an NPC's own option (`npcOwnOption`) also says which NPC offers it. */
@@ -474,7 +526,7 @@ function assembleViewportContextMenu(
   inputs: ViewportMenuInputs,
   parts: ViewportMenuParts,
 ): { readonly content: ContextMenuContent | null; readonly hasActionEntries: boolean } {
-  const { tile, tileMarkerContext, lineMarkerContext } = inputs;
+  const { tile, tileMarkerContext, lineMarkerContext, groundObjectContext } = inputs;
   const { actions, walkHere, examines, swapIndex } = parts;
 
   const markerEntries: ContextMenuEntry[] = [];
@@ -547,6 +599,16 @@ function assembleViewportContextMenu(
     }
   }
 
+  const groundObjectEntries: ContextMenuEntry[] =
+    tile && groundObjectContext
+      ? groundObjectContext.objectsAt(tile).map(({ locId, name, hidden }) => ({
+          action: hidden ? 'Unhide' : 'Hide',
+          target: name,
+          targetColor: TARGET_COLORS.loc,
+          onClick: () => groundObjectContext.onToggle(locId),
+        }))
+      : [];
+
   if (!tile && actions.length === 0 && examines.length === 0 && markerEntries.length === 0 && lineEntries.length === 0)
     return { content: null, hasActionEntries: false };
 
@@ -554,6 +616,7 @@ function assembleViewportContextMenu(
     ...actions,
     ...markerEntries,
     ...lineEntries,
+    ...groundObjectEntries,
     ...(walkHere ? [walkHere] : []),
     ...examines,
     { action: 'Cancel' },
@@ -578,7 +641,8 @@ function assembleViewportContextMenu(
 
   return {
     content: { entries },
-    hasActionEntries: actions.length > 0 || markerEntries.length > 0 || lineEntries.length > 0,
+    hasActionEntries:
+      actions.length > 0 || markerEntries.length > 0 || lineEntries.length > 0 || groundObjectEntries.length > 0,
   };
 }
 

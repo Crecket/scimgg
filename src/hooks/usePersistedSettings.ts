@@ -35,6 +35,11 @@ import {
 import { migrateDukeMechanics } from '../types/duke';
 import { DEFAULT_ENTITY_HIDER_OPTIONS, type EntityHiderOptions, parseEntityHiderOptions } from '../types/entityHider';
 import {
+  DEFAULT_GROUND_OBJECT_HIDER_OPTIONS,
+  type GroundObjectHiderOptions,
+  parseGroundObjectHiderOptions,
+} from '../types/groundObjects';
+import {
   DEFAULT_LEVIATHAN_ADDITIONS_OPTIONS,
   type LeviathanAdditionsOptions,
   parseLeviathanAdditionsOptions,
@@ -561,6 +566,11 @@ export interface PersistedSettings {
   /** Entity Hider plugin (RuneLite's): the switch, and what it hides while on. Presentation only. */
   entityHiderEnabled: boolean;
   entityHider: EntityHiderOptions;
+  /** Low Detail plugin (RuneLite's): no ground decorations, half-size textures. Presentation only. */
+  lowDetailEnabled: boolean;
+  /** Ground Object Hider plugin (the Plugin Hub's): the switch, and what it hides while on. Presentation only. */
+  groundObjectHiderEnabled: boolean;
+  groundObjectHider: GroundObjectHiderOptions;
   /** TzHaar HP Tracker plugin (the plugin-hub one), the basics of its config. Presentation only. */
   tzhaarHpTrackerEnabled: boolean;
   tzhaarHpTracker: TzhaarHpTrackerOptions;
@@ -883,6 +893,9 @@ export const PERSISTED_SETTINGS_DEFAULTS: PersistedSettings = {
   animationSmoothingEnabled: false,
   entityHiderEnabled: false,
   entityHider: DEFAULT_ENTITY_HIDER_OPTIONS,
+  lowDetailEnabled: false,
+  groundObjectHiderEnabled: false,
+  groundObjectHider: DEFAULT_GROUND_OBJECT_HIDER_OPTIONS,
   tzhaarHpTrackerEnabled: false,
   tzhaarHpTracker: DEFAULT_TZHAAR_HP_TRACKER_OPTIONS,
   tobMistakesEnabled: true,
@@ -1423,6 +1436,9 @@ const PersistedSettingsShape = {
   animationSmoothingEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.animationSmoothingEnabled),
   entityHiderEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.entityHiderEnabled),
   entityHider: z.unknown().transform(parseEntityHiderOptions),
+  lowDetailEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.lowDetailEnabled),
+  groundObjectHiderEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.groundObjectHiderEnabled),
+  groundObjectHider: z.unknown().transform(parseGroundObjectHiderOptions),
   tzhaarHpTrackerEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.tzhaarHpTrackerEnabled),
   tzhaarHpTracker: z.unknown().transform(parseTzhaarHpTrackerOptions),
   tobMistakesEnabled: z.boolean().catch(PERSISTED_SETTINGS_DEFAULTS.tobMistakesEnabled),

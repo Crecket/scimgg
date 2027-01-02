@@ -132,6 +132,7 @@ import type { CompactOrbId, CompactOrbsLayout } from '../types/compactOrbs';
 import { type CustomMenuSwap, parseCustomMenuSwaps } from '../types/customMenuSwaps';
 import type { EntityHiderOptions } from '../types/entityHider';
 import { type GroundItem, groundItemsAtTile } from '../types/groundItems';
+import { NO_HIDDEN_GROUND_OBJECTS } from '../types/groundObjects';
 import type { Inventory } from '../types/inventory';
 import type { LineMarker, TileEdgeRef } from '../types/lineMarkers';
 import { DEFAULT_LINE_MARKER_WIDTH } from '../types/lineMarkers';
@@ -181,8 +182,10 @@ import {
   type ViewportGroundZ,
 } from './ContextMenu';
 import {
+  findGroundObjectsAtTile,
   type GroundItemMenuContext,
   type GroundItemMenuItem,
+  type GroundObjectMenuContext,
   type NpcHighlightMenuContext,
   resolveViewportLeftClickSwap,
   resolveViewportRightClick,
@@ -833,6 +836,9 @@ export interface GridProps {
   pillarAdditions?: PillarAdditionsPlugins | null;
   /** The loaded encounter's plugin's drawing edits; null for none. */
   displayEdits?: SceneDisplayEdits | null;
+  /** Ground Object Hider's picked ids, while the plugin is on; null offers no Hide entry. */
+  groundObjectHiderIds?: readonly number[] | null;
+  onToggleHiddenGroundObject?: (locId: number) => void;
   /**
    * Whether the chatbox is open (desktop layouts; Mobile has none). Fixed also gives the scene
    * the cache's 512x334 viewport while it is; collapsed, only its controls row is left.
@@ -1010,6 +1016,7 @@ const ViewportContextMenuBridge: React.FC<{
   onSetNpcHighlightColor?: (npcName: string, npcTypeId: number, mode: NpcHighlightMode, color: string) => void;
   onOpenNpcTagColorPicker?: (npcName: string, npcTypeId: number, mode: NpcHighlightMode, currentColor: string) => void;
   customMenuSwaps?: readonly CustomMenuSwap[];
+  groundObjectContext?: GroundObjectMenuContext;
   rightClickMovesCamera: boolean;
   /** Another view covers the game: a menu left open over it closes. */
   covered: boolean;
@@ -1048,6 +1055,7 @@ const ViewportContextMenuBridge: React.FC<{
   onSetNpcHighlightColor,
   onOpenNpcTagColorPicker,
   customMenuSwaps,
+  groundObjectContext,
   rightClickMovesCamera,
   covered,
   projection3D,
@@ -1146,6 +1154,7 @@ const ViewportContextMenuBridge: React.FC<{
           tileMarkerContext,
           lineMarkerContext: lineMarkerCtx,
           npcHighlightContext: npcHighlightCtx,
+          groundObjectContext: shiftKey ? groundObjectContext : undefined,
         },
         rightClickMovesCamera,
       );
@@ -1190,6 +1199,7 @@ const ViewportContextMenuBridge: React.FC<{
       onColorLine,
       hasEdge,
       customMenuSwaps,
+      groundObjectContext,
       rightClickMovesCamera,
     ],
   );
@@ -1636,6 +1646,8 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     overheadTextPlugins,
     pillarAdditions = null,
     displayEdits = null,
+    groundObjectHiderIds = null,
+    onToggleHiddenGroundObject,
     chatboxVisible = true,
     onChatboxVisibleChange,
     chatboxTransparent = PERSISTED_SETTINGS_DEFAULTS.transparentChatbox,
@@ -2741,14 +2753,34 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
     return resolveEffectiveLocs(mapLocs, resolveEncounterLocRenderOptions(encounterRenderConfig), locModelLoader);
   }, [mapLocs, locModelLoader, encounterRenderConfig]);
   const hiddenLocIds = hiddenSceneLocIds(hiddenPillarLocIds(pillarAdditions), displayEdits);
+  const hiddenGroundObjects = displayEdits?.hiddenGroundObjects ?? NO_HIDDEN_GROUND_OBJECTS;
   // The encounter's usable objects, and the ground they stand on: the arena's own level
   // (`EncounterDescriptor.mapLevel`), so a click box sits on its object and not at level 0 beneath
   // it. The heights are read at pick time: the terrain loads after this first renders.
   const locInteractions = useMemo(() => getEncounterLocInteractions(encounterKind), [encounterKind]);
   const nonInteractiveLocIds = encounterRenderConfig?.nonInteractiveLocIds;
   const interactionLocs = useMemo(
-    () => filterInteractiveSceneryLocs(renderedLocs, hiddenLocIds, nonInteractiveLocIds, locInteractions),
-    [renderedLocs, hiddenLocIds, nonInteractiveLocIds, locInteractions],
+    () =>
+      filterInteractiveSceneryLocs(
+        renderedLocs,
+        hiddenLocIds,
+        nonInteractiveLocIds,
+        locInteractions,
+        hiddenGroundObjects,
+      ),
+    [renderedLocs, hiddenLocIds, nonInteractiveLocIds, locInteractions, hiddenGroundObjects],
+  );
+  // `renderedLocs` is the arena's own square, so nothing is offered while the scene draws another in its place.
+  const alternateArenaShown = encounterRenderConfig?.alternateArena?.isShown(worldState.encounter) ?? false;
+  const groundObjectContext = useMemo(
+    (): GroundObjectMenuContext | undefined =>
+      groundObjectHiderIds && onToggleHiddenGroundObject && !alternateArenaShown
+        ? {
+            objectsAt: (tile) => findGroundObjectsAtTile(tile, renderedLocs, groundObjectHiderIds, hiddenGroundObjects),
+            onToggle: onToggleHiddenGroundObject,
+          }
+        : undefined,
+    [groundObjectHiderIds, onToggleHiddenGroundObject, alternateArenaShown, renderedLocs, hiddenGroundObjects],
   );
   const locGroundZ = useCallback<ViewportGroundZ>(
     (x, y) => -getTerrainHeightInterpolated(sceneBuilder.getTerrainHeights?.() ?? null, x, y) / 128,
@@ -3337,6 +3369,7 @@ export const Grid: React.FC<Partial<GridProps>> = (props) => {
               onLabelLine={handleLabelLine}
               onColorLine={handleOpenLineColorPicker}
               entityContext={entityContext}
+              groundObjectContext={groundObjectContext}
               resolveGroundItemMenuItems={resolveGroundItemMenuItems}
               objTypeLoader={objTypeLoader}
               onTakeGroundItem={onTakeGroundItem}

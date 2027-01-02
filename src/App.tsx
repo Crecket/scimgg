@@ -165,7 +165,9 @@ import { HOME, WAVE_CUE_TILES } from './training/content/yama/learnerPath';
 import { getTutorialById } from './tutorial/content';
 import { hasOpenedTutorialPicker, markTutorialPickerOpened } from './tutorial/persistence';
 import { tutorialCompletionOwnership, useTutorialDirector } from './tutorial/runtime/useTutorialDirector';
+import { resolveHiddenGroundObjects, toggleHiddenGroundObject } from './types/groundObjects';
 import { DEFAULT_PLAYER_CONFIG, type PlayerConfig } from './types/player';
+import { withLowDetail } from './types/sceneDisplayEdits';
 import type { SetupContextControls } from './types/setupContext';
 import { type MechanicsConfig, PrayerType } from './types/simulation';
 import type { TileGridStyle } from './types/tileGrid';
@@ -420,6 +422,9 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     tickAudioMetronomeEnabled,
     tickAudioMetronomeTock,
     tickAudioMetronomeVolume,
+    lowDetailEnabled,
+    groundObjectHiderEnabled,
+    groundObjectHider,
     statusBarsEnabled,
     statusBarsShowValues,
     annoyanceMuteEnabled,
@@ -1490,7 +1495,21 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     whispererAdditions,
   );
   const whispererEdits = useMemo(() => whispererDisplayEdits(activeWhispererAdditions), [activeWhispererAdditions]);
-  const displayEdits = activeWhispererAdditions ? whispererEdits : vardorvisEdits;
+  const encounterDisplayEdits = activeWhispererAdditions ? whispererEdits : vardorvisEdits;
+  // The viewer's own, in a replay too: they only draw less, and Low Detail is there for a slow machine.
+  const displayEdits = useMemo(
+    () =>
+      withLowDetail(
+        encounterDisplayEdits,
+        resolveHiddenGroundObjects(lowDetailEnabled, groundObjectHiderEnabled ? groundObjectHider : null),
+        lowDetailEnabled,
+      ),
+    [encounterDisplayEdits, lowDetailEnabled, groundObjectHiderEnabled, groundObjectHider],
+  );
+  const toggleGroundObject = useCallback(
+    (locId: number) => updateSetting('groundObjectHider', toggleHiddenGroundObject(groundObjectHider, locId)),
+    [updateSetting, groundObjectHider],
+  );
   // Each recorded half is built once per recording, so its lists keep their identity through playback
   // while the viewer's hooks go on returning new wrappers.
   const recordedNpcHighlights = useMemo(
@@ -3704,6 +3723,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             overheadTextPlugins={overheadTextPlugins ?? undefined}
                             pillarAdditions={pillarAdditions}
                             displayEdits={displayEdits}
+                            groundObjectHiderIds={groundObjectHiderEnabled ? groundObjectHider.hiddenIds : null}
+                            onToggleHiddenGroundObject={toggleGroundObject}
                             customMenuSwapsEnabled={customMenuSwapsEnabled}
                             customMenuSwaps={customMenuSwaps}
                             npcHighlightColorMenuEntries={shownNpcHighlightState.colorMenuEntries}
@@ -4127,6 +4148,12 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onEntityHiderOptionToggle={(option) =>
               updatePluginSetting('entityHider', { ...entityHider, [option]: !entityHider[option] })
             }
+            lowDetailEnabled={lowDetailEnabled}
+            onLowDetailToggle={() => updateSetting('lowDetailEnabled', !lowDetailEnabled)}
+            groundObjectHiderEnabled={groundObjectHiderEnabled}
+            onGroundObjectHiderToggle={() => updateSetting('groundObjectHiderEnabled', !groundObjectHiderEnabled)}
+            groundObjectHider={groundObjectHider}
+            onGroundObjectHiderChange={(options) => updateSetting('groundObjectHider', options)}
             tzhaarHpTrackerEnabled={tzhaarHpTrackerEnabled}
             annoyanceMuteEnabled={annoyanceMuteEnabled}
             onAnnoyanceMuteToggle={() => updateSetting('annoyanceMuteEnabled', !annoyanceMuteEnabled)}
