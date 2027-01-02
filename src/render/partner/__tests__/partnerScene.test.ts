@@ -133,6 +133,29 @@ describe('simulated partners in the scene', () => {
     scene.dispose();
   });
 
+  it('plays a covered partner’s graphic on undrawn, and shows it once the partner steps out', async () => {
+    const { scene, draw } = await loadedScene();
+    const actorId = 'partner:1';
+    const covered = partnerState({ position: [30, 30] });
+    await drawLoaded(draw, context(stateAt(10, [covered]), 0.5));
+    const update = vi.spyOn(SpotAnimRenderer.prototype, 'upsert');
+    vi.spyOn(SpotAnimRenderer.prototype, 'isLoaded').mockReturnValue(true);
+    const graphicAt = () => {
+      const request = update.mock.calls
+        .map(([call]) => call)
+        .filter(({ spotAnimId }) => spotAnimId === 700)
+        .at(-1);
+      if (request?.transform.kind !== 'dynamic') throw new Error('No graphic');
+      return request.transform.resolve(11, 11.5, null)?.position.slice(0, 2) ?? null;
+    };
+    const events = [partnerEvent(11, { type: 'player_graphic_applied', spotAnimId: 700, sequenceId: 501, actorId })];
+    draw(context(stateAt(11, [covered]), 0.2, { events }));
+    expect(graphicAt()).toBeNull();
+    draw(context(stateAt(11, [partnerState({ position: [25, 25] })]), 0.6, { events }));
+    expect(graphicAt()).toEqual([25.5, 25.5]);
+    scene.dispose();
+  });
+
   it('reloads only the partner whose gear changed, wearing it on the frame that shows it', async () => {
     const { scene, loader, draw } = await loadedScene();
     const one = partnerState();

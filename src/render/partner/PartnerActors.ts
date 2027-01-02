@@ -416,7 +416,7 @@ export class PartnerActors {
   updateGraphics(input: PartnerGraphicsInput): void {
     for (const actor of this.actors.values()) {
       const { placed, graphic, body } = actor;
-      if (!placed || placed.covered || placed.life.kind === 'gone') {
+      if (!placed || placed.life.kind === 'gone') {
         this.dropGraphic(actor);
         continue;
       }
@@ -425,6 +425,8 @@ export class PartnerActors {
         playerVisualPosition: placed.visual.position,
         facingAngle: placed.visual.facingAngle,
         playerModelLift: body.lift,
+        // Events hand a graphic over once, so a covered one plays on undrawn and shows again when it steps out.
+        hidden: placed.covered,
       });
     }
   }
