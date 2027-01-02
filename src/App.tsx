@@ -439,6 +439,8 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
     tickAudioMetronomeVolume,
     arceuusTimersEnabled,
     arceuusTimers,
+    zoryasTomeStacksEnabled,
+    zoryasTomeStacks,
     statusBarsEnabled,
     statusBarsShowValues,
     annoyanceMuteEnabled,
@@ -4117,6 +4119,7 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
                             bossHealthBarPosition={bossHealthBarState.position}
                             onBossHealthBarPositionChange={bossHealthBarState.setPosition}
                             arceuusTimers={arceuusTimersEnabled ? arceuusTimers : null}
+                            zoryasTomeStacks={zoryasTomeStacksEnabled ? zoryasTomeStacks : null}
                             infoboxTextOutlineColor={infoboxTextOutlineColor}
                             infoboxTextOutlineEnabled={infoboxTextOutlineEnabled}
                             chatboxVisible={effectiveChatboxVisible}
@@ -4462,6 +4465,10 @@ function AppShell({ devHarness }: { devHarness?: DevHarnessBoot } = {}) {
             onArceuusTimersToggle={() => updateSetting('arceuusTimersEnabled', !arceuusTimersEnabled)}
             arceuusTimers={arceuusTimers}
             onArceuusTimersChange={(options) => updateSetting('arceuusTimers', options)}
+            zoryasTomeStacksEnabled={zoryasTomeStacksEnabled}
+            onZoryasTomeStacksToggle={() => updateSetting('zoryasTomeStacksEnabled', !zoryasTomeStacksEnabled)}
+            zoryasTomeStacks={zoryasTomeStacks}
+            onZoryasTomeStacksChange={(options) => updateSetting('zoryasTomeStacks', options)}
             attackTimerMetronomeEnabled={attackTimerMetronomeEnabled}
             onAttackTimerMetronomeToggle={() =>
               updatePluginSetting('attackTimerMetronomeEnabled', !attackTimerMetronomeEnabled)

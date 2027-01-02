@@ -88,7 +88,7 @@ From [/w/Zorya's_tome](https://oldschool.runescape.wiki/w/Zorya%27s_tome) (read 
 
 In the simulator (`src/core/combat/player/zoryasFlow.ts`), the stored attacks are `PlayerActor.zoryasFlow`. `processPlayerAutoAttack` updates them after the attack's rolls, and `getPlayerEffectiveCombatParams` gives the 2 ticks while any are stored. The increases come last on the attack roll and the max hit (`zoryasTomeProfile`). An empowered cast carries the weapon motion `empowered`, which picks its impact graphic.
 
-**Recorded**: 32 casts and 11 specials of one player (body type B) in 5 Scim recordings at the Whisperer, 15 to 23 December 2026. The game sends the stored count as varp 5926:
+**Recorded**: 32 casts and 11 specials of one player (body type B) in 5 Scim recordings at the Whisperer, 15 to 23 December 2026. The game sends the stored count as varp 5926, which the Plugin Hub's Zorya's Tome Stacks also reads, with a 50-tick timer restarted when the count changes (bop, BSD-2-Clause, [`ZoryasTomePlugin.java`](https://github.com/bopsec/bop-plugins/blob/bdf02ff83ba32215c3ff4d7dfe804869739fb97a/src/main/java/com/example/ZoryasTomePlugin.java)):
 
 | From | Attack | To | Seen |
 |---|---|---|---|

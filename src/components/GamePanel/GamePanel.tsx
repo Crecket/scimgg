@@ -53,6 +53,7 @@ import type { EquipmentPanelView, SettingsSubTab } from '../../types/gamePanelVi
 import type { Inventory } from '../../types/inventory';
 import type { PrayerState, PrayerType, SimulationState } from '../../types/simulation';
 import type { SpellbookType } from '../../types/spellbook';
+import { type ZoryasTomeStacksOptions, zoryasTomeItemText } from '../../types/zoryasTomeStacks';
 import { loadCachedImage } from '../../util/imageCache';
 import { useContextMenu } from '../ContextMenu';
 import {
@@ -383,6 +384,8 @@ interface GamePanelProps {
   onSwapInventorySlots?: (fromIndex: number, toIndex: number) => void;
   inventoryTags?: Record<string, string>;
   showInventoryTags?: boolean;
+  /** The Zorya's Tome Stacks plugin's options, null while it is off. */
+  zoryasTomeStacks?: ZoryasTomeStacksOptions | null;
   antiDragEnabled?: boolean;
   dragOnShiftOnly?: boolean;
   antiDragDelay?: number;
@@ -642,6 +645,7 @@ export const GamePanel: React.FC<GamePanelProps> = ({
   onSwapInventorySlots,
   inventoryTags,
   showInventoryTags,
+  zoryasTomeStacks,
   antiDragEnabled,
   dragOnShiftOnly,
   antiDragDelay,
@@ -1138,6 +1142,7 @@ export const GamePanel: React.FC<GamePanelProps> = ({
             objTypeLoader={objTypeLoader}
             inventoryTags={inventoryTags}
             showInventoryTags={showInventoryTags}
+            zoryasTomeText={zoryasTomeItemText(simulationState?.zoryasFlow, zoryasTomeStacks)}
             antiDragEnabled={antiDragEnabled}
             dragOnShiftOnly={dragOnShiftOnly}
             antiDragDelay={antiDragDelay}
