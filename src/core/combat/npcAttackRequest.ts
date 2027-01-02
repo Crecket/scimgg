@@ -259,6 +259,7 @@ export function npcFormulaActor(npc: Pick<NpcActor, 'npcTypeId' | 'formulaStats'
       ...levels,
       attack: Math.max(0, levels.attack - (npc.debuffs?.attackDrain ?? 0)),
       strength: Math.max(0, levels.strength - (npc.debuffs?.strengthDrain ?? 0)),
+      ranged: Math.max(0, levels.ranged - (npc.debuffs?.rangedDrain ?? 0)),
       magic: Math.max(0, levels.magic - (npc.debuffs?.magicDrain ?? 0)),
       defence: Math.max(0, levels.defence - (npc.debuffs?.defenceDrain ?? 0)),
     },

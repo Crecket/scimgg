@@ -170,6 +170,20 @@ describe('weapon effect timing', () => {
     expect(effects.some((effect) => effect.kind === 'projectile')).toBe(false);
   });
 
+  // docs/research/dinhs-bulwark.md: 1336 at height 0 on the tick it is put on, 2 of 2.
+  it.each([
+    { itemId: 21015, graphics: [1336] },
+    { itemId: 28682, graphics: [2623] },
+    { itemId: 4151, graphics: [] },
+  ])('glows when item $itemId is equipped only if it is a bulwark', ({ itemId, graphics }) => {
+    const frame = shot(itemId, false);
+    const equipped = { type: 'item_equipped', slot: 'weapon', itemId, equipSound: 'weapon', tick: 10, eventId: 1 };
+    const effects = describePlayerEffects({ ...frame, events: [equipped] } as unknown as typeof frame);
+    expect(effects.map((effect) => effect.kind === 'graphic' && [effect.spotAnimId, effect.height])).toEqual(
+      graphics.map((id) => [id, 0]),
+    );
+  });
+
   // docs/research/magic-shortbow.md: released at cycles 21 and 50 of the Snapshot clip.
   it.each([861, 12788])('fires two glowing arrows from magic shortbow %i on Snapshot', (weaponId) => {
     const effects = describePlayerEffects(shot(weaponId, true));

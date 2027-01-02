@@ -101,6 +101,7 @@ export interface FirstPartyPlayerAttackOptions {
   /** Lowers the max hit before any guaranteed-maximum or minimum-hit rule applies to it. */
   readonly maximumHitScale?: FloorRatio;
   readonly scytheMaximumFractions?: ScytheMaximumFractions;
+  readonly shieldBashDoubled?: boolean;
 }
 
 export type FirstPartyPlayerAttackProjectionSummary = {
@@ -199,6 +200,7 @@ export function planFirstPartyPlayerAttack(
     guaranteedMaximum: guaranteedMaximumForCast = false,
     maximumHitScale,
     scytheMaximumFractions,
+    shieldBashDoubled,
   }: FirstPartyPlayerAttackOptions = {},
 ): PlayerAttackPlan | null {
   const encounterContext = input.encounterContext;
@@ -250,6 +252,7 @@ export function planFirstPartyPlayerAttack(
     obligatorRangeTiles: input.obligatorRangeTiles,
     zoryasFlowActive: isZoryasFlowAttack(input.player.equipment.weapon, input.player.zoryasFlow),
     scytheMaximumFractions,
+    shieldBashDoubled,
     // The bind left on the launch tick; without an encounter context the tick is unknown.
     ...(encounterContext === undefined
       ? {}

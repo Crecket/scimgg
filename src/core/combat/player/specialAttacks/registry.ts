@@ -123,6 +123,20 @@ const SNAPSHOT = {
   graphicHeight: 96,
 } satisfies SpecialAttackDef;
 
+/**
+ * Shield Bash (/w/Dinh's_bulwark § Special attack, rev 15445034): 50%, against crush. Its area and
+ * double hit: `dinhsBulwark.ts`. Clip HUMAN_DINHS_BULWARK_BASH with graphic DINHS_BULWARK_GLOW_IDLE at
+ * height 0, both of the 2 recorded (Scim recorder, 2026-12-31). docs/research/dinhs-bulwark.md.
+ */
+const SHIELD_BASH = {
+  energyCost: 50,
+  defenceStyle: 'melee_crush',
+  profile: 'shieldBash',
+  animationId: 7511,
+  graphicId: 1336,
+  postHitEffects: [{ effect: 'drain_highest_offensive', percent: 5 }],
+} satisfies SpecialAttackDef;
+
 // `defenceStyle` values are each special's "Defence roll" row on /w/Special_attacks (rev 15350782).
 // Specials the page gives no row for, and "Selected combat style" ones such as Burning barrage,
 // roll against the selected style's defence. "CAPTURE" below is
@@ -546,7 +560,9 @@ export const SPECIAL_ATTACK_REGISTRY: SpecialAttackRegistry = {
   27100: ELDER_MAUL_SPECIAL_ATTACK,
 
   // DINHS_BULWARK
-  21015: { defenceStyle: 'melee_crush', animationId: 7511 },
+  21015: SHIELD_BASH,
+  // The blazing ornament's own glow, LEAGUE_4_DINHS_BULWARK_GLOW_IDLE: all 3 of its recorded specials.
+  28682: { ...SHIELD_BASH, graphicId: 2623 },
 
   // DARK_BOW
   11235: { attackType: 'range', animationId: 426 },

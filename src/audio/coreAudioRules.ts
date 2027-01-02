@@ -551,6 +551,8 @@ const ZAMORAKIAN_SPEAR_STYLE_SOUNDS: Partial<Record<AttackKind, number>> = {
   melee_crush: 2555,
 };
 
+const DINHS_BULWARK = 21015;
+
 const STYLE_ATTACK_SOUNDS: Record<number, Partial<Record<AttackKind, number>>> = {
   11889: { melee_stab: 2562, melee_slash: 2524, melee_crush: 2555 },
   // Keris partisan of the sun: its stab recorded once (docs/encounters/wardens-facts-spec.md). Pound is
@@ -604,6 +606,7 @@ const STYLE_ATTACK_SOUNDS: Record<number, Partial<Record<AttackKind, number>>> =
   // slash, as their clips are (`weaponAnimations.ts`).
   28988: ZAMORAKIAN_SPEAR_STYLE_SOUNDS,
   29849: ZAMORAKIAN_SPEAR_STYLE_SOUNDS,
+  [DINHS_BULWARK]: { melee_crush: 3454 }, // Pummel and Shield Bash, 7 of 7 recorded: docs/research/dinhs-bulwark.md.
 };
 
 /**
@@ -663,6 +666,7 @@ const WEAPON_EQUIP_SOUNDS: Readonly<Record<number, number>> = {
   // Blue Moon spear: `equip_staff` on each of its three wields in capture
   // yama-bluemoonspear-full-session-packet-data.txt (`blueMoonSpearCapture.ts`), not the kind's 2238.
   28988: EQUIP_STAFF,
+  [DINHS_BULWARK]: 2245, // 7 of 7 wields recorded: docs/research/dinhs-bulwark.md.
 };
 
 type PlayerAttack = Extract<GameEvent, { type: 'attack_started' }>;
