@@ -124,7 +124,9 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=42,great_olm=10,partners=1': '443cda83',
     'engine=43,great_olm=10,partners=1': '443cda83',
     'engine=44,great_olm=10,partners=1': '443cda83',
-    'engine=44,great_olm=10,partners=2': '443cda83',
+    // The claws' Magic grows with the raid as their Defence does.
+    'engine=45,great_olm=10,partners=1': '136780d1',
+    'engine=45,great_olm=10,partners=2': '136780d1',
   },
   'three, two of whom would set it': {
     'engine=39,great_olm=10,partners=1': '1cee7947',
@@ -133,7 +135,8 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=42,great_olm=10,partners=1': '1cee7947',
     'engine=43,great_olm=10,partners=1': '1cee7947',
     'engine=44,great_olm=10,partners=1': '1cee7947',
-    'engine=44,great_olm=10,partners=2': '1cee7947',
+    'engine=45,great_olm=10,partners=1': '1cee7947',
+    'engine=45,great_olm=10,partners=2': '1cee7947',
   },
   'one who crosses at once, through a change of hands': {
     'engine=39,great_olm=10,partners=1': '4519f540',
@@ -143,7 +146,8 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=42,great_olm=10,partners=1': '3510f66e',
     'engine=43,great_olm=10,partners=1': '3510f66e',
     'engine=44,great_olm=10,partners=1': '3510f66e',
-    'engine=44,great_olm=10,partners=2': '3510f66e',
+    'engine=45,great_olm=10,partners=1': '3510f66e',
+    'engine=45,great_olm=10,partners=2': '3510f66e',
   },
   'one who dies': {
     'engine=39,great_olm=10,partners=1': '3c124717',
@@ -152,7 +156,8 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=42,great_olm=10,partners=1': '3c124717',
     'engine=43,great_olm=10,partners=1': '3c124717',
     'engine=44,great_olm=10,partners=1': '3c124717',
-    'engine=44,great_olm=10,partners=2': '3c124717',
+    'engine=45,great_olm=10,partners=1': '3c124717',
+    'engine=45,great_olm=10,partners=2': '3c124717',
   },
   'one on the Melee Hand beside a runner, through a clench': {
     'engine=39,great_olm=10,partners=1': 'ef3df798',
@@ -161,11 +166,12 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=42,great_olm=10,partners=1': 'ef3df798',
     'engine=43,great_olm=10,partners=1': 'ef3df798',
     'engine=44,great_olm=10,partners=1': 'ef3df798',
+    'engine=45,great_olm=10,partners=1': 'ef3df798',
     // It opens with the Elder maul.
-    'engine=44,great_olm=10,partners=2': '3bf79d12',
+    'engine=45,great_olm=10,partners=2': '3bf79d12',
   },
   'one told to leave the Melee Hand for last, beside a runner': {
-    'engine=44,great_olm=10,partners=2': 'a816302d',
+    'engine=45,great_olm=10,partners=2': 'a816302d',
   },
   'one on the Melee Hand with nobody to lead him, through an Auto-Heal': {
     'engine=39,great_olm=10,partners=1': '4df2460a',
@@ -175,8 +181,9 @@ const REVIEWED: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'engine=42,great_olm=10,partners=1': '2faccbf1',
     'engine=43,great_olm=10,partners=1': '2faccbf1',
     'engine=44,great_olm=10,partners=1': '2faccbf1',
+    'engine=45,great_olm=10,partners=1': '2faccbf1',
     // In a duo it hits the Mage Hand first.
-    'engine=44,great_olm=10,partners=2': '204e9436',
+    'engine=45,great_olm=10,partners=2': '204e9436',
   },
 };
 
